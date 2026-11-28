@@ -1535,7 +1535,9 @@
         "quality/bugbot/evidence/issue-1006/review-710/controlled-results-and-logs.json.log.gz",
         "quality/bugbot/evidence/issue-1006/review-710/frozen-reproduction-sources.json.log.gz",
         "quality/bugbot/evidence/issue-1006/review-710/baseline710-source.json.log.gz",
-        "quality/bugbot/evidence/issue-1006/review-710/canonical183-historical.md"
+        "quality/bugbot/evidence/issue-1006/review-710/canonical183-historical.md",
+        "quality/bugbot/evidence/issue-1006/native-ae3-journal-waits/README.md",
+        "quality/bugbot/evidence/issue-1006/native-ae3-journal-waits/observations.json"
       ]
     },
     {

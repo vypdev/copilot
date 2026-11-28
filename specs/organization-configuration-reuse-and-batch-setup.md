@@ -2279,3 +2279,28 @@ Ordered workspace and shell-owner controls map to IR977-R03/C27/C29; symbolic
 credential consumption maps to IR977-R03/C30; Variable target reachability maps
 to IR977-R03/C49; deferred post bindings map to IR977-R03/C28. Preserve the exact prior canonical history as an immutable
 evidence artifact before linking it from the existing bounded progress comment.
+
+### Native C58 journal fixture allowance
+
+The ae3 native SDK run retained two C58 branch-case failures at Jest's default
+5,000ms guard. Its existing observation-only journal recorder reports a completed
+`handle.sync` at4,977ms, an earlier case still pending at5,152ms and the next case
+pending at4,996ms. This establishes a real durable-I/O wait; its underlying
+filesystem/resource cause remains unknown. Co-located runners alone do not prove
+contention. No functional assertion mismatch was reported by those two cases.
+
+The four existing C58 retained-effect/recovery cases MUST preserve their exact
+case inputs, callback assertions, real v1 journal, provider-effect counts and
+cleanup. Give only their shared parameterized invocation the existing20-second
+integration allowance, covering both durable traversals and cleanup. Global Jest
+defaults, production deadlines, model investigations, qualification latency and
+all coverage floors remain unchanged. This adds no case identity or risk control:
+the62 semantic floor,349 added controls and82-case adapter file remain intact.
+The observation-only recorder and every mutation/cancellation fence remain in
+force. A local pass does not establish a native pass: retain the failed native
+original, local pre/post observations and current-source native CI/review before
+source acceptance. This adjustment does not qualify a model or install a publisher.
+
+Traceability: IR977-R06/R09/R10 -> C58 ordinary-batch parity -> actual shared
+delivery and durable v1 journal -> source-bound native-I/O evidence and unchanged
+callback/data identities. No product UI or operator configuration changes.

@@ -89,6 +89,9 @@ async function recoveryFixture(options: { active?: () => boolean; writer?: (writ
   return { ...f, journal, execute, review, receipt, posts, cleanup: () => rm(directory, { recursive: true, force: true }) };
 }
 describe('freshly reviewed legacy batch recovery through real Git delivery', () => {
+  // Each case runs two durable journal traversals and real cleanup. Native
+  // observations include one sync at 4,977 ms and another pending at 5,152 ms;
+  // use the existing integration allowance without changing product deadlines.
   it.each((['branch', 'pull-request'] as const).flatMap(phase => (['drift', 'cancelled'] as const).map(reason => ({ phase, reason }))))(
     'publisher-inventory-C58: ordinary batch retains verified $phase after $reason and preserves its existing recovery policy without inventory authority', async ({ phase, reason }) => {
       let active = true;
@@ -126,7 +129,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
         expect(retained).not.toContain('inventoryReview'); expect(retained).not.toContain('private-recovery-fixture');
         expect(f.request.mock.calls.some(([route]) => /reviews|collaborators/.test(route))).toBe(false);
       } finally { await f.cleanup(); }
-    });
+    }, 20_000);
   it('publisher977-C96: cancelled preparation intent resumes through the real v1 journal without repeating resources', async () => {
     let active = true, cancelled = false, preparedResourceSaves = 0;
     const f = await recoveryFixture({ active: () => active });
