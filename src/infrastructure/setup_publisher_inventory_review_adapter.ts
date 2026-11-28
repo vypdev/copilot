@@ -98,6 +98,59 @@ const environment = (...values: readonly Data[]): Data => {
 const hasRuntimeOverride = (values: Data): boolean => Object.keys(values)
   .some(key => /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|SHELLOPTS|GITHUB_ACTION_PATH|LD_.*|DYLD_.*)$/iu.test(key));
 
+/** Fence expansion forms that shell-quote cannot bind to one reviewed program. */
+function shellTokens(line: string, values: Data, actionDirectory?: string): ReturnType<typeof shellQuote.parse> {
+  const value = (name: string): string => {
+    if (name === '') return '$'; // A bare dollar before punctuation is literal.
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)) return unresolved();
+    if (name === 'GITHUB_ACTION_PATH' && actionDirectory !== undefined) return actionDirectory;
+    const bound = values[name];
+    if (typeof bound !== 'string' || bound.includes('${{')) return unresolved();
+    return bound;
+  };
+  let quote: "'" | '"' | undefined, word = false;
+  for (let index = 0; index < line.length; index++) {
+    const character = line[index], next = line[index + 1];
+    if (quote === "'") { if (character === "'") quote = undefined; continue; }
+    if (character === '\\') {
+      if (next === undefined) return unresolved();
+      if (quote === undefined || /["\\$`]/u.test(next)) index++;
+      word = true; continue;
+    }
+    if (character === '"') { quote = quote === '"' ? undefined : '"'; word = true; continue; }
+    if (quote === undefined && character === "'") { quote = "'"; word = true; continue; }
+    if (quote === undefined && character === '#') {
+      // Bash treats an embedded # as a filename byte; the parser treats it as
+      // a comment. Require quoting rather than inspect a truncated decoy.
+      if (word) return unresolved();
+      break;
+    }
+    if (quote === undefined && /[ \t;&|]/u.test(character)) { word = false; continue; }
+    if (character === '$') {
+      const name = /^[A-Za-z_][A-Za-z0-9_]*/u.exec(line.slice(index + 1))?.[0];
+      if (name === undefined) {
+        // Positional/special, ANSI-C/locale and substitution forms need a
+        // separately modeled runtime context, never an empty default value.
+        if (next !== undefined && (/[0-9*@#?$!\-{(]/u.test(next)
+          || quote === undefined && /['"]/u.test(next))) return unresolved();
+      } else {
+        const bound = value(name);
+        if (quote === undefined && /[*?[]/u.test(bound)) return unresolved();
+        index += name.length;
+      }
+      word = true; continue;
+    }
+    if (quote === undefined && (/[*?{}~]/u.test(character)
+      || character === '[' && (word || next !== undefined && !/[ \t]/u.test(next))
+      || /\s/u.test(character))) return unresolved();
+    word = true;
+  }
+  if (quote !== undefined) return unresolved();
+  // The installed parser's explicit split mode preserves actual unquoted
+  // argv selection, including empty words. Its default joins these words.
+  return shellQuote.parse(line, value, { splitUnquoted: true });
+}
+
 /** A finite source profile, not proof of arbitrary JavaScript behavior. */
 function nodeImports(content: string, boundEnvironment: ReadonlyMap<string, unknown>): readonly NodeImport[] {
   let root: Data, globals: ReadonlySet<unknown>, unreadBindings: ReadonlySet<unknown>;
@@ -690,7 +743,8 @@ export class SetupPublisherInventoryReviewAdapter {
     // Literal bodies are reviewed programs, never executed by inspection. Their
     // source-bound callees must be present; dynamic program/ref construction is unresolved.
     if (active.has(program.unit.id) || active.size >= 16 || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, ''))) return unresolved();
-    if (hasRuntimeOverride(context.environment)) return unresolved();
+    if (hasRuntimeOverride(context.environment)
+      || Object.keys(context.environment).some(name => /^(?:IFS|BASHOPTS)$/iu.test(name))) return unresolved();
     const actionPrefix = '__COPILOT_BOUND_ACTION_PATH__/';
     const body = command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, actionPrefix);
     if (body.includes('${{')) return unresolved();
@@ -698,14 +752,8 @@ export class SetupPublisherInventoryReviewAdapter {
     let calls = 0;
     for (const line of body.split(/\r?\n/u)) {
       let tokens: ReturnType<typeof shellQuote.parse>;
-      const environment: Record<string, string> = {};
-      for (const expansion of line.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/gu)) {
-        const name = expansion[1];
-        if (name === 'GITHUB_ACTION_PATH' && owner.unit.kind === 'composite-action') { environment[name] = actionPrefix.slice(0, -1); continue; }
-        const value = context.environment[name];
-        if (typeof value !== 'string' || value.includes('${{')) return unresolved(); environment[name] = value;
-      }
-      try { tokens = shellQuote.parse(line, environment); } catch { return unresolved(); }
+      try { tokens = shellTokens(line, context.environment,
+        owner.unit.kind === 'composite-action' ? actionPrefix.slice(0, -1) : undefined); } catch { return unresolved(); }
       let words: string[] = [];
       const inspect = (): void => {
         if (!words.length) return;

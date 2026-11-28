@@ -222,6 +222,19 @@ does not cover a replaced entrypoint or import. Supply literal workspace paths,
 immutable refs and enabled cleanup. Recursive shell calls retain the owning
 Action's path separately from their workspace source. External pinned and `$/`
 Action sources do not inherit a workspace checkout's identity.
+Shell program paths bind actual named environment expansions and the owning
+Action path. Positional/special parameters remain unresolved because nested
+arguments have no reviewed binding. Unquoted values use actual field splitting;
+a name containing spaces cannot stand in for the first file that would run.
+Unquoted globs, brace/tilde expansion, malformed quotes and an embedded unquoted
+hash stay unresolved. Quote literal special filenames instead. Single-quoted or
+escaped dollar names, quoted bound spaces/wildcards and ordinary word-start
+comments remain supported. IFS/BASHOPTS overrides need a reviewed parsing
+context. Setup inspects source and never runs these scripts to approve them.
+A workflow-level producer disposition currently treats every job as a potential
+writer. A non-writing sibling's freeform description cannot waive its lane;
+use a preserving shared root lane within this profile. Actual mixed-job support
+and producer migration still require separately reviewed source/runtime support.
 Local Node cleanup actions also retain their metadata, post program and imports
 after every later checkout: cleanup may run after a subsequent step fails.
 Replacing those files blocks review even if a still later step would restore

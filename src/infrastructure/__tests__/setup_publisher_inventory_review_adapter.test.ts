@@ -332,6 +332,99 @@ function bindRootEnvironment(f: ReturnType<typeof fixture>, values: Record<strin
   f.seal();
 }
 
+/** Complete source graph with a reviewed decoy and an undeclared executable. */
+function shellSelectionFixture(command: string, reviewedPath: string, values: Record<string, string> = {}) {
+  const action = 'runs:\n  using: composite\n  steps:\n    - run: bash "$GITHUB_ACTION_PATH/helper.sh" unreviewed\n      shell: bash\n';
+  const workflow = `on: push\nenv: ${JSON.stringify(values)}\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`;
+  const f = fixture({ workflow, programs: [
+    { id: 'action', path: 'action/action.yml', kind: 'composite-action', content: action },
+    { id: 'inline', path: 'action/action.yml', kind: 'shell-program', content: action },
+    { id: 'helper', path: 'action/helper.sh', kind: 'shell-program', content: command + '\n' },
+    { id: 'reviewed', path: 'action/' + reviewedPath, kind: 'node-entrypoint', content: 'module.exports = "REVIEWED";\n' },
+  ], edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' },
+    { from: 'action', to: 'inline', role: 'run:composite:1' }, { from: 'inline', to: 'helper', role: 'program:1' },
+    { from: 'helper', to: 'reviewed', role: 'program:1' }] });
+  f.files.set('action/aunreviewed.js', 'console.log("UNREVIEWED_EXECUTED");\n');
+  const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+  f.observed.tree = f.document.destination.tree = tree;
+  for (const unit of f.document.units) unit.tree = tree;
+  bindRootEnvironment(f, values);
+  return f;
+}
+
+it.each<{ name: string; command: string; path: string; values?: Record<string, string>; allowed: boolean }>([
+  { name: 'reported literal positional decoy', command: 'node "$GITHUB_ACTION_PATH/$1"', path: '$1', allowed: false },
+  ...['1', '@', '*', '#', '?', '$', '!', '-', '0', '10'].map(parameter => ({
+    name: `unbound special parameter ${parameter}`, command: `node "$GITHUB_ACTION_PATH/a$${parameter}.js"`, path: 'a.js', allowed: false,
+  })),
+  { name: 'positional suffix only', command: 'node "$GITHUB_ACTION_PATH/$1.js"', path: '.js', allowed: false },
+  { name: 'unquoted split decoy', command: 'node "$GITHUB_ACTION_PATH/"$TARGET', path: 'a b.js', values: { TARGET: 'a b.js' }, allowed: false },
+  { name: 'unquoted split actual first argument', command: 'node "$GITHUB_ACTION_PATH/"$TARGET', path: 'a', values: { TARGET: 'a b.js' }, allowed: true },
+  ...['a*.js', 'a?.js', 'a[12].js'].map(value => ({ name: `unquoted expansion glob ${value}`,
+    command: 'node "$GITHUB_ACTION_PATH/"$TARGET', path: value, values: { TARGET: value }, allowed: false })),
+  { name: 'literal bracket glob', command: 'node "$GITHUB_ACTION_PATH/"a[12].js', path: 'a[12].js', allowed: false },
+  { name: 'literal brace expansion', command: 'node "$GITHUB_ACTION_PATH/"{a,b}.js', path: '{a,b}.js', allowed: false },
+  { name: 'embedded hash misread as comment', command: 'node "$GITHUB_ACTION_PATH/"a#b.js', path: 'a', allowed: false },
+  { name: 'unterminated double quote', command: 'node "$GITHUB_ACTION_PATH/a.js', path: 'a.js', allowed: false },
+  { name: 'quoted literal positional name', command: 'node "$GITHUB_ACTION_PATH/"\'$1\'', path: '$1', allowed: true },
+  { name: 'escaped literal positional name', command: 'node "$GITHUB_ACTION_PATH/\\$1"', path: '$1', allowed: true },
+  { name: 'quoted literal unknown name', command: 'node "$GITHUB_ACTION_PATH/"\'$UNBOUND\'', path: '$UNBOUND', allowed: true },
+  { name: 'escaped literal unknown name', command: 'node "$GITHUB_ACTION_PATH/\\$UNBOUND"', path: '$UNBOUND', allowed: true },
+  { name: 'actual unbound named expansion', command: 'node "$GITHUB_ACTION_PATH/a$UNBOUND.js"', path: 'a.js', allowed: false },
+  { name: 'quoted bound spaces', command: 'node "$GITHUB_ACTION_PATH/$TARGET"', path: 'a b.js', values: { TARGET: 'a b.js' }, allowed: true },
+  { name: 'quoted bound wildcard', command: 'node "$GITHUB_ACTION_PATH/$TARGET"', path: 'a*.js', values: { TARGET: 'a*.js' }, allowed: true },
+  { name: 'quoted literal bracket filename', command: 'node "$GITHUB_ACTION_PATH/a[12].js"', path: 'a[12].js', allowed: true },
+  { name: 'quoted literal brace filename', command: 'node "$GITHUB_ACTION_PATH/{a,b}.js"', path: '{a,b}.js', allowed: true },
+  { name: 'quoted literal hash filename', command: 'node "$GITHUB_ACTION_PATH/a#b.js"', path: 'a#b.js', allowed: true },
+  { name: 'comment with inert unknown expansion', command: 'node "$GITHUB_ACTION_PATH/a.js" # $UNBOUND', path: 'a.js', allowed: true },
+  { name: 'unquoted bound simple filename', command: 'node "$GITHUB_ACTION_PATH/"$TARGET', path: 'a.js', values: { TARGET: 'a.js' }, allowed: true },
+  { name: 'quoted bare dollar filename', command: 'node "$GITHUB_ACTION_PATH/a$.js"', path: 'a$.js', allowed: true },
+  { name: 'edge quoted dollar at word end', command: 'node "$GITHUB_ACTION_PATH/a$"', path: 'a$', allowed: true },
+  { name: 'edge quoted dollar before literal apostrophe', command: 'node "$GITHUB_ACTION_PATH/a$\'name.js"', path: "a$'name.js", allowed: true },
+  { name: 'quoted literal special name', command: 'node "$GITHUB_ACTION_PATH/"\'$@\'', path: '$@', allowed: true },
+  { name: 'bound value is not recursively expanded', command: 'node "$GITHUB_ACTION_PATH/$TARGET"', path: 'a$UNBOUND.js', values: { TARGET: 'a$UNBOUND.js' }, allowed: true },
+  { name: 'empty unquoted word removed before program', command: 'node $TARGET "$GITHUB_ACTION_PATH/a.js"', path: 'a.js', values: { TARGET: '' }, allowed: true },
+])('publisher-inventory-C27: review-ae3 shell program selection, $name', async row => {
+  const f = shellSelectionFixture(row.command, row.path, row.values);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+it.each(['IFS', 'BASHOPTS'])('publisher-inventory-C27: review-ae3 edge parser runtime setting %s is not default context', async name => {
+  const f = shellSelectionFixture('node "$GITHUB_ACTION_PATH/a.js"', 'a.js', { [name]: 'controlled' });
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+it.each([
+  { name: 'workflow producer with unguarded sibling', producer: true, root: false, allowed: false },
+  { name: 'workflow producer with shared root lane', producer: true, root: true, allowed: true },
+  { name: 'wholly non-producing workflow without lanes', producer: false, root: false, allowed: true },
+])('publisher-inventory-C34: review-ae3 workflow-scoped producer contract: $name', async row => {
+  const lane = { group: 'copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}', queue: 'max', 'cancel-in-progress': false };
+  const workflow = 'on: push\n' + (row.root ? `concurrency: ${JSON.stringify(lane)}\n` : '') + 'jobs:\n  inspect:\n'
+    + (row.producer ? `    concurrency: ${JSON.stringify(lane)}\n` : '')
+    + `    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n  auxiliary:\n    steps:\n      - run: printf reviewed\n`;
+  const f = fixture({ workflow, programs: [
+    { id: 'action', path: 'action/action.yml', kind: 'action', content: 'runs: {using: node24, main: main.js}\n' },
+    { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: row.producer
+      ? 'client.issues.updateComment({body: "<!-- copilot:bugbot-status -->"});\n' : 'module.exports = "NON_PRODUCER";\n' },
+    { id: 'auxiliary', path: workflowPath, kind: 'shell-program', content: workflow },
+  ], edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' },
+    { from: 'workflow-ci', to: 'auxiliary', role: 'run:auxiliary:1' }] });
+  f.document.workflows[0].disposition = row.producer ? 'serialized-producer' : 'non-producer';
+  f.document.units.find(unit => unit.id === 'auxiliary')!.behavior = 'Reviewed non-writer sibling: this freeform description grants no per-job authority.';
+  f.seal();
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'incompatible-producer' });
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
 function symbolicNodeFixture(program: string, definition: string, channel: 'env' | 'input' = 'env') {
   const values = channel === 'env' ? { TOKEN: definition } : {};
   const workflow = `on: push\nenv: ${JSON.stringify(values)}\njobs:\n  inspect:\n    steps:\n`

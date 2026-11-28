@@ -1,0 +1,363 @@
+{
+  "state": "CONTROLLED_SOURCE_CORRECTION_NOT_NATIVE_ACCEPTANCE",
+  "originalSource": "ae3e2403fbf0bd37ca275748aadf71922eaa0c4a",
+  "parentPrivateC58Commit": "c6baf332a3f550492a28805c9f7c0cf7510273a3",
+  "review": {
+    "run": 46164893420,
+    "partitions": 14,
+    "completedPartitions": 14,
+    "context": "complete",
+    "newFindings": 2
+  },
+  "readerControls": {
+    "total": 44,
+    "beforePass": 18,
+    "beforeFail": 26,
+    "afterPass": 44,
+    "afterFail": 0,
+    "pairedAssertions": [
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, reported literal positional decoy",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter 1",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter @",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter *",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter #",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter ?",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter $",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter !",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter -",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter 0",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unbound special parameter 10",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, positional suffix only",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unquoted split decoy",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unquoted split actual first argument",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unquoted expansion glob a*.js",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unquoted expansion glob a?.js",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unquoted expansion glob a[12].js",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, literal bracket glob",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, literal brace expansion",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, embedded hash misread as comment",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unterminated double quote",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted literal positional name",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, escaped literal positional name",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted literal unknown name",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, escaped literal unknown name",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, actual unbound named expansion",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted bound spaces",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted bound wildcard",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted literal bracket filename",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted literal brace filename",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted literal hash filename",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, comment with inert unknown expansion",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, unquoted bound simple filename",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted bare dollar filename",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, quoted literal special name",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, bound value is not recursively expanded",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, empty unquoted word removed before program",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C34: review-ae3 workflow-scoped producer contract: workflow producer with unguarded sibling",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C34: review-ae3 workflow-scoped producer contract: workflow producer with shared root lane",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C34: review-ae3 workflow-scoped producer contract: wholly non-producing workflow without lanes",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, edge quoted dollar at word end",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 shell program selection, edge quoted dollar before literal apostrophe",
+        "before": "passed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 edge parser runtime setting IFS is not default context",
+        "before": "failed",
+        "after": "passed"
+      },
+      {
+        "name": "publisher-inventory-C27: review-ae3 edge parser runtime setting BASHOPTS is not default context",
+        "before": "failed",
+        "after": "passed"
+      }
+    ]
+  },
+  "ownedNativeObservations": {
+    "count": 4,
+    "beforePass": 4,
+    "afterPass": 4,
+    "scope": "Owned local Bash/Node constant-output programs; no inspected repository program, credential, network or provider mutation. Not platform #982 acceptance."
+  },
+  "exactReportedLiteralDollarMechanism": "REFUTED_EXPANSION_IS_EMPTY_NOT_LITERAL",
+  "underlyingPrefixedPositionalOmission": "CONFIRMED_AND_CORRECTED",
+  "workflowLaneObservation": "BEHAVIOR_CONFIRMED_DECLARED_WORKFLOW_SCOPED_PROFILE; typed per-job semantic authority and real mixed-producer compatibility remain separate required #977 support.",
+  "focal": {
+    "suites": 19,
+    "tests": 1152,
+    "fail": 0,
+    "skip": 0,
+    "coverage": {
+      "total": {
+        "lines": {
+          "total": 1375,
+          "covered": 1372,
+          "skipped": 0,
+          "pct": 99.78
+        },
+        "statements": {
+          "total": 1948,
+          "covered": 1914,
+          "skipped": 0,
+          "pct": 98.25
+        },
+        "functions": {
+          "total": 283,
+          "covered": 283,
+          "skipped": 0,
+          "pct": 100
+        },
+        "branches": {
+          "total": 1834,
+          "covered": 1766,
+          "skipped": 0,
+          "pct": 96.29
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      },
+      "src/application/policies/setup_publisher_inventory_review_policy.ts": {
+        "lines": {
+          "total": 249,
+          "covered": 249,
+          "skipped": 0,
+          "pct": 100
+        },
+        "functions": {
+          "total": 81,
+          "covered": 81,
+          "skipped": 0,
+          "pct": 100
+        },
+        "statements": {
+          "total": 420,
+          "covered": 420,
+          "skipped": 0,
+          "pct": 100
+        },
+        "branches": {
+          "total": 416,
+          "covered": 416,
+          "skipped": 0,
+          "pct": 100
+        }
+      },
+      "src/infrastructure/setup_publisher_inventory_review_adapter.ts": {
+        "lines": {
+          "total": 627,
+          "covered": 625,
+          "skipped": 0,
+          "pct": 99.68
+        },
+        "functions": {
+          "total": 97,
+          "covered": 97,
+          "skipped": 0,
+          "pct": 100
+        },
+        "statements": {
+          "total": 922,
+          "covered": 892,
+          "skipped": 0,
+          "pct": 96.74
+        },
+        "branches": {
+          "total": 935,
+          "covered": 896,
+          "skipped": 0,
+          "pct": 95.82
+        }
+      }
+    }
+  },
+  "semanticCaseFloor": 62,
+  "previousRiskControls": 349,
+  "additionalRiskControls": 44,
+  "cumulativeRiskControls": 393,
+  "rawOriginals": "Retained privately including initial type-annotation attempt, first frozen44 pair, new four-edge baseline and complete final1152 gate. Public reports redact only owned-root path strings.",
+  "privateRawSha256": {
+    "baseline-original.json": "ce72dcff7ef2d132514f4d0e2cff3dcb02dd314e1235c7267d91e9733cc2647c",
+    "baseline-original.log": "dd8b6fdc0cd8efcc7a65befadae94df879ec39fca0d6f462bc8f56871db13656",
+    "edge-baseline-original.json": "ac487bf694a8e96839c15244de8a44fcb2b591c4cc547517cdbe7d614e08d208",
+    "edge-baseline-original.log": "f4dfd398cd739935e0fc55c57981404cfa248dc554739325c7f7d69d9c43cbc3",
+    "corrected-original.json": "908bc692c6dd8eebc28b109936cf90e63d6abb1941adb24e3d1b4c478df56eec",
+    "corrected-original.log": "c1030dad5376df8fdf6da49e2ba02584f36aa68d2cbc21bda1425758a917d6e9",
+    "focal-owners-original.json": "de042ac25208564b1076d7cb0734693181e9edb1b91b2c0e672eb6f095730bc7",
+    "focal-owners-original.log": "befa4a0b94a057e9276c28d0ec053c5a7812b4c19362c6e7e19de682fc2bbf57"
+  },
+  "noNewScientificOrTechnicalModelQueries": true,
+  "actual174": "COMPLETE_NEGATIVE",
+  "actual42": "UNSTARTED_NOT_ADMITTED",
+  "installation": "NOT_EXECUTED",
+  "production": "disabled",
+  "evaluatedPilotWrites": 0
+}

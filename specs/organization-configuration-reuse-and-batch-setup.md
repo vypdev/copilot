@@ -2009,6 +2009,22 @@ of a recursively called shell program. External immutable and `$/` Action code
 retain their own source origin. These checks do not execute a checkout. See the
 pinned [checkout inputs](https://github.com/actions/checkout/blob/fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/action.yml)
 and [existing-directory preparation](https://github.com/actions/checkout/blob/fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/src/git-directory-helper.ts).
+Shell inspection MUST resolve only actual named expansions from the bound
+non-Secret environment or the owning Action path. Positional/special parameters
+have no propagated argv witness and MUST remain unresolved, including a prefixed
+or suffixed parameter that would otherwise collapse onto a decoy filename.
+Respect single/double quotes, escapes and word-start comments; inert dollar
+names and quoted literal filenames remain supported. Use the pinned parser's
+explicit unquoted field splitting, including removal of empty unquoted words;
+its default concatenation is not runtime argv. Unquoted wildcard expansion,
+brace/tilde forms, unterminated quotes, embedded unquoted hash/parser ambiguity
+and unmodeled ANSI-C/locale forms remain unresolved rather than inspect another
+program. Bound wildcard bytes are allowed inside quotes but not unquoted.
+Explicit IFS/BASHOPTS overrides cannot reuse the default parsing context. The
+inspector never executes the inspected shell or propagates guessed positional
+values. See [Bash expansion order](https://www.gnu.org/software/bash/manual/bash.html#Shell-Expansions)
+and [special parameters](https://www.gnu.org/software/bash/manual/html_node/Special-Parameters.html).
+
 Registered local Node post actions MUST retain their metadata, post entrypoint
 and transitive file bindings after every later checkout in the same job. A post
 may run after a subsequent step fails, so a later restoration does not accredit
@@ -2206,7 +2222,7 @@ evaluated-pilot write attempts remain zero.
 ### Completed source-review corrections (#1007)
 
 The62 semantic inventory/recovery cases remain the acceptance floor; parameter
-variants do not create new case identities. The reviewed implementation adds349
+variants do not create new case identities. The reviewed implementation adds393
 risk controls. The preceding295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
 closed programs, one inert download/code-construction oracle, four syntax bounds,
 one two-import source-order case, two actual job-input bindings,11 pure job-scope
@@ -2280,6 +2296,40 @@ credential consumption maps to IR977-R03/C30; Variable target reachability maps
 to IR977-R03/C49; deferred post bindings map to IR977-R03/C28. Preserve the exact prior canonical history as an immutable
 evidence artifact before linking it from the existing bounded progress comment.
 
+### Completed ae3 shell selection review
+
+The additional44 complete-reader controls keep the62 semantic identities and
+raise the cumulative risk-control count from349 to393:
+
+| Area | Controls | Risk and acceptance |
+|---|---:|---|
+| Positional/special selections | 12 | Preserve rejection of the exact reported literal-dollar decoy and reject ten special-parameter variants plus the suffix-only variant. |
+| Word selection and metacharacters | 9 | Reject split-word decoys, accept the actual split first argument, reject three expansion globs and literal bracket/brace/hash ambiguities, and reject unterminated quoting. |
+| Literal/input/default context | 20 | Keep quoted/escaped inert names, quoted spaces/wildcards/brackets/braces/hash, bound literals, empty-word removal and non-recursive values; reject missing actual names and IFS/BASHOPTS context overrides. |
+| Workflow-scoped lane boundary | 3 | A serialized workflow claim keeps an unguarded sibling blocking; the same complete graph with a shared root lane passes, and a wholly non-producing workflow needs no lane. Freeform unit behavior does not grant per-job authority. |
+| **Additional total** | **44** | Actual complete reader, authenticated source/input fixtures and no injected eligibility. |
+
+The initial40 reader assertions retain16PASS/24FAIL; four additional frozen
+boundary assertions retain2PASS/2FAIL against the same original production
+source. The exact reported literal-$1 mechanism is refuted: the installed
+parser expands an absent parameter to an empty string. The prefixed/suffixed
+variants confirm the underlying omission. Four owned Bash/Node executions
+separately demonstrate positional, split-word, bracket-glob and embedded-hash
+runtime selection. Keep those original diagnostics outside the portable SDK
+suite; they are local POSIX observations, not #982 platform acceptance or an
+actual producer execution. Preserve the initial type-annotation failure as a
+non-executed attempt, and retain all paired source/assertion identities.
+
+The lane observation confirms the declared coarse profile, not proof that a
+mixed real producer is compatible. The closed document has a workflow-level
+disposition, not typed per-job semantic grants. Supporting mixed real jobs and
+other unmodeled producer/runtime contexts remains required #977 work through a
+reviewed producer-support contract; do not infer job authority from prose or
+silently waive the shared lane. No real independent inventory review,
+installation, native acceptance, qualification or activation follows here.
+Traceability: shell selection -> IR977-R03/C27/C29/C49; coarse producer authority
+-> IR977-R04/C34. The provisioning guide describes the same supported boundary.
+
 ### Native C58 journal fixture allowance
 
 The ae3 native SDK run retained two C58 branch-case failures at Jest's default
@@ -2295,7 +2345,7 @@ cleanup. Give only their shared parameterized invocation the existing20-second
 integration allowance, covering both durable traversals and cleanup. Global Jest
 defaults, production deadlines, model investigations, qualification latency and
 all coverage floors remain unchanged. This adds no case identity or risk control:
-the62 semantic floor,349 added controls and82-case adapter file remain intact.
+the62 semantic floor,393 added controls and82-case adapter file remain intact.
 The observation-only recorder and every mutation/cancellation fence remain in
 force. A local pass does not establish a native pass: retain the failed native
 original, local pre/post observations and current-source native CI/review before
