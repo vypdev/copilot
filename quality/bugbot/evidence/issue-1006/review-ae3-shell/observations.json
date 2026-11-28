@@ -249,6 +249,119 @@
   "workflowLaneObservation": "BEHAVIOR_CONFIRMED_DECLARED_WORKFLOW_SCOPED_PROFILE; typed per-job semantic authority and real mixed-producer compatibility remain separate required #977 support.",
   "focal": {
     "suites": 19,
+    "tests": 1166,
+    "fail": 0,
+    "skip": 0,
+    "coverage": {
+      "total": {
+        "lines": {
+          "total": 1383,
+          "covered": 1380,
+          "skipped": 0,
+          "pct": 99.78
+        },
+        "statements": {
+          "total": 1965,
+          "covered": 1928,
+          "skipped": 0,
+          "pct": 98.11
+        },
+        "functions": {
+          "total": 287,
+          "covered": 287,
+          "skipped": 0,
+          "pct": 100
+        },
+        "branches": {
+          "total": 1856,
+          "covered": 1785,
+          "skipped": 0,
+          "pct": 96.17
+        },
+        "branchesTrue": {
+          "total": 0,
+          "covered": 0,
+          "skipped": 0,
+          "pct": 100
+        }
+      },
+      "src/application/policies/setup_publisher_inventory_review_policy.ts": {
+        "lines": {
+          "total": 249,
+          "covered": 249,
+          "skipped": 0,
+          "pct": 100
+        },
+        "functions": {
+          "total": 81,
+          "covered": 81,
+          "skipped": 0,
+          "pct": 100
+        },
+        "statements": {
+          "total": 420,
+          "covered": 420,
+          "skipped": 0,
+          "pct": 100
+        },
+        "branches": {
+          "total": 416,
+          "covered": 416,
+          "skipped": 0,
+          "pct": 100
+        }
+      },
+      "src/infrastructure/setup_publisher_inventory_review_adapter.ts": {
+        "lines": {
+          "total": 635,
+          "covered": 633,
+          "skipped": 0,
+          "pct": 99.68
+        },
+        "functions": {
+          "total": 101,
+          "covered": 101,
+          "skipped": 0,
+          "pct": 100
+        },
+        "statements": {
+          "total": 939,
+          "covered": 906,
+          "skipped": 0,
+          "pct": 96.48
+        },
+        "branches": {
+          "total": 957,
+          "covered": 915,
+          "skipped": 0,
+          "pct": 95.61
+        }
+      }
+    }
+  },
+  "semanticCaseFloor": 62,
+  "previousRiskControls": 349,
+  "additionalRiskControls": 58,
+  "cumulativeRiskControls": 407,
+  "rawOriginals": "Retained privately including initial type-annotation attempt, first frozen44 pair, new four-edge baseline and complete final1152 gate. Public reports redact only owned-root path strings.",
+  "privateRawSha256": {
+    "baseline-original.json": "ce72dcff7ef2d132514f4d0e2cff3dcb02dd314e1235c7267d91e9733cc2647c",
+    "baseline-original.log": "dd8b6fdc0cd8efcc7a65befadae94df879ec39fca0d6f462bc8f56871db13656",
+    "edge-baseline-original.json": "ac487bf694a8e96839c15244de8a44fcb2b591c4cc547517cdbe7d614e08d208",
+    "edge-baseline-original.log": "f4dfd398cd739935e0fc55c57981404cfa248dc554739325c7f7d69d9c43cbc3",
+    "corrected-original.json": "908bc692c6dd8eebc28b109936cf90e63d6abb1941adb24e3d1b4c478df56eec",
+    "corrected-original.log": "c1030dad5376df8fdf6da49e2ba02584f36aa68d2cbc21bda1425758a917d6e9",
+    "focal-owners-original.json": "de042ac25208564b1076d7cb0734693181e9edb1b91b2c0e672eb6f095730bc7",
+    "focal-owners-original.log": "befa4a0b94a057e9276c28d0ec053c5a7812b4c19362c6e7e19de682fc2bbf57"
+  },
+  "noNewScientificOrTechnicalModelQueries": true,
+  "actual174": "COMPLETE_NEGATIVE",
+  "actual42": "UNSTARTED_NOT_ADMITTED",
+  "installation": "NOT_EXECUTED",
+  "production": "disabled",
+  "evaluatedPilotWrites": 0,
+  "phaseOneFocal": {
+    "suites": 19,
     "tests": 1152,
     "fail": 0,
     "skip": 0,
@@ -339,25 +452,30 @@
       }
     }
   },
-  "semanticCaseFloor": 62,
-  "previousRiskControls": 349,
-  "additionalRiskControls": 44,
-  "cumulativeRiskControls": 393,
-  "rawOriginals": "Retained privately including initial type-annotation attempt, first frozen44 pair, new four-edge baseline and complete final1152 gate. Public reports redact only owned-root path strings.",
-  "privateRawSha256": {
-    "baseline-original.json": "ce72dcff7ef2d132514f4d0e2cff3dcb02dd314e1235c7267d91e9733cc2647c",
-    "baseline-original.log": "dd8b6fdc0cd8efcc7a65befadae94df879ec39fca0d6f462bc8f56871db13656",
-    "edge-baseline-original.json": "ac487bf694a8e96839c15244de8a44fcb2b591c4cc547517cdbe7d614e08d208",
-    "edge-baseline-original.log": "f4dfd398cd739935e0fc55c57981404cfa248dc554739325c7f7d69d9c43cbc3",
-    "corrected-original.json": "908bc692c6dd8eebc28b109936cf90e63d6abb1941adb24e3d1b4c478df56eec",
-    "corrected-original.log": "c1030dad5376df8fdf6da49e2ba02584f36aa68d2cbc21bda1425758a917d6e9",
-    "focal-owners-original.json": "de042ac25208564b1076d7cb0734693181e9edb1b91b2c0e672eb6f095730bc7",
-    "focal-owners-original.log": "befa4a0b94a057e9276c28d0ec053c5a7812b4c19362c6e7e19de682fc2bbf57"
+  "originCorrection": {
+    "originalSource": "76c7683c0ea22dfd9b0ef73967e582dc20172290",
+    "readerBeforePass": 6,
+    "readerBeforeFail": 8,
+    "readerAfterPass": 14,
+    "readerAfterFail": 0,
+    "sameCompleteTestSourceSha256": "b5701b2a27b785bade26b3d8fc710c49d68fc02db2de9c65b7aad8a5bed58fad",
+    "actualSourceProbes": "Three literal/concatenated/environment marker forgeries incorrectly accepted; genuine quoted Action path accepted. Full original privately retained.",
+    "ownedNativeObservations": 4,
+    "sourceChange": "Two independently varied physical Action directories plus typed word provenance; literals retain workspace identity, including a correctly bound marker-named path. A spaced directory rejects unquoted paths with no actual runtime witness.",
+    "initialFixtureLimitation": "The first13-case draft used an unquoted numeric checkout ref; retain original, correct to a quoted string and freeze the14-case before/after pair before changing production. No false early-rejection claim is used as origin evidence.",
+    "rawOriginalsSha256": {
+      "baseline-original.json": "0a898d218fb591c608d337dce4e5f45f9332158843b7459000625674d2eb96cc",
+      "baseline-original.log": "b917dde5f2d4b3238bc5f8e1a88ae5ecb1c52798317dbc7823ca9a8a111f9a24",
+      "corrected-original.json": "d72ede96c281f4f41e18df7e7561afdb8cc3a1a153d6bd3e4cca0907cc29ae74",
+      "corrected-original.log": "177f0247faa5783588e273171669361207245854923cf3a85928f9558779920d",
+      "focal-owners-original.json": "8b78bd24d30b6ce0e13f96d4b75d1b6d08ea27b1446cd18ca16d8c09e2064329",
+      "focal-owners-original.log": "d379f11e144542a2b5297ffd7fb1996b2ac898794ad8e4de6b588fea1c853bfc"
+    }
   },
-  "noNewScientificOrTechnicalModelQueries": true,
-  "actual174": "COMPLETE_NEGATIVE",
-  "actual42": "UNSTARTED_NOT_ADMITTED",
-  "installation": "NOT_EXECUTED",
-  "production": "disabled",
-  "evaluatedPilotWrites": 0
+  "currentControls": {
+    "phaseOne": 44,
+    "originCorrection": 14,
+    "finalReaderPass": 58,
+    "ownedRuntimeObservationsSeparate": 8
+  }
 }

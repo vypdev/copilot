@@ -745,25 +745,30 @@ export class SetupPublisherInventoryReviewAdapter {
     if (active.has(program.unit.id) || active.size >= 16 || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, ''))) return unresolved();
     if (hasRuntimeOverride(context.environment)
       || Object.keys(context.environment).some(name => /^(?:IFS|BASHOPTS)$/iu.test(name))) return unresolved();
-    const actionPrefix = '__COPILOT_BOUND_ACTION_PATH__/';
-    const body = command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, actionPrefix);
-    if (body.includes('${{')) return unresolved();
+    // Compare independent synthetic directories instead of granting origin to
+    // a forgeable string prefix. The spaced directory also requires a quoted
+    // Action path unless an actual runtime-path witness is modeled separately.
+    const actionPrefixes = ['__COPILOT_BOUND_ACTION_PATH_LEFT__/', '__COPILOT BOUND ACTION PATH RIGHT__/'] as const;
+    const bodies = actionPrefixes.map(prefix => command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, prefix).split(/\r?\n/u));
+    if (bodies.some(lines => lines.some(line => line.includes('${{')))) return unresolved();
     active.add(program.unit.id);
     let calls = 0;
-    for (const line of body.split(/\r?\n/u)) {
-      let tokens: ReturnType<typeof shellQuote.parse>;
-      try { tokens = shellTokens(line, context.environment,
-        owner.unit.kind === 'composite-action' ? actionPrefix.slice(0, -1) : undefined); } catch { return unresolved(); }
-      let words: string[] = [];
+    for (let line = 0; line < bodies[0].length; line++) {
+      let tokens: ReturnType<typeof shellQuote.parse>[];
+      try { tokens = actionPrefixes.map((prefix, index) => shellTokens(bodies[index][line], context.environment,
+        owner.unit.kind === 'composite-action' ? prefix.slice(0, -1) : undefined)); } catch { return unresolved(); }
+      if (tokens[0].length !== tokens[1].length) return unresolved();
+      let words: { value: string; actionPath: boolean }[] = [];
       const inspect = (): void => {
         if (!words.length) return;
-        const [executable, ...args] = words;
+        const [first, ...args] = words, executable = first.value;
+        if (first.actionPath) return unresolved();
         if (['printf', 'echo', 'true', 'false', ':', 'test', '[', 'exit'].includes(executable)) { words = []; return; }
-        if (!['node', 'bash', 'sh'].includes(executable) || !args.length || args[0].startsWith('-')) return unresolved();
-        const relative = args[0], actionPath = relative.startsWith(actionPrefix);
+        if (!['node', 'bash', 'sh'].includes(executable) || !args.length || args[0].value.startsWith('-')) return unresolved();
+        const { value: relative, actionPath } = args[0];
         if (actionPath && owner.unit.kind !== 'composite-action') return unresolved();
         const resolved = actionPath ? undefined : workspaceFile(context.workspace, relative.replace(/^\.\//u, ''));
-        const path = actionPath ? sibling(owner.unit.path, relative.slice(actionPrefix.length)) : resolved!.path;
+        const path = actionPath ? sibling(owner.unit.path, relative) : resolved!.path;
         if (!safePath(path)) return unresolved();
         const role = `program:${++calls}`;
         const edge = document.edges.filter(e => e.from === program.unit.id && e.role === role);
@@ -776,11 +781,19 @@ export class SetupPublisherInventoryReviewAdapter {
         else this.verifyShell(called, called.content, document, sources, child, owner, active, ownerWorkspace);
         words = [];
       };
-      for (const token of tokens) {
-        if (typeof token === 'string') words.push(token);
-        else if (token !== null && typeof token === 'object' && 'comment' in token) break;
+      for (let index = 0; index < tokens[0].length; index++) {
+        const token = tokens[0][index], other = tokens[1][index];
+        if (typeof token === 'string') {
+          if (typeof other !== 'string') return unresolved();
+          const actionPath = token.startsWith(actionPrefixes[0]) && other.startsWith(actionPrefixes[1])
+            && token.slice(actionPrefixes[0].length) === other.slice(actionPrefixes[1].length);
+          if (!actionPath && token !== other) return unresolved();
+          words.push({ value: actionPath ? token.slice(actionPrefixes[0].length) : token, actionPath });
+        } else if (token !== null && typeof token === 'object' && 'comment' in token
+          && other !== null && typeof other === 'object' && 'comment' in other) break;
         else if (token !== null && typeof token === 'object' && 'op' in token && typeof token.op === 'string'
-          && [';', '&&', '||'].includes(token.op)) inspect();
+          && [';', '&&', '||'].includes(token.op) && other !== null && typeof other === 'object'
+          && 'op' in other && other.op === token.op) inspect();
         else return unresolved();
       }
       inspect();

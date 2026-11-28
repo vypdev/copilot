@@ -2022,7 +2022,15 @@ and unmodeled ANSI-C/locale forms remain unresolved rather than inspect another
 program. Bound wildcard bytes are allowed inside quotes but not unquoted.
 Explicit IFS/BASHOPTS overrides cannot reuse the default parsing context. The
 inspector never executes the inspected shell or propagates guessed positional
-values. See [Bash expansion order](https://www.gnu.org/software/bash/manual/bash.html#Shell-Expansions)
+values.
+Action-path authority MUST originate in the actual provider expression or bound
+environment expansion, never a matching literal prefix. Compare two independent
+physical directories and carry typed source provenance for each parsed word.
+Literal and concatenated marker-named paths retain workspace origin and MUST
+have their actual checkout/file binding; those filenames are not reserved.
+Include a directory with whitespace so unquoted Action paths remain unresolved
+without a separately reviewed actual runtime-path witness. Quoted Action paths
+and literal marker-named workspace files with correct bindings remain supported. See [Bash expansion order](https://www.gnu.org/software/bash/manual/bash.html#Shell-Expansions)
 and [special parameters](https://www.gnu.org/software/bash/manual/html_node/Special-Parameters.html).
 
 Registered local Node post actions MUST retain their metadata, post entrypoint
@@ -2222,7 +2230,7 @@ evaluated-pilot write attempts remain zero.
 ### Completed source-review corrections (#1007)
 
 The62 semantic inventory/recovery cases remain the acceptance floor; parameter
-variants do not create new case identities. The reviewed implementation adds393
+variants do not create new case identities. The reviewed implementation adds407
 risk controls. The preceding295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
 closed programs, one inert download/code-construction oracle, four syntax bounds,
 one two-import source-order case, two actual job-input bindings,11 pure job-scope
@@ -2330,6 +2338,22 @@ installation, native acceptance, qualification or activation follows here.
 Traceability: shell selection -> IR977-R03/C27/C29/C49; coarse producer authority
 -> IR977-R04/C34. The provisioning guide describes the same supported boundary.
 
+### Action-path provenance correction
+
+Another14 distinct complete-reader controls supplement the preceding393,
+yielding407 risk controls with the62 semantic floor unchanged. Three literal,
+concatenated and bound-literal marker forgeries reject; two independent-domain
+literal names reject without workspace binding; four genuine quoted Action
+contexts pass, including a marker-named callee directory and a checkout present;
+two unquoted Action contexts remain unresolved; three correctly bound literal
+workspace forms pass. The frozen14-case pair retains6PASS/8FAIL to14PASS.
+Four separate owned native constant-program observations demonstrate the actual
+workspace/spaced-path selections, not real producer or platform acceptance.
+The initial draft's numeric checkout ref is retained as fixture debt, then
+corrected and frozen before the production correction. Do not use its early
+refusal as callee-origin evidence. Retain the complete58-control final reader
+result and all unchanged coverage owners. Traceability: IR977-R03/C27/C29/C49.
+
 ### Native C58 journal fixture allowance
 
 The ae3 native SDK run retained two C58 branch-case failures at Jest's default
@@ -2345,7 +2369,7 @@ cleanup. Give only their shared parameterized invocation the existing20-second
 integration allowance, covering both durable traversals and cleanup. Global Jest
 defaults, production deadlines, model investigations, qualification latency and
 all coverage floors remain unchanged. This adds no case identity or risk control:
-the62 semantic floor,393 added controls and82-case adapter file remain intact.
+the62 semantic floor,407 added controls and82-case adapter file remain intact.
 The observation-only recorder and every mutation/cancellation fence remain in
 force. A local pass does not establish a native pass: retain the failed native
 original, local pre/post observations and current-source native CI/review before

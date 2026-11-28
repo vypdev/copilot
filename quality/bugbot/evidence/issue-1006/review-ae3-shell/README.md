@@ -29,8 +29,23 @@ wholly non-producing workflow's acceptance without lanes. Freeform behavior text
 cannot waive a lane. Actual mixed-job producer support remains required #977
 work; this limitation does not establish complete producer compatibility.
 
-The19-suite gate passes1,152 tests with no skips and unchanged coverage floors.
-The62 semantic acceptance identities remain;44 added risk controls raise349 to393.
+A further source-origin review reproduces three forged internal-prefix
+selections. Four additional owned Bash/Node observations execute the actual
+workspace file or the first portion of an unquoted spaced Action path. A frozen
+14-case complete-reader pair retains6PASS/8FAIL to14PASS. Two independently
+varied Action directories and typed word provenance now distinguish a genuine
+Action path from a literal workspace path. Marker-named files with an actual
+checkout stay valid; they are not globally forbidden. A spaced directory keeps
+unquoted paths unresolved without a real runtime witness. Quoted Action paths
+remain supported. Final source passes all58 new reader controls.
+
+The initial13-case draft's three workspace fixtures had a numeric checkout ref;
+that original is retained. It was corrected to a quoted string and the14-case
+pair was frozen before the production origin correction. This early fixture
+failure is not used as evidence of incorrect callee provenance.
+
+The final19-suite gate passes1,166 tests with no skips and unchanged coverage floors.
+The62 semantic acceptance identities remain;58 added risk controls raise349 to407.
 See observations.json and the complete frozen assertion/result archives. Original
 raw evidence stays privately retained; public reports replace only owned local
 root strings. No actual independent maintainer review, workflow execution,

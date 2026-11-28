@@ -138304,6 +138304,87 @@ const environment = (...values) => {
 };
 const hasRuntimeOverride = (values) => Object.keys(values)
     .some(key => /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|SHELLOPTS|GITHUB_ACTION_PATH|LD_.*|DYLD_.*)$/iu.test(key));
+/** Fence expansion forms that shell-quote cannot bind to one reviewed program. */
+function shellTokens(line, values, actionDirectory) {
+    const value = (name) => {
+        if (name === '')
+            return '$'; // A bare dollar before punctuation is literal.
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name))
+            return unresolved();
+        if (name === 'GITHUB_ACTION_PATH' && actionDirectory !== undefined)
+            return actionDirectory;
+        const bound = values[name];
+        if (typeof bound !== 'string' || bound.includes('${{'))
+            return unresolved();
+        return bound;
+    };
+    let quote, word = false;
+    for (let index = 0; index < line.length; index++) {
+        const character = line[index], next = line[index + 1];
+        if (quote === "'") {
+            if (character === "'")
+                quote = undefined;
+            continue;
+        }
+        if (character === '\\') {
+            if (next === undefined)
+                return unresolved();
+            if (quote === undefined || /["\\$`]/u.test(next))
+                index++;
+            word = true;
+            continue;
+        }
+        if (character === '"') {
+            quote = quote === '"' ? undefined : '"';
+            word = true;
+            continue;
+        }
+        if (quote === undefined && character === "'") {
+            quote = "'";
+            word = true;
+            continue;
+        }
+        if (quote === undefined && character === '#') {
+            // Bash treats an embedded # as a filename byte; the parser treats it as
+            // a comment. Require quoting rather than inspect a truncated decoy.
+            if (word)
+                return unresolved();
+            break;
+        }
+        if (quote === undefined && /[ \t;&|]/u.test(character)) {
+            word = false;
+            continue;
+        }
+        if (character === '$') {
+            const name = /^[A-Za-z_][A-Za-z0-9_]*/u.exec(line.slice(index + 1))?.[0];
+            if (name === undefined) {
+                // Positional/special, ANSI-C/locale and substitution forms need a
+                // separately modeled runtime context, never an empty default value.
+                if (next !== undefined && (/[0-9*@#?$!\-{(]/u.test(next)
+                    || quote === undefined && /['"]/u.test(next)))
+                    return unresolved();
+            }
+            else {
+                const bound = value(name);
+                if (quote === undefined && /[*?[]/u.test(bound))
+                    return unresolved();
+                index += name.length;
+            }
+            word = true;
+            continue;
+        }
+        if (quote === undefined && (/[*?{}~]/u.test(character)
+            || character === '[' && (word || next !== undefined && !/[ \t]/u.test(next))
+            || /\s/u.test(character)))
+            return unresolved();
+        word = true;
+    }
+    if (quote !== undefined)
+        return unresolved();
+    // The installed parser's explicit split mode preserves actual unquoted
+    // argv selection, including empty words. Its default joins these words.
+    return shellQuote.parse(line, value, { splitUnquoted: true });
+}
 /** A finite source profile, not proof of arbitrary JavaScript behavior. */
 function nodeImports(content, boundEnvironment) {
     let root, globals, unreadBindings;
@@ -139054,50 +139135,46 @@ class SetupPublisherInventoryReviewAdapter {
         // source-bound callees must be present; dynamic program/ref construction is unresolved.
         if (active.has(program.unit.id) || active.size >= 16 || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, '')))
             return unresolved();
-        if (hasRuntimeOverride(context.environment))
+        if (hasRuntimeOverride(context.environment)
+            || Object.keys(context.environment).some(name => /^(?:IFS|BASHOPTS)$/iu.test(name)))
             return unresolved();
-        const actionPrefix = '__COPILOT_BOUND_ACTION_PATH__/';
-        const body = command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, actionPrefix);
-        if (body.includes('${{'))
+        // Compare independent synthetic directories instead of granting origin to
+        // a forgeable string prefix. The spaced directory also requires a quoted
+        // Action path unless an actual runtime-path witness is modeled separately.
+        const actionPrefixes = ['__COPILOT_BOUND_ACTION_PATH_LEFT__/', '__COPILOT BOUND ACTION PATH RIGHT__/'];
+        const bodies = actionPrefixes.map(prefix => command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, prefix).split(/\r?\n/u));
+        if (bodies.some(lines => lines.some(line => line.includes('${{'))))
             return unresolved();
         active.add(program.unit.id);
         let calls = 0;
-        for (const line of body.split(/\r?\n/u)) {
+        for (let line = 0; line < bodies[0].length; line++) {
             let tokens;
-            const environment = {};
-            for (const expansion of line.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/gu)) {
-                const name = expansion[1];
-                if (name === 'GITHUB_ACTION_PATH' && owner.unit.kind === 'composite-action') {
-                    environment[name] = actionPrefix.slice(0, -1);
-                    continue;
-                }
-                const value = context.environment[name];
-                if (typeof value !== 'string' || value.includes('${{'))
-                    return unresolved();
-                environment[name] = value;
-            }
             try {
-                tokens = shellQuote.parse(line, environment);
+                tokens = actionPrefixes.map((prefix, index) => shellTokens(bodies[index][line], context.environment, owner.unit.kind === 'composite-action' ? prefix.slice(0, -1) : undefined));
             }
             catch {
                 return unresolved();
             }
+            if (tokens[0].length !== tokens[1].length)
+                return unresolved();
             let words = [];
             const inspect = () => {
                 if (!words.length)
                     return;
-                const [executable, ...args] = words;
+                const [first, ...args] = words, executable = first.value;
+                if (first.actionPath)
+                    return unresolved();
                 if (['printf', 'echo', 'true', 'false', ':', 'test', '[', 'exit'].includes(executable)) {
                     words = [];
                     return;
                 }
-                if (!['node', 'bash', 'sh'].includes(executable) || !args.length || args[0].startsWith('-'))
+                if (!['node', 'bash', 'sh'].includes(executable) || !args.length || args[0].value.startsWith('-'))
                     return unresolved();
-                const relative = args[0], actionPath = relative.startsWith(actionPrefix);
+                const { value: relative, actionPath } = args[0];
                 if (actionPath && owner.unit.kind !== 'composite-action')
                     return unresolved();
                 const resolved = actionPath ? undefined : workspaceFile(context.workspace, relative.replace(/^\.\//u, ''));
-                const path = actionPath ? sibling(owner.unit.path, relative.slice(actionPrefix.length)) : resolved.path;
+                const path = actionPath ? sibling(owner.unit.path, relative) : resolved.path;
                 if (!safePath(path))
                     return unresolved();
                 const role = `program:${++calls}`;
@@ -139114,13 +139191,23 @@ class SetupPublisherInventoryReviewAdapter {
                     this.verifyShell(called, called.content, document, sources, child, owner, active, ownerWorkspace);
                 words = [];
             };
-            for (const token of tokens) {
-                if (typeof token === 'string')
-                    words.push(token);
-                else if (token !== null && typeof token === 'object' && 'comment' in token)
+            for (let index = 0; index < tokens[0].length; index++) {
+                const token = tokens[0][index], other = tokens[1][index];
+                if (typeof token === 'string') {
+                    if (typeof other !== 'string')
+                        return unresolved();
+                    const actionPath = token.startsWith(actionPrefixes[0]) && other.startsWith(actionPrefixes[1])
+                        && token.slice(actionPrefixes[0].length) === other.slice(actionPrefixes[1].length);
+                    if (!actionPath && token !== other)
+                        return unresolved();
+                    words.push({ value: actionPath ? token.slice(actionPrefixes[0].length) : token, actionPath });
+                }
+                else if (token !== null && typeof token === 'object' && 'comment' in token
+                    && other !== null && typeof other === 'object' && 'comment' in other)
                     break;
                 else if (token !== null && typeof token === 'object' && 'op' in token && typeof token.op === 'string'
-                    && [';', '&&', '||'].includes(token.op))
+                    && [';', '&&', '||'].includes(token.op) && other !== null && typeof other === 'object'
+                    && 'op' in other && other.op === token.op)
                     inspect();
                 else
                     return unresolved();

@@ -231,6 +231,10 @@ hash stay unresolved. Quote literal special filenames instead. Single-quoted or
 escaped dollar names, quoted bound spaces/wildcards and ordinary word-start
 comments remain supported. IFS/BASHOPTS overrides need a reviewed parsing
 context. Setup inspects source and never runs these scripts to approve them.
+Action paths also retain their actual origin: a literal filename cannot gain
+Action authority by matching an internal marker. Such a file needs its real
+workspace checkout binding. Quote Action paths; an unquoted directory may split
+at spaces and select another file unless a real runtime context proves otherwise.
 A workflow-level producer disposition currently treats every job as a potential
 writer. A non-writing sibling's freeform description cannot waive its lane;
 use a preserving shared root lane within this profile. Actual mixed-job support

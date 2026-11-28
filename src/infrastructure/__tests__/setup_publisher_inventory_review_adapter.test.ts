@@ -333,24 +333,73 @@ function bindRootEnvironment(f: ReturnType<typeof fixture>, values: Record<strin
 }
 
 /** Complete source graph with a reviewed decoy and an undeclared executable. */
-function shellSelectionFixture(command: string, reviewedPath: string, values: Record<string, string> = {}) {
+function shellSelectionFixture(command: string, reviewedPath: string, values: Record<string, string> = {}, workspace = false) {
   const action = 'runs:\n  using: composite\n  steps:\n    - run: bash "$GITHUB_ACTION_PATH/helper.sh" unreviewed\n      shell: bash\n';
-  const workflow = `on: push\nenv: ${JSON.stringify(values)}\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`;
+  const checkout = 'runs: {using: composite, steps: []}\n';
+  const workflow = `on: push\nenv: ${JSON.stringify(values)}\njobs:\n  inspect:\n    steps:\n`
+    + (workspace ? `      - uses: actions/checkout@${'b'.repeat(40)}\n        with: {ref: "${'1'.repeat(40)}"}\n` : '')
+    + `      - uses: owner/project/action@${'1'.repeat(40)}\n`;
   const f = fixture({ workflow, programs: [
     { id: 'action', path: 'action/action.yml', kind: 'composite-action', content: action },
     { id: 'inline', path: 'action/action.yml', kind: 'shell-program', content: action },
     { id: 'helper', path: 'action/helper.sh', kind: 'shell-program', content: command + '\n' },
-    { id: 'reviewed', path: 'action/' + reviewedPath, kind: 'node-entrypoint', content: 'module.exports = "REVIEWED";\n' },
-  ], edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' },
+    { id: 'reviewed', path: workspace ? reviewedPath : 'action/' + reviewedPath, kind: 'node-entrypoint', content: 'module.exports = "REVIEWED";\n' },
+    ...(workspace ? [{ id: 'checkout', path: 'fixture-checkout/action.yml', kind: 'composite-action' as const, content: checkout }] : []),
+  ], edges: [{ from: 'workflow-ci', to: 'action', role: `uses:inspect:${workspace ? 2 : 1}` },
+    ...(workspace ? [{ from: 'workflow-ci', to: 'checkout', role: 'uses:inspect:1' }] : []),
     { from: 'action', to: 'inline', role: 'run:composite:1' }, { from: 'inline', to: 'helper', role: 'program:1' },
     { from: 'helper', to: 'reviewed', role: 'program:1' }] });
   f.files.set('action/aunreviewed.js', 'console.log("UNREVIEWED_EXECUTED");\n');
+  if (workspace) f.files.delete('fixture-checkout/action.yml');
   const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
   f.observed.tree = f.document.destination.tree = tree;
   for (const unit of f.document.units) unit.tree = tree;
+  if (workspace) {
+    const checkoutTree = f.retain(new Map([['action.yml', checkout]]));
+    f.commits.set('b'.repeat(40), checkoutTree);
+    Object.assign(f.document.units.find(unit => unit.id === 'checkout')!, {
+      repository: 'actions/checkout', repositoryId: 71, commit: 'b'.repeat(40), tree: checkoutTree, path: 'action.yml',
+    });
+    const source = f.document.units.find(unit => unit.id === 'workflow-ci')!;
+    const anchor = { workflow: workflowPath, job: 'inspect', step: 1, input: 'with:ref', origin: 'literal' as const };
+    f.document.inputs.push({ id: publisherInventorySha256(anchor), ...anchor, sourceFingerprint: publisherInventorySha256({
+      kind: 'publisher-inventory-input-source', source: { repositoryId: source.repositoryId, commit: source.commit,
+        path: source.path, contentSha256: source.contentSha256 }, definition: '1'.repeat(40), effectiveEnvironment: values, callerInputs: {}, variables: {} }) });
+    const original = f.request.getMockImplementation()!;
+    f.request.mockImplementation(async (route, parameters) => {
+      if (parameters.owner !== 'actions' || parameters.repo !== 'checkout') return original(route, parameters);
+      if (route === 'GET /repos/{owner}/{repo}') return { data: { id: 71, full_name: 'actions/checkout' } };
+      return original(route, { ...parameters, owner: 'owner', repo: 'project' });
+    });
+  }
   bindRootEnvironment(f, values);
   return f;
 }
+
+it.each<{ name: string; command: string; path?: string; values?: Record<string, string>; workspace?: boolean; allowed: boolean }>([
+  { name: 'literal marker', command: 'node __COPILOT_BOUND_ACTION_PATH__/a.js', allowed: false },
+  { name: 'concatenated marker', command: 'node "__COPILOT_""BOUND_ACTION_PATH__/a.js"', allowed: false },
+  { name: 'bound literal marker', command: 'node "$TARGET/a.js"', values: { TARGET: '__COPILOT_BOUND_ACTION_PATH__' }, allowed: false },
+  { name: 'literal left-world name', command: 'node __COPILOT_BOUND_ACTION_PATH_LEFT__/a.js', allowed: false },
+  { name: 'literal right-world name', command: 'node "__COPILOT BOUND ACTION PATH RIGHT__/a.js"', allowed: false },
+  { name: 'genuine quoted environment path', command: 'node "$GITHUB_ACTION_PATH/a.js"', allowed: true },
+  { name: 'genuine quoted expression path', command: 'node "${{ github.action_path }}/a.js"', allowed: true },
+  { name: 'unquoted environment lacks a runtime path witness', command: 'node $GITHUB_ACTION_PATH/a.js', allowed: false },
+  { name: 'unquoted expression lacks a runtime path witness', command: 'node ${{ github.action_path }}/a.js', allowed: false },
+  { name: 'genuine path with marker-named subdirectory', command: 'node "$GITHUB_ACTION_PATH/__COPILOT_BOUND_ACTION_PATH__/a.js"', path: '__COPILOT_BOUND_ACTION_PATH__/a.js', allowed: true },
+  { name: 'genuine Action path with a bound checkout present', command: 'node "$GITHUB_ACTION_PATH/a.js"', path: 'action/a.js', workspace: true, allowed: true },
+  { name: 'literal marker with actual workspace binding', command: 'node __COPILOT_BOUND_ACTION_PATH__/a.js', path: '__COPILOT_BOUND_ACTION_PATH__/a.js', workspace: true, allowed: true },
+  { name: 'bound literal marker with actual workspace binding', command: 'node "$TARGET/a.js"', values: { TARGET: '__COPILOT_BOUND_ACTION_PATH__' }, path: '__COPILOT_BOUND_ACTION_PATH__/a.js', workspace: true, allowed: true },
+  { name: 'concatenated marker with actual workspace binding', command: 'node "__COPILOT_""BOUND_ACTION_PATH__/a.js"', path: '__COPILOT_BOUND_ACTION_PATH__/a.js', workspace: true, allowed: true },
+])('publisher-inventory-C27: review-ae3-origin preserves actual callee provenance, $name', async row => {
+  const f = shellSelectionFixture(row.command, row.path ?? 'a.js', row.values, row.workspace);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
 
 it.each<{ name: string; command: string; path: string; values?: Record<string, string>; allowed: boolean }>([
   { name: 'reported literal positional decoy', command: 'node "$GITHUB_ACTION_PATH/$1"', path: '$1', allowed: false },
