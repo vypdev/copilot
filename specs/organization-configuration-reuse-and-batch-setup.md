@@ -1996,6 +1996,27 @@ the containing workflow or action, including root actions and when that source i
 destination. They do not depend on a workspace checkout and cannot specify an
 `@ref` suffix. Ordinary `./` Action references retain their immutable-workspace
 requirement. Neither form permits substituting another repository or commit.
+Workspace resolution MUST follow checkout execution order for each actual file,
+including Action metadata, Node entrypoints/imported data and shell callees. The
+latest checkout covering that file supplies its repository, commit and relative
+path; a later parent checkout supersedes an earlier nested checkout. A bound
+metadata file does not accredit an entrypoint or dependency replaced by a nested
+checkout. Require a literal path, an immutable ref and enabled cleanup (omitted
+default or the provider's true forms); false, invalid and expression-valued
+cleanup/path inputs remain unresolved. Preserve unrelated nested checkouts and
+keep the owning Action's `github.action_path` distinct from the workspace source
+of a recursively called shell program. External immutable and `$/` Action code
+retain their own source origin. These checks do not execute a checkout. See the
+pinned [checkout inputs](https://github.com/actions/checkout/blob/fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/action.yml)
+and [existing-directory preparation](https://github.com/actions/checkout/blob/fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/src/git-directory-helper.ts).
+Registered local Node post actions MUST retain their metadata, post entrypoint
+and transitive file bindings after every later checkout in the same job. A post
+may run after a subsequent step fails, so a later restoration does not accredit
+an intervening replacement. Unrelated mounts and immutable external/`$/` post
+sources remain supported. Per-job binding state is shared with composite
+children and never another job. See the runner's
+[post registration](https://github.com/actions/runner/blob/main/src/Runner.Worker/ActionRunner.cs)
+and [stage-specific script loading](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/NodeScriptActionHandler.cs).
 Preparing identities MUST include the evidence-PR author, all associated commit
 authors/committers and every provider-recorded branch creator/publisher. Git
 commit declarations are not authenticated pusher evidence. Read the complete PR
@@ -2080,6 +2101,16 @@ complete caller input map. Composite shell children do not receive this implicit
 projection. Provider/runtime/state channels (`GITHUB_*`, `RUNNER_*`, `ACTIONS_*`,
 `STATE_*`) and removed `NODE_ICU_DATA` cannot be accredited by a same-named YAML
 claim; explicitly passed `GITHUB_TOKEN` remains a symbolic credential.
+Bound names alone MUST NOT accredit consumption of a symbolic credential. The
+current finite Node profile permits a discarded/void read or a simple private
+binding with no read references, preserving lexical shadowing. Consumed aliases,
+branches, exports, outputs, calls and unmodeled flows remain unresolved. An
+unread destructuring sibling cannot accredit a consumed sibling sharing the same
+declaration. No arbitrary authentication callee is trusted by its name, and no
+Secret value is fetched to resolve behavior. Actual authentication consumers
+need separately reviewed source/runtime support; unused-credential controls do
+not establish compatibility of the real producers. Independent semantic review
+does not replace this required source/input closure.
 
 Job/step and Node pre/post conditions MUST have a closed input profile. A pure
 parser extracts dependencies without evaluation, with fixed10,000-token/depth64
@@ -2175,8 +2206,8 @@ evaluated-pilot write attempts remain zero.
 ### Completed source-review corrections (#1007)
 
 The62 semantic inventory/recovery cases remain the acceptance floor; parameter
-variants do not create new case identities. The reviewed implementation adds295
-risk controls:33 indirect Node escape programs,11 unsafe native modules,14 valid
+variants do not create new case identities. The reviewed implementation adds349
+risk controls. The preceding295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
 closed programs, one inert download/code-construction oracle, four syntax bounds,
 one two-import source-order case, two actual job-input bindings,11 pure job-scope
 boundaries, one preparation-digest ordering case,57 preparation/commit/activity/
@@ -2218,6 +2249,25 @@ swapped-dependency rejection. Existing pure100% and reader95%lines/statements,
 CLI gates still apply; no profile, native compatibility or installation is
 qualified by deterministic controls.
 
+The additional54 complete-reader controls address the completed710 review:
+
+| Area | Controls | Risk and acceptance |
+|---|---:|---|
+| Workspace source and recursive ownership | 11 | Eight ordered/repeated/nested checkout cases retain decoy rejection and actual replacement acceptance; three recursive shell cases preserve workspace/external/self Action ownership. |
+| Checkout prerequisites | 12 | Six false/invalid cleanup forms and one dynamic path reject; five true cleanup forms remain supported. |
+| Symbolic Node credential consumption | 25 | Fourteen consumed/exported/unmodeled shapes and two destructuring-sibling cases reject; nine discarded/unread/lexical/literal cases preserve supported behavior. |
+| Deferred local post execution | 6 | Later root and transitive-import replacements reject, including a later restoration; unrelated, external and self-source post bindings remain supported. |
+| **Additional total** | **54** | All use the actual authenticated reader with complete source/input fixtures, no injected eligible verdict and no real workflow/model execution. |
+
+Retain before/after results against frozen assertions, including the original
+two destructuring failures found during correction. Two existing C49 malformed/
+missing-selector tests MUST reach both complete Variable collections before
+their target validation; correcting their missing shared-Variable response does
+not add two new acceptance identities. Positive foreign-writer C32/C55 controls
+intentionally exercise conflict precedence before closure and remain unchanged;
+the separate source-complete Node writer control covers closure. This budget
+does not claim real producer compatibility, human review or installation.
+
 Traceability: preparation and human operating boundary -> IR977-R02/C10-C21;
 Node/shell source closure -> IR977-R03/C27/C29; valid job scopes and actual Variable
 read disclosure, Node environment and condition bindings -> IR977-R03/C30;
@@ -2225,3 +2275,7 @@ pre/post conditions -> C28; inherited/job/reusable lane preservation -> C34;
 package manifest/lockfile and generated CLI ->
 IR977-R08. Provisioning and architecture describe the same actual read/trust
 boundary. The selected Action-published companion remains byte-identical.
+Ordered workspace and shell-owner controls map to IR977-R03/C27/C29; symbolic
+credential consumption maps to IR977-R03/C30; Variable target reachability maps
+to IR977-R03/C49; deferred post bindings map to IR977-R03/C28. Preserve the exact prior canonical history as an immutable
+evidence artifact before linking it from the existing bounded progress comment.

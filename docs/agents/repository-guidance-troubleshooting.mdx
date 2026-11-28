@@ -154,6 +154,15 @@ Resolve the displayed prerequisite before approving a new installation preview:
 | Incompatible producer | Prepare a separate reviewed migration; preserve intended regression workflows. |
 | Unresolved execution | Supply enforceable source/input closure or leave the workflow blocked. |
 
+For local programs, check the checkout order and actual file location: a later
+checkout may replace earlier Action metadata, entrypoints or imported data.
+Local post cleanup must retain its files after every later checkout, including
+imports: it may run after a later failure. Literal paths, immutable refs and enabled cleanup are required. For symbolic
+Node credentials, binding an environment name alone is insufficient: consumed
+values, selectors, outputs and unmodeled calls remain unresolved. An independent
+approval cannot bypass missing closure; real authentication consumers need
+separately reviewed support. Do not fetch Secret values to resolve these cases.
+
 The selected evidence link identifies what Setup tried to inspect; it does not
 prove that review succeeded. A retained installation PR link identifies an
 already known result and is displayed separately. Read the current reason first,

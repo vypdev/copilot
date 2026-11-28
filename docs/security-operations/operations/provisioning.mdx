@@ -216,6 +216,16 @@ Floating refs, mutable candidate checkouts, dynamic loading,
 unbound downloads, unsupported matrices and unresolved expressions stay blocked.
 Runtime environment overrides that can select other executable code, including
 `NODE_OPTIONS` preloads, also remain unresolved for Node and shell programs.
+Local Action and shell files follow checkout execution order. A later checkout
+can replace an earlier source, including a nested directory; metadata approval
+does not cover a replaced entrypoint or import. Supply literal workspace paths,
+immutable refs and enabled cleanup. Recursive shell calls retain the owning
+Action's path separately from their workspace source. External pinned and `$/`
+Action sources do not inherit a workspace checkout's identity.
+Local Node cleanup actions also retain their metadata, post program and imports
+after every later checkout: cleanup may run after a subsequent step fails.
+Replacing those files blocks review even if a still later step would restore
+them; an unrelated checkout does not invalidate their source.
 Publisher review reads repository Variables and organization Variables shared
 with that exact repository through authenticated GETs. The
 [repository-shared list](https://docs.github.com/en/rest/actions/variables#list-repository-organization-variables)
@@ -250,6 +260,13 @@ With `queue: max`, cancellation may be explicitly false or omitted using GitHub'
 false default. Cancellation true or unresolved dynamic values remain blocked.
 A symbolic credential is supported only where reviewed behavior is independent
 of its value; Secret-derived code or behavior selection remains unresolved.
+In the current finite Node profile, a credential read must be discarded, voided
+or assigned to a simple private binding that is never read. Branches, exports,
+outputs, consumed aliases and unmodeled calls block inspection, including an
+authentication call whose behavior has not been closed. An unused variable in
+a destructuring declaration cannot excuse a used sibling. These unused-input
+controls do not prove real authentication or producer compatibility; that support
+needs its own source/runtime review. Secret values are never fetched.
 The maintainer supplies semantic assurance about the bound programs; source
 inspection does not prove arbitrary program behavior.
 

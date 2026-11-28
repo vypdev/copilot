@@ -733,11 +733,28 @@ semantic review; this graph verifies file bindings, not arbitrary behavior.
 Local shadowed identifiers and inert code-like strings remain ordinary source.
 The finite profile is bounded at10,000 syntax nodes and depth64; it does not prove
 arbitrary JavaScript behavior. Shell callee edges similarly retain command order.
+Workspace bindings select the latest executed checkout covering each actual
+file, rather than the longest prefix or an assumed root checkout. Node imports
+and data retain the same physical workspace origin as their entrypoint; nested
+overlays cannot substitute a reviewed decoy. Literal paths, immutable refs and
+enabled cleanup are prerequisites. Recursive shell inspection keeps the owning
+Action path separate from the current workspace program. External pinned and
+`$/` sources retain their own origin across that recursion.
+Per-job registered local post-file bindings cover metadata, post entrypoints and
+imports. Each later checkout rechecks these files because post cleanup may run
+after any later step fails; a later restoration cannot cover an intervening
+replacement. The same per-job state reaches composite children and is reset for
+another job. Unrelated and immutable external/self-source posts remain valid.
 Global `process.env` reads require literal source-bound keys; aliases and ambient
 provider/runtime/state values stay unresolved. Node Action inputs project to
 `INPUT_*` with provided/default precedence and a manifest-bound empty string for
 declared inputs lacking a default; composite shell children have no implicit
-projection. A pure bounded condition parser closes job/step/pre/post dependencies
+projection. Symbolic Node credential
+reads additionally require discarded/void use or a simple private binding with
+no lexical read references; calls, consumed aliases, branches and exported/output
+values remain unresolved. Destructuring siblings cannot share unread authority.
+This finite boundary does not accredit real authentication consumers or replace
+their separate source/runtime review. A pure bounded condition parser closes job/step/pre/post dependencies
 without evaluating branches or fetching Secret values. Secret-derived selectors
 stay blocked, including supported job-env-to-step conditions; inert strings and
 bound non-secret contexts remain valid. Serialized-producer validation follows

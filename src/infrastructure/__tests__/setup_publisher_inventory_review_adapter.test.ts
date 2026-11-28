@@ -332,6 +332,79 @@ function bindRootEnvironment(f: ReturnType<typeof fixture>, values: Record<strin
   f.seal();
 }
 
+function symbolicNodeFixture(program: string, definition: string, channel: 'env' | 'input' = 'env') {
+  const values = channel === 'env' ? { TOKEN: definition } : {};
+  const workflow = `on: push\nenv: ${JSON.stringify(values)}\njobs:\n  inspect:\n    steps:\n`
+    + `      - uses: owner/project/action@${'1'.repeat(40)}\n`
+    + (channel === 'input' ? `        with: ${JSON.stringify({ token: definition })}\n` : '');
+  const f = fixture({ workflow, programs: [
+    { id: 'action', path: 'action/action.yml', kind: 'action',
+      content: 'inputs:\n  token:\n    description: Credential\nruns:\n  using: node24\n  main: main.js\n' },
+    { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: program },
+  ], edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' }] });
+  if (channel === 'env') bindRootEnvironment(f, values);
+  else {
+    const source = f.document.units.find(unit => unit.id === 'workflow-ci')!;
+    const anchor = { workflow: workflowPath, job: 'inspect', step: 1, input: 'with:token', origin: 'symbolic-secret' as const };
+    f.document.inputs.push({ id: publisherInventorySha256(anchor), ...anchor, sourceFingerprint: publisherInventorySha256({
+      kind: 'publisher-inventory-input-source', source: { repositoryId: source.repositoryId, commit: source.commit,
+        path: source.path, contentSha256: source.contentSha256 }, definition, effectiveEnvironment: {}, callerInputs: {}, variables: {} }) });
+    f.seal();
+  }
+  return f;
+}
+
+it.each([
+  { name: 'direct branch', program: 'if (process.env.TOKEN) module.exports = "selected";', allowed: false },
+  { name: 'alias branch', program: 'const token = process.env.TOKEN; if (token) module.exports = "selected";', allowed: false },
+  { name: 'captured alias', program: 'const token = process.env.TOKEN; const choose = () => token; module.exports = choose();', allowed: false },
+  { name: 'function selector', program: 'const choose = token => token ? "a" : "b"; module.exports = choose(process.env.TOKEN);', allowed: false },
+  { name: 'raw output', program: 'console.log(process.env.TOKEN);', allowed: false },
+  { name: 'exported output', program: 'module.exports = process.env.TOKEN;', allowed: false },
+  { name: 'ESM exported binding', program: 'export const token = process.env.TOKEN;', allowed: false },
+  { name: 'object output', program: 'module.exports = { token: process.env.TOKEN };', allowed: false },
+  { name: 'template output', program: 'module.exports = `prefix${process.env.TOKEN}`;', allowed: false },
+  { name: 'unmodeled credential call', program: 'authenticate(process.env.TOKEN);', allowed: false },
+  { name: 'computed key read used for output', program: 'module.exports = process.env["TOKEN"];', allowed: false },
+  { name: 'logical selector', program: 'module.exports = process.env.TOKEN && "selected";', allowed: false },
+  { name: 'mutable alias selector', program: 'let token = process.env.TOKEN; if (token) module.exports = "selected";', allowed: false },
+  { name: 'discarded read', program: 'process.env.TOKEN; module.exports = "public";', allowed: true },
+  { name: 'void read', program: 'void process.env.TOKEN; module.exports = "public";', allowed: true },
+  { name: 'unread constant', program: 'const credential = process.env.TOKEN; module.exports = "public";', allowed: true },
+  { name: 'unread mutable local', program: 'let token = process.env.TOKEN; module.exports = "public";', allowed: true },
+  { name: 'shadowed local name', program: 'const token = process.env.TOKEN; function echo(token) { return token; } module.exports = echo("public");', allowed: true },
+  { name: 'inert source spelling', program: 'const text = "process.env.TOKEN"; module.exports = "public";', allowed: true },
+  { name: 'source-bound literal selector', definition: 'literal', program: 'if (process.env.TOKEN) module.exports = "public";', allowed: true },
+  { name: 'inert Secret-like literal selector', definition: 'secrets.PAT', program: 'if (process.env.TOKEN) module.exports = "public";', allowed: true },
+  { name: 'projected input selector', channel: 'input', program: 'if (process.env.INPUT_TOKEN) module.exports = "selected";', allowed: false },
+  { name: 'projected input discarded read', channel: 'input', program: 'const unused = process.env.INPUT_TOKEN; module.exports = "public";', allowed: true },
+] as const)('publisher-inventory-C30: symbolic Node credential flow remains closed: $name', async row => {
+  const definition = ('definition' in row ? row.definition : undefined) ?? '${{ secrets.PAT }}';
+  const channel = ('channel' in row ? row.channel : undefined) ?? 'env';
+  const f = symbolicNodeFixture(row.program, definition, channel);
+  if (row.allowed) {
+    await expect(f.inspect()).resolves.toHaveProperty('approvals');
+    for (const credential of ['controlled-first-credential', 'controlled-second-credential']) {
+      const value = definition.includes('${{') ? credential : definition;
+      const state = { module: { exports: undefined as unknown }, process: { env: { TOKEN: value, INPUT_TOKEN: value } } };
+      runInNewContext(row.program, state); expect(state.module.exports).toBe('public');
+      expect(JSON.stringify(f.document)).not.toContain(credential);
+    }
+  } else {
+    await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET ') && !route.includes('/secrets'))).toBe(true);
+});
+it.each([
+  'const [unused, selected] = process.env.TOKEN; module.exports = selected;',
+  'const { length: unused, 0: selected } = process.env.TOKEN; module.exports = selected;',
+])('publisher-inventory-C30: symbolic Node destructuring cannot hide a consumed binding: %s', async program => {
+  const f = symbolicNodeFixture(program, '${{ secrets.PAT }}');
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+
 it.each([
   'module.exports = process.env.GITHUB_EVENT_NAME;',
   'module.exports = process.env["MODE"];',
@@ -921,10 +994,14 @@ it.each([
   const f = fixture({ workflow });
   if (workflow.includes('vars.MODE')) {
     const original = f.request.getMockImplementation()!;
-    f.request.mockImplementation((route, p) => route.endsWith('/actions/variables')
+    f.request.mockImplementation((route, p) => route.endsWith('/actions/organization-variables') || route.endsWith('/actions/variables')
       ? Promise.resolve({ data: { total_count: 0, variables: [] } }) : original(route, p));
   }
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  if (workflow.includes('vars.MODE')) {
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/organization-variables'))).toBe(true);
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/variables'))).toBe(true);
+  }
   expect(f.request.mock.calls.some(([r]) => r.endsWith('/reviews'))).toBe(false);
 });
 it.each(['node20', 'node24'])('publisher-inventory-C28: complete %s pre/main/post source bindings are inspected', async using => {
@@ -1159,6 +1236,197 @@ it('publisher-inventory-C28: missing pre and post bindings reject a main-only JS
     await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   }
 });
+function orderedWorkspaceFixture(options: {
+  checkouts: readonly { ref: string; path?: string; clean?: boolean | string }[];
+  mode?: 'action' | 'shell' | 'import';
+  binding?: 'base' | 'replacement';
+  localDirectory?: string;
+  replacementActionAtRoot?: boolean;
+  recursiveOwner?: 'workspace' | 'external' | 'self';
+  localSource?: 'external' | 'self';
+  post?: boolean;
+  postImport?: boolean;
+  afterCheckout?: { ref: string; path?: string };
+  restoreCheckout?: boolean;
+}) {
+  const baseRef = '1'.repeat(40), replacement = '4'.repeat(40), checkoutRef = '9'.repeat(40);
+  const mode = options.mode ?? 'action', localDirectory = options.localDirectory ?? 'local';
+  const checkoutManifest = 'runs:\n  using: node24\n  main: main.js\n';
+  const recursive = options.recursiveOwner !== undefined;
+  const localManifest = recursive ? 'runs:\n  using: composite\n  steps:\n    - run: bash vendor/script.sh\n      shell: bash\n'
+    : checkoutManifest + (options.post ? '  post: post.js\n' : '');
+  const script = 'node "$GITHUB_ACTION_PATH/helper.js"\n';
+  const localSource = options.recursiveOwner ?? options.localSource;
+  const laterCheckouts = [...(options.afterCheckout ? [options.afterCheckout] : []),
+    ...(options.restoreCheckout ? [{ ref: baseRef }] : [])];
+  const localReference = localSource === 'external' ? `owner/project/${localDirectory}@${baseRef}`
+    : localSource === 'self' ? `$/${localDirectory}` : `./${localDirectory}`;
+  const workflow = 'on: push\njobs:\n  inspect:\n    steps:\n' + options.checkouts.map(value =>
+    `      - uses: actions/checkout@${checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('')
+    + (mode === 'shell' ? '      - run: bash vendor/script.sh\n' : `      - uses: ${localReference}\n`)
+    + laterCheckouts.map(value => `      - uses: actions/checkout@${checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('');
+  const programs: { id: string; path: string; kind: SetupPublisherInventoryUnitKind; content: string }[] = [
+    { id: 'checkout', path: '.fixture-checkout/action.yml', kind: 'action', content: checkoutManifest },
+    { id: 'checkout-main', path: '.fixture-checkout/main.js', kind: 'node-entrypoint', content: 'console.log("checkout source fixture");\n' },
+    ...(mode === 'shell' ? [
+      { id: 'inline', path: workflowPath, kind: 'shell-program' as const, content: workflow },
+      { id: 'script', path: 'vendor/script.sh', kind: 'shell-program' as const, content: 'printf BASE_DECOY\n' },
+    ] : recursive ? [
+      { id: 'local', path: `${localDirectory}/action.yml`, kind: 'composite-action' as const, content: localManifest },
+      { id: 'inline-local', path: `${localDirectory}/action.yml`, kind: 'shell-program' as const, content: localManifest },
+      { id: 'script', path: 'script.sh', kind: 'shell-program' as const, content: script },
+      { id: 'helper', path: `${localDirectory}/helper.js`, kind: 'node-entrypoint' as const, content: 'console.log("BOUND_ACTION_HELPER");\n' },
+    ] : [
+      { id: 'local', path: `${localDirectory}/action.yml`, kind: 'action' as const, content: localManifest },
+      { id: 'local-main', path: `${localDirectory}/main.js`, kind: 'node-entrypoint' as const,
+        content: mode === 'import' ? "require('./nested/helper.js');\n" : 'console.log("BASE");\n' },
+      ...(options.post ? [{ id: 'local-post', path: `${localDirectory}/post.js`, kind: 'node-entrypoint' as const,
+        content: options.postImport ? "require('./nested/helper.js');\n" : 'console.log("BOUND_POST");\n' }] : []),
+      ...(mode === 'import' || options.postImport ? [{ id: 'helper', path: `${localDirectory}/nested/helper.js`, kind: 'node-entrypoint' as const,
+        content: 'console.log("BASE_DECOY");\n' }] : []),
+    ]),
+  ];
+  const finalStep = options.checkouts.length + 1;
+  const edges = [
+    ...options.checkouts.map((_, index) => ({ from: 'workflow-ci', to: 'checkout', role: `uses:inspect:${index + 1}` })),
+    { from: 'checkout', to: 'checkout-main', role: 'main' },
+    ...laterCheckouts.map((_, index) => ({ from: 'workflow-ci', to: 'checkout', role: `uses:inspect:${finalStep + index + 1}` })),
+    ...(mode === 'shell' ? [{ from: 'workflow-ci', to: 'inline', role: `run:inspect:${finalStep}` },
+      { from: 'inline', to: 'script', role: 'program:1' }]
+      : recursive ? [{ from: 'workflow-ci', to: 'local', role: `uses:inspect:${finalStep}` },
+        { from: 'local', to: 'inline-local', role: 'run:composite:1' },
+        { from: 'inline-local', to: 'script', role: 'program:1' },
+        { from: 'script', to: 'helper', role: 'program:1' }]
+        : [{ from: 'workflow-ci', to: 'local', role: `uses:inspect:${finalStep}` },
+        { from: 'local', to: 'local-main', role: 'main' },
+        ...(options.post ? [{ from: 'local', to: 'local-post', role: 'post' }] : []),
+        ...(options.postImport ? [{ from: 'local-post', to: 'helper', role: 'import:1' }] : []),
+        ...(mode === 'import' ? [{ from: 'local-main', to: 'helper', role: 'import:1' }] : [])]),
+  ];
+  const f = fixture({ workflow, programs, edges });
+  const checkoutTree = f.retain(new Map([['action.yml', checkoutManifest], ['main.js', programs[1].content]]));
+  f.commits.set(checkoutRef, checkoutTree);
+  for (const unit of f.document.units.filter(unit => unit.id === 'checkout' || unit.id === 'checkout-main')) {
+    unit.path = unit.id === 'checkout' ? 'action.yml' : 'main.js';
+    unit.repository = 'actions/checkout'; unit.repositoryId = 71; unit.commit = checkoutRef; unit.tree = checkoutTree;
+  }
+  const replacementFiles = new Map(f.files);
+  replacementFiles.set(`${localDirectory}/main.js`, 'console.log("REPLACEMENT");\n');
+  replacementFiles.set('action.yml', checkoutManifest);
+  replacementFiles.set('main.js', 'console.log("REPLACEMENT");\n');
+  replacementFiles.set('script.sh', recursive ? script : 'printf REPLACEMENT\n');
+  replacementFiles.set('helper.js', 'console.log("UNREVIEWED_REPLACEMENT");\n');
+  const replacementTree = f.retain(replacementFiles); f.commits.set(replacement, replacementTree);
+  if (recursive) {
+    const unit = f.document.units.find(unit => unit.id === 'script')!;
+    unit.commit = replacement; unit.tree = replacementTree;
+  }
+  if (options.binding === 'replacement') {
+    for (const unit of f.document.units.filter(unit => mode === 'shell' ? unit.id === 'script' : ['local', 'local-main'].includes(unit.id))) {
+      if (mode === 'shell') unit.path = 'script.sh';
+      else if (options.replacementActionAtRoot) unit.path = unit.path.slice(localDirectory.length + 1);
+      const content = replacementFiles.get(unit.path)!;
+      unit.commit = replacement; unit.tree = replacementTree; unit.blob = blob(content); unit.contentSha256 = hash(content);
+    }
+  }
+  const source = f.document.units.find(unit => unit.id === 'workflow-ci')!;
+  [...options.checkouts.map((values, index) => ({ values, step: index + 1 })),
+    ...laterCheckouts.map((values, index) => ({ values, step: finalStep + index + 1 }))].forEach(({ values, step }) => Object.entries(values).forEach(([name, definition]) => {
+    const anchor = { workflow: workflowPath, job: 'inspect', step, input: `with:${name}`, origin: 'literal' as const };
+    f.document.inputs.push({ id: publisherInventorySha256(anchor), ...anchor, sourceFingerprint: publisherInventorySha256({
+      kind: 'publisher-inventory-input-source', source: { repositoryId: source.repositoryId, commit: source.commit,
+        path: source.path, contentSha256: source.contentSha256 }, definition, effectiveEnvironment: {}, callerInputs: {}, variables: {} }) });
+  }));
+  const original = f.request.getMockImplementation()!;
+  f.request.mockImplementation(async (route, parameters) => {
+    if (parameters.owner !== 'actions' || parameters.repo !== 'checkout') return original(route, parameters);
+    if (route === 'GET /repos/{owner}/{repo}') return { data: { id: 71, full_name: 'actions/checkout' } };
+    return original(route, { ...parameters, owner: 'owner', repo: 'project' });
+  });
+  f.seal();
+  return { ...f, baseRef, replacement };
+}
+
+it('publisher-inventory-C29: a later root checkout cannot execute an older reviewed local action', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40) }] });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: expect.stringMatching(/^(?:binding-mismatch|unresolved-closure)$/u) });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C29: a later root checkout binds the replacement action source', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40) }], binding: 'replacement' });
+  await expect(f.inspect()).resolves.toHaveProperty('approvals');
+});
+it('publisher-inventory-C29: a nested shell checkout cannot execute a reviewed root decoy', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'vendor' }], mode: 'shell' });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C29: a nested shell checkout binds its own relative program', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'vendor' }],
+    mode: 'shell', binding: 'replacement' });
+  await expect(f.inspect()).resolves.toHaveProperty('approvals');
+});
+it('publisher-inventory-C27: a nested checkout cannot replace an otherwise bound local Node dependency', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'local/nested' }], mode: 'import' });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C29: an unrelated nested checkout preserves the bound root action', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'other' }] });
+  await expect(f.inspect()).resolves.toHaveProperty('approvals');
+});
+it('publisher-inventory-C29: a later parent checkout removes an earlier nested action binding', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'vendor' },
+    { ref: '1'.repeat(40) }], localDirectory: 'vendor', binding: 'replacement', replacementActionAtRoot: true });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: expect.stringMatching(/^(?:binding-mismatch|unresolved-closure)$/u) });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C29: a later parent checkout binds the restored root action', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'vendor' },
+    { ref: '1'.repeat(40) }], localDirectory: 'vendor' });
+  await expect(f.inspect()).resolves.toHaveProperty('approvals');
+});
+it.each(['workspace', 'external', 'self'] as const)(
+  'publisher-inventory-C27: a recursive shell retains the %s Action owner path separately from its workspace program', async recursiveOwner => {
+    const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: 'vendor' }], recursiveOwner });
+    await expect(f.inspect()).resolves.toHaveProperty('approvals');
+  });
+it.each([false, 'false', 'False', 'FALSE', ' false ', 'invalid'])(
+  'publisher-inventory-C29: workspace replacement cannot claim cleanup for clean=%p', async clean => {
+    const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), clean }], binding: 'replacement' });
+    await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  });
+it.each([true, 'true', 'True', 'TRUE', ' True '])(
+  'publisher-inventory-C29: workspace replacement retains supported true cleanup input %p', async clean => {
+    const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), clean }], binding: 'replacement' });
+    await expect(f.inspect()).resolves.toHaveProperty('approvals');
+  });
+it('publisher-inventory-C29: a checkout expression cannot be interpreted as a literal workspace path', async () => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }, { ref: '4'.repeat(40), path: '${{ github.repository }}' }] });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it.each([
+  { name: 'later root replaces local metadata and post source', path: undefined, allowed: false },
+  { name: 'later restoration cannot cover an intervening post replacement', path: undefined, restore: true, allowed: false },
+  { name: 'later nested checkout replaces a post dependency', path: 'local/nested', postImport: true, allowed: false },
+  { name: 'unrelated later checkout preserves local post source', path: 'other', allowed: true },
+  { name: 'external immutable post retains its source', path: undefined, localSource: 'external', allowed: true },
+  { name: 'self-source post retains its source', path: undefined, localSource: 'self', allowed: true },
+] as const)('publisher-inventory-C28: deferred post workspace remains bound: $name', async row => {
+  const f = orderedWorkspaceFixture({ checkouts: [{ ref: '1'.repeat(40) }], post: true,
+    postImport: 'postImport' in row && row.postImport,
+    localSource: 'localSource' in row ? row.localSource : undefined,
+    restoreCheckout: 'restore' in row && row.restore,
+    afterCheckout: { ref: '4'.repeat(40), ...(row.path ? { path: row.path } : {}) } });
+  if (row.allowed) await expect(f.inspect()).resolves.toHaveProperty('approvals');
+  else {
+    await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+});
+
 it('publisher-inventory-C29: an actual checkout call without a literal immutable ref cannot authorize local execution', async () => {
   for (const ref of ['', '        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n']) {
     const action = 'name: Checkout fixture\nruns:\n  using: node24\n  main: main.js\n';

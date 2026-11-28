@@ -138239,6 +138239,19 @@ const unavailable = () => { throw new setup_publisher_inventory_review_1.SetupPu
 const mismatch = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('binding-mismatch'); };
 const safePath = (v) => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}\p{Cf}]/u.test(v)
     && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
+/** A later parent checkout also replaces earlier nested checkouts. */
+const workspaceFile = (workspace, file) => {
+    if (!safePath(file))
+        return unresolved();
+    const source = [...workspace].reverse().find(value => value.prefix === ''
+        || file === value.prefix || file.startsWith(value.prefix + '/'));
+    if (!source)
+        return unresolved();
+    const path = source.prefix ? file.slice(source.prefix.length + 1) : file;
+    if (!safePath(path))
+        return unresolved();
+    return { source, path };
+};
 const sibling = (file, relative) => {
     if (!relative || relative.startsWith('/') || /[\\\p{Cc}\p{Cf}]/u.test(relative))
         return unresolved();
@@ -138293,7 +138306,7 @@ const hasRuntimeOverride = (values) => Object.keys(values)
     .some(key => /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|SHELLOPTS|GITHUB_ACTION_PATH|LD_.*|DYLD_.*)$/iu.test(key));
 /** A finite source profile, not proof of arbitrary JavaScript behavior. */
 function nodeImports(content, boundEnvironment) {
-    let root, globals;
+    let root, globals, unreadBindings;
     try {
         root = (0, acorn_1.parse)(content, { ecmaVersion: 'latest', sourceType: 'module',
             ranges: true, allowHashBang: true, allowReturnOutsideFunction: true });
@@ -138301,6 +138314,10 @@ function nodeImports(content, boundEnvironment) {
         if (!scopes.globalScope)
             return unresolved();
         globals = new Set(scopes.globalScope.through.map(reference => reference.identifier));
+        unreadBindings = new Set(scopes.scopes.flatMap(scope => scope.variables)
+            .filter(variable => variable.defs.length === 1 && !variable.references.some(reference => reference.isRead()))
+            .flatMap(variable => variable.defs.filter(definition => definition.type === 'Variable'
+            && definition.node.id.type === 'Identifier').map(definition => definition.node)));
     }
     catch {
         return unresolved();
@@ -138344,6 +138361,7 @@ function nodeImports(content, boundEnvironment) {
         return false;
     };
     const module = Array.isArray(root.body) && root.body.some(value => /^(?:Import|Export)/u.test(String((0, setup_batch_github_read_adapter_1.batchObject)(value)?.type)));
+    const parents = new Map();
     const imports = new Map(), pending = [
         { node: root, depth: 0, strict: module || strictBody(root), thisSafe: true },
     ];
@@ -138377,6 +138395,19 @@ function nodeImports(content, boundEnvironment) {
                 if (parent?.type !== 'MemberExpression' || parent.object !== node
                     || !boundEnvironment.has(memberName(parent)))
                     return unresolved();
+                const definition = boundEnvironment.get(memberName(parent));
+                if (typeof definition === 'string' && /\$\{\{\s*secrets\b/iu.test(definition)) {
+                    // A symbolic source does not bind its value. Only a discarded read
+                    // or an unread private binding proves independence in this finite
+                    // profile; calls, aliases, exports and other consumers stay open.
+                    const use = parents.get(parent), declaration = use && parents.get(use);
+                    const discarded = use?.type === 'ExpressionStatement' && use.expression === parent
+                        || use?.type === 'UnaryExpression' && use.operator === 'void' && use.argument === parent;
+                    const unread = use?.type === 'VariableDeclarator' && use.init === parent && unreadBindings.has(use)
+                        && declaration?.type === 'VariableDeclaration' && !String(parents.get(declaration)?.type).startsWith('Export');
+                    if (!discarded && !unread)
+                        return unresolved();
+                }
             }
         }
         if (node.type === 'Property' || node.type === 'MethodDefinition' || node.type === 'PropertyDefinition') {
@@ -138403,6 +138434,7 @@ function nodeImports(content, boundEnvironment) {
             for (const item of Array.isArray(value) ? value : [value]) {
                 const child = (0, setup_batch_github_read_adapter_1.batchObject)(item);
                 if (child && typeof child.type === 'string') {
+                    parents.set(child, node);
                     const body = (0, setup_batch_github_read_adapter_1.batchObject)(child.body), functionScope = ['FunctionDeclaration', 'FunctionExpression'].includes(String(child.type));
                     const childStrict = strict || child.type === 'ClassBody' || functionScope && !!body && strictBody(body);
                     pending.push({ node: child, parent: node, depth: depth + 1, strict: childStrict,
@@ -138829,12 +138861,12 @@ class SetupPublisherInventoryReviewAdapter {
                         }
                         const program = sourceFor(source, `run:${job}:${index + 1}`, u => u.kind === 'shell-program' && u.repositoryId === source.unit.repositoryId
                             && u.commit === source.unit.commit && u.path === source.unit.path && u.blob === source.unit.blob);
-                        this.verifyShell(program, step.run, document, sources, current, source, new Set());
+                        this.verifyShell(program, step.run, document, sources, current, source, new Set(), current.sourceWorkspace);
                     }
                     else if (typeof step.uses === 'string') {
                         const role = `uses:${job}:${index + 1}`;
                         const called = sourceFor(source, role, u => ['action', 'composite-action'].includes(u.kind));
-                        this.assertUses(step.uses, source, called, current, false);
+                        const sourceWorkspace = this.assertUses(step.uses, source, called, current, false);
                         const action = this.yaml(called.content), defaults = scope(action.inputs), provided = scope(step.with), resolved = {};
                         for (const [name, raw] of Object.entries(defaults)) {
                             const input = (0, setup_batch_github_read_adapter_1.batchObject)(raw);
@@ -138845,7 +138877,8 @@ class SetupPublisherInventoryReviewAdapter {
                                 resolved[name] = input.default;
                         }
                         observe(called, current, job, index + 1, 'with', resolved, 'default');
-                        await metadata(called, { ...current, inputs: { ...resolved, ...provided }, route: `${parent.route}/${source.unit.id}/${role}` }, depth + 1);
+                        await metadata(called, { ...current, inputs: { ...resolved, ...provided },
+                            sourceWorkspace, route: `${parent.route}/${source.unit.id}/${role}` }, depth + 1);
                         if (/^actions\/checkout@[a-f0-9]{40}$/u.test(step.uses))
                             this.checkout(step, current, target);
                     }
@@ -138870,14 +138903,15 @@ class SetupPublisherInventoryReviewAdapter {
                     // they must not reuse one unexpanded set of input fingerprints.
                     if (job.strategy !== undefined)
                         return unresolved();
-                    const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [] };
+                    const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
                     observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
                     condition(job.if, local);
                     if (typeof job.uses === 'string') {
                         const role = `uses:${name}`, called = sourceFor(source, role, u => u.kind === 'reusable-workflow');
                         this.assertUses(job.uses, source, called, local, true);
                         observe(source, local, name, 0, 'with', scope(job.with), 'literal');
-                        await metadata(called, { ...local, inputs: scope(job.with), route: `${context.route}/${source.unit.id}/${role}` }, depth + 1);
+                        await metadata(called, { ...local, inputs: scope(job.with), sourceWorkspace: undefined,
+                            route: `${context.route}/${source.unit.id}/${role}` }, depth + 1);
                     }
                     else if (Array.isArray(job.steps)) {
                         await steps(job.steps, name, local);
@@ -138918,7 +138952,10 @@ class SetupPublisherInventoryReviewAdapter {
                         const expected = sibling(source.unit.path, file.replace(/^\.\//u, ''));
                         const program = sourceFor(source, role, u => u.kind === 'node-entrypoint' && u.repositoryId === source.unit.repositoryId
                             && u.commit === source.unit.commit && u.path === expected);
-                        this.verifyNode(program, document, sources, nodeContext, new Set());
+                        const execution = role === 'post' ? { ...nodeContext, post: true } : nodeContext;
+                        if (role === 'post')
+                            this.assertWorkspaceFile(source.unit, execution);
+                        this.verifyNode(program, document, sources, execution, new Set());
                     }
                 }
                 else
@@ -138944,7 +138981,7 @@ class SetupPublisherInventoryReviewAdapter {
                     }) };
                 inputs.set(record.id, record);
             }
-            await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [] }, 0);
+            await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [], postFiles: [] }, 0);
         }
         const expected = [...inputs.values()].sort((a, b) => order(a.id, b.id));
         if ((0, setup_publisher_inventory_review_policy_1.canonicalPublisherInventoryJson)(expected) !== (0, setup_publisher_inventory_review_policy_1.canonicalPublisherInventoryJson)(document.inputs))
@@ -138954,6 +138991,7 @@ class SetupPublisherInventoryReviewAdapter {
         if (value.includes('${{'))
             return unresolved();
         let repository, commit, path;
+        let sourceWorkspace;
         if (value.startsWith('$/')) {
             path = value.slice(2);
             if ((path !== '' && !safePath(path)) || path.includes('@'))
@@ -138970,13 +139008,14 @@ class SetupPublisherInventoryReviewAdapter {
                 path = value.slice(2);
             }
             else {
-                const relative = value.slice(2), checkout = [...context.workspace].sort((a, b) => b.prefix.length - a.prefix.length)
-                    .find(w => w.prefix === '' || relative === w.prefix || relative.startsWith(w.prefix + '/'));
-                if (!checkout)
-                    return unresolved();
-                repository = checkout.repository;
-                commit = checkout.commit;
-                path = checkout.prefix ? relative.slice(checkout.prefix.length + 1) : relative;
+                const relative = value.slice(2), name = called.unit.path.endsWith('.yaml') ? 'action.yaml' : 'action.yml';
+                const resolved = workspaceFile(context.workspace, relative ? relative + '/' + name : name);
+                sourceWorkspace = resolved.source;
+                repository = resolved.source.repository;
+                commit = resolved.source.commit;
+                path = node_path_1.posix.dirname(resolved.path);
+                if (path === '.')
+                    path = '';
             }
         }
         else {
@@ -138991,19 +139030,26 @@ class SetupPublisherInventoryReviewAdapter {
             return mismatch();
         if (reusable ? path !== called.unit.path : ![path ? path + '/action.yml' : 'action.yml', path ? path + '/action.yaml' : 'action.yaml'].includes(called.unit.path))
             return mismatch();
+        return sourceWorkspace;
     }
     checkout(step, context, target) {
         const values = scope(step.with), ref = values.ref;
         const repository = values.repository === undefined || values.repository === '${{ github.repository }}'
             ? `${target.owner}/${target.name}` : values.repository;
         const prefix = values.path === undefined ? '' : values.path;
+        const clean = values.clean === undefined || values.clean === true
+            || typeof values.clean === 'string' && ['true', 'True', 'TRUE'].includes(values.clean.trim());
         if (!(0, setup_batch_github_read_adapter_1.batchSha)(ref) || typeof repository !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)
-            || typeof prefix !== 'string' || prefix !== '' && !safePath(prefix) || step.if !== undefined
-            || values.clean === false || values.clean === 'false' || values['sparse-checkout'] !== undefined)
+            || typeof prefix !== 'string' || prefix !== '' && !safePath(prefix) || prefix.includes('${{') || step.if !== undefined
+            || !clean || values['sparse-checkout'] !== undefined)
             return unresolved();
         context.workspace.push({ repositoryId: target.id, repository, commit: ref, prefix });
+        // Registered local post actions can run after any later step fails. Every
+        // later checkout must preserve their metadata and transitive file bindings.
+        for (const binding of context.postFiles)
+            this.assertWorkspaceFile(binding.unit, { ...context, sourceWorkspace: binding.origin, post: false });
     }
-    verifyShell(program, command, document, sources, context, owner, active) {
+    verifyShell(program, command, document, sources, context, owner, active, ownerWorkspace) {
         // Literal bodies are reviewed programs, never executed by inspection. Their
         // source-bound callees must be present; dynamic program/ref construction is unresolved.
         if (active.has(program.unit.id) || active.size >= 16 || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, '')))
@@ -139050,20 +139096,22 @@ class SetupPublisherInventoryReviewAdapter {
                 const relative = args[0], actionPath = relative.startsWith(actionPrefix);
                 if (actionPath && owner.unit.kind !== 'composite-action')
                     return unresolved();
-                const checkout = [...context.workspace].reverse().find(w => w.prefix === '');
-                const path = actionPath ? sibling(owner.unit.path, relative.slice(actionPrefix.length)) : relative.replace(/^\.\//u, '');
-                if (!safePath(path) || !actionPath && !checkout)
+                const resolved = actionPath ? undefined : workspaceFile(context.workspace, relative.replace(/^\.\//u, ''));
+                const path = actionPath ? sibling(owner.unit.path, relative.slice(actionPrefix.length)) : resolved.path;
+                if (!safePath(path))
                     return unresolved();
                 const role = `program:${++calls}`;
                 const edge = document.edges.filter(e => e.from === program.unit.id && e.role === role);
-                const called = edge.length === 1 ? sources.get(edge[0].to) : undefined, expected = actionPath ? owner.unit : checkout;
+                const called = edge.length === 1 ? sources.get(edge[0].to) : undefined, expected = actionPath ? owner.unit : resolved.source;
                 if (!called || called.unit.path !== path || called.unit.repository.toLowerCase() !== expected.repository.toLowerCase()
                     || called.unit.commit !== expected.commit || called.unit.kind !== (executable === 'node' ? 'node-entrypoint' : 'shell-program'))
                     return unresolved();
+                const child = { ...context, sourceWorkspace: actionPath ? ownerWorkspace : resolved.source };
+                this.assertWorkspaceFile(called.unit, child);
                 if (executable === 'node')
-                    this.verifyNode(called, document, sources, context, active);
+                    this.verifyNode(called, document, sources, child, active);
                 else
-                    this.verifyShell(called, called.content, document, sources, context, owner, active);
+                    this.verifyShell(called, called.content, document, sources, child, owner, active, ownerWorkspace);
                 words = [];
             };
             for (const token of tokens) {
@@ -139082,6 +139130,7 @@ class SetupPublisherInventoryReviewAdapter {
         active.delete(program.unit.id);
     }
     verifyNode(program, document, sources, context, active) {
+        this.assertWorkspaceFile(program.unit, context);
         if (hasRuntimeOverride(context.environment))
             return unresolved();
         if (active.has(program.unit.id) || active.size >= 16)
@@ -139093,8 +139142,8 @@ class SetupPublisherInventoryReviewAdapter {
         // Provider defaults and runtime/state channels cannot be replaced by a
         // same-named YAML claim. GITHUB_TOKEN is an explicitly passed credential.
         // The Node handler also removes NODE_ICU_DATA before starting the process.
-        const boundEnvironment = new Set(Object.keys(context.environment)
-            .filter(name => !/^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name) || name === 'GITHUB_TOKEN'));
+        const boundEnvironment = new Map(Object.entries(context.environment)
+            .filter(([name]) => !/^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name) || name === 'GITHUB_TOKEN'));
         const imports = nodeImports(content, boundEnvironment);
         let count = 0;
         for (const dependency of imports) {
@@ -139114,12 +139163,25 @@ class SetupPublisherInventoryReviewAdapter {
             if (!called || called.unit.path !== path || called.unit.repositoryId !== program.unit.repositoryId || called.unit.commit !== program.unit.commit
                 || !['node-entrypoint', 'data-file'].includes(called.unit.kind))
                 return unresolved();
+            this.assertWorkspaceFile(called.unit, context);
             if (called.unit.kind === 'node-entrypoint')
                 this.verifyNode(called, document, sources, context, active);
             else if (!path.endsWith('.json'))
                 return unresolved();
         }
         active.delete(program.unit.id);
+    }
+    assertWorkspaceFile(unit, context) {
+        const origin = context.sourceWorkspace;
+        if (!origin)
+            return;
+        const resolved = workspaceFile(context.workspace, origin.prefix ? origin.prefix + '/' + unit.path : unit.path);
+        if (resolved.source.repository.toLowerCase() !== unit.repository.toLowerCase()
+            || resolved.source.commit !== unit.commit || resolved.path !== unit.path)
+            return unresolved();
+        if (context.post && !context.postFiles.some(binding => binding.unit === unit && binding.origin === origin)) {
+            context.postFiles.push({ unit, origin });
+        }
     }
     verifyProducerMeaning(document, sources) {
         const incompatible = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('incompatible-producer'); };

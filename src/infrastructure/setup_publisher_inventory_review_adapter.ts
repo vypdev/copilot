@@ -29,6 +29,9 @@ interface WorkspaceSource { repositoryId: number; repository: string; commit: st
 interface ExecutionContext {
   workflow: string; route: string; inputs: Data; environment: Data;
   workspace: WorkspaceSource[];
+  sourceWorkspace?: WorkspaceSource;
+  postFiles: { unit: SetupPublisherInventoryUnit; origin: WorkspaceSource }[];
+  post?: boolean;
 }
 interface VariableWitness {
   readonly fingerprint: Readonly<{ effectiveVariablesSha256?: string }>;
@@ -47,6 +50,16 @@ const unavailable = (): never => { throw new SetupPublisherInventoryError('revie
 const mismatch = (): never => { throw new SetupPublisherInventoryError('binding-mismatch'); };
 const safePath = (v: unknown): v is string => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}\p{Cf}]/u.test(v)
   && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
+/** A later parent checkout also replaces earlier nested checkouts. */
+const workspaceFile = (workspace: readonly WorkspaceSource[], file: string): { source: WorkspaceSource; path: string } => {
+  if (!safePath(file)) return unresolved();
+  const source = [...workspace].reverse().find(value => value.prefix === ''
+    || file === value.prefix || file.startsWith(value.prefix + '/'));
+  if (!source) return unresolved();
+  const path = source.prefix ? file.slice(source.prefix.length + 1) : file;
+  if (!safePath(path)) return unresolved();
+  return { source, path };
+};
 const sibling = (file: string, relative: string) => {
   if (!relative || relative.startsWith('/') || /[\\\p{Cc}\p{Cf}]/u.test(relative)) return unresolved();
   const path = posix.normalize(posix.join(posix.dirname(file), relative));
@@ -86,14 +99,18 @@ const hasRuntimeOverride = (values: Data): boolean => Object.keys(values)
   .some(key => /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|SHELLOPTS|GITHUB_ACTION_PATH|LD_.*|DYLD_.*)$/iu.test(key));
 
 /** A finite source profile, not proof of arbitrary JavaScript behavior. */
-function nodeImports(content: string, boundEnvironment: ReadonlySet<string>): readonly NodeImport[] {
-  let root: Data, globals: ReadonlySet<unknown>;
+function nodeImports(content: string, boundEnvironment: ReadonlyMap<string, unknown>): readonly NodeImport[] {
+  let root: Data, globals: ReadonlySet<unknown>, unreadBindings: ReadonlySet<unknown>;
   try { root = parseJavaScript(content, { ecmaVersion: 'latest', sourceType: 'module',
     ranges: true, allowHashBang: true, allowReturnOutsideFunction: true }) as unknown as Data;
     const scopes = analyzeJavaScriptScopes(root as unknown as Parameters<typeof analyzeJavaScriptScopes>[0],
       { ecmaVersion: 2026, sourceType: 'module', optimistic: false, ignoreEval: false });
     if (!scopes.globalScope) return unresolved();
     globals = new Set(scopes.globalScope.through.map(reference => reference.identifier));
+    unreadBindings = new Set(scopes.scopes.flatMap(scope => scope.variables)
+      .filter(variable => variable.defs.length === 1 && !variable.references.some(reference => reference.isRead()))
+      .flatMap(variable => variable.defs.filter(definition => definition.type === 'Variable'
+        && definition.node.id.type === 'Identifier').map(definition => definition.node)));
   } catch { return unresolved(); }
   const forbidden = new Set(['eval', 'Function', 'AsyncFunction', 'GeneratorFunction', 'AsyncGeneratorFunction',
     'WebAssembly', 'importScripts', 'globalThis', 'global', 'window', 'self', 'Reflect', 'Proxy',
@@ -127,6 +144,7 @@ function nodeImports(content: string, boundEnvironment: ReadonlySet<string>): re
     return false;
   };
   const module = Array.isArray(root.body) && root.body.some(value => /^(?:Import|Export)/u.test(String(batchObject(value)?.type)));
+  const parents = new Map<Data, Data>();
   const imports = new Map<number, NodeImport>(), pending: { node: Data; parent?: Data; depth: number; strict: boolean; thisSafe: boolean }[] = [
     { node: root, depth: 0, strict: module || strictBody(root), thisSafe: true },
   ];
@@ -154,6 +172,18 @@ function nodeImports(content: string, boundEnvironment: ReadonlySet<string>): re
         // escape this member; aliases, enumeration and computed reads stay open.
         if (parent?.type !== 'MemberExpression' || parent.object !== node
           || !boundEnvironment.has(memberName(parent))) return unresolved();
+        const definition = boundEnvironment.get(memberName(parent));
+        if (typeof definition === 'string' && /\$\{\{\s*secrets\b/iu.test(definition)) {
+          // A symbolic source does not bind its value. Only a discarded read
+          // or an unread private binding proves independence in this finite
+          // profile; calls, aliases, exports and other consumers stay open.
+          const use = parents.get(parent), declaration = use && parents.get(use);
+          const discarded = use?.type === 'ExpressionStatement' && use.expression === parent
+            || use?.type === 'UnaryExpression' && use.operator === 'void' && use.argument === parent;
+          const unread = use?.type === 'VariableDeclarator' && use.init === parent && unreadBindings.has(use)
+            && declaration?.type === 'VariableDeclaration' && !String(parents.get(declaration)?.type).startsWith('Export');
+          if (!discarded && !unread) return unresolved();
+        }
       }
     }
     if (node.type === 'Property' || node.type === 'MethodDefinition' || node.type === 'PropertyDefinition') {
@@ -174,6 +204,7 @@ function nodeImports(content: string, boundEnvironment: ReadonlySet<string>): re
       for (const item of Array.isArray(value) ? value : [value]) {
         const child = batchObject(item);
         if (child && typeof child.type === 'string') {
+          parents.set(child, node);
           const body = batchObject(child.body), functionScope = ['FunctionDeclaration', 'FunctionExpression'].includes(String(child.type));
           const childStrict = strict || child.type === 'ClassBody' || functionScope && !!body && strictBody(body);
           pending.push({ node: child, parent: node, depth: depth + 1, strict: childStrict,
@@ -511,11 +542,11 @@ export class SetupPublisherInventoryReviewAdapter {
             }
             const program = sourceFor(source, `run:${job}:${index + 1}`, u => u.kind === 'shell-program' && u.repositoryId === source.unit.repositoryId
               && u.commit === source.unit.commit && u.path === source.unit.path && u.blob === source.unit.blob);
-            this.verifyShell(program, step.run, document, sources, current, source, new Set());
+            this.verifyShell(program, step.run, document, sources, current, source, new Set(), current.sourceWorkspace);
           } else if (typeof step.uses === 'string') {
             const role = `uses:${job}:${index + 1}`;
             const called = sourceFor(source, role, u => ['action', 'composite-action'].includes(u.kind));
-            this.assertUses(step.uses, source, called, current, false);
+            const sourceWorkspace = this.assertUses(step.uses, source, called, current, false);
             const action = this.yaml(called.content), defaults = scope(action.inputs), provided = scope(step.with), resolved: Data = {};
             for (const [name, raw] of Object.entries(defaults)) {
               const input = batchObject(raw); if (!input) return unresolved();
@@ -523,7 +554,8 @@ export class SetupPublisherInventoryReviewAdapter {
                 && input.default !== undefined) resolved[name] = input.default;
             }
             observe(called, current, job, index + 1, 'with', resolved, 'default');
-            await metadata(called, { ...current, inputs: { ...resolved, ...provided }, route: `${parent.route}/${source.unit.id}/${role}` }, depth + 1);
+            await metadata(called, { ...current, inputs: { ...resolved, ...provided },
+              sourceWorkspace, route: `${parent.route}/${source.unit.id}/${role}` }, depth + 1);
             if (/^actions\/checkout@[a-f0-9]{40}$/u.test(step.uses)) this.checkout(step, current, target);
           } else return unresolved();
         }
@@ -539,14 +571,15 @@ export class SetupPublisherInventoryReviewAdapter {
           // Matrix contexts require explicit finite expansion. Until resolved,
           // they must not reuse one unexpanded set of input fingerprints.
           if (job.strategy !== undefined) return unresolved();
-          const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [] };
+          const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
           observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
           condition(job.if, local);
           if (typeof job.uses === 'string') {
             const role = `uses:${name}`, called = sourceFor(source, role, u => u.kind === 'reusable-workflow');
             this.assertUses(job.uses, source, called, local, true);
             observe(source, local, name, 0, 'with', scope(job.with), 'literal');
-            await metadata(called, { ...local, inputs: scope(job.with), route: `${context.route}/${source.unit.id}/${role}` }, depth + 1);
+            await metadata(called, { ...local, inputs: scope(job.with), sourceWorkspace: undefined,
+              route: `${context.route}/${source.unit.id}/${role}` }, depth + 1);
           } else if (Array.isArray(job.steps)) {
             await steps(job.steps, name, local);
           } else return unresolved();
@@ -575,7 +608,9 @@ export class SetupPublisherInventoryReviewAdapter {
             const expected = sibling(source.unit.path, file.replace(/^\.\//u, ''));
             const program = sourceFor(source, role, u => u.kind === 'node-entrypoint' && u.repositoryId === source.unit.repositoryId
               && u.commit === source.unit.commit && u.path === expected);
-            this.verifyNode(program, document, sources, nodeContext, new Set());
+            const execution = role === 'post' ? { ...nodeContext, post: true } : nodeContext;
+            if (role === 'post') this.assertWorkspaceFile(source.unit, execution);
+            this.verifyNode(program, document, sources, execution, new Set());
           }
         } else return unresolved();
       }
@@ -596,15 +631,17 @@ export class SetupPublisherInventoryReviewAdapter {
             path: source.unit.path, contentSha256: source.unit.contentSha256 }, variables: variables.fingerprint }) };
         inputs.set(record.id, record);
       }
-      await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [] }, 0);
+      await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [], postFiles: [] }, 0);
     }
     const expected = [...inputs.values()].sort((a, b) => order(a.id, b.id));
     if (canonicalPublisherInventoryJson(expected) !== canonicalPublisherInventoryJson(document.inputs)) return mismatch();
   }
 
-  private assertUses(value: string, source: UnitSource, called: UnitSource, context: ExecutionContext, reusable: boolean): void {
+  private assertUses(value: string, source: UnitSource, called: UnitSource, context: ExecutionContext,
+    reusable: boolean): WorkspaceSource | undefined {
     if (value.includes('${{')) return unresolved();
     let repository: string, commit: string, path: string;
+    let sourceWorkspace: WorkspaceSource | undefined;
     if (value.startsWith('$/')) {
       path = value.slice(2);
       if ((path !== '' && !safePath(path)) || path.includes('@')) return unresolved();
@@ -614,10 +651,11 @@ export class SetupPublisherInventoryReviewAdapter {
     } else if (value.startsWith('./')) {
       if (reusable) { repository = source.unit.repository; commit = source.unit.commit; path = value.slice(2); }
       else {
-        const relative = value.slice(2), checkout = [...context.workspace].sort((a, b) => b.prefix.length - a.prefix.length)
-          .find(w => w.prefix === '' || relative === w.prefix || relative.startsWith(w.prefix + '/'));
-        if (!checkout) return unresolved();
-        repository = checkout.repository; commit = checkout.commit; path = checkout.prefix ? relative.slice(checkout.prefix.length + 1) : relative;
+        const relative = value.slice(2), name = called.unit.path.endsWith('.yaml') ? 'action.yaml' : 'action.yml';
+        const resolved = workspaceFile(context.workspace, relative ? relative + '/' + name : name);
+        sourceWorkspace = resolved.source;
+        repository = resolved.source.repository; commit = resolved.source.commit;
+        path = posix.dirname(resolved.path); if (path === '.') path = '';
       }
     } else {
       const match = /^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(.+))?@([a-f0-9]{40})$/u.exec(value);
@@ -626,6 +664,7 @@ export class SetupPublisherInventoryReviewAdapter {
     }
     if (repository.toLowerCase() !== called.unit.repository.toLowerCase() || commit !== called.unit.commit) return mismatch();
     if (reusable ? path !== called.unit.path : ![path ? path + '/action.yml' : 'action.yml', path ? path + '/action.yaml' : 'action.yaml'].includes(called.unit.path)) return mismatch();
+    return sourceWorkspace;
   }
 
   private checkout(step: Data, context: ExecutionContext, target: SetupBatchTarget): void {
@@ -633,14 +672,21 @@ export class SetupPublisherInventoryReviewAdapter {
     const repository = values.repository === undefined || values.repository === '${{ github.repository }}'
       ? `${target.owner}/${target.name}` : values.repository;
     const prefix = values.path === undefined ? '' : values.path;
+    const clean = values.clean === undefined || values.clean === true
+      || typeof values.clean === 'string' && ['true', 'True', 'TRUE'].includes(values.clean.trim());
     if (!batchSha(ref) || typeof repository !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)
-      || typeof prefix !== 'string' || prefix !== '' && !safePath(prefix) || step.if !== undefined
-      || values.clean === false || values.clean === 'false' || values['sparse-checkout'] !== undefined) return unresolved();
+      || typeof prefix !== 'string' || prefix !== '' && !safePath(prefix) || prefix.includes('${{') || step.if !== undefined
+      || !clean || values['sparse-checkout'] !== undefined) return unresolved();
     context.workspace.push({ repositoryId: target.id, repository, commit: ref, prefix });
+    // Registered local post actions can run after any later step fails. Every
+    // later checkout must preserve their metadata and transitive file bindings.
+    for (const binding of context.postFiles) this.assertWorkspaceFile(binding.unit,
+      { ...context, sourceWorkspace: binding.origin, post: false });
   }
 
   private verifyShell(program: UnitSource, command: string, document: SetupPublisherInventoryDocument,
-    sources: ReadonlyMap<string, UnitSource>, context: ExecutionContext, owner: UnitSource, active: Set<string>): void {
+    sources: ReadonlyMap<string, UnitSource>, context: ExecutionContext, owner: UnitSource, active: Set<string>,
+    ownerWorkspace?: WorkspaceSource): void {
     // Literal bodies are reviewed programs, never executed by inspection. Their
     // source-bound callees must be present; dynamic program/ref construction is unresolved.
     if (active.has(program.unit.id) || active.size >= 16 || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, ''))) return unresolved();
@@ -668,16 +714,18 @@ export class SetupPublisherInventoryReviewAdapter {
         if (!['node', 'bash', 'sh'].includes(executable) || !args.length || args[0].startsWith('-')) return unresolved();
         const relative = args[0], actionPath = relative.startsWith(actionPrefix);
         if (actionPath && owner.unit.kind !== 'composite-action') return unresolved();
-        const checkout = [...context.workspace].reverse().find(w => w.prefix === '');
-        const path = actionPath ? sibling(owner.unit.path, relative.slice(actionPrefix.length)) : relative.replace(/^\.\//u, '');
-        if (!safePath(path) || !actionPath && !checkout) return unresolved();
+        const resolved = actionPath ? undefined : workspaceFile(context.workspace, relative.replace(/^\.\//u, ''));
+        const path = actionPath ? sibling(owner.unit.path, relative.slice(actionPrefix.length)) : resolved!.path;
+        if (!safePath(path)) return unresolved();
         const role = `program:${++calls}`;
         const edge = document.edges.filter(e => e.from === program.unit.id && e.role === role);
-        const called = edge.length === 1 ? sources.get(edge[0].to) : undefined, expected = actionPath ? owner.unit : checkout;
+        const called = edge.length === 1 ? sources.get(edge[0].to) : undefined, expected = actionPath ? owner.unit : resolved!.source;
         if (!called || called.unit.path !== path || called.unit.repository.toLowerCase() !== expected!.repository.toLowerCase()
           || called.unit.commit !== expected!.commit || called.unit.kind !== (executable === 'node' ? 'node-entrypoint' : 'shell-program')) return unresolved();
-        if (executable === 'node') this.verifyNode(called, document, sources, context, active);
-        else this.verifyShell(called, called.content, document, sources, context, owner, active);
+        const child = { ...context, sourceWorkspace: actionPath ? ownerWorkspace : resolved!.source };
+        this.assertWorkspaceFile(called.unit, child);
+        if (executable === 'node') this.verifyNode(called, document, sources, child, active);
+        else this.verifyShell(called, called.content, document, sources, child, owner, active, ownerWorkspace);
         words = [];
       };
       for (const token of tokens) {
@@ -694,6 +742,7 @@ export class SetupPublisherInventoryReviewAdapter {
 
   private verifyNode(program: UnitSource, document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
     context: ExecutionContext, active: Set<string>): void {
+    this.assertWorkspaceFile(program.unit, context);
     if (hasRuntimeOverride(context.environment)) return unresolved();
     if (active.has(program.unit.id) || active.size >= 16) return unresolved();
     active.add(program.unit.id);
@@ -703,8 +752,8 @@ export class SetupPublisherInventoryReviewAdapter {
     // Provider defaults and runtime/state channels cannot be replaced by a
     // same-named YAML claim. GITHUB_TOKEN is an explicitly passed credential.
     // The Node handler also removes NODE_ICU_DATA before starting the process.
-    const boundEnvironment = new Set(Object.keys(context.environment)
-      .filter(name => !/^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name) || name === 'GITHUB_TOKEN'));
+    const boundEnvironment = new Map(Object.entries(context.environment)
+      .filter(([name]) => !/^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name) || name === 'GITHUB_TOKEN'));
     const imports = nodeImports(content, boundEnvironment);
     let count = 0;
     for (const dependency of imports) {
@@ -721,10 +770,22 @@ export class SetupPublisherInventoryReviewAdapter {
       const called = edges.length === 1 ? sources.get(edges[0].to) : undefined;
       if (!called || called.unit.path !== path || called.unit.repositoryId !== program.unit.repositoryId || called.unit.commit !== program.unit.commit
         || !['node-entrypoint', 'data-file'].includes(called.unit.kind)) return unresolved();
+      this.assertWorkspaceFile(called.unit, context);
       if (called.unit.kind === 'node-entrypoint') this.verifyNode(called, document, sources, context, active);
       else if (!path.endsWith('.json')) return unresolved();
     }
     active.delete(program.unit.id);
+  }
+
+  private assertWorkspaceFile(unit: SetupPublisherInventoryUnit, context: ExecutionContext): void {
+    const origin = context.sourceWorkspace;
+    if (!origin) return;
+    const resolved = workspaceFile(context.workspace, origin.prefix ? origin.prefix + '/' + unit.path : unit.path);
+    if (resolved.source.repository.toLowerCase() !== unit.repository.toLowerCase()
+      || resolved.source.commit !== unit.commit || resolved.path !== unit.path) return unresolved();
+    if (context.post && !context.postFiles.some(binding => binding.unit === unit && binding.origin === origin)) {
+      context.postFiles.push({ unit, origin });
+    }
   }
 
   private verifyProducerMeaning(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>): void {
