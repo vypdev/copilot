@@ -139792,8 +139792,10 @@ class SetupPublisherInventoryReviewAdapter {
                 pending.push(...document.edges.filter(e => e.from === id).map(e => e.to));
             }
             const content = [...reached].map(id => sources.get(id).content).join('\n');
-            const knownWriter = /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(content)
-                && /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content);
+            const writerReference = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content) ? (/\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(content) ? 'known' : this.statusWriterReference(reached, sources, document, consumeWork)) : 'none';
+            if (writerReference === 'possible' && workflow.disposition === 'non-producer')
+                throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
+            const knownWriter = writerReference === 'known';
             if (workflow.disposition === 'incompatible' || knownWriter && workflow.disposition !== 'serialized-producer')
                 return incompatible();
             if (workflow.disposition !== 'serialized-producer')
@@ -139803,6 +139805,69 @@ class SetupPublisherInventoryReviewAdapter {
             // missing queue preservation or cancel an older publication.
             metadata(workflow.entryUnits[0], false, new Set());
         }
+    }
+    statusWriterReference(reached, sources, document, consumeWork) {
+        const imported = new Set(document.edges.filter((edge) => edge.role.startsWith('import:')).map((edge) => edge.to));
+        const writerName = (value) => value === 'createComment' || value === 'updateComment';
+        let possible = false;
+        for (const id of reached) {
+            const source = sources.get(id);
+            if (!source)
+                throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
+            const javascript = source.unit.kind === 'node-entrypoint' || (source.unit.kind === 'data-file' && imported.has(id) && !source.unit.path.toLowerCase().endsWith('.json'));
+            if (!javascript)
+                continue;
+            consumeWork(source.content);
+            let program;
+            try {
+                program = (0, acorn_1.parse)(source.content, { ecmaVersion: 'latest', sourceType: 'module', ranges: true,
+                    allowHashBang: true, allowReturnOutsideFunction: true });
+            }
+            catch {
+                throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
+            }
+            const pending = [{ value: program, parentType: '', childKey: '' }];
+            while (pending.length) {
+                const frame = pending.pop();
+                const node = (0, setup_batch_github_read_adapter_1.batchObject)(frame.value);
+                if (!node || typeof node.type !== 'string')
+                    continue;
+                if (node.type === 'MemberExpression') {
+                    const property = (0, setup_batch_github_read_adapter_1.batchObject)(node.property);
+                    const name = node.computed === true ? (property?.type === 'Literal' ? property.value : undefined) : property?.name;
+                    if (writerName(name)) {
+                        const object = (0, setup_batch_github_read_adapter_1.batchObject)(node.object);
+                        const propertyName = (0, setup_batch_github_read_adapter_1.batchObject)(object?.property);
+                        const issues = (object?.type === 'Identifier' && object.name === 'issues') ||
+                            (object?.type === 'MemberExpression' && (object.computed === true
+                                ? propertyName?.type === 'Literal' && propertyName.value === 'issues' : propertyName?.name === 'issues'));
+                        if (frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues)
+                            return 'known';
+                        possible = true;
+                    }
+                    if (node.computed === true && property?.type !== 'Literal')
+                        possible = true;
+                }
+                if (node.type === 'Property' && frame.parentType === 'ObjectPattern') {
+                    const key = (0, setup_batch_github_read_adapter_1.batchObject)(node.key);
+                    const name = node.computed === true ? (key?.type === 'Literal' ? key.value : undefined)
+                        : key?.type === 'Identifier' ? key.name : key?.type === 'Literal' ? key.value : undefined;
+                    if (writerName(name))
+                        possible = true;
+                    if (node.computed === true && key?.type !== 'Literal')
+                        possible = true;
+                }
+                for (const [key, value] of Object.entries(node)) {
+                    if (Array.isArray(value)) {
+                        for (const child of value)
+                            pending.push({ value: child, parentType: node.type, childKey: key });
+                    }
+                    else if (value && typeof value === 'object')
+                        pending.push({ value, parentType: node.type, childKey: key });
+                }
+            }
+        }
+        return possible ? 'possible' : 'none';
     }
     async variableWitness(target, token) {
         const coordinate = { owner: target.owner, repo: target.name };

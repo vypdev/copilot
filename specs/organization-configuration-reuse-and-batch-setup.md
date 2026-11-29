@@ -3259,3 +3259,78 @@ records stage-specific executed facts and pending gates. The complete canonical
 history through207 is retained byte-for-byte in the named archive; after its
 actual source publication, the live canonical comment may use a concise current
 view with that immutable source link, preserving later updates separately.
+
+
+### Bound status-writer references after source50268 (C65)
+
+IR977-R03/C65 preserves the immutable companion's distinction between source
+binding and semantic review. A non-producer claim cannot hide a status-card
+writer by moving its method into an alias, a destructured binding, a literal
+computed property, a bound/indirect invocation or an imported source unit.
+Inspect the complete already-bound Node entry/import units with the existing
+pinned parser. Parser-normalized property names also cover escaped spelling.
+Known direct calls remain conflicts; a writer reference whose invocation is not
+independently established remains unresolved for a non-producer claim. Neither
+outcome becomes absent through an approval. Declarations of methods and inert
+endpoint-name labels alone are not proof of a writer.
+
+This is a finite conservative reference check, not general static verification of
+arbitrary JavaScript. Existing unsupported computed selectors and reflective or
+opaque source flows remain unresolved. Independent current personal review of
+the exact source/input graph still supplies semantic assurance, and all original
+source, policy, permission, preparation-independence and freshness rules remain.
+A serialized-producer claim still requires the reviewed publisher contract and a
+preserving shared lane across every potential writer job and reusable path.
+Changing the report's disposition alone cannot repair an actual uncoordinated
+producer; its migration remains separately reviewed.
+
+```mermaid
+flowchart LR
+  S[Bound non-producer source] --> M{Status marker present?}
+  M -->|No| R[Continue existing source and review checks]
+  M -->|Yes| A[Inspect bound Node references]
+  A --> D{Known direct writer call?}
+  D -->|Yes| C[Producer conflict]
+  D -->|No| P{Unresolved writer reference?}
+  P -->|Yes| U[Keep source unresolved]
+  P -->|No| R
+```
+
+Text equivalent: for a proposed non-producer, a known direct status writer stays
+incompatible, an unresolved writer reference stays unknown, and a lack of those
+conflicts does not replace the other source/review requirements. Serialized
+producer claims continue through the existing all-path lane checks.
+
+Keep this analysis in the infrastructure reader, using the existing parser and
+internal authenticated units; pure authority policy and public document/proposal
+schemas do not change. Charge each additional parsed source through the same
+inspection work callback before parsing. The fixed 2,048 visits and 100,000,000
+inspected UTF-8 bytes remain shared across roots, Node/shell phases, Variable
+rewalk and producer analysis. There is no reset, new flag, dependency, permission,
+runner change, source execution or model query.
+
+The cumulative minimum is **829 inventory risk rows and 65 semantic cases**:
+preserve all 811 prior C01-C64 rows and add **17 complete-reader C65 controls plus
+one actual packaged CLI control**. The 17 rows cover member aliases, renamed
+bindings, literal and unsupported computed selectors, bind/call forms, imported
+aliases, reflective selection, escaped spelling, missing/preserving lanes,
+ordinary comments and inert marker/endpoint data. Preserve the four real-file
+journal maintenance controls and the separately recorded transaction-fixture
+lifecycle control; neither those controls nor interpreter/mutation executions
+inflate the inventory risk ledger.
+
+Acceptance requires the frozen original-production negative, all 17 unchanged
+reader controls passing after correction, the unchanged historical/pure suites,
+and the actual package's full **313 controlled CLI invocations**, including C65.
+Run the same new C65 input once against the original packaged programs to expose
+transport/preparation confounding. Bind all tested files/modes and program bytes
+to the final normal commit, retain every preparation/compiler negative, and
+require that source's native CI/Commit/full Review before merge. An owned Node
+fixture-port oracle is separate from the inspector: it proves fixture invocation
+semantics, makes no provider request and proves no actual human review,
+qualification, installation or platform observation.
+
+Current provisioning documents the blocked-source action; catalog evidence is
+in `quality/bugbot/evidence/issue-1006/status-writer-alias-correction.json`.
+The actual target producer profile, protected human policy, genuine independent
+review and native installation remain separate operational prerequisites.

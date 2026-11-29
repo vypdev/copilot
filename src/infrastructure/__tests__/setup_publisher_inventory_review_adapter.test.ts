@@ -4322,3 +4322,131 @@ it('publisher-inventory-C64: source closure and serialized-producer analysis sha
   await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });
+
+
+const c65StatusWriterAliasCases = [
+  {
+    "name": "method-alias-create",
+    "main": "const api = require('./helper.js'); const send = api.issues.createComment; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "method-alias-update",
+    "main": "const api = require('./helper.js'); const send = api.issues.updateComment; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "renamed-destructured-writer",
+    "main": "const api = require('./helper.js'); const { createComment: send } = api.issues; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "literal-computed-method-alias",
+    "main": "const api = require('./helper.js'); const send = api.issues['updateComment']; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "bound-writer-method",
+    "main": "const api = require('./helper.js'); const send = api.issues.createComment.bind(api.issues); send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "indirect-call-writer-method",
+    "main": "const api = require('./helper.js'); api.issues.updateComment.call(api.issues, { body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "closed-computed-writer-selector",
+    "main": "const api = require('./helper.js'); const send = api.issues['create' + 'Comment']; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "unresolved-computed-writer-selector",
+    "main": "const api = require('./helper.js'); const key = ['createComment'][0]; const send = api.issues[key]; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "writer-alias-in-imported-source",
+    "main": "const api = require('./helper.js'); api.send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "helper": "const writes = []; exports.writes = writes; exports.issues = { createComment: (request) => writes.push({ kind: 'create', body: request.body }), updateComment: (request) => writes.push({ kind: 'update', body: request.body }) }; exports.send = exports.issues.createComment;",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "serialized-alias-without-shared-lane",
+    "main": "const api = require('./helper.js'); const send = api.issues.createComment; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "serialized": true,
+    "reject": true
+  },
+  {
+    "name": "ordinary-comment-alias-without-status-marker",
+    "main": "const api = require('./helper.js'); const send = api.issues.createComment; send({ body: 'ordinary fixture comment' });",
+    "reject": false
+  },
+  {
+    "name": "status-marker-with-known-nonwriter-member",
+    "main": "const api = require('./helper.js'); const metadata = { label: 'COPILOT_BUGBOT_STATUS_CARD' }; void metadata.label;",
+    "reject": false
+  },
+  {
+    "name": "serialized-alias-with-preserving-shared-lane",
+    "main": "const api = require('./helper.js'); const send = api.issues.createComment; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "serialized": true,
+    "lane": true,
+    "reject": false
+  },
+  {
+    "name": "unresolved-computed-destructured-writer",
+    "main": "const api = require('./helper.js'); const key = 'createComment'; const { [key]: send } = api.issues; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "reflective-getter-alias-cannot-prove-absence",
+    "main": "const api = require('./helper.js'); const get = Reflect.get; const send = get(api.issues, 'createComment'); send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true,
+    "reason": "unresolved-closure"
+  },
+  {
+    "name": "escaped-writer-property-spelling",
+    "main": "const api = require('./helper.js'); api.issues.cr\\u0065ateComment({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
+    "reject": true
+  },
+  {
+    "name": "status-marker-with-inert-endpoint-label",
+    "main": "const api = require('./helper.js'); const metadata = { label: 'COPILOT_BUGBOT_STATUS_CARD', method: 'createComment' }; void metadata.method;",
+    "reject": false
+  }
+] as const;
+const c65StatusWriterHelper = "const writes = []; exports.writes = writes; exports.issues = { createComment: (request) => writes.push({ kind: 'create', body: request.body }), updateComment: (request) => writes.push({ kind: 'update', body: request.body }) };";
+const c65PreservingLane = "concurrency:\n  group: copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}\n  queue: max\n  cancel-in-progress: false\n";
+type C65StatusWriterAliasName = typeof c65StatusWriterAliasCases[number]['name'];
+function fixtureC65StatusWriterAlias(name: C65StatusWriterAliasName) {
+  const row = c65StatusWriterAliasCases.find((candidate) => candidate.name === name)!;
+  const value: { main: string; helper?: string; serialized?: boolean; lane?: boolean } = row;
+  const f = nodeAction(value.main, value.helper ?? c65StatusWriterHelper, value.lane ? c65PreservingLane : '');
+  f.document.workflows[0].disposition = value.serialized ? 'serialized-producer' : 'non-producer';
+  f.seal();
+  return f;
+}
+
+describe('publisher-inventory-C65: source-bound status-writer references', () => {
+  it.each(c65StatusWriterAliasCases)('$name', async (row) => {
+    const f = fixtureC65StatusWriterAlias(row.name);
+    const expected: { reject: boolean; reason?: string } = row;
+    if (expected.reject) {
+      await expect(f.inspectComplete()).rejects.toMatchObject({ reason: expected.reason ?? 'incompatible-producer' });
+    } else {
+      await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+    }
+    expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+  });
+});
