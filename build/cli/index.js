@@ -138316,6 +138316,7 @@ const hasRuntimeOverride = (values) => Object.keys(values)
         && !(typeof values[key] === 'string' && values[key].toLowerCase() === 'false'));
 const providerEnvironment = (name) => /^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name)
     && name !== 'GITHUB_TOKEN';
+const nodeCryptoLoadingEnvironment = new Set(['OPENSSL_CONF', 'OPENSSL_CONF_INCLUDE', 'OPENSSL_MODULES', 'OPENSSL_ENGINES']);
 /** Only source-literal runner selectors are modeled; labels do not prove runtime availability or trust. */
 function literalRunnerSelector(value) {
     const label = (v) => typeof v === 'string' && v.trim().length > 0 && !v.includes('${{');
@@ -139134,6 +139135,10 @@ class SetupPublisherInventoryReviewAdapter {
                     return unresolved();
             }
         };
+        const controls = (value, context) => {
+            for (const key of ['if', 'continue-on-error', 'timeout-minutes'])
+                condition(value[key], context);
+        };
         const metadata = async (source, context, depth) => {
             if (depth > 16 || active.has(source.unit.id))
                 return unresolved();
@@ -139146,14 +139151,15 @@ class SetupPublisherInventoryReviewAdapter {
                     return unresolved();
                 for (let index = 0; index < items.length; index++) {
                     const step = (0, setup_batch_github_read_adapter_1.batchObject)(items[index]);
-                    if (!step || Object.prototype.hasOwnProperty.call(step, 'uses') === Object.prototype.hasOwnProperty.call(step, 'run'))
+                    if (!step || Object.prototype.hasOwnProperty.call(step, 'uses') === Object.prototype.hasOwnProperty.call(step, 'run')
+                        || step.background !== undefined && step.background !== false)
                         return unresolved();
                     const current = { ...parent, environment: environment(parent.environment, scope(step.env)) };
                     if (step['working-directory'] !== undefined || step.shell !== undefined && !['bash', 'sh'].includes(String(step.shell)))
                         return unresolved();
                     observe(source, current, job, index + 1, 'env', scope(step.env), 'step-env');
                     observe(source, current, job, index + 1, 'with', scope(step.with), 'literal');
-                    condition(step.if, current);
+                    controls(step, current);
                     if (typeof step.run === 'string') {
                         // Runner labels/defaults do not bind a POSIX interpreter. Windows
                         // defaults to PowerShell; composite runs require an explicit shell.
@@ -139213,7 +139219,7 @@ class SetupPublisherInventoryReviewAdapter {
                         return unresolved();
                     const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
                     observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
-                    condition(job.if, local);
+                    controls(job, local);
                     if (typeof job.uses === 'string') {
                         const role = `uses:${name}`, called = sourceFor(source, role, u => u.kind === 'reusable-workflow');
                         this.assertUses(job.uses, source, called, local, true);
@@ -139459,7 +139465,10 @@ class SetupPublisherInventoryReviewAdapter {
         if (!program.checkoutSafe)
             return unresolved();
         this.assertWorkspaceFile(program.unit, context);
-        if (hasRuntimeOverride(context.environment))
+        // Startup crypto configuration can load native dependencies before this
+        // entrypoint runs. Its presence is not an inert, unread environment key.
+        if (hasRuntimeOverride(context.environment)
+            || Object.keys(context.environment).some(name => nodeCryptoLoadingEnvironment.has(name.toUpperCase())))
             return unresolved();
         if (active.has(program.unit.id) || active.size >= 16)
             return unresolved();

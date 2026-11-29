@@ -2651,3 +2651,100 @@ locales are reused. The only contract extension is the typed historical-effect
 stop reason; no serialized journal schema, configuration, retry limit, permission
 or installation scope changes. Update provisioning/recovery guidance and catalog
 evidence together, then require final-source hooks, package, CI and full review.
+
+
+### Native startup configuration dependencies
+
+IR977-R03/C27/C28 MUST account for native dependencies selected before a Node
+entrypoint runs. A declared environment key can be consumed by runtime startup
+even if JavaScript never reads it. The finite Node profile therefore leaves
+OPENSSL_CONF, OPENSSL_CONF_INCLUDE, OPENSSL_MODULES and OPENSSL_ENGINES unresolved,
+including effective aliases under case-insensitive environments. These fixed
+configuration/include/module/engine selectors may introduce source or native
+library dependencies outside the reviewed closure. This is a fixed internal
+source profile, not an option or a change to runner privileges.
+
+Apply this fence at the actual Node boundary, including Node actions and Node
+children of supported shell steps. Preserve pure POSIX-only steps that merely
+carry these literal values; they do not start Node. Ordinary modeled hashing,
+inert strings, INPUT_ projections, distinct suffixes/custom names and unrelated
+command-only configuration names MUST remain eligible. Do not blacklist every
+OPENSSL-prefixed value or infer native use from text alone. Actual producer
+runtime closure and approved system-runtime assumptions remain separate.
+
+A complete source-reader probe on source693 admits the unbound startup selector.
+A separate owned local Node24 observation keeps ordinary and empty-file hash
+results identical, while an owned engine configuration referencing an absent
+library fails at startup with a native loader error. No untrusted library or
+collected real producer was executed. An alternative owned provider configuration
+aborted; its complete output is retained without claiming its unproved cause or
+using it as positive engine evidence. There is no native Windows observation.
+The other three selector paths are grounded in the primary OpenSSL contract,
+not claimed as separately executed native witnesses.
+
+Twenty-two identical complete-reader controls yield 12 PASS / 10 FAIL on source693
+and 22 PASS after correction. Ten refusals cover direct Node configuration,
+case aliases and inherited Node-child paths; twelve controls preserve supported
+Node uses, distinct names and POSIX-only literal data. Retain the original
+12-case 8PASS/4FAIL ->12PASS pair and its single-key intermediate implementation,
+then the expanded 22-case pair; no assertion is weakened. This increases the
+cumulative risk budget to 607 (585 + 22), preserving the 62 semantic identities
+and every coverage floor.
+
+User-visible behavior remains the existing unresolved inventory view; no locale,
+setting, journal schema, retry bound, activation or installation authority changes.
+Update provisioning guidance and catalog evidence and require final committed
+source, actual package, native CI and complete review before merge. All earlier
+source693 results remain historical evidence for that revision only. Preserve its
+entire current native review before publishing the combined next correction.
+
+Primary contracts: [Node24 startup configuration](https://nodejs.org/download/release/v24.20.0/docs/api/cli.html#openssl_conffile)
+and [OpenSSL configuration and loader paths](https://docs.openssl.org/3.0/man7/openssl-env/).
+
+
+### Closed continuation and timeout controls
+
+IR977-R03/C30 MUST bind dependencies of every supported job/step execution
+control, including if, continue-on-error and timeout-minutes. A symbolic
+credential may be carried without revealing its value, but cannot select whether
+a failing validation is ignored or an execution is cut off. Bare runtime inputs
+without an effective caller witness remain unresolved. Reuse the same pure
+finite dependency parser; do not evaluate expressions, fetch secrets, invent a
+caller value or treat a source hash of the literal reference as its value.
+Supported literal and closed environment/GitHub-repository controls MUST remain
+eligible. Existing source-bound Variable and reusable-caller evidence still
+applies; no provider coercion or numeric limit is relaxed by this increment.
+
+The complete source693 review (17/17 parts, 1/1 frame) supplies one valid new
+finding: step continuation was not inspected. Complete-reader controls isolate
+that omission and the same dependency class at job continuation and job/step
+timeouts. The runtime-input job cases declare actual workflow_dispatch inputs;
+there is no secret-context-at-job claim where the provider disallows it.
+Environment-bridged symbolic secrets are exercised in valid step contexts.
+
+The source profile models serial step execution. The provider now documents
+background steps, with failure and post-cleanup effects deferred to waits. An
+active background step cannot inherit serial source/workspace/post reasoning and
+MUST remain unresolved; explicit literal background:false retains serial behavior.
+Existing parallel/wait-only forms already fail the required uses/run structure;
+this increment does not add a new execution mode or claim a native GitHub run.
+
+Twenty complete-reader controls cover existing if behavior, job/step continuation
+and timeout dependencies, and active/neutral background modes. The identical pair
+retains 13PASS/7FAIL on source693 and20PASS after correction; the old secret-if
+refusal is a preserved control, not a newly found unsafe admission. Primary
+provider contracts establish the field semantics/context support; fixture
+observations prove actual reader admission and refusal, not execution of a real
+workflow. These are twenty additional risk controls: cumulative627 (607 + 20),
+with62 semantic identities and every coverage floor unchanged.
+
+Combined with the22 native-startup cases, preserve exactly42 current correction
+assertions against the published source and final correction. Retain all negative
+and intermediate results, the full source693 native original, and its one valid
+review thread. Require final-source local/package/native validation before merge. Tie the public
+reply and thread resolution to the published correction and executed causal
+controls. Reuse the existing unresolved view, locales, configuration,
+journal and installer scope; no release, installation or qualification is added.
+
+Primary contracts: [GitHub execution controls](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepscontinue-on-error)
+and [context availability](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability).

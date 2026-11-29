@@ -624,6 +624,375 @@ it.each([
   expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
 });
 
+it.each<{ name: string; kind: string; values: Record<string, string>; program?: string; allowed: boolean }>([
+  {
+    "name": "direct startup config",
+    "kind": "node",
+    "values": {
+      "OPENSSL_CONF": "/owned-absent/config.cnf"
+    },
+    "allowed": false
+  },
+  {
+    "name": "lowercase runtime alias",
+    "kind": "node",
+    "values": {
+      "openssl_conf": "/owned-absent/config.cnf"
+    },
+    "allowed": false
+  },
+  {
+    "name": "mixed runtime alias",
+    "kind": "node",
+    "values": {
+      "OpenSSL_Conf": "/owned-absent/config.cnf"
+    },
+    "allowed": false
+  },
+  {
+    "name": "ordinary hash",
+    "kind": "node",
+    "values": {},
+    "allowed": true
+  },
+  {
+    "name": "custom inert namespace",
+    "kind": "node",
+    "values": {
+      "CUSTOM_OPENSSL_CONFIG": "/owned-absent/config.cnf"
+    },
+    "allowed": true
+  },
+  {
+    "name": "Action input namespace",
+    "kind": "node",
+    "values": {
+      "INPUT_OPENSSL_CONF": "/owned-absent/config.cnf"
+    },
+    "allowed": true
+  },
+  {
+    "name": "unrelated suffix",
+    "kind": "node",
+    "values": {
+      "OPENSSL_CONF_NOTE": "owned"
+    },
+    "allowed": true
+  },
+  {
+    "name": "inert text",
+    "kind": "node",
+    "values": {},
+    "program": "module.exports=\"OPENSSL_CONF\";",
+    "allowed": true
+  },
+  {
+    "name": "Node shell child startup",
+    "kind": "child",
+    "values": {
+      "OPENSSL_CONF": "/owned-absent/config.cnf"
+    },
+    "allowed": false
+  },
+  {
+    "name": "Node shell child inert namespace",
+    "kind": "child",
+    "values": {
+      "CUSTOM_OPENSSL_CONFIG": "/owned-absent/config.cnf"
+    },
+    "allowed": true
+  },
+  {
+    "name": "POSIX-only literal config data",
+    "kind": "shell",
+    "values": {
+      "OPENSSL_CONF": "owned-data"
+    },
+    "allowed": true
+  },
+  {
+    "name": "POSIX-only custom data",
+    "kind": "shell",
+    "values": {
+      "CUSTOM_OPENSSL_CONFIG": "owned-data"
+    },
+    "allowed": true
+  },
+  {
+    "name": "node documented native loading OPENSSL_CONF_INCLUDE",
+    "kind": "node",
+    "values": {
+      "OPENSSL_CONF_INCLUDE": "/owned-absent/native-config"
+    },
+    "allowed": false
+  },
+  {
+    "name": "child documented native loading OPENSSL_CONF_INCLUDE",
+    "kind": "child",
+    "values": {
+      "OPENSSL_CONF_INCLUDE": "/owned-absent/native-config"
+    },
+    "allowed": false
+  },
+  {
+    "name": "POSIX-only inert OPENSSL_CONF_INCLUDE",
+    "kind": "shell",
+    "values": {
+      "OPENSSL_CONF_INCLUDE": "owned-data"
+    },
+    "allowed": true
+  },
+  {
+    "name": "node documented native loading OPENSSL_MODULES",
+    "kind": "node",
+    "values": {
+      "OPENSSL_MODULES": "/owned-absent/native-config"
+    },
+    "allowed": false
+  },
+  {
+    "name": "child documented native loading OPENSSL_MODULES",
+    "kind": "child",
+    "values": {
+      "OPENSSL_MODULES": "/owned-absent/native-config"
+    },
+    "allowed": false
+  },
+  {
+    "name": "POSIX-only inert OPENSSL_MODULES",
+    "kind": "shell",
+    "values": {
+      "OPENSSL_MODULES": "owned-data"
+    },
+    "allowed": true
+  },
+  {
+    "name": "node documented native loading OPENSSL_ENGINES",
+    "kind": "node",
+    "values": {
+      "OPENSSL_ENGINES": "/owned-absent/native-config"
+    },
+    "allowed": false
+  },
+  {
+    "name": "child documented native loading OPENSSL_ENGINES",
+    "kind": "child",
+    "values": {
+      "OPENSSL_ENGINES": "/owned-absent/native-config"
+    },
+    "allowed": false
+  },
+  {
+    "name": "POSIX-only inert OPENSSL_ENGINES",
+    "kind": "shell",
+    "values": {
+      "OPENSSL_ENGINES": "owned-data"
+    },
+    "allowed": true
+  },
+  {
+    "name": "command-only unrelated config name",
+    "kind": "node",
+    "values": {
+      "OPENSSL_CONFIG": "owned-data"
+    },
+    "allowed": true
+  }
+])('publisher-inventory-C28: review-693 startup configuration, $name', async row => {
+  const source = row.program ?? 'const c=require("node:crypto");module.exports=c.createHash("sha256").update("owned").digest("hex");';
+  const f = row.kind === 'child' ? shellSelectionFixture('node "$GITHUB_ACTION_PATH/a.js"', 'a.js', row.values)
+    : row.kind === 'shell' ? fixture({ workflow: 'on: push\nenv: ' + JSON.stringify(row.values)
+      + '\njobs:\n  inspect:\n    steps:\n      - run: printf ok\n        shell: bash\n' })
+    : nodeAction(source, undefined, 'env: ' + JSON.stringify(row.values) + '\n');
+  if (row.kind !== 'child') bindRootEnvironment(f, row.values);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+it.each<{ name: string; scope: string; field: string; value: unknown; values?: Record<string, string>; allowed: boolean }>([
+  {
+    "name": "existing secret condition",
+    "scope": "step",
+    "field": "if",
+    "value": "${{ env.TOKEN != '' }}",
+    "allowed": false,
+    "values": {
+      "TOKEN": "${{ secrets.TOKEN }}"
+    }
+  },
+  {
+    "name": "literal condition",
+    "scope": "step",
+    "field": "if",
+    "value": true,
+    "allowed": true
+  },
+  {
+    "name": "bound condition",
+    "scope": "step",
+    "field": "if",
+    "value": "${{ env.MODE == 'allow' }}",
+    "allowed": true,
+    "values": {
+      "MODE": "allow"
+    }
+  },
+  {
+    "name": "secret step continuation",
+    "scope": "step",
+    "field": "continue-on-error",
+    "value": "${{ env.TOKEN != '' }}",
+    "allowed": false,
+    "values": {
+      "TOKEN": "${{ secrets.TOKEN }}"
+    }
+  },
+  {
+    "name": "unbound step continuation",
+    "scope": "step",
+    "field": "continue-on-error",
+    "value": "${{ env.MISSING }}",
+    "allowed": false
+  },
+  {
+    "name": "literal true continuation",
+    "scope": "step",
+    "field": "continue-on-error",
+    "value": true,
+    "allowed": true
+  },
+  {
+    "name": "literal false continuation",
+    "scope": "step",
+    "field": "continue-on-error",
+    "value": false,
+    "allowed": true
+  },
+  {
+    "name": "bound step continuation",
+    "scope": "step",
+    "field": "continue-on-error",
+    "value": "${{ env.MODE == 'allow' }}",
+    "allowed": true,
+    "values": {
+      "MODE": "allow"
+    }
+  },
+  {
+    "name": "runtime job continuation",
+    "scope": "job",
+    "field": "continue-on-error",
+    "value": "${{ inputs.allow_failure }}",
+    "allowed": false
+  },
+  {
+    "name": "literal job continuation",
+    "scope": "job",
+    "field": "continue-on-error",
+    "value": false,
+    "allowed": true
+  },
+  {
+    "name": "source-bound job continuation",
+    "scope": "job",
+    "field": "continue-on-error",
+    "value": "${{ github.repository_id == '42' }}",
+    "allowed": true
+  },
+  {
+    "name": "secret step timeout",
+    "scope": "step",
+    "field": "timeout-minutes",
+    "value": "${{ fromJSON(env.TOKEN) }}",
+    "allowed": false,
+    "values": {
+      "TOKEN": "${{ secrets.TOKEN }}"
+    }
+  },
+  {
+    "name": "unbound step timeout",
+    "scope": "step",
+    "field": "timeout-minutes",
+    "value": "${{ env.MISSING }}",
+    "allowed": false
+  },
+  {
+    "name": "literal step timeout",
+    "scope": "step",
+    "field": "timeout-minutes",
+    "value": 5,
+    "allowed": true
+  },
+  {
+    "name": "bound step timeout",
+    "scope": "step",
+    "field": "timeout-minutes",
+    "value": "${{ fromJSON(env.MINUTES) }}",
+    "allowed": true,
+    "values": {
+      "MINUTES": "5"
+    }
+  },
+  {
+    "name": "runtime job timeout",
+    "scope": "job",
+    "field": "timeout-minutes",
+    "value": "${{ inputs.duration }}",
+    "allowed": false
+  },
+  {
+    "name": "literal job timeout",
+    "scope": "job",
+    "field": "timeout-minutes",
+    "value": 10,
+    "allowed": true
+  },
+  {
+    "name": "source-bound job timeout",
+    "scope": "job",
+    "field": "timeout-minutes",
+    "value": "${{ github.repository_id == '42' && 5 || 10 }}",
+    "allowed": true
+  },
+  {
+    "name": "unsupported background execution",
+    "scope": "step",
+    "field": "background",
+    "value": true,
+    "allowed": false
+  },
+  {
+    "name": "explicit sequential execution",
+    "scope": "step",
+    "field": "background",
+    "value": false,
+    "allowed": true
+  }
+])('publisher-inventory-C30: review-693 closed workflow controls, $name', async row => {
+  const validation: Record<string, unknown> = { run: 'test 1 = 2', shell: 'bash' };
+  const inspect: Record<string, unknown> = { 'runs-on': 'ubuntu-latest', steps: [validation, { run: 'printf later', shell: 'bash' }] };
+  if (row.scope === 'step') validation[row.field] = row.value;
+  else inspect[row.field] = row.value;
+  const workflow = { on: { workflow_dispatch: { inputs: { allow_failure: { type: 'boolean', default: false }, duration: { type: 'number', default: 5 } } } },
+    env: row.values ?? {}, jobs: { inspect, after: { needs: 'inspect', 'runs-on': 'ubuntu-latest', steps: [{ run: 'printf after', shell: 'bash' }] } } };
+  const f = fixture({ workflow: JSON.stringify(workflow), edges: [
+    { from: 'workflow-ci', to: 'shell-ci', role: 'run:inspect:1' },
+    { from: 'workflow-ci', to: 'shell-ci', role: 'run:inspect:2' },
+    { from: 'workflow-ci', to: 'shell-ci', role: 'run:after:1' },
+  ] });
+  bindRootEnvironment(f, row.values ?? {});
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
 const nativeUtilityCases: readonly { name: string; program: string; allowed: boolean }[] = [
   {
     "name": "static namespace loading node:crypto",

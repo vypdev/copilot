@@ -104,6 +104,7 @@ const hasRuntimeOverride = (values: Data): boolean => Object.keys(values)
       && !(typeof values[key] === 'string' && values[key].toLowerCase() === 'false'));
 const providerEnvironment = (name: string): boolean => /^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name)
   && name !== 'GITHUB_TOKEN';
+const nodeCryptoLoadingEnvironment = new Set(['OPENSSL_CONF', 'OPENSSL_CONF_INCLUDE', 'OPENSSL_MODULES', 'OPENSSL_ENGINES']);
 /** Only source-literal runner selectors are modeled; labels do not prove runtime availability or trust. */
 function literalRunnerSelector(value: unknown): boolean {
   const label = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && !v.includes('${{');
@@ -723,6 +724,9 @@ export class SetupPublisherInventoryReviewAdapter {
         if (typeof definition === 'string' && /\$\{\{\s*secrets\b/iu.test(definition)) return unresolved();
       }
     };
+    const controls = (value: Data, context: ExecutionContext): void => {
+      for (const key of ['if', 'continue-on-error', 'timeout-minutes']) condition(value[key], context);
+    };
     const metadata = async (source: UnitSource, context: ExecutionContext, depth: number): Promise<void> => {
       if (depth > 16 || active.has(source.unit.id)) return unresolved();
       active.add(source.unit.id);
@@ -732,12 +736,13 @@ export class SetupPublisherInventoryReviewAdapter {
         if (!Array.isArray(items) || items.length > 10_000) return unresolved();
         for (let index = 0; index < items.length; index++) {
           const step = batchObject(items[index]);
-          if (!step || Object.prototype.hasOwnProperty.call(step, 'uses') === Object.prototype.hasOwnProperty.call(step, 'run')) return unresolved();
+          if (!step || Object.prototype.hasOwnProperty.call(step, 'uses') === Object.prototype.hasOwnProperty.call(step, 'run')
+            || step.background !== undefined && step.background !== false) return unresolved();
           const current = { ...parent, environment: environment(parent.environment, scope(step.env)) };
           if (step['working-directory'] !== undefined || step.shell !== undefined && !['bash', 'sh'].includes(String(step.shell))) return unresolved();
           observe(source, current, job, index + 1, 'env', scope(step.env), 'step-env');
           observe(source, current, job, index + 1, 'with', scope(step.with), 'literal');
-          condition(step.if, current);
+          controls(step, current);
           if (typeof step.run === 'string') {
             // Runner labels/defaults do not bind a POSIX interpreter. Windows
             // defaults to PowerShell; composite runs require an explicit shell.
@@ -781,7 +786,7 @@ export class SetupPublisherInventoryReviewAdapter {
           if (!literalRunnerSelector(job['runs-on'])) return unresolved();
           const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
           observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
-          condition(job.if, local);
+          controls(job, local);
           if (typeof job.uses === 'string') {
             const role = `uses:${name}`, called = sourceFor(source, role, u => u.kind === 'reusable-workflow');
             this.assertUses(job.uses, source, called, local, true);
@@ -972,7 +977,10 @@ export class SetupPublisherInventoryReviewAdapter {
     context: ExecutionContext, active: Set<string>): void {
     if (!program.checkoutSafe) return unresolved();
     this.assertWorkspaceFile(program.unit, context);
-    if (hasRuntimeOverride(context.environment)) return unresolved();
+    // Startup crypto configuration can load native dependencies before this
+    // entrypoint runs. Its presence is not an inert, unread environment key.
+    if (hasRuntimeOverride(context.environment)
+      || Object.keys(context.environment).some(name => nodeCryptoLoadingEnvironment.has(name.toUpperCase()))) return unresolved();
     if (active.has(program.unit.id) || active.size >= 16) return unresolved();
     active.add(program.unit.id);
     const content = program.content;

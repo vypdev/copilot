@@ -1,0 +1,84 @@
+{
+  "nodeVersion": "v24.20.0",
+  "nodeBinarySha256": "9d050fd455b56426e25d4d603c7c501cbb2630348e836cf221dcce748e90588a",
+  "ownedConstantProgramExecutions": 4,
+  "runtimeRows": [
+    {
+      "case": "baseline",
+      "exit": 0,
+      "stdoutBytes": 64,
+      "stderrBytes": 0,
+      "stdoutSha256": "fd83d0cc445ba92e9f6c85679d10c2f5d6be374ea51c85e7f92ceee59b2b2fe1",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "causalEngineEvidence": false,
+      "limitation": null
+    },
+    {
+      "case": "empty",
+      "exit": 0,
+      "stdoutBytes": 64,
+      "stderrBytes": 0,
+      "stdoutSha256": "fd83d0cc445ba92e9f6c85679d10c2f5d6be374ea51c85e7f92ceee59b2b2fe1",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "causalEngineEvidence": false,
+      "limitation": null
+    },
+    {
+      "case": "provider",
+      "exit": -6,
+      "stdoutBytes": 0,
+      "stderrBytes": 1403,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "79b3082ee0cef0a448240863dad4ebf55e581229c1480a69d240dd3bf19499db",
+      "causalEngineEvidence": false,
+      "limitation": "Alternative provider abort cause unproved; not positive engine evidence."
+    },
+    {
+      "case": "engine",
+      "exit": 103,
+      "stdoutBytes": 0,
+      "stderrBytes": 680,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "b894d6da940b0a9860920b4cec6060e8e01b5805dacf2dd1182fa987f367eede",
+      "causalEngineEvidence": true,
+      "limitation": null
+    }
+  ],
+  "untrustedLibraryExecuted": false,
+  "collectedRealProducerExecuted": false,
+  "nativeWindowsObserved": false,
+  "otherThreeLoaderPaths": "Primary OpenSSL documentation inference, not separately observed native witnesses.",
+  "primaryContracts": [
+    "https://nodejs.org/download/release/v24.20.0/docs/api/cli.html#openssl_conffile",
+    "https://docs.openssl.org/3.0/man7/openssl-env/"
+  ],
+  "initial12": {
+    "beforePassed": 8,
+    "beforeFailed": 4,
+    "afterPassed": 12,
+    "singleKeyIntermediateSourceRetained": true
+  },
+  "sourceProbe": {
+    "cases": 4,
+    "unexpectedAdmission": 1,
+    "allReadOnly": true
+  },
+  "temporaryNativeInputsRetired": true,
+  "models": 0,
+  "actualProviderWrites": 0,
+  "nativeReview": {
+    "source": "693880cf10fbb141ee308889f14bb31380fa18a2",
+    "framesCompleted": 1,
+    "framesRequired": 1,
+    "partitionsCompleted": 17,
+    "partitionsRequired": 17,
+    "newValidFindings": 1,
+    "originalRetained": true,
+    "findingClass": "Unclosed execution-control dependencies",
+    "providerContracts": [
+      "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability",
+      "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepscontinue-on-error"
+    ],
+    "actualWorkflowExecutionClaimed": false
+  }
+}

@@ -264,6 +264,12 @@ utilities remain eligible; native loading and opaque namespace consumption
 keep the inventory unresolved. A module name alone cannot prove complete source
 closure. This source check does not establish a producer's actual runtime or
 dependency compatibility.
+Native configuration can also be consumed before a Node program starts. The
+finite Node profile leaves the four OpenSSL configuration/include/module/engine
+selectors unresolved, including inherited Node-child inputs. A JavaScript file
+that never reads those keys does not close the native dependency. Pure POSIX-only
+literal data, ordinary hashing, distinct custom names and INPUT_ projections
+remain eligible. This is source inspection, not a native runtime admission.
 Runner selection must also be literal in this profile. Labels, arrays and
 reviewed group/label objects bind requested placement; dynamic choices remain
 unresolved. A literal runner label does not establish that an environment is
@@ -476,3 +482,12 @@ Only a confirmed change to the reviewed snapshot is reported as drift. Ordinary
 batch recovery follows its existing reviewed recovery process after the provider
 becomes available; a completed publisher receipt remains unchanged. Confirmed
 results never authorize the next installation phase on their own.
+
+
+The inventory also checks dependencies of job and step failure/timeout controls.
+A symbolic credential or unbound runtime input cannot decide whether a failed
+validation is ignored or a process is stopped. Literal and supported source-bound
+controls remain eligible. Active background execution remains outside the serial
+source profile; an explicit literal false preserves ordinary sequential steps.
+These checks reuse the existing unresolved inventory view and do not execute a
+workflow or authorize an installation.
