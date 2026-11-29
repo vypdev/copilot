@@ -2158,8 +2158,11 @@ it.each([
   }
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   if (workflow.includes('vars.MODE')) {
-    expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/organization-variables'))).toBe(true);
-    expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/variables'))).toBe(true);
+    // Malformed interpolation is rejected before it can introduce a supported
+    // execution dependency. A complete selector still needs both collections.
+    const needsVariables = _name === 'missing variable selector';
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/organization-variables'))).toBe(needsVariables);
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/variables'))).toBe(needsVariables);
   }
   expect(f.request.mock.calls.some(([r]) => r.endsWith('/reviews'))).toBe(false);
 });
@@ -3540,3 +3543,245 @@ it.each(['noncanonical', 'malformed', 'empty', 'unlisted', 'bad-blob', 'mode', '
     if (authorityReached) expect(f.request.mock.calls.some(([route]) => route.endsWith('/permission'))).toBe(true);
     expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
   });
+
+
+function variableUsageFixture(row: { mode: string; available: boolean; needs: boolean }) {
+  const basic = 'on: push\njobs:\n  inspect:\n    steps:\n      - run: printf reviewed\n        shell: bash\n';
+  let workflow = basic;
+  const mode = row.mode;
+  if (mode === 'workflow-comment') workflow = '# inert vars text\n' + basic;
+  if (mode === 'workflow-name') workflow = 'name: vars\n' + basic;
+  if (mode === 'job-name') workflow = basic.replace('  inspect:\n', '  inspect:\n    name: vars\n');
+  if (mode === 'step-name') workflow = basic.replace('        shell: bash\n', '        shell: bash\n        name: vars\n');
+  if (mode === 'step-id') workflow = basic.replace('        shell: bash\n', '        shell: bash\n        id: vars\n');
+  if (mode === 'shell-literal') workflow = basic.replace('printf reviewed', 'printf vars');
+  if (mode === 'condition-literal') workflow = basic.replace('  inspect:\n', '  inspect:\n    if: "\'vars\' == \'vars\'"\n');
+  if (mode === 'condition-env-property') workflow = 'env: {vars: public}\n' + basic.replace('  inspect:\n', '  inspect:\n    if: "env.vars == \'public\'"\n');
+  if (mode === 'real-condition') workflow = basic.replace('  inspect:\n', '  inspect:\n    if: vars.MODE == \'observe\'\n');
+  if (mode === 'concurrency-literal') workflow = 'concurrency: vars\n' + basic;
+  if (mode === 'concurrency-expression-literal') workflow = 'concurrency: "gate-${{ format(\'vars-{0}\', \'public\') }}"\n' + basic;
+  if (mode === 'real-concurrency') workflow = 'concurrency: "gate-${{ format(\'group-{0}\', vars.MODE) }}"\n' + basic;
+  let f: ReturnType<typeof fixture>;
+  if (mode.startsWith('action-') || mode === 'provided-default' || mode === 'real-pre-condition') {
+    const file = mode === 'action-file-name' ? 'vars.js' : 'main.js';
+    const defaults = mode === 'action-input-name' ? 'inputs:\n  vars:\n    description: Inert declared input without a default\n'
+      : mode === 'provided-default' ? 'inputs:\n  mode:\n    default: ${{ vars.MODE }}\n' : '';
+    const extra = mode === 'action-name' ? 'name: vars\n' : mode === 'action-description' ? 'description: vars\n' : '';
+    const manifest = extra + defaults + 'runs:\n  using: node24\n  main: ' + file + '\n'
+      + (mode === 'real-pre-condition' ? '  pre: pre.js\n  pre-if: vars.MODE == \'observe\'\n' : '');
+    workflow = `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`
+      + (mode === 'provided-default' ? '        with: {mode: provided}\n' : '');
+    f = fixture({ workflow, programs: [{ id: 'action', path: 'action/action.yml', kind: 'action', content: manifest },
+      { id: 'main', path: 'action/' + file, kind: 'node-entrypoint', content: 'module.exports = true;\n' },
+      ...(mode === 'real-pre-condition' ? [{ id: 'pre', path: 'action/pre.js', kind: 'node-entrypoint' as const, content: 'module.exports = true;\n' }] : [])],
+      edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' },
+        ...(mode === 'real-pre-condition' ? [{ from: 'action', to: 'pre', role: 'pre' }] : [])] });
+    if (mode === 'provided-default') {
+      const unit = f.document.units.find(u => u.id === 'workflow-ci')!;
+      const anchor = { workflow: workflowPath, job: 'inspect', step: 1, input: 'with:mode', origin: 'literal' as const };
+      f.document.inputs.push({ id: publisherInventorySha256(anchor), ...anchor, sourceFingerprint: publisherInventorySha256({
+        kind: 'publisher-inventory-input-source', source: { repositoryId: unit.repositoryId, commit: unit.commit,
+          path: unit.path, contentSha256: unit.contentSha256 }, definition: 'provided', effectiveEnvironment: {}, callerInputs: {}, variables: {} }) });
+      f.seal();
+    }
+  } else if (mode === 'real-namespace-env') f = variableFixture();
+  else f = fixture({ workflow });
+  if (mode === 'condition-env-property') bindRootEnvironment(f, { vars: 'public' });
+  if (row.needs && mode !== 'real-namespace-env') bindVariableContext(f, {});
+  const original = f.request.getMockImplementation()!;
+  f.request.mockImplementation(async (route, parameters) => {
+    if (route === 'GET /repos/{owner}/{repo}/actions/organization-variables' || route === 'GET /repos/{owner}/{repo}/actions/variables') {
+      if (!row.available) throw new Error('Controlled unavailable Variable namespace');
+      return { data: { total_count: 0, variables: [] } };
+    }
+    return original(route, parameters);
+  });
+  return f;
+}
+
+it.each([
+  {
+    "name": "workflow-comment without Variable access",
+    "mode": "workflow-comment",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "workflow-name without Variable access",
+    "mode": "workflow-name",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "job-name without Variable access",
+    "mode": "job-name",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "step-name without Variable access",
+    "mode": "step-name",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "step-id without Variable access",
+    "mode": "step-id",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "shell-literal without Variable access",
+    "mode": "shell-literal",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "action-name without Variable access",
+    "mode": "action-name",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "action-description without Variable access",
+    "mode": "action-description",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "action-input-name without Variable access",
+    "mode": "action-input-name",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "action-file-name without Variable access",
+    "mode": "action-file-name",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "condition-literal without Variable access",
+    "mode": "condition-literal",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "condition-env-property without Variable access",
+    "mode": "condition-env-property",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "provided-default without Variable access",
+    "mode": "provided-default",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "concurrency-literal without Variable access",
+    "mode": "concurrency-literal",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "concurrency-expression-literal without Variable access",
+    "mode": "concurrency-expression-literal",
+    "available": false,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "workflow-comment with available Variables",
+    "mode": "workflow-comment",
+    "available": true,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "provided-default with available Variables",
+    "mode": "provided-default",
+    "available": true,
+    "needs": false,
+    "allowed": true
+  },
+  {
+    "name": "real-condition unavailable namespace",
+    "mode": "real-condition",
+    "available": false,
+    "needs": true,
+    "allowed": false
+  },
+  {
+    "name": "real-condition complete namespace",
+    "mode": "real-condition",
+    "available": true,
+    "needs": true,
+    "allowed": true
+  },
+  {
+    "name": "real-namespace-env unavailable namespace",
+    "mode": "real-namespace-env",
+    "available": false,
+    "needs": true,
+    "allowed": false
+  },
+  {
+    "name": "real-namespace-env complete namespace",
+    "mode": "real-namespace-env",
+    "available": true,
+    "needs": true,
+    "allowed": true
+  },
+  {
+    "name": "real-concurrency unavailable namespace",
+    "mode": "real-concurrency",
+    "available": false,
+    "needs": true,
+    "allowed": false
+  },
+  {
+    "name": "real-concurrency complete namespace",
+    "mode": "real-concurrency",
+    "available": true,
+    "needs": true,
+    "allowed": true
+  },
+  {
+    "name": "real-pre-condition unavailable namespace",
+    "mode": "real-pre-condition",
+    "available": false,
+    "needs": true,
+    "allowed": false
+  },
+  {
+    "name": "real-pre-condition complete namespace",
+    "mode": "real-pre-condition",
+    "available": true,
+    "needs": true,
+    "allowed": true
+  }
+] as const)('publisher-inventory-C30: review-d2c variable dependency, $name', async row => {
+  const f = variableUsageFixture(row);
+  if (row.mode === 'workflow-comment') expect(f.files.get(workflowPath)).toContain('# inert vars text');
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  const variableReads = f.request.mock.calls.filter(([route]) => route.endsWith('/actions/variables') || route.endsWith('/actions/organization-variables'));
+  expect(variableReads.length > 0).toBe(row.needs);
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(row.allowed);
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});

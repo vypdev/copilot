@@ -3001,3 +3001,46 @@ retain all negative and intermediate originals. Source a37 is not merge eligible
 Publish only safe counts, identities and limitations. Source completion does not
 curate an actual policy, perform real human review, install a publisher, qualify
 Bugbot, activate production or write to evaluated pilots.
+
+
+### Variables dependencies follow effective execution metadata
+
+IR977-R03/C30 MUST require the complete Variables witness only when a supported
+execution dependency uses the root `vars` context. Parse metadata first and follow
+the effective workflow/reusable/composite/Node execution path, including env/with,
+non-overridden Action defaults, conditions, continuation/timeout controls, Node
+pre/post controls and workflow/job concurrency interpolation. Do not evaluate an
+expression or execute an inventoried program to discover this dependency.
+Comments, display names, input/file names, literal shell text, literal concurrency
+groups and quoted expression literals MUST NOT introduce a Variables permission
+or namespace-record requirement. A supplied Action input overrides its default;
+an unused default MUST NOT create a dependency. An `env.vars` property is not the
+root `vars` context. Existing unsupported execution remains unresolved.
+
+When a real dependency exists, preserve the complete authenticated namespace,
+repository precedence, empty-namespace binding, provenance and fingerprint
+requirements for every inventoried workflow. An unavailable or incomplete read
+MUST still stop before review or effects. Discovering the dependency may restart
+the local structural walk once with the complete witness; it MUST NOT recollect
+source, execute a program, query a model, retry a failed provider call or weaken
+any collection/closure bound. Existing producer serialization policy retains
+its authority over concurrency; dependency discovery does not grant compatibility.
+
+| Added stage after preserved 738 rows | Risk rows | Cumulative |
+|---|---:|---:|
+| Inert names/comments/literals and overridden defaults without Variables access | 15 | 753 |
+| Inert metadata with an available namespace remains independent | 2 | 755 |
+| Real condition, aggregate env, concurrency and pre-condition dependencies: unavailable/complete pairs | 8 | 763 |
+
+The semantic floor remains 63. The 25 frozen complete-reader assertions retain
+8 PASS / 17 FAIL against source d2c and 25 PASS after the causal correction.
+All prior risk rows, original semantic identities and coverage floors remain.
+These are controlled GET-only source checks, not actual producer execution,
+personal review, installation or qualification. Operator instructions live in
+[provisioning](../docs/security-operations/operations/provisioning.mdx).
+
+The existing C49 malformed-interpolation control retains its unresolved/no-review
+assertions and now verifies rejection before Variables reads. Its complete missing-
+selector partner still requires both collections. Preserve the first 26-suite
+result (1,926 PASS / 1 FAIL) exposing the old unnecessary-read expectation; this
+assertion correction creates no new risk row and changes no admission oracle.

@@ -41,6 +41,7 @@ interface VariableWitness {
   readonly fingerprint: Readonly<{ effectiveVariablesSha256?: string }>;
   readonly origins: ReadonlyMap<string, 'repository-variable' | 'organization-variable'>;
 }
+class VariableWitnessRequired extends Error {}
 interface InventoryObservation {
   readonly target: SetupBatchTarget;
   readonly source: SetupPublisherInspection['source'];
@@ -689,9 +690,54 @@ export class SetupPublisherInventoryReviewAdapter {
 
   private async verifyClosure(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
     target: SetupBatchTarget, token: string): Promise<void> {
-    const inputs = new Map<string, SetupPublisherInventoryInput>(), active = new Set<string>();
+    // Discover dependencies through the effective execution path. Comments,
+    // display names and overridden defaults do not read the Variables context.
+    try { return await this.verifyClosureWithVariables(document, sources, target); }
+    catch (error) { if (!(error instanceof VariableWitnessRequired)) throw error; }
     let variables: VariableWitness;
-    try { variables = await this.variableWitness(target, sources, token); } catch { return unresolved(); }
+    try { variables = await this.variableWitness(target, token); } catch { return unresolved(); }
+    return this.verifyClosureWithVariables(document, sources, target, variables);
+  }
+
+  private async verifyClosureWithVariables(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
+    target: SetupBatchTarget, witness?: VariableWitness): Promise<void> {
+    const inputs = new Map<string, SetupPublisherInventoryInput>(), active = new Set<string>();
+    const variables: VariableWitness = witness ?? { fingerprint: {}, origins: new Map() };
+    const requireVariables = (): void => { if (!witness) throw new VariableWitnessRequired(); };
+    // Concurrency strings can interpolate a broader context than the finite
+    // condition profile. Recognize root vars tokens only inside expressions;
+    // the existing producer policy retains authority over serialization.
+    const concurrencyVariables = (value: unknown): void => {
+      const object = batchObject(value);
+      for (const definition of object ? [object.group, object['cancel-in-progress']] : [value]) {
+        if (typeof definition !== 'string') continue;
+        let offset = 0;
+        while ((offset = definition.indexOf('${{', offset)) !== -1) {
+          offset += 3; let previous = '', closed = false;
+          while (offset < definition.length) {
+            const char = definition[offset];
+            if (/\s/u.test(char)) { offset++; continue; }
+            if (definition.startsWith('}}', offset)) { offset += 2; closed = true; break; }
+            if (char === "'") {
+              offset++; let quoted = false;
+              while (offset < definition.length) {
+                if (definition[offset++] !== "'") continue;
+                if (definition[offset] === "'") { offset++; continue; }
+                quoted = true; break;
+              }
+              if (!quoted) return unresolved();
+              previous = 'literal'; continue;
+            }
+            const word = /^[A-Za-z_][A-Za-z0-9_-]*/u.exec(definition.slice(offset));
+            if (word) {
+              if (word[0].toLowerCase() === 'vars' && previous !== '.') requireVariables();
+              offset += word[0].length; previous = word[0];
+            } else { previous = char; offset++; }
+          }
+          if (!closed) return unresolved();
+        }
+      }
+    };
     const sourceFor = (from: UnitSource, role: string, accept: (u: SetupPublisherInventoryUnit) => boolean): UnitSource => {
       const edges = document.edges.filter(e => e.from === from.unit.id && e.role === role);
       if (edges.length !== 1) return unresolved();
@@ -711,7 +757,8 @@ export class SetupPublisherInventoryReviewAdapter {
               if (!/^(?:token|github[-_]token|gh[-_]token|access[-_]token|auth[-_]token|pat|password)$/iu.test(name)) return unresolved();
               symbolic = true; continue;
             }
-            if (/^(?:vars\.[A-Za-z_][A-Za-z0-9_]*|toJSON\(vars\)|github\.(?:repository|repository_id))$/iu.test(expression)) continue;
+            if (/^(?:vars\.[A-Za-z_][A-Za-z0-9_]*|toJSON\(vars\))$/iu.test(expression)) { requireVariables(); continue; }
+            if (/^github\.(?:repository|repository_id)$/iu.test(expression)) continue;
             const reference = /^(inputs|env)\.([A-Za-z_][A-Za-z0-9_-]*)$/iu.exec(expression);
             const owner = reference?.[1].toLowerCase() === 'inputs' ? context.inputs : context.environment;
             if (!reference || !Object.prototype.hasOwnProperty.call(owner, reference[2])
@@ -736,6 +783,7 @@ export class SetupPublisherInventoryReviewAdapter {
     const condition = (value: unknown, context: ExecutionContext): void => {
       for (const reference of publisherInventoryConditionReferences(value)) {
         if (reference.context === 'vars') {
+          requireVariables();
           if (variables.fingerprint.effectiveVariablesSha256 === undefined) return unresolved();
           continue;
         }
@@ -803,6 +851,7 @@ export class SetupPublisherInventoryReviewAdapter {
       if (source.unit.kind === 'workflow' || source.unit.kind === 'reusable-workflow') {
         if (source.unit.kind === 'reusable-workflow' && !Object.prototype.hasOwnProperty.call(scope(value.on), 'workflow_call')) return unresolved();
         const jobs = batchObject(value.jobs); if (!jobs || !Object.keys(jobs).length) return unresolved();
+        concurrencyVariables(value.concurrency);
         const workflowEnvironment = environment(scope(value.env));
         observe(source, { ...context, environment: workflowEnvironment }, '', 0, 'env', workflowEnvironment, 'workflow-env');
         for (const [name, raw] of Object.entries(jobs)) {
@@ -815,6 +864,7 @@ export class SetupPublisherInventoryReviewAdapter {
           const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
           observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
           controls(job, local);
+          concurrencyVariables(job.concurrency);
           if (typeof job.uses === 'string') {
             const role = `uses:${name}`, called = sourceFor(source, role, u => u.kind === 'reusable-workflow');
             this.assertUses(job.uses, source, called, local, true);
@@ -1102,10 +1152,7 @@ export class SetupPublisherInventoryReviewAdapter {
     }
   }
 
-  private async variableWitness(target: SetupBatchTarget,
-    sources: ReadonlyMap<string, UnitSource>, token: string): Promise<VariableWitness> {
-    if (![...sources.values()].some(s => ['workflow', 'reusable-workflow', 'action', 'composite-action'].includes(s.unit.kind)
-      && /\bvars\b/iu.test(s.content))) return { fingerprint: {}, origins: new Map() };
+  private async variableWitness(target: SetupBatchTarget, token: string): Promise<VariableWitness> {
     const coordinate = { owner: target.owner, repo: target.name };
     const collect = async (route: string, parameters: Data, key: string): Promise<unknown[]> => {
       const result: unknown[] = []; let total: number | undefined;

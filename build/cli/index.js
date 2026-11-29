@@ -138286,6 +138286,8 @@ const setup_publisher_installation_policy_1 = __nccwpck_require__(33757);
 const setup_batch_github_read_adapter_1 = __nccwpck_require__(9703);
 const setup_publisher_git_reader_1 = __nccwpck_require__(38567);
 const setup_publisher_workflow_inventory_1 = __nccwpck_require__(42186);
+class VariableWitnessRequired extends Error {
+}
 const sha256 = (v) => (0, node_crypto_1.createHash)('sha256').update(v, 'utf8').digest('hex');
 const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const unresolved = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure'); };
@@ -139126,14 +139128,87 @@ class SetupPublisherInventoryReviewAdapter {
         return root;
     }
     async verifyClosure(document, sources, target, token) {
-        const inputs = new Map(), active = new Set();
+        // Discover dependencies through the effective execution path. Comments,
+        // display names and overridden defaults do not read the Variables context.
+        try {
+            return await this.verifyClosureWithVariables(document, sources, target);
+        }
+        catch (error) {
+            if (!(error instanceof VariableWitnessRequired))
+                throw error;
+        }
         let variables;
         try {
-            variables = await this.variableWitness(target, sources, token);
+            variables = await this.variableWitness(target, token);
         }
         catch {
             return unresolved();
         }
+        return this.verifyClosureWithVariables(document, sources, target, variables);
+    }
+    async verifyClosureWithVariables(document, sources, target, witness) {
+        const inputs = new Map(), active = new Set();
+        const variables = witness ?? { fingerprint: {}, origins: new Map() };
+        const requireVariables = () => { if (!witness)
+            throw new VariableWitnessRequired(); };
+        // Concurrency strings can interpolate a broader context than the finite
+        // condition profile. Recognize root vars tokens only inside expressions;
+        // the existing producer policy retains authority over serialization.
+        const concurrencyVariables = (value) => {
+            const object = (0, setup_batch_github_read_adapter_1.batchObject)(value);
+            for (const definition of object ? [object.group, object['cancel-in-progress']] : [value]) {
+                if (typeof definition !== 'string')
+                    continue;
+                let offset = 0;
+                while ((offset = definition.indexOf('${{', offset)) !== -1) {
+                    offset += 3;
+                    let previous = '', closed = false;
+                    while (offset < definition.length) {
+                        const char = definition[offset];
+                        if (/\s/u.test(char)) {
+                            offset++;
+                            continue;
+                        }
+                        if (definition.startsWith('}}', offset)) {
+                            offset += 2;
+                            closed = true;
+                            break;
+                        }
+                        if (char === "'") {
+                            offset++;
+                            let quoted = false;
+                            while (offset < definition.length) {
+                                if (definition[offset++] !== "'")
+                                    continue;
+                                if (definition[offset] === "'") {
+                                    offset++;
+                                    continue;
+                                }
+                                quoted = true;
+                                break;
+                            }
+                            if (!quoted)
+                                return unresolved();
+                            previous = 'literal';
+                            continue;
+                        }
+                        const word = /^[A-Za-z_][A-Za-z0-9_-]*/u.exec(definition.slice(offset));
+                        if (word) {
+                            if (word[0].toLowerCase() === 'vars' && previous !== '.')
+                                requireVariables();
+                            offset += word[0].length;
+                            previous = word[0];
+                        }
+                        else {
+                            previous = char;
+                            offset++;
+                        }
+                    }
+                    if (!closed)
+                        return unresolved();
+                }
+            }
+        };
         const sourceFor = (from, role, accept) => {
             const edges = document.edges.filter(e => e.from === from.unit.id && e.role === role);
             if (edges.length !== 1)
@@ -139160,7 +139235,11 @@ class SetupPublisherInventoryReviewAdapter {
                             symbolic = true;
                             continue;
                         }
-                        if (/^(?:vars\.[A-Za-z_][A-Za-z0-9_]*|toJSON\(vars\)|github\.(?:repository|repository_id))$/iu.test(expression))
+                        if (/^(?:vars\.[A-Za-z_][A-Za-z0-9_]*|toJSON\(vars\))$/iu.test(expression)) {
+                            requireVariables();
+                            continue;
+                        }
+                        if (/^github\.(?:repository|repository_id)$/iu.test(expression))
                             continue;
                         const reference = /^(inputs|env)\.([A-Za-z_][A-Za-z0-9_-]*)$/iu.exec(expression);
                         const owner = reference?.[1].toLowerCase() === 'inputs' ? context.inputs : context.environment;
@@ -139190,6 +139269,7 @@ class SetupPublisherInventoryReviewAdapter {
         const condition = (value, context) => {
             for (const reference of (0, setup_publisher_inventory_review_policy_1.publisherInventoryConditionReferences)(value)) {
                 if (reference.context === 'vars') {
+                    requireVariables();
                     if (variables.fingerprint.effectiveVariablesSha256 === undefined)
                         return unresolved();
                     continue;
@@ -139279,6 +139359,7 @@ class SetupPublisherInventoryReviewAdapter {
                 const jobs = (0, setup_batch_github_read_adapter_1.batchObject)(value.jobs);
                 if (!jobs || !Object.keys(jobs).length)
                     return unresolved();
+                concurrencyVariables(value.concurrency);
                 const workflowEnvironment = environment(scope(value.env));
                 observe(source, { ...context, environment: workflowEnvironment }, '', 0, 'env', workflowEnvironment, 'workflow-env');
                 for (const [name, raw] of Object.entries(jobs)) {
@@ -139295,6 +139376,7 @@ class SetupPublisherInventoryReviewAdapter {
                     const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
                     observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
                     controls(job, local);
+                    concurrencyVariables(job.concurrency);
                     if (typeof job.uses === 'string') {
                         const role = `uses:${name}`, called = sourceFor(source, role, u => u.kind === 'reusable-workflow');
                         this.assertUses(job.uses, source, called, local, true);
@@ -139656,10 +139738,7 @@ class SetupPublisherInventoryReviewAdapter {
             metadata(workflow.entryUnits[0], false, new Set());
         }
     }
-    async variableWitness(target, sources, token) {
-        if (![...sources.values()].some(s => ['workflow', 'reusable-workflow', 'action', 'composite-action'].includes(s.unit.kind)
-            && /\bvars\b/iu.test(s.content)))
-            return { fingerprint: {}, origins: new Map() };
+    async variableWitness(target, token) {
         const coordinate = { owner: target.owner, repo: target.name };
         const collect = async (route, parameters, key) => {
             const result = [];

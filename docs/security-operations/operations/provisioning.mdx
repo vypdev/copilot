@@ -323,6 +323,12 @@ Local Node cleanup actions also retain their metadata, post program and imports
 after every later checkout: cleanup may run after a subsequent step fails.
 Replacing those files blocks review even if a still later step would restore
 them; an unrelated checkout does not invalidate their source.
+Publisher review requests Variables access only when the effective execution
+metadata uses the `vars` context. Comments, display names, file/input names,
+literal text, quoted expression literals and an Action default overridden by a
+supplied input do not require this access. Conditions, concurrency expressions
+and effective env/input values that use `vars` still require the complete read.
+
 Publisher review reads repository Variables and organization Variables shared
 with that exact repository through authenticated GETs. The
 [repository-shared list](https://docs.github.com/en/rest/actions/variables#list-repository-organization-variables)
