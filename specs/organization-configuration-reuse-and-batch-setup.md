@@ -3099,3 +3099,57 @@ Primary behavior: [Git attributes](https://git-scm.com/docs/gitattributes),
 [Git LFS pointers](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md),
 [checkout LFS control](https://github.com/actions/checkout/blob/main/src/git-command-manager.ts),
 [runner input projection](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/Handler.cs).
+
+
+### Native timing fixture correction after source87e6
+
+The original native CI result on87e6 remains negative:971 suites passed,2 failed;
+21,061 tests passed,2 failed and35 historical skips. No workflow is retried to
+turn that result into approval. Its journal observation records an887ms completed
+flush followed by a second flush still pending at4108ms when the unchanged5s
+case expires. The benchmark log does not identify which of its file operations
+was pending; do not attribute that timeout to a particular syscall.
+
+The previous receipt in the two rename/cleanup tests is an input. Create it with
+exactly the bytes and0600 permissions produced by the real schema-v1 store;
+retain the real failing replacement, original error identity, previous receipt
+and temporary-file assertions. Two separate real-file barriers cover creation
+and replacement: neither close nor destination publication may precede the
+actual held flush. Both detect a deliberately unawaited-flush mutation, whose
+production bytes are restored exactly after the controlled check.
+
+```mermaid
+flowchart LR
+  A[Byte-equivalent prior receipt input] --> B[Real failing replacement]
+  B --> C[Original error and retained receipt oracles]
+  D[Actual file with held flush] --> E[No early close or publication]
+  E --> F[Release and await actual flush before completion]
+```
+
+Eight malformed benchmark payloads retain byte-identical serialized inputs,
+reader selection and error oracles as independent file-boundary cases. No case,
+threshold or default deadline is removed or raised. The test-only observer
+records methods, durations and pending states for their fixture I/O; it records
+no path, body, credential or environment value and changes no completion or retry.
+
+A controlled real-file composition, distinct from the native measurement, holds
+preparatory/tested flushes for1100/4100ms and each benchmark fixture write for650ms.
+The original two journal bodies and one combined benchmark body cross5s; the two
+corrected journal bodies and eight separate benchmark bodies remain within the
+same deadline. Every original semantic assertion completes, and all pending work
+settles before cleanup. The first decoder's source-text assumption is retained as
+a negative; the existing structured matcher results identify both mutation
+failures without another execution or a changed oracle.
+
+The inventory budget remains798 risk rows/63 semantic cases. The two additional
+batch-store barriers bring the separate journal maintenance count to4; the eight
+existing benchmark inputs add7 reported Jest rows after splitting, not scientific
+cases. The initial relevant regression is5 suites with no failure or omission;
+final normal hooks, package-byte binding and the new source's complete native
+CI/Commit/Review remain required. Existing311 packaged CLI and660 registered
+control results may only be reused when their complete executed bytes and inputs
+are unchanged and this reuse is stated explicitly. A new source/runtime/input
+invalidates that reuse. Keep the immutable Action companion, all prior negative
+results, disabled production and operating/qualification boundaries.
+
+[Safe causal evidence](../quality/bugbot/evidence/issue-1006/native-timing-fixture-correction.json).
