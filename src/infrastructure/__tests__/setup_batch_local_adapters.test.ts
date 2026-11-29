@@ -42,7 +42,9 @@ describe('isolated setup rendering and private durable receipts', () => {
     } finally { stat.mockRestore(); }
   });
   it('removes an uncommitted temporary receipt after an atomic rename failure and retains the old receipt', async () => {
-    const journal = new SetupBatchJournalAdapter(root); await journal.save(operation);
+    // The previous receipt is input; real-file barriers separately verify save durability.
+    writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
+    const journal = new SetupBatchJournalAdapter(root);
     const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const rename = jest.spyOn(filesystem, 'rename').mockRejectedValueOnce(new Error('fixture rename failure'));
     try {
@@ -52,7 +54,8 @@ describe('isolated setup rendering and private durable receipts', () => {
     } finally { rename.mockRestore(); }
   });
   it('retains the previous receipt and the original failure if temporary-file cleanup also fails', async () => {
-    const journal = new SetupBatchJournalAdapter(root); await journal.save(operation);
+    writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
+    const journal = new SetupBatchJournalAdapter(root);
     const fs = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const failure = new Error('fixture atomic rename failure');
     const rename = jest.spyOn(fs, 'rename').mockRejectedValueOnce(failure);

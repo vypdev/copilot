@@ -6,7 +6,7 @@
 const filesystem = require('node:fs/promises');
 const { performance } = require('node:perf_hooks');
 
-function installJournalIoDiagnostics() {
+function installJournalIoDiagnostics({ methods = ['mkdir', 'lstat', 'open', 'readFile', 'rename', 'unlink'], label = 'Journal I/O observation' } = {}) {
     const { beforeEach, afterEach, afterAll } = globalThis;
     const originals = new Map();
     let rows = [], omitted = 0, testOrdinal = 0;
@@ -37,7 +37,7 @@ function installJournalIoDiagnostics() {
         if (shared) originals.set(key, { original, wrapped });
         target[key] = wrapped;
     };
-    for (const method of ['mkdir', 'lstat', 'open', 'readFile', 'rename', 'unlink']) wrap(filesystem, method, `fs.${method}`, true);
+    for (const method of methods) wrap(filesystem, method, `fs.${method}`, true);
     beforeEach(() => { testOrdinal += 1; rows = []; omitted = 0; });
     afterEach(() => {
         const now = performance.now();
@@ -45,7 +45,7 @@ function installJournalIoDiagnostics() {
         if (!evidence.length) return;
         // One bounded diagnostic per slow/unfinished test, without imposing
         // an elapsed-time stop. Pending rows remain identified as pending.
-        console.warn('Journal I/O observation', JSON.stringify({
+        console.warn(label, JSON.stringify({
             observationOnly: true, testOrdinal, retained: rows.length, omitted,
             pending: active.size,
             phases: evidence.slice(-32).map(row => ({ method: row.method, testOrdinal: row.testOrdinal,

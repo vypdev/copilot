@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "state": "NATIVE_NEGATIVE_RETAINED_SCOPED_FIXTURE_ALLOWANCE_LOCAL_PASS_NATIVE_AFTER_PENDING",
+  "at": "2026-11-28T16:43:51.535409+00:00",
+  "nativeSource": "ae3e2403fbf0bd37ca275748aadf71922eaa0c4a",
+  "nativeRun": 46164893405,
+  "nativeJob": 141040122263,
+  "originalRawLog": {
+    "bytes": 3340531,
+    "sha256": "d32de34b3d551d065a800f2da70558ed6019201e30f3294cfeb7489b2bf6d1bd",
+    "gzipBytes": 600848,
+    "preservedOnce": true
+  },
+  "nativeResult": {
+    "suitesPassed": 971,
+    "suitesFailed": 1,
+    "testsPassed": 20610,
+    "testsFailed": 2,
+    "historicalSkips": 35,
+    "failedCases": [
+      "C58 ordinary batch verified branch after drift",
+      "C58 ordinary batch verified branch after cancelled"
+    ],
+    "deadlineMs": 5000
+  },
+  "observations": [
+    {
+      "timestamp": "2026-11-28T16:27:25.8274581Z",
+      "observation": {
+        "observationOnly": true,
+        "testOrdinal": 1,
+        "retained": 13,
+        "omitted": 0,
+        "pending": 1,
+        "phases": [
+          {
+            "method": "handle.sync",
+            "testOrdinal": 1,
+            "ms": 4977,
+            "state": "completed"
+          },
+          {
+            "method": "handle.sync",
+            "testOrdinal": 1,
+            "ms": 6,
+            "state": "pending"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-11-28T16:27:30.8389732Z",
+      "observation": {
+        "observationOnly": true,
+        "testOrdinal": 2,
+        "retained": 5,
+        "omitted": 0,
+        "pending": 2,
+        "phases": [
+          {
+            "method": "handle.sync",
+            "testOrdinal": 1,
+            "ms": 5152,
+            "state": "pending"
+          },
+          {
+            "method": "handle.sync",
+            "testOrdinal": 2,
+            "ms": 4996,
+            "state": "pending"
+          }
+        ]
+      }
+    },
+    {
+      "timestamp": "2026-11-28T16:27:35.4415769Z",
+      "observation": {
+        "observationOnly": true,
+        "testOrdinal": 3,
+        "retained": 128,
+        "omitted": 314,
+        "pending": 1,
+        "phases": [
+          {
+            "method": "handle.sync",
+            "testOrdinal": 3,
+            "ms": 1,
+            "state": "pending"
+          }
+        ]
+      }
+    }
+  ],
+  "recorder": {
+    "path": "src/infrastructure/__tests__/fixtures/journal_io_diagnostics.cjs",
+    "sha256": "7548174e5199d7b8d20024fe212d6d83aab34287ec42a2684642259ef5187615",
+    "unchanged": true,
+    "observationOnly": true,
+    "noArgumentsPathsContentsCredentials": true
+  },
+  "correction": {
+    "state": "C58_FOUR_CASE_INPUTS_AND_CALLBACK_BYTE_IDENTICAL",
+    "beforeSourceSha256": "52b1d2d2b1969fccfdb7cc434d245baeb9bb3ea8088be8c4895eed1bcd338ebe",
+    "afterSourceSha256": "2fc6e83358a9381cad758f56f0e7165485e37a6d13468719c43b81e3f13ca540",
+    "callbackSha256": "c486a51804cec9d88e1b083e9c62aa0d2b5b659b44d8e502b977c03932fec0d1",
+    "caseDataSha256": "8178a22bfb3087fac77de4c71cbdde9ec286c4b222ede06cab0a6b534286deea",
+    "beforeTimeout": "Jestdefault5000ms",
+    "afterTimeoutMs": 20000,
+    "affectedCases": 4,
+    "assertionsUnchanged": true,
+    "globalTimeoutUnchanged": true,
+    "productDeadlinesUnchanged": true,
+    "newPermanentTests": 0
+  },
+  "localResults": {
+    "originalSelectedCases": {
+      "pass": 4,
+      "fail": 0,
+      "nativeLatencyReproduced": false
+    },
+    "adjustedCompleteFile": {
+      "pass": 82,
+      "fail": 0,
+      "skipped": 0
+    },
+    "nativeAfter": "PENDING"
+  },
+  "underlyingFilesystemCause": "UNKNOWN",
+  "coLocatedRunners": "User-confirmed; not proof of resource contention",
+  "newPermanentTests": 0,
+  "productSourceChanges": 0,
+  "newScientificOrTechnicalModelCalls": 0
+}

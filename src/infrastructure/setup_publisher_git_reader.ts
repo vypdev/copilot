@@ -50,22 +50,31 @@ export class SetupPublisherGitReader {
 
   /** Null means proven absence in a complete tree, never a failed read. */
   async find(root: string, path: string): Promise<SetupPublisherGitEntry | null> {
+    return this.findPath(root, path, false);
+  }
+
+  /** Immutable Git source names are exact bytes, independent of checkout OS. */
+  async findSource(root: string, path: string): Promise<SetupPublisherGitEntry | null> {
+    return this.findPath(root, path, true);
+  }
+
+  private async findPath(root: string, path: string, exactSource: boolean): Promise<SetupPublisherGitEntry | null> {
     const parts = path.split('/');
     if (parts.some(part => !part || part === '.' || part === '..' || /[\\\p{Cc}\p{Cf}]/u.test(part))) {
       throw new SetupBatchProviderError('malformed');
     }
     let tree = root;
     for (const name of parts.slice(0, -1)) {
-      const entry = await this.child(tree, name);
+      const entry = await this.child(tree, name, exactSource);
       if (!entry) return null;
       if (entry.type !== 'tree' || entry.mode !== '040000') throw new SetupBatchProviderError('malformed');
       tree = entry.sha;
     }
-    return this.child(tree, parts[parts.length - 1]);
+    return this.child(tree, parts[parts.length - 1], exactSource);
   }
 
-  private async child(tree: string, name: string): Promise<SetupPublisherGitEntry | null> {
-    const matches = (await this.tree(tree)).filter(entry => entry.path.toLowerCase() === name.toLowerCase());
+  private async child(tree: string, name: string, exactSource: boolean): Promise<SetupPublisherGitEntry | null> {
+    const matches = (await this.tree(tree)).filter(entry => exactSource ? entry.path === name : entry.path.toLowerCase() === name.toLowerCase());
     if (matches.length === 0) return null;
     if (matches.length !== 1 || matches[0].path !== name) throw new SetupBatchProviderError('malformed');
     return matches[0];

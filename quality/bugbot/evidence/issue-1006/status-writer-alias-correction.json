@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "state": "LOCAL_SOURCE_AND_CURRENT_PACKAGED_CORRECTION_PASSED_FINAL_NATIVE_GATES_PENDING",
+  "sourceParent": "ae5e4c436ab11e3fc15b1420bbdce632555ea169",
+  "reviewedPublishedSource": "50268a20dbceed0b4414bc03644691508965eccc",
+  "finding": {
+    "comment": 4732196278,
+    "thread": "PRRT_kwDONSeBW869P-LI",
+    "run": 46279544456,
+    "parts": 23,
+    "completedParts": 23,
+    "candidateFindings": 1,
+    "publishedFindings": 1,
+    "overflow": 0,
+    "wholeOriginalBytes": 38100,
+    "wholeOriginalSha256": "fcee11d203410440e97387cf2702cd1f9fbb5a30bb85b573ffed7cecafe6763b"
+  },
+  "originalFrozenControls": {
+    "passed": 9,
+    "failed": 8,
+    "allEightFailuresAcceptedInsteadOfRejected": true,
+    "runtimeErrors": 0,
+    "timeouts": 0
+  },
+  "fixedFrozenControls": {
+    "passed": 17,
+    "failed": 0,
+    "runtimeErrors": 0,
+    "timeouts": 0,
+    "testSourceSha256": "3ea8d7c9fee9e14b449603f7337dcc7292b28f228d4078b17c83cfdc2d7793c1"
+  },
+  "completeRelatedRegression": {
+    "suites": 2,
+    "passed": 1022,
+    "failed": 0,
+    "skipped": 0
+  },
+  "ownedNodeFixtureOracle": {
+    "executions": 17,
+    "runtime": "v24.22.0",
+    "runtimeSha256": "b468fb9c67427c9d3aec07ee1105e63020923a631a9a2a00beb71a7ba3768bfd",
+    "mockPortCalls": 15,
+    "mockStatusMarkerPortCalls": 14,
+    "actualProviderCalls": 0,
+    "modelCalls": 0,
+    "actualHumanReviews": 0,
+    "inspectorExecutesRepositoryCode": false
+  },
+  "preparationsRetained": {
+    "initialWrongExpectedClosedSelectorReason": true,
+    "negativeVerdictAndSourceProgramsPreservedWhenReasonCorrected": true,
+    "initialPatchDiagnostic": "TS1345",
+    "initialPatchExecutedControls": 0,
+    "workCallbackIsVoidAndThrowsOnExhaustion": true
+  },
+  "contract": {
+    "knownDirectCallsWinOverNonproducerClaims": true,
+    "unresolvedReferencesCannotGrantNonproducer": true,
+    "ordinaryLabelsAreNotReferences": true,
+    "noGeneralStaticVerificationClaim": true,
+    "serializedProducerLaneChecksPreserved": true,
+    "existingAcornParserOptions": true,
+    "newDependencies": 0,
+    "newFlags": 0,
+    "visits": 2048,
+    "inspectedUtf8Bytes": 100000000,
+    "additionalParsedSourceChargedToSameWorkEnvelope": true
+  },
+  "testBudget": {
+    "previousRiskRows": 811,
+    "additionalReader": 17,
+    "additionalActualPackagedRequired": 1,
+    "cumulativeRiskFloor": 829,
+    "semanticCaseFloor": 65,
+    "prior64Preserved": true,
+    "separateRealFileDurabilityControls": 4,
+    "separateTransactionFixtureControl": 1,
+    "oracleExecutionsAreNotAdditionalRiskRows": true
+  },
+  "currentPackagedControls": {
+    "state": "DONE_CURRENT313_PASS_WHOLE_OUTPUTS_VERIFIED",
+    "actualCliInvocations": 313,
+    "GETs": 16107,
+    "providerWrites": 0,
+    "localEffects": 0,
+    "unregisteredRoutes": 0,
+    "modelCalls": 0,
+    "allPerCaseOutputHashesVerified": true,
+    "package": {
+      "bytes": 5327876,
+      "sha256": "e0628517e024e598f81f7ad6b9f1d0ddb8fcfe9ed62e7133390bd964db15f253",
+      "fileCount": 104,
+      "filename": "vypdev-copilot-3.10.13.tgz",
+      "cliSha256": "7b59942c278d344056d895b8a4520720efacf3449409054068b8a2c1a74662fb"
+    },
+    "oldComparisonSeparate": 1,
+    "at": "2026-11-29T17:47:18.788724+00:00"
+  },
+  "oldPackageSameC65Counterfactual": {
+    "state": "DONE_SAME_C65_INPUT_OLD_ACCEPTS_NEW_REJECTS",
+    "oldCliSha256": "cc261954422a300b038529fd17e2eb015f1496170238ffb2a8d69ac8f361393b",
+    "newCliSha256": "7b59942c278d344056d895b8a4520720efacf3449409054068b8a2c1a74662fb",
+    "oldExit": 0,
+    "newExit": 1,
+    "oldAuthorityReached": true,
+    "newAuthorityReached": false,
+    "proposalAndRoutesByteIdentical": true,
+    "providerAndLocalEffects": 0,
+    "modelCalls": 0
+  },
+  "normalFullCommitHooks": "PENDING",
+  "finalSourceNativeChecks": "NOT_PUBLISHED",
+  "immutableCompanionSha256": "932adcae5f69d035f7fe49a614b62bd8a22f2a4f3d370b7ccac32d282b54bd99",
+  "qualification174": "COMPLETE_NEGATIVE",
+  "paired42": "NOT_ADMITTED",
+  "qualifiedProfiles": [],
+  "publisherInstalled": false,
+  "platformRealObservations": 0,
+  "productionVerificationMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "scientificOrTechnicalQualificationQueries": 0,
+  "staticAndBuild": {
+    "types": 0,
+    "lint": 0,
+    "specifications": 0,
+    "documentationPage": 0,
+    "documentationValidation": 0,
+    "catalogGeneration": 0,
+    "graphAstUpdate": 0,
+    "build": 0,
+    "validateBuild": 0,
+    "validateNpmPackage": 0,
+    "standardCliInvocations": 11,
+    "typedApiSmoke": true,
+    "isolatedWebSmoke": true
+  }
+}

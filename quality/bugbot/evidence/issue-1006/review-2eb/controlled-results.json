@@ -1,0 +1,445 @@
+{
+  "kind": "DERIVED_CONTROL_RESULTS_ORIGINALS_RETAINED_SEPARATELY",
+  "beforeSource": "2ebd4e61d6250c64c1e00df77741231d6c739125",
+  "identicalFullTestSource": true,
+  "testIdentities": {
+    "src/infrastructure/__tests__/setup_publisher_inventory_review_adapter.test.ts": "cb59763b02031ac93ede570d4bf2901862b2fa04458c97cda05067f297acf437",
+    "src/application/policies/__tests__/setup_publisher_inventory_review_policy.test.ts": "2c229fd244dfbc2ce8c69fb82e3a508c4b075c44b24c5dccb1fe495a6e38966e"
+  },
+  "before": {
+    "passed": 44,
+    "failed": 41
+  },
+  "after": {
+    "passed": 85,
+    "failed": 0
+  },
+  "cases": [
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, reported Windows implicit PowerShell Secret read",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, Windows interpreter-dependent escaped literal",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, Windows unspecified interpreter",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, Linux unspecified interpreter",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, no runner witness or explicit interpreter",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, explicit Bash on Windows",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, explicit sh on Linux",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, explicit unsupported PowerShell",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, unbound interpreter expression",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb effective interpreter, unsupported custom interpreter template",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb a composite run must declare its supported interpreter",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C25: review-2eb complete Git reader preserves distinct case-sensitive workflow paths",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C25: review-2eb exact Git source does not authorize ambiguous checkout file action/A.js",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C25: review-2eb exact Git source does not authorize ambiguous checkout file action/ACTION.yml",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf assignment",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf joined assignment",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf bound assignment option",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf count assignment",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf count after option terminator",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf count after ordinary conversion",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf count after literal percent",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf decorated count",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf length-decorated count",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf bound count format",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf changes executable lookup",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf runtime Action path is not a bound format",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf ordinary string",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf newline string",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf escaped count spelling",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf twice escaped count spelling",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf count spelling is only data",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf option spelling is a literal format",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf option spelling is only data",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf numeric conversion",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf strftime newline is not assignment",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf runtime Action path is ordinary data",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, previous-argument shell variable",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, shell-owned user identity",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, shell-generated random value",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, provider repository overrides YAML",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, provider OS overrides YAML",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, legacy environment output commands enabled",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure unary test",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure bracket equality",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure numeric test",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test variable introspection",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test nameref introspection",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf empty literal format",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf missing format",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf incomplete conversion",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf unmodeled conversion",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf argument width",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf literal precision",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf argument precision",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf ordinary length modifier",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf unmodeled date terminator",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, printf incomplete date conversion",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure empty test",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test operator spelling as one string",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure negated unary test",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test literal terminal descriptor",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test unbound terminal descriptor expression",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, bracket missing terminator",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure empty bracket test",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test unmodeled compound form",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, test arithmetic expression is not an integer witness",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, pure file identity test",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, legacy environment output commands explicitly disabled",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, legacy environment output setting unresolved",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, unused shell-owned declaration is not read authority",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, ordinary custom BASH-prefixed input",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C27: review-2eb builtin state and effective environment, explicit literal token remains a bound input",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C30: review-2eb shell child preserves only an effective Node input, _",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C30: review-2eb shell child preserves only an effective Node input, UID",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C30: review-2eb shell child preserves only an effective Node input, MODE",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C30: review-2eb a direct Node input does not inherit shell variable rules",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C30: review-2eb Node shares the legacy output-channel fence, true",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C30: review-2eb Node shares the legacy output-channel fence, false",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C50: review-2eb a complete100-record commits page remains valid",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C50: review-2eb a complete100-record activity page remains valid",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher-inventory-C50: review-2eb a complete100-record reviews page remains valid",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher inventory closed input and binding publisher-inventory-C08: review-2eb Git workflow identity, distinct exact paths",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher inventory closed input and binding publisher-inventory-C08: review-2eb Git workflow identity, reversed order",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher inventory closed input and binding publisher-inventory-C08: review-2eb Git workflow identity, exact duplicate",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "name": "publisher inventory closed input and binding publisher-inventory-C08: review-2eb Git workflow identity, changed observed spelling",
+      "before": "failed",
+      "after": "passed"
+    }
+  ],
+  "scope": "Complete authenticated-reader/policy fixtures; no native Windows/actual producer/install qualification claim"
+}
