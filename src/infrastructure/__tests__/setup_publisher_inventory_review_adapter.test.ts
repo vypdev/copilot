@@ -33,10 +33,11 @@ type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends obje
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const blob = (value: string) => createHash('sha1').update(`blob ${Buffer.byteLength(value)}\0${value}`).digest('hex');
 const head = '6'.repeat(40), evidenceBase = '7'.repeat(40), workflowPath = '.github/workflows/ci.yml';
-const marker = (document: SetupPublisherInventoryDocument) => '<!-- copilot:publisher-inventory-review:v1 -->\n'
+const marker = (document: SetupPublisherInventoryDocument) => '<!-- copilot:publisher-inventory-review:v2 -->\n'
   + JSON.stringify({ kind: 'bugbot-publisher-inventory-review', decision: 'compatible', documentSha256: publisherInventorySha256(document),
     destinationRepositoryId: document.destination.repositoryId, destinationHead: document.destination.head,
-    publisherContractSha256: document.publisher.contractSha256 }) + '\n<!-- /copilot:publisher-inventory-review:v1 -->';
+    publisherContractSha256: document.publisher.contractSha256, reviewerActorId: 17,
+    reviewerAttestation: 'independent-human-personal-review' }) + '\n<!-- /copilot:publisher-inventory-review:v2 -->';
 
 /** Most authored controls exercise POSIX commands, so declare that fixture intent explicitly. */
 function fixturePosixShells(source: string): string {
@@ -1580,13 +1581,13 @@ it.each(['pre', 'post'] as const)('publisher-inventory-C28: %s conditions reject
   }
 });
 it('publisher-inventory-C30: a composite Node child does not acquire implicit INPUT projection', async () => {
-  const action = 'inputs:\n  mode:\n    description: Optional\nruns:\n  using: composite\n  steps:\n    - run: node ${{ github.action_path }}/main.js\n';
+  const action = 'inputs:\n  mode:\n    description: Optional\nruns:\n  using: composite\n  steps:\n    - run: node "${{ github.action_path }}/main.js"\n';
   const f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`,
     programs: [{ id: 'action', path: 'action/action.yml', kind: 'composite-action', content: action },
       { id: 'shell', path: 'action/action.yml', kind: 'shell-program', content: action },
       { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: 'module.exports = process.env.INPUT_MODE;' }],
     edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'shell', role: 'run:composite:1' },
-      { from: 'shell', to: 'main', role: 'call:1' }] });
+      { from: 'shell', to: 'main', role: 'program:1' }] });
   await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
 });
 
@@ -2390,6 +2391,8 @@ it('publisher-inventory-C28: missing pre and post bindings reject a main-only JS
 });
 function orderedWorkspaceFixture(options: {
   checkouts: readonly { ref: string; path?: string; clean?: boolean | string }[];
+  checkoutCoordinates?: readonly string[];
+  checkoutActionPins?: readonly string[];
   mode?: 'action' | 'shell' | 'import';
   binding?: 'base' | 'replacement';
   localDirectory?: string;
@@ -2413,10 +2416,10 @@ function orderedWorkspaceFixture(options: {
     ...(options.restoreCheckout ? [{ ref: baseRef }] : [])];
   const localReference = localSource === 'external' ? `owner/project/${localDirectory}@${baseRef}`
     : localSource === 'self' ? `$/${localDirectory}` : `./${localDirectory}`;
-  const workflow = 'on: push\njobs:\n  inspect:\n    steps:\n' + options.checkouts.map(value =>
-    `      - uses: actions/checkout@${checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('')
+  const workflow = 'on: push\njobs:\n  inspect:\n    steps:\n' + options.checkouts.map((value, index) =>
+    `      - uses: ${options.checkoutCoordinates?.[index] ?? 'actions/checkout'}@${options.checkoutActionPins?.[index] ?? checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('')
     + (mode === 'shell' ? '      - run: bash vendor/script.sh\n' : `      - uses: ${localReference}\n`)
-    + laterCheckouts.map(value => `      - uses: actions/checkout@${checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('');
+    + laterCheckouts.map((value, index) => `      - uses: ${options.checkoutCoordinates?.[options.checkouts.length + index] ?? 'actions/checkout'}@${options.checkoutActionPins?.[options.checkouts.length + index] ?? checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('');
   const programs: { id: string; path: string; kind: SetupPublisherInventoryUnitKind; content: string }[] = [
     { id: 'checkout', path: '.fixture-checkout/action.yml', kind: 'action', content: checkoutManifest },
     { id: 'checkout-main', path: '.fixture-checkout/main.js', kind: 'node-entrypoint', content: 'console.log("checkout source fixture");\n' },
@@ -3319,4 +3322,69 @@ it('checks review pagination and immutable Git response integrity instead of ret
   f.trees.set(root, { ...before, truncated: true });
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.some(([r]) => r.endsWith('/reviews'))).toBe(false);
+});
+
+
+it.each([
+  { name: 'upper owner cannot retain stale root', coordinate: 'ACTIONS/checkout', scenario: 'stale', allowed: false },
+  { name: 'upper repository cannot retain stale root', coordinate: 'actions/CHECKOUT', scenario: 'stale', allowed: false },
+  { name: 'mixed coordinate cannot retain stale root', coordinate: 'AcTiOnS/ChEcKoUt', scenario: 'stale', allowed: false },
+  { name: 'upper initial checkout establishes actual workspace', coordinate: 'ACTIONS/CHECKOUT', scenario: 'initial', allowed: true },
+  { name: 'mixed initial checkout establishes actual workspace', coordinate: 'AcTiOnS/ChEcKoUt', scenario: 'initial', allowed: true },
+  { name: 'same immutable source remains supported', coordinate: 'ACTIONS/CHECKOUT', scenario: 'same', allowed: true },
+  { name: 'upper replacement binds reviewed replacement', coordinate: 'ACTIONS/CHECKOUT', scenario: 'replacement', allowed: true },
+  { name: 'mixed replacement binds reviewed replacement', coordinate: 'AcTiOnS/ChEcKoUt', scenario: 'replacement', allowed: true },
+  { name: 'lowercase stale rejection remains supported', coordinate: 'actions/checkout', scenario: 'stale', allowed: false },
+  { name: 'case-variant later checkout invalidates local post', coordinate: 'ACTIONS/CHECKOUT', scenario: 'post', allowed: false },
+  { name: 'unrelated case-variant checkout preserves local post', coordinate: 'AcTiOnS/ChEcKoUt', scenario: 'post-unrelated', allowed: true },
+  { name: 'case folding does not admit an unpinned action', coordinate: 'ACTIONS/CHECKOUT', scenario: 'unpinned', allowed: false },
+] as const)('publisher-inventory-C29: review-73c checkout coordinate, $name', async row => {
+  const base = '1'.repeat(40), replacement = '4'.repeat(40), pin = '9'.repeat(40);
+  const firstOnly = row.scenario === 'initial';
+  const post = row.scenario === 'post' || row.scenario === 'post-unrelated';
+  const f = orderedWorkspaceFixture({
+    checkouts: firstOnly || post ? [{ ref: base }] : [{ ref: base }, { ref: row.scenario === 'same' ? base : replacement }],
+    checkoutCoordinates: firstOnly ? [row.coordinate] : ['actions/checkout', row.coordinate],
+    ...(row.scenario === 'unpinned' && { checkoutActionPins: [pin, 'main'] }),
+    binding: row.scenario === 'replacement' ? 'replacement' : 'base',
+    ...(post && { post: true, afterCheckout: { ref: replacement, ...(row.scenario === 'post-unrelated' && { path: 'elsewhere' }) } }),
+  });
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: expect.stringMatching(/^(?:binding-mismatch|unresolved-closure)$/u) });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+
+it.each([
+  { name: 'exact actor-bound personal attestation', actorId: 17, login: 'reviewer', version: 2,
+    attestation: 'independent-human-personal-review', claimedActorId: 17, allowed: true },
+  { name: 'service User with only old compatibility statement', actorId: 18, login: 'release-service', version: 1,
+    attestation: '', claimedActorId: 18, allowed: false },
+  { name: 'service User explicitly identifies automated review', actorId: 18, login: 'release-service', version: 2,
+    attestation: 'service-account', claimedActorId: 18, allowed: false },
+  { name: 'another actor copies the personal reviewer statement', actorId: 18, login: 'release-service', version: 2,
+    attestation: 'independent-human-personal-review', claimedActorId: 17, allowed: false },
+] as const)('publisher-inventory-C11: review-73c authenticated personal attestation, $name', async row => {
+  // Controlled provider DTOs exercise the actual reader, not an observed real human review.
+  const f = fixture();
+  const statement: Record<string, unknown> = { kind: 'bugbot-publisher-inventory-review', decision: 'compatible',
+    documentSha256: f.locator.documentSha256, destinationRepositoryId: f.document.destination.repositoryId,
+    destinationHead: f.document.destination.head, publisherContractSha256: f.document.publisher.contractSha256 };
+  if (row.version === 2) { statement.reviewerActorId = row.claimedActorId; statement.reviewerAttestation = row.attestation; }
+  const body = `<!-- copilot:publisher-inventory-review:v${row.version} -->\n${JSON.stringify(statement)}\n`
+    + `<!-- /copilot:publisher-inventory-review:v${row.version} -->`;
+  f.setPermission({ permission: 'write', user: { id: row.actorId, login: row.login } });
+  f.setReviews([{ id: 101, user: { id: row.actorId, login: row.login, type: 'User' }, state: 'APPROVED',
+    submitted_at: '2026-11-28T00:00:00Z', commit_id: f.locator.head, body }]);
+  if (row.allowed) {
+    const observed = await f.inspectComplete();
+    expect(observed.inspection.installation.inventoryReview?.approvals).toEqual([{ reviewId: 101, actorId: 17, actorLogin: 'reviewer' }]);
+    expect(planSetupPublisherInstallation(f.proposal, observed.inspection, '11111111-1111-4111-8111-111111111111').status).toBe('review');
+  } else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'review-required' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(true);
+  expect(f.request.mock.calls.some(([route, p]) => route.endsWith('/permission') && p.username === row.login)).toBe(true);
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
 });

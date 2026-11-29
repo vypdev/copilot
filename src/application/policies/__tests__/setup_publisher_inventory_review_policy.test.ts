@@ -72,11 +72,12 @@ function fixture() {
     edges: [{ from: 'workflow-ci', to: 'shell-ci', role: 'run:inspect:1' }], inputs: [] };
   const locator = { pullRequest: 81, head: '6'.repeat(40), documentSha256: publisherInventorySha256(document) };
   const statement = { kind: 'bugbot-publisher-inventory-review', decision: 'compatible', documentSha256: locator.documentSha256,
-    destinationRepositoryId: 42, destinationHead: document.destination.head, publisherContractSha256: document.publisher.contractSha256 };
+    destinationRepositoryId: 42, destinationHead: document.destination.head, publisherContractSha256: document.publisher.contractSha256,
+    reviewerActorId: 17, reviewerAttestation: 'independent-human-personal-review' };
   const review: Mutable<SetupPublisherInventoryReviewRecord> = { id: 101, actorId: 17, actorLogin: 'reviewer', actorType: 'User',
     state: 'APPROVED', submittedAt: '2026-11-28T00:00:00Z', commit: locator.head,
-    body: '<!-- copilot:publisher-inventory-review:v1 -->\n' + JSON.stringify(statement)
-      + '\n<!-- /copilot:publisher-inventory-review:v1 -->' };
+    body: '<!-- copilot:publisher-inventory-review:v2 -->\n' + JSON.stringify(statement)
+      + '\n<!-- /copilot:publisher-inventory-review:v2 -->' };
   const authority: Mutable<SetupPublisherInventoryReviewAuthority> = { authorId: 9, preparingActorIds: [9], complete: true,
     reviews: [review], reviewers: [{ id: 17, login: 'reviewer', permission: 'write' }] };
   const fact: Mutable<SetupPublisherInventoryReviewFact> = { ...locator, base: '7'.repeat(40),
@@ -330,8 +331,8 @@ describe('publisher inventory independent current review authority', () => {
       original.replace('"decision":"compatible"', '"unknown":"value","decision":"compatible"'),
       original.replace(JSON.stringify(f.statement), '{broken'), original.replace(f.locator.documentSha256, '0'.repeat(64)),
       original.replace(JSON.stringify(f.statement), JSON.stringify(f.statement).slice(0, -1)),
-      original.replace('<!-- /copilot:publisher-inventory-review:v1 -->', ''),
-      '<!-- /copilot:publisher-inventory-review:v1 -->' + original.split('<!-- /copilot:publisher-inventory-review:v1 -->')[0]];
+      original.replace('<!-- /copilot:publisher-inventory-review:v2 -->', ''),
+      '<!-- /copilot:publisher-inventory-review:v2 -->' + original.split('<!-- /copilot:publisher-inventory-review:v2 -->')[0]];
     for (const body of bad) { f.review.body = body; expect(() => decideSetupPublisherInventoryReview(f.document, f.locator, f.authority)).toThrow('review-required'); }
   });
   it('publisher-inventory-C14: approval of a different evidence head is not the current approval', () => {
@@ -397,7 +398,183 @@ describe('publisher inventory independent current review authority', () => {
     expect(() => decideSetupPublisherInventoryReview(f.document, f.locator, f.authority)).toThrow('changes-requested');
     f.authority.reviews.push({ ...block, id: 103, state: 'DISMISSED', submittedAt: '2026-11-28T00:02:00Z' });
     expect(decideSetupPublisherInventoryReview(f.document, f.locator, f.authority).approvals).toHaveLength(1);
-    f.authority.reviews.push({ ...f.review, id: 104, actorId: 18, actorLogin: 'second-reviewer', submittedAt: '2026-11-28T00:03:00Z' });
-    expect(decideSetupPublisherInventoryReview(f.document, f.locator, f.authority).approvals).toHaveLength(2);
+    // The second reviewer must attest under their own immutable actor identity.
+    f.authority.reviews.push({ ...f.review, id: 104, actorId: 18, actorLogin: 'second-reviewer', submittedAt: '2026-11-28T00:03:00Z',
+      body: '<!-- copilot:publisher-inventory-review:v2 -->\n' + JSON.stringify({ ...f.statement, reviewerActorId: 18 })
+        + '\n<!-- /copilot:publisher-inventory-review:v2 -->' });
+    const personal = decideSetupPublisherInventoryReview(f.document, f.locator, f.authority);
+    expect(personal.approvals).toHaveLength(2);
+    // Editing a statement in place must invalidate exact approval even when
+    // another independent approval keeps the inventory review available.
+    const latest = f.authority.reviews[f.authority.reviews.length - 1], originalBody = latest.body;
+    latest.body = originalBody.replace('independent-human-personal-review', 'service-account');
+    const edited = decideSetupPublisherInventoryReview(f.document, f.locator, f.authority);
+    expect(edited.approvals).toHaveLength(1);
+    expect(edited.decisionsSha256).not.toBe(personal.decisionsSha256);
+    latest.body = originalBody;
+    expect(decideSetupPublisherInventoryReview(f.document, f.locator, f.authority)).toEqual(personal);
   });
+});
+
+
+describe('publisher inventory explicit personal review attestation', () => {
+  it.each([
+    { name: 'unattested independent service User remains ineligible', mode: 'legacy', allowed: false },
+    { name: 'purpose-bound personal claim by its own independent actor', mode: 'manual', allowed: true },
+    { name: 'a copied personal claim cannot authorize another actor', mode: 'copied', allowed: false },
+    { name: 'an explicit service-account claim is not a personal review', mode: 'service', allowed: false },
+    { name: 'a User without an explicit personal claim remains ineligible', mode: 'missing-claim', allowed: false },
+    { name: 'a personal claim without its actor binding remains ineligible', mode: 'missing-actor', allowed: false },
+    { name: 'a Bot cannot obtain authority by copying the personal protocol', mode: 'bot', allowed: false },
+    { name: 'a preparer cannot obtain authority by asserting personal review', mode: 'preparer', allowed: false },
+  ] as const)('publisher-inventory-C11: review-73c personal attestation, $name', row => {
+    const { document, locator, authority: source } = fixture();
+    const authority = copy(source), review = authority.reviews[0];
+    if (row.mode === 'legacy' || row.mode === 'copied' || row.mode === 'service') {
+      review.actorId = 18; review.actorLogin = 'release-service';
+      authority.reviewers = [{ id: 18, login: 'release-service', permission: 'write' }];
+    }
+    if (row.mode === 'bot') { review.actorType = 'Bot'; review.actorLogin = 'reviewer[bot]'; authority.reviewers = []; }
+    if (row.mode === 'preparer') authority.preparingActorIds.push(review.actorId);
+    const statement: Record<string, unknown> = { kind: 'bugbot-publisher-inventory-review', decision: 'compatible',
+      documentSha256: locator.documentSha256, destinationRepositoryId: document.destination.repositoryId,
+      destinationHead: document.destination.head, publisherContractSha256: document.publisher.contractSha256 };
+    if (row.mode !== 'legacy') {
+      if (row.mode !== 'missing-claim') statement.reviewerAttestation = row.mode === 'service'
+        ? 'service-account' : 'independent-human-personal-review';
+      if (row.mode !== 'missing-actor') statement.reviewerActorId = row.mode === 'copied' ? 17 : review.actorId;
+    }
+    const version = row.mode === 'legacy' ? 1 : 2;
+    review.body = `<!-- copilot:publisher-inventory-review:v${version} -->\n${JSON.stringify(statement)}\n`
+      + `<!-- /copilot:publisher-inventory-review:v${version} -->`;
+    if (row.allowed) expect(decideSetupPublisherInventoryReview(document, locator, authority).approvals)
+      .toEqual([{ reviewId: 101, actorId: 17, actorLogin: 'reviewer' }]);
+    else expect(() => decideSetupPublisherInventoryReview(document, locator, authority)).toThrow('review-required');
+  });
+});
+
+
+// Expected bytes/digests were produced by the retained independent Python reference, not this policy.
+it.each([
+  {
+    "name": "ascii member order",
+    "value": {
+      "z": true,
+      "a": [
+        null,
+        false,
+        0
+      ]
+    },
+    "canonical": "{\n  \"a\": [\n    null,\n    false,\n    0\n  ],\n  \"z\": true\n}\n",
+    "sha256": "ce632728207b07e44d9f6f946cd149fc68686cb9e4ce1862393d893ae317ca26"
+  },
+  {
+    "name": "literal scalar UTF8",
+    "value": {
+      "value": "caf\u00e9\ud83d\ude00/\u2028\u2029"
+    },
+    "canonical": "{\n  \"value\": \"caf\u00e9\ud83d\ude00/\u2028\u2029\"\n}\n",
+    "sha256": "8d0024d9be015ab66d41f1f02452669c8771218b043e1acfefc535606274f4f5"
+  },
+  {
+    "name": "required JSON escapes",
+    "value": {
+      "value": "\b\f\n\r\t\"\\/\u0000\u001f"
+    },
+    "canonical": "{\n  \"value\": \"\\b\\f\\n\\r\\t\\\"\\\\/\\u0000\\u001f\"\n}\n",
+    "sha256": "6eadab2ade3b3d8c2ef678966a0f91bf7ce27faf475c058bcd03f58c6ec6795e"
+  },
+  {
+    "name": "safe integer rendering",
+    "value": {
+      "min": -9007199254740991,
+      "max": 9007199254740991,
+      "zero": -0.0
+    },
+    "canonical": "{\n  \"max\": 9007199254740991,\n  \"min\": -9007199254740991,\n  \"zero\": 0\n}\n",
+    "sha256": "7d19a78832d3b5af79ae94c2d0b7e9911685f4d9a6192dd30e5f45fc2a00d992"
+  },
+  {
+    "name": "UTF16 member order",
+    "value": {
+      "\ue000": "bmp",
+      "\ud83d\ude00": "astral",
+      "A": "ascii"
+    },
+    "canonical": "{\n  \"A\": \"ascii\",\n  \"\ud83d\ude00\": \"astral\",\n  \"\ue000\": \"bmp\"\n}\n",
+    "sha256": "36550788157b4c6368cf4941a96f0bf73088674dc239d24925eb3bf19711796d"
+  },
+  {
+    "name": "integer-index key boundary",
+    "value": {
+      "10": 10,
+      "2": 2,
+      "0": 0,
+      "01": "text",
+      "4294967294": 7,
+      "4294967295": 8,
+      "a": 1,
+      "\u0661": "non-index"
+    },
+    "canonical": "{\n  \"0\": 0,\n  \"2\": 2,\n  \"10\": 10,\n  \"4294967294\": 7,\n  \"01\": \"text\",\n  \"4294967295\": 8,\n  \"a\": 1,\n  \"\u0661\": \"non-index\"\n}\n",
+    "sha256": "03eb1cd959b5a0a080c770878a93a6c56c0d447825ed66014de215ddcf09a51a"
+  },
+  {
+    "name": "no Unicode normalization",
+    "value": {
+      "composed": "\u00e9",
+      "decomposed": "e\u0301"
+    },
+    "canonical": "{\n  \"composed\": \"\u00e9\",\n  \"decomposed\": \"e\u0301\"\n}\n",
+    "sha256": "aa0a9ae44032cdd1c64f00d15b4269f1b3a4f0b35564f44826989e5d594c3ee0"
+  },
+  {
+    "name": "arrays retain their supplied order",
+    "value": [
+      {
+        "z": 1,
+        "a": 2
+      },
+      [],
+      {},
+      [
+        "z",
+        "a"
+      ]
+    ],
+    "canonical": "[\n  {\n    \"a\": 2,\n    \"z\": 1\n  },\n  [],\n  {},\n  [\n    \"z\",\n    \"a\"\n  ]\n]\n",
+    "sha256": "2468fb2ea28eef23fef4ae8a329eeb9bdc90774241a1599e803decadddbf1c02"
+  }
+] as const)('publisher-inventory-C04: review-73c canonical encoding, $name', row => {
+  const actual = canonicalPublisherInventoryJson(row.value);
+  expect(actual).toBe(row.canonical);
+  expect(hash(actual)).toBe(row.sha256);
+});
+
+
+it.each([
+  { area: 'workflows', name: 'UTF16 path order', accepted: true },
+  { area: 'workflows', name: 'code-point path order is not canonical', accepted: false },
+  { area: 'edges', name: 'UTF16 tuple order', accepted: true },
+  { area: 'edges', name: 'code-point tuple order is not canonical', accepted: false },
+] as const)('publisher-inventory-C04: review-73c document ordering, $name', row => {
+  // These are structural document-order controls; they do not assert executable closure or review authority.
+  const document = copy(fixture().document);
+  if (row.area === 'workflows') {
+    const paths = ['.github/workflows/\ud83d\ude00.yml', '.github/workflows/\ue000.yml'];
+    const workflow = document.workflows[0], source = document.units[0];
+    document.workflows = paths.map((path, index) => ({ ...workflow, path, entryUnits: [`workflow-${index}`] }));
+    document.units = [...paths.map((path, index) => ({ ...source, id: `shell-${index}`, kind: 'shell-program' as const, path })),
+      ...paths.map((path, index) => ({ ...source, id: `workflow-${index}`, kind: 'workflow' as const, path }))];
+    document.edges = paths.map((_path, index) => ({ from: `workflow-${index}`, to: `shell-${index}`, role: 'run:inspect:1' }));
+    document.workflowSetSha256 = publisherInventoryWorkflowSetSha256(document.workflows);
+    if (!row.accepted) document.workflows.reverse();
+  } else {
+    document.edges = ['role:\ud83d\ude00', 'role:\ue000'].map(role => ({ from: 'workflow-ci', to: 'shell-ci', role }));
+    if (!row.accepted) document.edges.reverse();
+  }
+  const raw = canonicalPublisherInventoryJson(document);
+  if (row.accepted) expect(parseSetupPublisherInventoryDocument(raw).kind).toBe(document.kind);
+  else expect(() => parseSetupPublisherInventoryDocument(raw)).toThrow('invalid-document');
 });

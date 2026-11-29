@@ -768,7 +768,9 @@ export class SetupPublisherInventoryReviewAdapter {
             observe(called, current, job, index + 1, 'with', resolved, 'default');
             await metadata(called, { ...current, inputs: { ...resolved, ...provided },
               sourceWorkspace, route: `${parent.route}/${source.unit.id}/${role}` }, depth + 1);
-            if (/^actions\/checkout@[a-f0-9]{40}$/u.test(step.uses)) this.checkout(step, current, target);
+            // GitHub repository coordinates are case-insensitive; immutable pins are not folded.
+            const remote = /^([^@]+)@([a-f0-9]{40})$/u.exec(step.uses);
+            if (remote?.[1].toLowerCase() === 'actions/checkout') this.checkout(step, current, target);
           } else return unresolved();
         }
       };

@@ -73043,34 +73043,36 @@ function setupPublisherInventoryFactForPlan(locator, fact, files) {
         throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
     return frozen(JSON.parse(JSON.stringify(fact)));
 }
-const statementStart = '<!-- copilot:publisher-inventory-review:v1 -->';
-const statementEnd = '<!-- /copilot:publisher-inventory-review:v1 -->';
-function approvedStatement(body, document, documentSha256) {
+const statementStart = '<!-- copilot:publisher-inventory-review:v2 -->';
+const statementEnd = '<!-- /copilot:publisher-inventory-review:v2 -->';
+function approvedStatement(body, document, documentSha256, reviewerActorId) {
     if (typeof body !== 'string' || Buffer.byteLength(body, 'utf8') > 65536 || body.split(statementStart).length !== 2
         || body.split(statementEnd).length !== 2)
-        return false;
+        return undefined;
     const begin = body.indexOf(statementStart) + statementStart.length, end = body.indexOf(statementEnd);
     if (end <= begin)
-        return false;
+        return undefined;
     const statement = body.slice(begin, end).trim();
-    // Every permitted value is a fixed string, hash or integer, so a valid flat
-    // statement has exactly six key tokens. Duplicate/escaped duplicate keys
-    // cannot disappear under JSON.parse's last-value behavior.
-    if ((statement.match(/"(?:[^"\\]|\\.)*"\s*:/gu) ?? []).length !== 6)
-        return false;
+    // The closed personal-review attestation has exactly eight flat key tokens.
+    // Duplicate/escaped duplicate keys cannot disappear under JSON.parse.
+    if ((statement.match(/"(?:[^"\\]|\\.)*"\s*:/gu) ?? []).length !== 8)
+        return undefined;
     let v;
     try {
         v = JSON.parse(statement);
     }
     catch {
-        return false;
+        return undefined;
     }
-    return exact(v, ['kind', 'decision', 'documentSha256', 'destinationRepositoryId', 'destinationHead', 'publisherContractSha256'])
+    const accepted = exact(v, ['kind', 'decision', 'documentSha256', 'destinationRepositoryId', 'destinationHead',
+        'publisherContractSha256', 'reviewerActorId', 'reviewerAttestation'])
         && v.kind === 'bugbot-publisher-inventory-review' && v.decision === 'compatible' && v.documentSha256 === documentSha256
         && v.destinationRepositoryId === document.destination.repositoryId && v.destinationHead === document.destination.head
-        && v.publisherContractSha256 === document.publisher.contractSha256;
+        && v.publisherContractSha256 === document.publisher.contractSha256 && v.reviewerActorId === reviewerActorId
+        && v.reviewerAttestation === 'independent-human-personal-review';
+    return accepted ? (0, exports.publisherInventorySha256)(v) : undefined;
 }
-/** Provider Bot principals have a distinct login syntax; they never become human approvals. */
+/** Provider Bot principals are ineligible. User type alone does not establish personal review. */
 function publisherInventoryActorLogin(actorType, value) {
     if (typeof value !== 'string')
         return false;
@@ -73125,13 +73127,15 @@ function decideSetupPublisherInventoryReview(document, locator, authority) {
         const actor = reviewers.get(review.actorId);
         if (!actor || actor.login.toLowerCase() !== review.actorLogin.toLowerCase() || actor.permission === 'unavailable')
             return unavailable();
+        const attestationSha256 = review.state === 'APPROVED' && review.commit === locator.head
+            ? approvedStatement(review.body, document, locator.documentSha256, review.actorId) : undefined;
         stable.push({ reviewId: review.id, actorId: actor.id, actorLogin: actor.login.toLowerCase(), permission: actor.permission,
-            state: review.state, commit: review.commit, submittedAt: review.submittedAt });
+            state: review.state, commit: review.commit, submittedAt: review.submittedAt, attestationSha256: attestationSha256 ?? null });
         if (actor.permission !== 'admin' && actor.permission !== 'write')
             continue;
         if (review.state === 'CHANGES_REQUESTED')
             throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('changes-requested');
-        if (review.state === 'APPROVED' && review.commit === locator.head && approvedStatement(review.body, document, locator.documentSha256)) {
+        if (attestationSha256 !== undefined) {
             approvals.push({ reviewId: review.id, actorId: actor.id, actorLogin: actor.login });
         }
     }
@@ -139191,7 +139195,9 @@ class SetupPublisherInventoryReviewAdapter {
                         observe(called, current, job, index + 1, 'with', resolved, 'default');
                         await metadata(called, { ...current, inputs: { ...resolved, ...provided },
                             sourceWorkspace, route: `${parent.route}/${source.unit.id}/${role}` }, depth + 1);
-                        if (/^actions\/checkout@[a-f0-9]{40}$/u.test(step.uses))
+                        // GitHub repository coordinates are case-insensitive; immutable pins are not folded.
+                        const remote = /^([^@]+)@([a-f0-9]{40})$/u.exec(step.uses);
+                        if (remote?.[1].toLowerCase() === 'actions/checkout')
                             this.checkout(step, current, target);
                     }
                     else

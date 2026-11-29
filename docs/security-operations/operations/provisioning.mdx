@@ -167,7 +167,13 @@ The closed document records `schemaVersion`, `kind`, `destination`, `publisher`,
 workflows, declared pre/main/post entrypoints, called programs and effective
 input sources to exact Git identities and fingerprints. Canonical JSON uses
 sorted object keys, defined identity order for arrays, two-space indentation
-and one trailing newline. Extra fields and noncanonical bytes are rejected.
+and one trailing LF. The exact profile preserves Unicode without normalization,
+uses unsigned UTF-16 comparisons (not locale/code-point order), literal UTF-8
+except required JSON escapes, safe decimal integers and deterministic index-key
+ordering in generic fingerprints. See the
+[full byte profile](https://github.com/vypdev/copilot/blob/develop/specs/organization-configuration-reuse-and-batch-setup.md#canonical-review-document-and-fingerprint-bytes)
+and its independent golden vectors. Extra fields, repaired Unicode and
+noncanonical bytes are rejected.
 Limits are 1MiB, 128 workflows, 2,048 units, 8,192 edges, 1,024 inputs, nesting
 depth16 and 2,048UTF-8 bytes per explanation. Existing Git limits and the128KiB
 proposal limit remain unchanged.
@@ -175,11 +181,16 @@ proposal limit remain unchanged.
 A distinct maintainer with freshly verified repository write/admin permission
 reviews the actual programs. A qualifying GitHub approval is on the selected
 head and contains one closed statement between the HTML-comment markers
-`copilot:publisher-inventory-review:v1` and
-`/copilot:publisher-inventory-review:v1`. The statement has fields
+`copilot:publisher-inventory-review:v2` and
+`/copilot:publisher-inventory-review:v2`. The statement has fields
 `kind=bugbot-publisher-inventory-review`, `decision=compatible`,
-`documentSha256`, `destinationRepositoryId`, `destinationHead` and
-`publisherContractSha256`. The PR author and every account recorded as preparing
+`documentSha256`, `destinationRepositoryId`, `destinationHead`,
+`publisherContractSha256`, `reviewerActorId` and `reviewerAttestation`.
+The actor ID must be the authenticated immutable ID of the reviewer posting it;
+the attestation must be `independent-human-personal-review`. It records the
+reviewer's responsibility for actual personal human review, not an inference
+from a GitHub User account. Generic/v1 statements, service-account assertions and
+statements copied under another actor cannot approve the inventory. The PR author and every account recorded as preparing
 or publishing the evidence cannot approve it, including automation whose GitHub
 account type is `User`. Setup reads all PR commits (at most250) and up to ten
 100-event pages of authenticated branch activity; it must observe branch creation
@@ -491,3 +502,17 @@ controls remain eligible. Active background execution remains outside the serial
 source profile; an explicit literal false preserves ordinary sequential steps.
 These checks reuse the existing unresolved inventory view and do not execute a
 workflow or authorize an installation.
+
+
+Case variants of the `actions/checkout` repository coordinate update the same
+workspace model. Its exact immutable pin and the physical Git paths retain their
+existing spelling rules. A changed checkout can invalidate a later local Action
+or deferred post even when the repository coordinate uses a different case.
+
+Personal review uses the v2 statement protocol above; inventory document schema 1
+and proposal schema 2 remain unchanged. A distinct reviewer must truthfully take
+responsibility for the review under their own account ID. Setup authenticates
+that attestation and current permission/source facts; it does not prove a person
+from account type. This preparing automation cannot supply the operational human
+decision. An older v1 approval needs a fresh genuine personal attestation, and
+separate exact installation authorization is still required.

@@ -713,8 +713,13 @@ branch activity identify authors, committers, branch creators and publishers;
 all recorded preparing identities are excluded from approval, including service
 accounts reported as `User`. Git author declarations cannot establish publication
 identity. Account type and permission authenticate an account; actual independent
-human review remains an operating prerequisite, not a personhood claim from the API. Pure inventory policy validates
-canonical closed documents and purpose-specific decisions. Stable evidence,
+human review remains an operating prerequisite, not a personhood claim from the API. The v2 review statement therefore carries an explicit personal-human attestation
+bound to its authenticated review author ID. The pure decision checks its closed
+eight-field purpose and hashes the normalized attestation into the decision
+identity; it does not classify a User as a physical person. The independent
+maintainer remains responsible for the genuine manual judgment. Old/generic,
+service and copied-other-actor claims do not grant approval. Pure inventory policy
+validates canonical closed documents and purpose-specific decisions. Stable evidence,
 closure and decision identities enter the existing plan and approval digest;
 mutable decisions, permissions and inputs are read again for each effect.
 The independent review provides semantic assurance, while the reader establishes
@@ -838,3 +843,13 @@ inspection reads; no agent, preparation writer or completion persistence is load
 The final serialized promotion handler uses revision-fenced replacement and native
 producer-step proof. Domain policy owns immutable eligibility/history; adapters own
 authenticated GitHub evidence. See the unpublished-candidate replacement SDD.
+
+
+Publisher JSON byte authority follows the exact profile in the owning SDD:
+valid scalar UTF-8, deterministic JSON quoting/indentation/LF, safe integers and
+unsigned UTF-16 string/tuple ordering. An independent Python vector set checks
+the existing encoder across Unicode, escaping and integer-index boundaries.
+Checkout repository coordinates use the same case-insensitive matching for
+source binding and workspace transitions; immutable pins and Git paths keep
+their existing exact matching. The original Action companion and historical
+semantic/control identities remain preserved.

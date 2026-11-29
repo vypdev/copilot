@@ -2230,8 +2230,11 @@ evaluated-pilot write attempts remain zero.
 ### Completed source-review corrections (#1007)
 
 The62 semantic inventory/recovery cases remain the acceptance floor; parameter
-variants do not create new case identities. The reviewed implementation adds407
-risk controls at the preceding published revision. The preceding295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
+variants do not create new semantic case identities. The following paragraphs
+record successive historical stages, not additions after a407-control baseline.
+The subtotal at the end of the Action-path provenance stage is407: the earlier
+295, then54 from the710 review (349), then44 ae3 shell controls (393), then14
+Action-path controls (407). Later sections extend that subtotal. The earlier295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
 closed programs, one inert download/code-construction oracle, four syntax bounds,
 one two-import source-order case, two actual job-input bindings,11 pure job-scope
 boundaries, one preparation-digest ordering case,57 preparation/commit/activity/
@@ -2273,7 +2276,8 @@ swapped-dependency rejection. Existing pure100% and reader95%lines/statements,
 CLI gates still apply; no profile, native compatibility or installation is
 qualified by deterministic controls.
 
-The additional54 complete-reader controls address the completed710 review:
+At the710 stage,54 additional complete-reader controls extend the preceding295
+to349; they are already included in the later407 subtotal:
 
 | Area | Controls | Risk and acceptance |
 |---|---:|---|
@@ -2748,3 +2752,174 @@ journal and installer scope; no release, installation or qualification is added.
 
 Primary contracts: [GitHub execution controls](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepscontinue-on-error)
 and [context availability](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability).
+
+
+### Canonical review document and fingerprint bytes
+
+IR977-R01/C04 uses one fixed publisher JSON profile. This precisely defines the
+existing byte format; it does not change document schema 1, proposal schema 2,
+limits or previously canonical bytes. The original Action-selected companion and
+all historical case ledgers remain unchanged. This owning contract and the
+current provisioning guidance provide the normative precision for its general
+canonical-serialization requirement.
+
+- Encode valid Unicode scalar values as UTF-8 without a BOM. Reject invalid UTF-8
+  before parsing and reject unpaired UTF-16 surrogates; never repair either.
+  Preserve case, composed/decomposed spellings and every scalar value without
+  Unicode normalization.
+- String quoting follows the JSON string rules of
+  [ECMA-262, edition 16](https://262.ecma-international.org/16.0/#sec-json.stringify):
+  quote and reverse-solidus are escaped; the five short control escapes are
+  used; remaining U+0000–U+001F use lowercase four-digit hexadecimal escapes.
+  Other scalar values, including U+2028/U+2029 and solidus, remain literal UTF-8.
+- Numbers are safe integers only, from -9007199254740991 through 9007199254740991.
+  Render decimal digits without an exponent, fractional suffix or leading zero;
+  negative zero renders as 0. The schema separately narrows IDs and step values.
+  Incoming alternative numeric/string escapes still fail exact reserialization
+  when they differ from the required raw document bytes.
+- Closed document member names are non-index ASCII schema names, sorted by their
+  unsigned UTF-16 code units (therefore ASCII order). The generic fingerprint
+  routine also follows ECMAScript property enumeration: canonical decimal index
+  names 0 through 4294967294 appear first in numeric order; all remaining names
+  follow unsigned UTF-16 lexicographic order. A leading-zero spelling and
+  4294967295 are not index names. No locale or Unicode-code-point comparator is
+  used. Prefixes sort before longer strings with the same prefix.
+- Arrays preserve their supplied order in the formatter. The document validator
+  separately requires strict unique order: workflows by path, units and inputs
+  by id, each entryUnits list by id, and edges lexicographically by the
+  (from,to,role) string tuple. Each string comparison uses unsigned UTF-16 code
+  units. The existing NUL-separated edge key has the same ordering because NUL
+  is forbidden in those components. Workflow-set fingerprints sort file paths
+  with that same comparator before formatting their fixed file records.
+- Use two ASCII spaces per nesting level, one space after each member colon,
+  comma/newline separators, no final comma, and compact empty objects/arrays.
+  Nonempty objects and arrays put each member/element on its own indented line.
+  Line endings are LF only and exactly one LF follows the final top-level value.
+  There is no other leading/trailing whitespace. Hash those exact UTF-8 bytes
+  with SHA-256. Duplicate/unknown members and noncanonical source bytes reject.
+
+Eight frozen vectors produced by an independent retained Python reference bind
+literal UTF-8, required escapes, safe integers/negative zero, UTF-16 member order,
+index-key boundaries, normalization preservation and supplied array order to
+exact output bytes and SHA-256. Four structural document cases distinguish the
+correct UTF-16 path/edge order from code-point order. They do not claim executable
+closure or a real inventory review. This custom indented/trailing-LF profile is
+not RFC8785 serialization.
+
+### Explicit personal inventory-review attestation
+
+IR977-R02/C11 requires an authenticated, purpose-bound personal-review
+attestation. GitHub permits automation accounts in its User account class;
+[account type alone cannot establish human deliberation](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts).
+The reader authenticates the current account, permission, review authorship and
+source bindings. A genuine independent human maintainer remains responsible for
+personally reviewing and truthfully attesting the actual code and context; the
+API and a successful fixture cannot prove that physical event. Preparers and
+agents may prepare evidence or a template, but MUST NOT manufacture that decisive
+attestation. A known service/automation identity or uncertain real human review
+cannot satisfy the operational requirement through a technical success label.
+This is an explicit trusted-maintainer attestation boundary, not a new personhood
+verification service or an inference from User type.
+
+The unreleased review-statement protocol advances to v2. Require exactly one
+closed flat JSON object between copilot:publisher-inventory-review:v2 and its
+matching closing HTML-comment marker. Its eight fields are kind, decision,
+documentSha256, destinationRepositoryId, destinationHead,
+publisherContractSha256, reviewerActorId and reviewerAttestation. Existing six
+binding fields retain their exact meanings. reviewerActorId MUST equal the
+immutable authenticated author ID of that actual review; reviewerAttestation
+MUST equal independent-human-personal-review. That value asserts personal human
+review as an independent maintainer, not a service or automated review. Missing,
+unknown, service-account, copied-other-actor and old v1 statements grant no
+approval. Do not infer a human merely because an account supplies a matching
+string: its truth is the trusted attester's operating responsibility, just as
+its compatibility judgment is. If genuine human review is unknown, obtain it.
+
+All existing complete-history/current-head and current write/admin checks,
+preparer/author/Bot exclusions, latest-decision ordering, changes-requested stops
+and generic-comment rules remain. The canonical digest of each matching personal
+statement (or null when absent) enters decisionsSha256, so purpose/attestation
+changes invalidate exact operation approval even if review ID/state are unchanged.
+No proposal or journal may supply those authenticated facts. Fresh review remains
+mandatory before every effect; old readable journals retain known-versus-durable
+facts and existing recovery stops. Document schema 1 and proposal schema 2 are
+unchanged; an old v1 review requires a new genuine personal v2 attestation.
+
+| Current observation | Result | Primary next action |
+|---|---|---|
+| User type/permission with generic or v1 approval | Review required | Obtain a genuine independent personal v2 review. |
+| A personal statement copied under a different author ID | Review required | The actual independent reviewer must attest under their own identity. |
+| Complete source and current valid independent personal attestation | Review fact available | Inspect the exact preview and obtain separate installation authorization. |
+| Latest decision/permission/source revoked or changed | Stop with retained effects | Refresh review and exact approval before continuing. |
+
+The user flow, existing four locales, English fallback and primary review action
+are reused. There is no new setting, permission, retry bound, journal schema or
+installer file scope. Real independent review and installation remain #977 work;
+none is established by controlled provider DTOs.
+
+### Source73c correction evidence and risk-control chronology
+
+IR977-R03/C29 MUST recognize the actions/checkout repository coordinate with the
+same case-insensitive matching as source-reference binding. Preserve the exact
+lowercase immutable SHA grammar; do not fold refs, paths or source bytes. Twelve
+complete-reader controls cover case variants, initial/replacement workspace
+binding, stale roots, deferred posts, unrelated paths and unpinned refusal. The
+same twelve assertions retain 4 PASS / 8 FAIL on published source73c and 12 PASS after
+the coordinate correction, before the separate attestation-fixture migration.
+
+The existing C30 composite-child INPUT control must reach its Node child. Its
+quoted Action path and program:1 edge replace two independently masking fixture
+errors. Under the same deliberately wrong composite-input projection, the old
+test passes, quoting alone still passes, and the corrected test fails; restored
+production with the corrected test passes. Retain all four results and the
+intermediate fixture. This refines an existing control and adds no semantic ID
+or risk-control count. The existing C22 two-reviewer positive must likewise use
+each reviewer's own bound personal statement, retaining the two-approval oracle.
+
+Eight pure personal-attestation controls retain 6 PASS / 2 FAIL on the original
+policy and 8 PASS after correction. Their actual tested argument tuples remain
+byte-identical across default-fixture protocol migration. Four complete-reader
+controls retain 2 PASS / 2 FAIL on published production and 4 PASS after correction,
+reaching both authenticated review and matching permission reads. Retain the
+initial permission-identity fixture error (0 PASS / 4 FAIL then 1 PASS / 3 FAIL); it is not
+purpose-predicate evidence. Correct its DTO identity without relaxing the guard.
+The twelve canonical conformance controls above exercise the already deterministic
+encoder and ordering, rather than inventing a production serialization failure.
+
+The numeric budget adds 36 authored risk-control rows: 12 checkout-coordinate,
+12 personal-attestation (8 pure plus 4 actual-reader) and 12 canonical conformance
+(8 external-language vectors plus 4 structural ordering). They carry the existing
+semantic IDs and do not create 36 additional semantic cases. Retain the 62 semantic
+floor and every earlier row; C22/C30 fixture corrections are not counted again.
+The following ledger makes historical subtotals explicit; the 64-control subtotal
+within the 85 stage is included there, not added a second time.
+
+| Stage | Added risk controls | Cumulative |
+|---|---:|---:|
+| Initial Node, preparation and authority controls | 145 | 145 |
+| Complete execution context | 14 | 159 |
+| Input and serialization boundaries | 101 | 260 |
+| Repository-shared Variables | 12 | 272 |
+| Module resolution and cancellation defaults | 23 | 295 |
+| Source710 reader corrections | 54 | 349 |
+| ae3 shell selection | 44 | 393 |
+| Action-path provenance | 14 | 407 |
+| Later builtin/context/output/legacy/collection controls | 85 | 492 |
+| Interpreter file operands | 13 | 505 |
+| Finite crypto capabilities | 50 | 555 |
+| Literal runner selectors | 16 | 571 |
+| Valid collection-cap fixtures | 4 | 575 |
+| Provider stops and retained effects | 10 | 585 |
+| Native startup dependencies | 22 | 607 |
+| Workflow continuation/timeout modes | 20 | 627 |
+| Checkout-coordinate case handling | 12 | 639 |
+| Personal review attestations | 12 | 651 |
+| Canonical conformance | 12 | 663 |
+
+All stronger pure 100%, adapter/Git/coordinator and global coverage floors remain.
+Update current provisioning, architecture, troubleshooting and catalog evidence,
+then require final-source tests, actual package, registered controls and complete
+native review before source merge. Preserve the immutable Action companion,
+all prior negative/intermediate results and source identities. This source work
+performs no real producer execution, operational human review, installation,
+qualification, activation or evaluated-pilot write.
