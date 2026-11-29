@@ -2231,7 +2231,7 @@ evaluated-pilot write attempts remain zero.
 
 The62 semantic inventory/recovery cases remain the acceptance floor; parameter
 variants do not create new case identities. The reviewed implementation adds407
-risk controls. The preceding295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
+risk controls at the preceding published revision. The preceding295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
 closed programs, one inert download/code-construction oracle, four syntax bounds,
 one two-import source-order case, two actual job-input bindings,11 pure job-scope
 boundaries, one preparation-digest ordering case,57 preparation/commit/activity/
@@ -2378,3 +2378,127 @@ source acceptance. This adjustment does not qualify a model or install a publish
 Traceability: IR977-R06/R09/R10 -> C58 ordinary-batch parity -> actual shared
 delivery and durable v1 journal -> source-bound native-I/O evidence and unchanged
 callback/data identities. No product UI or operator configuration changes.
+
+### Shell builtin state and effective environment
+
+IR977-R03/C27/C30/C49 MUST bind a callee to its effective interpreter input,
+not a YAML value that an earlier command can replace. The preceding source
+accepted `printf -v TARGET ...` and the assignment conversion `%n` while checking
+the later Node file against the original TARGET. Owned local Bash/Node programs
+confirm both omitted-file selections and the safe `%%n` distinction. The reader
+never executes inspected programs to establish this fact.
+
+The finite shell profile MUST accept only output-only printf forms: fixed
+literal/source-bound formats, optional `--`, supported ordinary conversions,
+width/precision/length modifiers, escaped `%%`, and `%(datefmt)T`. Assignment
+options and `%n` stay unresolved, including a format supplied by a bound input.
+The inner strftime `%n` is a newline, not variable assignment. A runtime Action
+directory is permitted as data under a fixed `%s` format; its unknown physical
+bytes MUST NOT become format authority. Prefer `printf '%s\n' "$VALUE"`.
+Malformed and unmodeled formats stay unresolved rather than being executed.
+
+`test`/`[` supports empty/single-argument forms, one negation, pure unary
+file/string predicates, file/string comparisons, and numeric comparisons with
+literal integer operands. Variable/nameref introspection and unmodeled compound
+forms require a separately reviewed profile; use the supported shell `&&`/`||`
+control operators for composition. This checks complete reachable source,
+without claiming to predict a filesystem predicate's runtime result.
+
+Shell-managed inputs such as `_`, RANDOM and UID MUST NOT gain authority from a
+same-named YAML claim. Their handling varies across interpreter versions: the
+owned Mac Bash3 observation changes `_` and RANDOM but retains the supplied UID.
+Do not report that UID was overridden in that observation. Reads remain unresolved
+without an effective runtime witness. A shell child cannot export an assumed
+original value as a bound Node input; direct Node inputs retain their own rules.
+Ordinary custom names and explicitly supplied GITHUB_TOKEN remain supported;
+symbolic credential-consumption restrictions remain unchanged. Provider/runtime
+channels use the same read fence in Shell and Node. An enabled or unresolved
+`ACTIONS_ALLOW_UNSECURE_COMMANDS` stays blocked in both; explicit false preserves
+ordinary operation. The installed runner and production settings are unchanged.
+
+The64 added complete-reader risk controls raise407 to471; the62 semantic floor
+and every coverage threshold remain unchanged. The first33 frozen controls
+retain13PASS/20FAIL before the correction and33PASS after; they include one
+pre-existing over-refusal of a genuine Action directory as output data. The
+expanded identical64-assertion pair retains31PASS/33FAIL to64PASS. A first
+corrected attempt retained32PASS/1FAIL before correcting that directory-only
+origin, without changing assertions. Preserve all originals and the separate
+native evidence. These controls cover19 unsafe state/runtime forms and14 safe
+forms initially,25 formatting/test/context boundaries, three shell-child Node
+bindings, one direct Node distinction and two Node legacy-output settings.
+
+User outcome remains the existing unresolved-inventory blocked view, with no
+installation capability; there is no new option, locale, provider write or
+workflow. Update provisioning and catalog evidence with source/tests, validate
+the actual package and obtain final-source native CI/review before acceptance.
+The three observations from the completed2eb review remain separately pending;
+this correction does not discharge their requirements, actual producer support,
+human review, installation, qualification or the six real platform observations.
+
+Primary contracts: [Bash builtin formats](https://www.gnu.org/software/bash/manual/bash.html#Bash-Builtins)
+and [interpreter-managed variables](https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html).
+
+### Final2eb review corrections
+
+The completed2eb native review covered15/15 partitions with complete context.
+Its three observations require distinct causal adjudication, source validation
+and final-head acceptance; a successful review job does not mean no findings.
+
+**Exact source identity (IR977-R02/R03/C08/C25):** canonical workflow paths MUST
+retain exact Git spelling and strict ordering. Case-distinct paths remain
+distinct; exact duplicates, reordered arrays and changed observed spellings
+remain invalid. Exact source collection and checkout execution are separate
+facts. The Git reader's existing protected installation lookup MUST retain its
+case-alias refusal. The exact source lookup may collect both immutable workflow
+files; Action metadata, Node programs and called scripts MUST still satisfy the
+checkout spelling fence before execution can qualify. GitHub-provided inline
+workflow bodies do not acquire checkout authority by sharing those bytes.
+Seven controls cover four pure ordering/binding cases, one actual complete Git
+reader and two ambiguous checkout refusals. Preserve the initial five-control
+2PASS/3FAIL result, intermediate4PASS/1FAIL, subsequent5PASS, and the two
+checkout controls that rejected the overly broad source-only implementation
+(0PASS/2FAIL) before the effective execution fence made both pass.
+
+**Page-guard evidence (IR977-R02/C50):** the three existing overfull-page cases
+MUST use distinct otherwise-valid identities, complete publication history and
+terminal continuation. Repeating invalid/duplicate records does not isolate the
+page bound. Preserve the mutation that removes only the three per-page guards:
+old fixtures still3PASS, corrected fixtures3FAIL, restored production3PASS.
+Three additional full100-record controls MUST remain valid for commit/activity/
+review collections under both variants. Reviews use an empty second page rather
+than repeat an overfull page indefinitely. No provider limit or product behavior
+changes; this corrects evidence and adds three risk controls, not new semantic
+case identities.
+
+**Effective interpreter (IR977-R03/C27/C30):** every admitted run step MUST
+explicitly select supported `bash` or `sh`. Runner labels alone, missing shells,
+unsupported default/custom templates and unbound selectors do not bind POSIX
+semantics; existing defaults/matrix/container restrictions remain. A declared
+interpreter does not prove it is installed or establish a native observation.
+The exact reported Secret example already fails the earlier runtime override
+fence; do not claim its acceptance or a reproduced Windows disclosure. A
+separately frozen escaped-literal variant demonstrates the source-reader gap,
+with platform behavior inferred from the primary interpreter documentation.
+There is no local PowerShell/Windows runtime observation in this evidence.
+Eleven controls retain6PASS/5FAIL before the guard and11PASS after, preserving
+the original rejected report, supported explicit interpreters and unsupported
+selectors. The initial10-case draft retained an invalid positive fixture and
+its9PASS/1FAIL result; keep it separately from the corrected pair.
+
+Owned POSIX metadata fixtures MUST now declare their interpreter. The common
+factory adds that declaration without changing run bodies, and raw controls opt
+out explicitly. Reusable-workflow Git objects, units and content fingerprints
+MUST all use the same resulting bytes; retain the initial seven mismatches as
+fixture failures and do not weaken binding assertions to hide them.
+
+The85 controls added after the preceding407 yield492 risk controls:64 builtin/
+effective-input controls, seven exact-source/checkout controls, three legal-page
+controls and11 interpreter controls. The62 semantic floor and all coverage
+budgets remain unchanged. User-visible output remains the existing unresolved
+inventory view, with guidance to declare a supported interpreter or obtain a
+reviewed runtime profile. No option, locale or installation authority is added.
+Actual producer/runtime support, migration preserving regression coverage,
+independent human review and exact authorized installation remain required.
+
+Primary contracts: [GitHub interpreter selection](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell)
+and [PowerShell quoting](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules).

@@ -231,6 +231,28 @@ hash stay unresolved. Quote literal special filenames instead. Single-quoted or
 escaped dollar names, quoted bound spaces/wildcards and ordinary word-start
 comments remain supported. IFS/BASHOPTS overrides need a reviewed parsing
 context. Setup inspects source and never runs these scripts to approve them.
+Only output-only builtin forms qualify. `printf -v` and assignment `%n` remain
+unresolved; literal `%%n` and `%n` used only as `%b` data remain ordinary output.
+Prefer a fixed format such as `printf '%s\n' "$VALUE"`. A quoted Action directory
+can be output data, but its unknown physical path cannot serve as a printf
+format. Supported ordinary formatting and `%(datefmt)T` preserve this boundary;
+malformed or unmodeled conversions remain blocked. Pure `test`/`[` file/string
+predicates and literal integer comparisons are supported, while variable/nameref
+introspection and unmodeled compound forms need reviewed execution support.
+Use `&&`/`||` for supported composition. Shell-managed names such as `_`, UID and
+RANDOM cannot be bound by a YAML claim or passed to a Node child as an assumed
+original input. This does not restrict an ordinary custom name or the same
+explicit input passed directly to a Node Action. Shell reads also preserve the
+existing provider/runtime input fence and symbolic credential restrictions.
+Keep legacy environment output commands disabled: true or unresolved
+`ACTIONS_ALLOW_UNSECURE_COMMANDS` blocks review; explicit false is supported.
+Declare `shell: bash` or `shell: sh` on every run step. Setup cannot infer POSIX
+semantics from a runner label or apply them to Windows' default interpreter.
+Missing, custom and unbound interpreter choices remain unresolved; source
+approval does not prove the interpreter is installed. Git workflow names retain
+their exact case, ordering and hashes. Collecting distinct committed names does
+not waive protected installation-path checks or the checkout spelling fence
+for Actions, Node programs and called scripts.
 Action paths also retain their actual origin: a literal filename cannot gain
 Action authority by matching an internal marker. Such a file needs its real
 workspace checkout binding. Quote Action paths; an unquoted directory may split

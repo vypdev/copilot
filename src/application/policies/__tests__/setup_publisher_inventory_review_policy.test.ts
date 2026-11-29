@@ -88,6 +88,29 @@ function fixture() {
 }
 
 describe('publisher inventory closed input and binding', () => {
+  it.each(['distinct exact paths', 'reversed order', 'exact duplicate', 'changed observed spelling'])(
+    'publisher-inventory-C08: review-2eb Git workflow identity, %s', fault => {
+      const f = fixture(), upper = '.github/workflows/CI.yml';
+      f.document.workflows.unshift({ ...f.document.workflows[0], path: upper, entryUnits: ['workflow-upper'] });
+      f.document.units.push(...f.document.units.map(unit => ({ ...unit, id: unit.id.replace('-ci', '-upper'), path: upper })));
+      f.document.units.sort((a, b) => a.id < b.id ? -1 : 1);
+      f.document.edges.push({ from: 'workflow-upper', to: 'shell-upper', role: 'run:inspect:1' });
+      const observed = f.document.workflows.map(({ path, mode, blob, contentSha256 }) => ({ path, mode, blob, contentSha256 }));
+      f.document.workflowSetSha256 = publisherInventoryWorkflowSetSha256(observed);
+      if (fault === 'reversed order') f.document.workflows.reverse();
+      if (fault === 'exact duplicate') f.document.workflows[0].path = f.document.workflows[1].path;
+      if (fault === 'reversed order' || fault === 'exact duplicate') {
+        expect(() => parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(f.document))).toThrow('invalid-document');
+        return;
+      }
+      const parsed = parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(f.document));
+      expect(parsed.workflows.map(w => w.path)).toEqual([upper, f.file.path]);
+      if (fault === 'changed observed spelling') observed[0].path = '.github/workflows/Ci.yml';
+      const verify = () => assertSetupPublisherInventoryBindings(parsed,
+        { destination: parsed.destination, publisher: parsed.publisher, workflows: observed });
+      if (fault === 'changed observed spelling') expect(verify).toThrow('binding-mismatch');
+      else expect(verify).not.toThrow();
+    });
   it.each(['', 'build_linux', '_build', `${'a'.repeat(32)}:_build`, `${'a'.repeat(32)}:`])(
     'publisher-inventory-C03: preserves valid workflow and routed job scope: %s', job => {
       const f = fixture(); f.document.inputs.push({ id: 'input-scope', workflow: f.file.path, job, step: 0,
@@ -206,7 +229,7 @@ describe('publisher inventory closed input and binding', () => {
     expect(() => assertSetupPublisherInventoryBindings(d, observed)).toThrow('binding-mismatch');
     expect(() => decideSetupPublisherInventoryReview(d, f.locator, f.authority)).toThrow('binding-mismatch');
   });
-  it('publisher-inventory-C08: rejects unsafe paths, case aliases, nonregular modes and invalid Git blob identities', () => {
+  it('publisher-inventory-C08: rejects unsafe paths, exact duplicates, nonregular modes and invalid Git blob identities', () => {
     const f = fixture();
     for (const value of ['../outside.yml', '.github/workflows/../outside.yml', '/absolute.yml', '.github\\workflows\\ci.yml',
       '.github/workflows/nested/ci.yml', '.github/workflows/.git/ci.yml', '.github/workflows/ci\0.yml']) {
@@ -217,7 +240,7 @@ describe('publisher inventory closed input and binding', () => {
       const d = copy(f.document); Object.assign(d.units[0], { mode: value });
       expect(() => parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(d))).toThrow();
     }
-    const duplicate = copy(f.document); duplicate.workflows.unshift({ ...duplicate.workflows[0], path: '.github/workflows/CI.yml' });
+    const duplicate = copy(f.document); duplicate.workflows.unshift({ ...duplicate.workflows[0] });
     expect(() => parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(duplicate))).toThrow();
     const bad = copy(f.document); bad.units[0].blob = 'bad'; expect(() => parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(bad))).toThrow();
   });

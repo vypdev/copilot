@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { JSON_SCHEMA, load as loadYaml } from 'js-yaml';
 import type { SetupPublisherInventoryDocument, SetupPublisherInventoryUnitKind } from '../../domain/setup_publisher_inventory_review';
 import { SETUP_PUBLISHER_INVENTORY_PATH } from '../../domain/setup_publisher_inventory_review';
 import type { SetupPublisherProposal } from '../../domain/setup_publisher_installation';
@@ -37,18 +38,42 @@ const marker = (document: SetupPublisherInventoryDocument) => '<!-- copilot:publ
     destinationRepositoryId: document.destination.repositoryId, destinationHead: document.destination.head,
     publisherContractSha256: document.publisher.contractSha256 }) + '\n<!-- /copilot:publisher-inventory-review:v1 -->';
 
+/** Most authored controls exercise POSIX commands, so declare that fixture intent explicitly. */
+function fixturePosixShells(source: string): string {
+  try {
+    const root = loadYaml(source, { schema: JSON_SCHEMA }) as Record<string, unknown>;
+    if (!root || typeof root !== 'object') return source;
+    let changed = false;
+    const steps = (items: unknown): void => {
+      if (!Array.isArray(items)) return;
+      for (const step of items) if (step && typeof step === 'object' && typeof step.run === 'string' && step.shell === undefined) {
+        step.shell = 'bash'; changed = true;
+      }
+    };
+    if (root.jobs && typeof root.jobs === 'object') for (const job of Object.values(root.jobs)) {
+      if (job && typeof job === 'object') steps((job as Record<string, unknown>).steps);
+    }
+    if (root.runs && typeof root.runs === 'object') steps((root.runs as Record<string, unknown>).steps);
+    return changed ? JSON.stringify(root) + '\n' : source;
+  } catch { return source; } // Malformed/recursive metadata must still reach the real rejecting parser.
+}
+
 /** Real Git-object fixtures through the actual transport/reader; no ready verdict is injected. */
 function fixture(options: { workflow?: string; workflowPath?: string; programs?: { id: string; path: string; kind: SetupPublisherInventoryUnitKind; content: string }[];
-  edges?: { from: string; to: string; role: string }[] } = {}) {
+  edges?: { from: string; to: string; role: string }[]; bindPosixShells?: boolean } = {}) {
   const baseline = setupPublisherFixture(), { target, source } = baseline.inspection;
   const sdk = setupPublisherGithubSourceFixture();
   source.actionManifestSha256 = baseline.proposal.source.actionManifestSha256 = hash(sdk.files['action.yml']);
   source.actionBundleSha256 = baseline.proposal.source.actionBundleSha256 = hash(sdk.files['build/github_action/index.js']);
-  const workflow = options.workflow ?? 'name: CI\non: push\njobs:\n  inspect:\n    steps:\n      - run: printf ok\n';
+  const rawWorkflow = options.workflow ?? 'name: CI\non: push\njobs:\n  inspect:\n    steps:\n      - run: printf ok\n';
+  const bindShell = options.bindPosixShells === false ? (value: string) => value : fixturePosixShells;
+  const workflow = bindShell(rawWorkflow), programs = options.programs?.map(program => ({ ...program,
+    content: ['workflow', 'reusable-workflow', 'action', 'composite-action'].includes(program.kind)
+      || program.kind === 'shell-program' && /\.ya?ml$/u.test(program.path) ? bindShell(program.content) : program.content }));
   const entryPath = options.workflowPath ?? workflowPath;
   const files = new Map([[entryPath, workflow],
     ...[baseline.inspection.installation.manifest!, ...baseline.inspection.installation.guidance].map(f => [f.path, f.content] as [string, string]),
-    ...(options.programs ?? []).map(p => [p.path, p.content] as [string, string])]);
+    ...(programs ?? []).map(p => [p.path, p.content] as [string, string])]);
   const sourceTree = setupInstallationTreeFixture(files);
   const trees = new Map<string, unknown>(), blobs = new Map<string, unknown>(), commits = new Map<string, string>();
   const retain = (contents: Map<string, string>) => {
@@ -73,7 +98,7 @@ function fixture(options: { workflow?: string; workflowPath?: string; programs?:
     workflowSetSha256: publisherInventoryWorkflowSetSha256([file]),
     workflows: [{ ...file, entryUnits: ['workflow-ci'], disposition: 'non-producer' }],
     units: [unit('workflow-ci', entryPath, 'workflow', workflow),
-      ...(options.programs ? options.programs.map(p => unit(p.id, p.path, p.kind, p.content))
+      ...(programs ? programs.map(p => unit(p.id, p.path, p.kind, p.content))
         : [unit('shell-ci', entryPath, 'shell-program', workflow)])].sort((a, b) => a.id.localeCompare(b.id)),
     edges: options.edges ?? [{ from: 'workflow-ci', to: 'shell-ci', role: 'run:inspect:1' }], inputs: [] };
   const evidenceFiles = new Map<string, string>([['README.md', 'Evidence base, independently authenticated.\n']]);
@@ -333,6 +358,55 @@ function bindRootEnvironment(f: ReturnType<typeof fixture>, values: Record<strin
 }
 
 /** Complete source graph with a reviewed decoy and an undeclared executable. */
+it.each<{ name: string; runner?: string; shell?: string; allowed: boolean; secret?: boolean; original?: boolean }>([
+  { name: 'reported Windows implicit PowerShell Secret read', runner: 'windows-latest', secret: true, original: true, allowed: false },
+  { name: 'Windows interpreter-dependent escaped literal', runner: 'windows-latest', secret: true, allowed: false },
+  { name: 'Windows unspecified interpreter', runner: 'windows-latest', allowed: false },
+  { name: 'Linux unspecified interpreter', runner: 'ubuntu-latest', allowed: false },
+  { name: 'no runner witness or explicit interpreter', allowed: false },
+  { name: 'explicit Bash on Windows', runner: 'windows-latest', shell: 'bash', secret: true, allowed: true },
+  { name: 'explicit sh on Linux', runner: 'ubuntu-latest', shell: 'sh', allowed: true },
+  { name: 'explicit unsupported PowerShell', runner: 'windows-latest', shell: 'pwsh', allowed: false },
+  { name: 'unbound interpreter expression', runner: 'ubuntu-latest', shell: '${{ inputs.shell }}', allowed: false },
+  { name: 'unsupported custom interpreter template', runner: 'ubuntu-latest', shell: 'bash {0}', allowed: false },
+])('publisher-inventory-C27: review-2eb effective interpreter, $name', async row => {
+  const env = row.secret ? { ...(row.original ? { env: '' } : {}), TOKEN: '${{ secrets.TOKEN }}' } : {};
+  const workflow = `on: push\nenv: ${JSON.stringify(env)}\njobs:\n  inspect:\n`
+    + (row.runner ? `    runs-on: ${row.runner}\n` : '') + '    steps:\n'
+    + `      - run: ${JSON.stringify(row.secret ? row.original ? 'echo $env:TOKEN' : 'echo "\\$env:TOKEN"' : 'printf ok')}\n`
+    + (row.shell !== undefined ? `        shell: ${JSON.stringify(row.shell)}\n` : '');
+  const f = fixture({ workflow, bindPosixShells: false }); bindRootEnvironment(f, env);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+});
+it('publisher-inventory-C27: review-2eb a composite run must declare its supported interpreter', async () => {
+  const action = 'runs:\n  using: composite\n  steps:\n    - run: printf ok\n';
+  const f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`,
+    bindPosixShells: false, programs: [
+      { id: 'action', path: 'action/action.yml', kind: 'composite-action', content: action },
+      { id: 'inline', path: 'action/action.yml', kind: 'shell-program', content: action },
+    ], edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' },
+      { from: 'action', to: 'inline', role: 'run:composite:1' }] });
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+});
+
+it('publisher-inventory-C25: review-2eb complete Git reader preserves distinct case-sensitive workflow paths', async () => {
+  const upper = '.github/workflows/CI.yml', f = fixture({ workflowPath: upper });
+  f.files.set(workflowPath, f.files.get(upper)!);
+  const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+  f.observed.tree = f.document.destination.tree = tree;
+  for (const unit of f.document.units) unit.tree = tree;
+  f.document.workflows.push({ ...f.document.workflows[0], path: workflowPath, entryUnits: ['workflow-lower'] });
+  f.document.units.push(...f.document.units.map(unit => ({ ...unit, id: unit.id.replace('-ci', '-lower'), path: workflowPath })));
+  f.document.edges.push({ from: 'workflow-lower', to: 'shell-lower', role: 'run:inspect:1' });
+  f.document.workflowSetSha256 = publisherInventoryWorkflowSetSha256(f.document.workflows);
+  f.observed.workflows.push({ ...f.observed.workflows[0], path: workflowPath }); f.seal();
+  await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+});
+
 function shellSelectionFixture(command: string, reviewedPath: string, values: Record<string, string> = {}, workspace = false) {
   const action = 'runs:\n  using: composite\n  steps:\n    - run: bash "$GITHUB_ACTION_PATH/helper.sh" unreviewed\n      shell: bash\n';
   const checkout = 'runs: {using: composite, steps: []}\n';
@@ -375,6 +449,119 @@ function shellSelectionFixture(command: string, reviewedPath: string, values: Re
   bindRootEnvironment(f, values);
   return f;
 }
+
+it.each(['action/A.js', 'action/ACTION.yml'])(
+  'publisher-inventory-C25: review-2eb exact Git source does not authorize ambiguous checkout file %s', async path => {
+    const f = shellSelectionFixture('node "$GITHUB_ACTION_PATH/a.js"', 'a.js');
+    f.files.set(path, path.endsWith('.yml') ? 'runs: { using: composite, steps: [] }\n' : 'module.exports = "OTHER";\n');
+    const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+    f.observed.tree = f.document.destination.tree = tree;
+    for (const unit of f.document.units) unit.tree = tree;
+    f.seal();
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  });
+
+it.each<{ name: string; command: string; values?: Record<string, string>; allowed: boolean }>([
+  { name: 'printf assignment', command: 'printf -v TARGET %s aunreviewed.js', allowed: false },
+  { name: 'printf joined assignment', command: 'printf -vTARGET %s aunreviewed.js', allowed: false },
+  { name: 'printf bound assignment option', command: 'printf "$OPTION" TARGET %s aunreviewed.js', values: { OPTION: '-v' }, allowed: false },
+  { name: 'printf count assignment', command: 'printf %n TARGET', allowed: false },
+  { name: 'printf count after option terminator', command: 'printf -- %n TARGET', allowed: false },
+  { name: 'printf count after ordinary conversion', command: 'printf %s%n text TARGET', allowed: false },
+  { name: 'printf count after literal percent', command: 'printf %%%n TARGET', allowed: false },
+  { name: 'printf decorated count', command: 'printf %+08n TARGET', allowed: false },
+  { name: 'printf length-decorated count', command: 'printf %hn TARGET', allowed: false },
+  { name: 'printf bound count format', command: 'printf "$FORMAT" TARGET', values: { FORMAT: '%n' }, allowed: false },
+  { name: 'printf changes executable lookup', command: 'printf -v PATH %s /unreviewed', allowed: false },
+  { name: 'printf runtime Action path is not a bound format', command: 'printf "$GITHUB_ACTION_PATH" TARGET', allowed: false },
+  { name: 'printf ordinary string', command: 'printf %s text', allowed: true },
+  { name: 'printf newline string', command: 'printf "%s\\n" text', allowed: true },
+  { name: 'printf escaped count spelling', command: 'printf %%n TARGET', allowed: true },
+  { name: 'printf twice escaped count spelling', command: 'printf %%%%n TARGET', allowed: true },
+  { name: 'printf count spelling is only data', command: 'printf %b %n', allowed: true },
+  { name: 'printf option spelling is a literal format', command: 'printf -- -v', allowed: true },
+  { name: 'printf option spelling is only data', command: 'printf %s -v', allowed: true },
+  { name: 'printf numeric conversion', command: 'printf %08d 2', allowed: true },
+  { name: 'printf strftime newline is not assignment', command: 'printf "%(%Y%n)T" -1', allowed: true },
+  { name: 'printf runtime Action path is ordinary data', command: 'printf %s "$GITHUB_ACTION_PATH"', allowed: true },
+  { name: 'previous-argument shell variable', command: 'echo aunreviewed.js; printf %s "$_"', values: { _: 'a.js' }, allowed: false },
+  { name: 'shell-owned user identity', command: 'printf %s "$UID"', values: { UID: 'a.js' }, allowed: false },
+  { name: 'shell-generated random value', command: 'printf %s "$RANDOM"', values: { RANDOM: 'a.js' }, allowed: false },
+  { name: 'provider repository overrides YAML', command: 'printf %s "$GITHUB_REPOSITORY"', values: { GITHUB_REPOSITORY: 'claimed' }, allowed: false },
+  { name: 'provider OS overrides YAML', command: 'printf %s "$RUNNER_OS"', values: { RUNNER_OS: 'claimed' }, allowed: false },
+  { name: 'legacy environment output commands enabled', command: 'echo harmless', values: { ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true' }, allowed: false },
+  { name: 'pure unary test', command: 'test -n literal', allowed: true },
+  { name: 'pure bracket equality', command: '[ literal = literal ]', allowed: true },
+  { name: 'pure numeric test', command: 'test 2 -eq 2', allowed: true },
+  { name: 'test variable introspection', command: 'test -v TARGET', allowed: false },
+  { name: 'test nameref introspection', command: 'test -R TARGET', allowed: false },
+  { name: 'printf empty literal format', command: 'printf ""', allowed: true },
+  { name: 'printf missing format', command: 'printf', allowed: false },
+  { name: 'printf incomplete conversion', command: 'printf "%"', allowed: false },
+  { name: 'printf unmodeled conversion', command: 'printf %Z text', allowed: false },
+  { name: 'printf argument width', command: 'printf "%*s" 4 text', allowed: true },
+  { name: 'printf literal precision', command: 'printf %.2s text', allowed: true },
+  { name: 'printf argument precision', command: 'printf "%.*s" 2 text', allowed: true },
+  { name: 'printf ordinary length modifier', command: 'printf %ld 2', allowed: true },
+  { name: 'printf unmodeled date terminator', command: 'printf "%(%Y)X" -1', allowed: false },
+  { name: 'printf incomplete date conversion', command: 'printf "%(%Y" -1', allowed: false },
+  { name: 'pure empty test', command: 'test', allowed: true },
+  { name: 'test operator spelling as one string', command: 'test -v', allowed: true },
+  { name: 'pure negated unary test', command: 'test ! -n literal', allowed: true },
+  { name: 'test literal terminal descriptor', command: 'test -t 1', allowed: true },
+  { name: 'test unbound terminal descriptor expression', command: 'test -t 1+1', allowed: false },
+  { name: 'bracket missing terminator', command: '[ literal', allowed: false },
+  { name: 'pure empty bracket test', command: '[ ]', allowed: true },
+  { name: 'test unmodeled compound form', command: 'test a -a b -a c', allowed: false },
+  { name: 'test arithmetic expression is not an integer witness', command: 'test 1+1 -eq 2', allowed: false },
+  { name: 'pure file identity test', command: 'test a.js -ef b.js', allowed: true },
+  { name: 'legacy environment output commands explicitly disabled', command: 'echo harmless', values: { ACTIONS_ALLOW_UNSECURE_COMMANDS: 'false' }, allowed: true },
+  { name: 'legacy environment output setting unresolved', command: 'echo harmless', values: { ACTIONS_ALLOW_UNSECURE_COMMANDS: 'unmodeled' }, allowed: false },
+  { name: 'unused shell-owned declaration is not read authority', command: 'echo harmless', values: { UID: 'claimed' }, allowed: true },
+  { name: 'ordinary custom BASH-prefixed input', command: 'printf %s "$BASH_LABEL"', values: { BASH_LABEL: 'bound' }, allowed: true },
+  { name: 'explicit literal token remains a bound input', command: 'printf %s "$GITHUB_TOKEN"', values: { GITHUB_TOKEN: 'fixture-literal' }, allowed: true },
+])('publisher-inventory-C27: review-2eb builtin state and effective environment, $name', async row => {
+  const f = shellSelectionFixture(row.command + '; node "$GITHUB_ACTION_PATH/$TARGET"', 'a.js', { TARGET: 'a.js', ...row.values });
+  f.files.set('action/0', 'module.exports = "UNREVIEWED_ZERO";\n');
+  const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+  f.observed.tree = f.document.destination.tree = tree;
+  for (const unit of f.document.units) unit.tree = tree;
+  f.seal();
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+it.each([{ name: '_', allowed: false }, { name: 'UID', allowed: false }, { name: 'MODE', allowed: true }])(
+  'publisher-inventory-C30: review-2eb shell child preserves only an effective Node input, $name', async ({ name, allowed }) => {
+    const f = shellSelectionFixture('node "$GITHUB_ACTION_PATH/a.js"', 'a.js', { [name]: 'claimed' });
+    const content = `module.exports = process.env.${name};\n`;
+    f.files.set('action/a.js', content);
+    const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+    f.observed.tree = f.document.destination.tree = tree;
+    for (const unit of f.document.units) unit.tree = tree;
+    Object.assign(f.document.units.find(unit => unit.id === 'reviewed')!, { blob: blob(content), contentSha256: hash(content) });
+    f.seal();
+    if (allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+    else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  });
+it('publisher-inventory-C30: review-2eb a direct Node input does not inherit shell variable rules', async () => {
+  const f = nodeAction('module.exports = process.env.UID;', undefined, 'env: { UID: claimed }\n');
+  bindRootEnvironment(f, { UID: 'claimed' });
+  await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+});
+it.each([{ value: 'true', allowed: false }, { value: 'false', allowed: true }])(
+  'publisher-inventory-C30: review-2eb Node shares the legacy output-channel fence, $value', async ({ value, allowed }) => {
+    const env = { ACTIONS_ALLOW_UNSECURE_COMMANDS: value };
+    const f = nodeAction('module.exports = 1;', undefined, `env: ${JSON.stringify(env)}\n`);
+    bindRootEnvironment(f, env);
+    if (allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+    else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  });
 
 it.each<{ name: string; command: string; path?: string; values?: Record<string, string>; workspace?: boolean; allowed: boolean }>([
   { name: 'literal marker', command: 'node __COPILOT_BOUND_ACTION_PATH__/a.js', allowed: false },
@@ -672,9 +859,9 @@ it.each([
 ])('publisher-inventory-C34: reachable reusable workflow preservation, $name', async row => {
   const policy = row.omitCancellation ? { group: sharedLane.group, queue: sharedLane.queue } : sharedLane;
   const concurrency = (enabled: boolean) => enabled ? `concurrency: ${JSON.stringify(policy)}\n` : '';
-  const child = `on: { workflow_call: {} }\n${concurrency(row.called)}jobs:\n  publish:\n`
+  const child = fixturePosixShells(`on: { workflow_call: {} }\n${concurrency(row.called)}jobs:\n  publish:\n`
     + (row.unsafe ? '    concurrency: { group: auxiliary, queue: single, cancel-in-progress: false }\n' : '')
-    + '    steps:\n      - run: printf reviewed\n';
+    + '    steps:\n      - run: printf reviewed\n');
   const workflow = `on: push\n${concurrency(row.root)}jobs:\n  inspect:\n`
     + (row.job ? `    concurrency: ${JSON.stringify(sharedLane)}\n` : '')
     + `    uses: owner/reuse/.github/workflows/child.yml@${'a'.repeat(40)}\n`;
@@ -968,7 +1155,11 @@ it.each(['missing author', 'missing committer', 'invalid account', 'unsafe login
     if (fault === 'incomplete page') f.pull.commits = 2;
     let values: unknown = [commit];
     if (fault === 'duplicate commit') { f.pull.commits = 2; values = [commit, commit]; }
-    if (fault === 'overfull page') { f.pull.commits = 101; values = Array.from({ length: 101 }, () => commit); }
+    if (fault === 'overfull page') {
+      f.pull.commits = 101;
+      values = Array.from({ length: 101 }, (_, index) => ({ ...commit,
+        sha: index === 100 ? head : (index + 1).toString(16).padStart(40, '0') }));
+    }
     if (fault === 'non-array page') values = {};
     const original = f.request.getMockImplementation()!;
     f.request.mockImplementation(async (route, parameters) => route.endsWith('/pulls/{pull_number}/commits')
@@ -1003,7 +1194,9 @@ it.each(['missing creation', 'unpublished head', 'foreign ref', 'duplicate event
     let values: unknown = fault === 'missing creation' ? [push] : [push, creation];
     if (fault === 'duplicate event') values = [push, push];
     if (fault === 'empty page') values = [];
-    if (fault === 'overfull page') values = Array.from({ length: 101 }, () => push);
+    if (fault === 'overfull page') values = [
+      ...Array.from({ length: 100 }, (_, index) => ({ ...push, id: 301 + index })), creation,
+    ];
     if (fault === 'non-array page') values = {};
     const original = f.request.getMockImplementation()!;
     f.request.mockImplementation(async (route, parameters) => route.endsWith('/activity') ? { data: values } : original(route, parameters));
@@ -1079,7 +1272,8 @@ it.each(['non-object page', 'overfull page', 'missing actor', 'unsafe login', 'u
       const result = await original(route, p); if (!route.endsWith('/reviews')) return result;
       const rows = JSON.parse(JSON.stringify(result.data)) as Record<string, unknown>[];
       if (fault === 'non-object page') return { data: {} };
-      if (fault === 'overfull page') return { data: Array.from({ length: 101 }, () => rows[0]) };
+      if (fault === 'overfull page') return { data: Number(p.page) === 1
+        ? Array.from({ length: 101 }, (_, index) => ({ ...rows[0], id: index + 1 })) : [] };
       if (fault === 'missing actor') rows[0].user = undefined;
       else if (fault === 'unsafe login') (rows[0].user as Record<string, unknown>).login = 'reviewer/another';
       else if (fault === 'unknown actor category') (rows[0].user as Record<string, unknown>).type = 'FutureActor';
@@ -1092,6 +1286,28 @@ it.each(['non-object page', 'overfull page', 'missing actor', 'unsafe login', 'u
     await expect(f.inspect()).rejects.toMatchObject({ reason: 'review-unavailable' });
     expect(f.request.mock.calls.some(([r]) => r.endsWith('/permission'))).toBe(false);
   });
+it.each(['commits', 'activity', 'reviews'] as const)(
+  'publisher-inventory-C50: review-2eb a complete100-record %s page remains valid', async collection => {
+    const f = fixture(), actor = { id: 9, login: 'preparer', type: 'User' };
+    if (collection === 'commits') {
+      f.pull.commits = 100;
+      f.setPreparingCommits(Array.from({ length: 100 }, (_, index) => ({
+        sha: index === 99 ? head : (index + 1).toString(16).padStart(40, '0'), author: actor, committer: actor,
+      })));
+    } else if (collection === 'activity') f.setActivity([
+      ...Array.from({ length: 99 }, (_, index) => ({ id: 301 + index, ref: 'refs/heads/feature/inventory-review',
+        before: evidenceBase, after: head, activity_type: 'push', actor })),
+      { id: 201, ref: 'refs/heads/feature/inventory-review', before: '0'.repeat(40), after: evidenceBase,
+        activity_type: 'branch_creation', actor },
+    ]);
+    else f.setReviews(Array.from({ length: 100 }, (_, index) => ({ id: index + 1,
+      user: { id: 17, login: 'reviewer', type: 'User' }, state: 'APPROVED',
+      submitted_at: '2026-11-28T00:00:00Z', commit_id: head, body: marker(f.document) })));
+    await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+    const suffix = collection === 'commits' ? '/pulls/{pull_number}/commits' : collection === 'activity' ? '/activity' : '/reviews';
+    expect(f.request.mock.calls.filter(([route]) => route.endsWith(suffix)).length).toBe(collection === 'reviews' ? 2 : 1);
+  });
+
 it.each(['repository ID', 'unit tree', 'missing unit', 'unit mode', 'source digest', 'aggregate source bytes'] as const)(
   'publisher-inventory-C25: independently authenticated executable source rejects changed %s', async fault => {
     const f = fixture(), unit = f.document.units.find(u => u.id === 'shell-ci')!, original = f.request.getMockImplementation()!;
@@ -1339,7 +1555,7 @@ it('publisher-inventory-C27: a transitive action cannot disappear behind a revie
 });
 it('publisher-inventory-C27: actual complete reader binds a pinned external reusable workflow and its inline program', async () => {
   const commit = 'a'.repeat(40), path = '.github/workflows/reusable.yml';
-  const reusable = 'on:\n  workflow_call: {}\njobs:\n  child:\n    steps:\n      - run: printf ok\n';
+  const reusable = fixturePosixShells('on:\n  workflow_call: {}\njobs:\n  child:\n    steps:\n      - run: printf ok\n');
   const f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    uses: owner/reuse/${path}@${commit}\n`,
     programs: [{ id: 'reusable', path, kind: 'reusable-workflow', content: reusable },
       { id: 'reusable-shell', path, kind: 'shell-program', content: reusable }],
@@ -1592,8 +1808,8 @@ it.each(['root action', 'action', 'reusable workflow'] as const)(
   'publisher-inventory-C29: documented dollar-slash %s binds the containing source without checkout', async kind => {
     const action = kind !== 'reusable workflow', path = kind === 'root action' ? 'action.yml'
       : action ? 'action/action.yml' : '.github/workflows/reusable.yml';
-    const content = action ? 'name: Fixture\nruns:\n  using: composite\n  steps:\n    - run: printf reviewed\n      shell: bash\n'
-      : 'on:\n  workflow_call: {}\njobs:\n  child:\n    steps:\n      - run: printf reviewed\n';
+    const content = fixturePosixShells(action ? 'name: Fixture\nruns:\n  using: composite\n  steps:\n    - run: printf reviewed\n      shell: bash\n'
+      : 'on:\n  workflow_call: {}\njobs:\n  child:\n    steps:\n      - run: printf reviewed\n');
     const f = fixture({ workflow: action ? `on: push\njobs:\n  inspect:\n    steps:\n      - uses: ${kind === 'root action' ? '$/' : '$/action'}\n`
       : `on: push\njobs:\n  inspect:\n    uses: $/${path}\n`,
     programs: [{ id: 'called', path, kind: action ? 'composite-action' : 'reusable-workflow', content },

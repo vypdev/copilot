@@ -1,0 +1,46 @@
+{
+  "kind": "SOURCE_REVIEW_EVIDENCE",
+  "priorPublishedHead": "2ebd4e61d6250c64c1e00df77741231d6c739125",
+  "semanticCases": 62,
+  "previousRiskControls": 407,
+  "additionalRiskControls": 85,
+  "currentRiskControls": 492,
+  "focusedSuites": 20,
+  "focusedPassed": 1325,
+  "focusedFailed": 0,
+  "focusedSkipped": 0,
+  "originals": [
+    {
+      "name": "before85.json",
+      "bytes": 578145,
+      "sha256": "1974ebba1b80147c20b4fac791c1f57d9f87b087e43580a423623d32ed48887a",
+      "originalRetained": true,
+      "privateMachinePathsNotPublished": true
+    },
+    {
+      "name": "after85.json",
+      "bytes": 412236,
+      "sha256": "1c71c6ac89588737245f11c32c1532fe5740c7d144829b525f59bbe1b1be32fe",
+      "originalRetained": true,
+      "privateMachinePathsNotPublished": true
+    },
+    {
+      "name": "focal20.json",
+      "bytes": 1147968,
+      "sha256": "9ed5c20ffb1e89231817c014f132082323d26772af9b271c9a6e12a0b595681c",
+      "originalRetained": true,
+      "privateMachinePathsNotPublished": true
+    },
+    {
+      "name": "focal20.log",
+      "bytes": 10273,
+      "sha256": "ea646ee51e86c92fb1eb2083c64804c2f4699d959bc921e8a19b989c74b2e0c3",
+      "originalRetained": true,
+      "privateMachinePathsNotPublished": true
+    }
+  ],
+  "sourceAcceptance": "FINAL_COMMIT_PACKAGE_NATIVE_PENDING",
+  "production": "disabled",
+  "pilotWrites": 0,
+  "scientificOrTechnicalQueries": 0
+}

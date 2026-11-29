@@ -72905,14 +72905,14 @@ function file(v) {
         || !matches(v.blob, sha) || !matches(v.contentSha256, digest))
         invalid();
 }
-function orderedUnique(values, key, insensitive = false) {
+function orderedUnique(values, key) {
     let last;
-    const seen = new Set();
     for (const value of values) {
-        const name = key(value), folded = insensitive ? name.toLowerCase() : name;
-        if (last !== undefined && compare(last, name) >= 0 || seen.has(folded))
+        const name = key(value);
+        // Strict exact ordering also rejects every duplicate, without treating
+        // distinct immutable Git paths as filesystem-dependent case aliases.
+        if (last !== undefined && compare(last, name) >= 0)
             invalid();
-        seen.add(folded);
         last = name;
     }
 }
@@ -72979,7 +72979,7 @@ function parseSetupPublisherInventoryDocument(source) {
         return invalid();
     const workflows = array(v.workflows, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.workflows).map(workflow), units = array(v.units, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.units).map(unit);
     const edges = array(v.edges, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.edges).map(edge), inputs = array(v.inputs, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.inputs).map(input);
-    orderedUnique(workflows, w => w.path, true);
+    orderedUnique(workflows, w => w.path);
     orderedUnique(units, u => u.id);
     orderedUnique(edges, exports.publisherInventoryEdgeIdentity);
     orderedUnique(inputs, i => i.id);
@@ -137928,23 +137928,30 @@ class SetupPublisherGitReader {
     }
     /** Null means proven absence in a complete tree, never a failed read. */
     async find(root, path) {
+        return this.findPath(root, path, false);
+    }
+    /** Immutable Git source names are exact bytes, independent of checkout OS. */
+    async findSource(root, path) {
+        return this.findPath(root, path, true);
+    }
+    async findPath(root, path, exactSource) {
         const parts = path.split('/');
         if (parts.some(part => !part || part === '.' || part === '..' || /[\\\p{Cc}\p{Cf}]/u.test(part))) {
             throw new setup_batch_github_read_adapter_1.SetupBatchProviderError('malformed');
         }
         let tree = root;
         for (const name of parts.slice(0, -1)) {
-            const entry = await this.child(tree, name);
+            const entry = await this.child(tree, name, exactSource);
             if (!entry)
                 return null;
             if (entry.type !== 'tree' || entry.mode !== '040000')
                 throw new setup_batch_github_read_adapter_1.SetupBatchProviderError('malformed');
             tree = entry.sha;
         }
-        return this.child(tree, parts[parts.length - 1]);
+        return this.child(tree, parts[parts.length - 1], exactSource);
     }
-    async child(tree, name) {
-        const matches = (await this.tree(tree)).filter(entry => entry.path.toLowerCase() === name.toLowerCase());
+    async child(tree, name, exactSource) {
+        const matches = (await this.tree(tree)).filter(entry => exactSource ? entry.path === name : entry.path.toLowerCase() === name.toLowerCase());
         if (matches.length === 0)
             return null;
         if (matches.length !== 1 || matches[0].path !== name)
@@ -138303,7 +138310,80 @@ const environment = (...values) => {
     return result;
 };
 const hasRuntimeOverride = (values) => Object.keys(values)
-    .some(key => /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|SHELLOPTS|GITHUB_ACTION_PATH|LD_.*|DYLD_.*)$/iu.test(key));
+    .some(key => /^(?:PATH|NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV|SHELLOPTS|GITHUB_ACTION_PATH|LD_.*|DYLD_.*)$/iu.test(key)
+    || key.toUpperCase() === 'ACTIONS_ALLOW_UNSECURE_COMMANDS' && values[key] !== false
+        && !(typeof values[key] === 'string' && values[key].toLowerCase() === 'false'));
+const providerEnvironment = (name) => /^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name)
+    && name !== 'GITHUB_TOKEN';
+// These names are initialized or changed by the interpreter. A same-named
+// YAML declaration cannot establish their value inside, or after, that shell.
+const shellManagedEnvironment = new Set(['_', 'UID', 'EUID', 'PPID', 'SHLVL', 'PWD', 'RANDOM', 'SRANDOM', 'SECONDS',
+    'LINENO', 'OPTIND', 'PIPESTATUS', 'FUNCNAME', 'DIRSTACK', 'GROUPS', 'BASHPID', 'BASH', 'BASH_VERSION', 'BASH_VERSINFO',
+    'BASH_ARGC', 'BASH_ARGV', 'BASH_ARGV0', 'BASH_SOURCE', 'BASH_LINENO', 'BASH_SUBSHELL', 'BASH_COMMAND',
+    'BASH_EXECUTION_STRING', 'BASH_REMATCH', 'BASH_ALIASES', 'BASH_CMDS', 'EPOCHSECONDS', 'EPOCHREALTIME']);
+/** Accept output formats, never printf's variable-assignment forms. */
+function outputOnlyPrintf(args) {
+    const terminated = args[0]?.value === '--', format = args[terminated ? 1 : 0];
+    if (!format || format.actionPath || !terminated && format.value.startsWith('-'))
+        return false;
+    for (let index = 0; index < format.value.length; index++) {
+        if (format.value[index] !== '%')
+            continue;
+        index++;
+        if (format.value[index] === '%')
+            continue;
+        while (/[#0 +'-]/u.test(format.value[index] ?? '') && index < format.value.length)
+            index++;
+        if (format.value[index] === '*')
+            index++;
+        else
+            while (/[0-9]/u.test(format.value[index] ?? '') && index < format.value.length)
+                index++;
+        if (format.value[index] === '.') {
+            index++;
+            if (format.value[index] === '*')
+                index++;
+            else
+                while (/[0-9]/u.test(format.value[index] ?? '') && index < format.value.length)
+                    index++;
+        }
+        if (format.value[index] === '(') {
+            // strftime's %n emits a newline; it is not printf's assignment %n.
+            const end = format.value.indexOf(')', index + 1);
+            if (end < 0 || format.value[end + 1] !== 'T')
+                return false;
+            index = end + 1;
+            continue;
+        }
+        while (/[hlLjzt]/u.test(format.value[index] ?? '') && index < format.value.length)
+            index++;
+        if (!/[cCsSdiouxXeEfFgGaAbqQ]/u.test(format.value[index] ?? ''))
+            return false;
+    }
+    return true;
+}
+/** Pure finite test forms; -v/-R can interpret variable/array names. */
+function nonmutatingTest(executable, args) {
+    if (executable === '[') {
+        if (args[args.length - 1]?.value !== ']')
+            return false;
+        args = args.slice(0, -1);
+    }
+    if (args[0]?.value === '!')
+        args = args.slice(1);
+    if (args.length <= 1)
+        return true;
+    if (args.length === 2)
+        return ['-a', '-b', '-c', '-d', '-e', '-f', '-g', '-h', '-k', '-L', '-n', '-N', '-O', '-G',
+            '-p', '-r', '-s', '-S', '-u', '-w', '-x', '-z'].includes(args[0].value)
+            || args[0].value === '-t' && !args[1].actionPath && /^\d+$/u.test(args[1].value);
+    if (args.length !== 3)
+        return false;
+    if (['=', '==', '!=', '<', '>', '-ef', '-nt', '-ot'].includes(args[1].value))
+        return true;
+    return ['-eq', '-ne', '-lt', '-le', '-gt', '-ge'].includes(args[1].value)
+        && [args[0], args[2]].every(word => !word.actionPath && /^[+-]?\d+$/u.test(word.value));
+}
 /** Fence expansion forms that shell-quote cannot bind to one reviewed program. */
 function shellTokens(line, values, actionDirectory) {
     const value = (name) => {
@@ -138313,6 +138393,8 @@ function shellTokens(line, values, actionDirectory) {
             return unresolved();
         if (name === 'GITHUB_ACTION_PATH' && actionDirectory !== undefined)
             return actionDirectory;
+        if (providerEnvironment(name) || shellManagedEnvironment.has(name))
+            return unresolved();
         const bound = values[name];
         if (typeof bound !== 'string' || bound.includes('${{'))
             return unresolved();
@@ -138782,7 +138864,7 @@ class SetupPublisherInventoryReviewAdapter {
             }
             if (tree !== unit.tree)
                 return mismatch();
-            const entry = await reader.find(tree, unit.path);
+            const entry = await reader.findSource(tree, unit.path);
             if (!entry || entry.type !== 'blob' || entry.mode !== unit.mode || entry.sha !== unit.blob)
                 return mismatch();
             // Keep the existing Git blob ceiling; this profile also caps aggregate
@@ -138794,14 +138876,22 @@ class SetupPublisherInventoryReviewAdapter {
             const content = await reader.text(entry, metadata ? 100000 : 100000000);
             if (sha256(content) !== unit.contentSha256)
                 return mismatch();
+            // GitHub reads workflow bytes from Git. Action/script files also need
+            // the existing checkout spelling fence before they can execute. Exact
+            // source collection alone never grants that filesystem authority.
+            let checkoutSafe = false;
+            try {
+                checkoutSafe = (await reader.find(tree, unit.path))?.sha === unit.blob;
+            }
+            catch { /* Remains unresolved for checkout execution. */ }
             if (unit.kind === 'action' || unit.kind === 'composite-action') {
                 if (!/(?:^|\/)action\.ya?ml$/u.test(unit.path))
                     return unresolved();
                 const alternative = unit.path.endsWith('.yml') ? unit.path.slice(0, -4) + '.yaml' : unit.path.slice(0, -5) + '.yml';
-                if (await reader.find(tree, alternative))
+                if (await reader.findSource(tree, alternative))
                     return unresolved();
             }
-            result.set(unit.id, { unit, content, reader, coordinate });
+            result.set(unit.id, { unit, content, reader, coordinate, checkoutSafe });
         }
         return result;
     }
@@ -138920,6 +139010,8 @@ class SetupPublisherInventoryReviewAdapter {
                 return unresolved();
             active.add(source.unit.id);
             const value = this.yaml(source.content);
+            if (!['workflow', 'reusable-workflow'].includes(source.unit.kind) && !source.checkoutSafe)
+                return unresolved();
             const steps = async (items, job, parent) => {
                 if (!Array.isArray(items) || items.length > 10000)
                     return unresolved();
@@ -138934,6 +139026,10 @@ class SetupPublisherInventoryReviewAdapter {
                     observe(source, current, job, index + 1, 'with', scope(step.with), 'literal');
                     condition(step.if, current);
                     if (typeof step.run === 'string') {
+                        // Runner labels/defaults do not bind a POSIX interpreter. Windows
+                        // defaults to PowerShell; composite runs require an explicit shell.
+                        if (!['bash', 'sh'].includes(String(step.shell)))
+                            return unresolved();
                         if (step.run.includes('${{') && !/^\s*$/u.test(step.run.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, ''))) {
                             // Shell interpolation may create executable syntax. General
                             // expressions are not a literal source-fenced program.
@@ -138942,7 +139038,7 @@ class SetupPublisherInventoryReviewAdapter {
                         }
                         const program = sourceFor(source, `run:${job}:${index + 1}`, u => u.kind === 'shell-program' && u.repositoryId === source.unit.repositoryId
                             && u.commit === source.unit.commit && u.path === source.unit.path && u.blob === source.unit.blob);
-                        this.verifyShell(program, step.run, document, sources, current, source, new Set(), current.sourceWorkspace);
+                        this.verifyShell(program, step.run, document, sources, current, source, new Set(), current.sourceWorkspace, true);
                     }
                     else if (typeof step.uses === 'string') {
                         const role = `uses:${job}:${index + 1}`;
@@ -139130,10 +139226,11 @@ class SetupPublisherInventoryReviewAdapter {
         for (const binding of context.postFiles)
             this.assertWorkspaceFile(binding.unit, { ...context, sourceWorkspace: binding.origin, post: false });
     }
-    verifyShell(program, command, document, sources, context, owner, active, ownerWorkspace) {
+    verifyShell(program, command, document, sources, context, owner, active, ownerWorkspace, inlineMetadata = false) {
         // Literal bodies are reviewed programs, never executed by inspection. Their
         // source-bound callees must be present; dynamic program/ref construction is unresolved.
-        if (active.has(program.unit.id) || active.size >= 16 || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, '')))
+        if (!inlineMetadata && !program.checkoutSafe || active.has(program.unit.id) || active.size >= 16
+            || /\$\(|`|\\\r?\n|\$\{/u.test(command.replace(/\$\{\{\s*github\.action_path\s*\}\}/gu, '')))
             return unresolved();
         if (hasRuntimeOverride(context.environment)
             || Object.keys(context.environment).some(name => /^(?:IFS|BASHOPTS)$/iu.test(name)))
@@ -139165,6 +139262,9 @@ class SetupPublisherInventoryReviewAdapter {
                 if (first.actionPath)
                     return unresolved();
                 if (['printf', 'echo', 'true', 'false', ':', 'test', '[', 'exit'].includes(executable)) {
+                    if (executable === 'printf' && !outputOnlyPrintf(args)
+                        || ['test', '['].includes(executable) && !nonmutatingTest(executable, args))
+                        return unresolved();
                     words = [];
                     return;
                 }
@@ -139183,7 +139283,8 @@ class SetupPublisherInventoryReviewAdapter {
                 if (!called || called.unit.path !== path || called.unit.repository.toLowerCase() !== expected.repository.toLowerCase()
                     || called.unit.commit !== expected.commit || called.unit.kind !== (executable === 'node' ? 'node-entrypoint' : 'shell-program'))
                     return unresolved();
-                const child = { ...context, sourceWorkspace: actionPath ? ownerWorkspace : resolved.source };
+                const child = { ...context, sourceWorkspace: actionPath ? ownerWorkspace : resolved.source,
+                    environment: Object.fromEntries(Object.entries(context.environment).filter(([name]) => !shellManagedEnvironment.has(name))) };
                 this.assertWorkspaceFile(called.unit, child);
                 if (executable === 'node')
                     this.verifyNode(called, document, sources, child, active);
@@ -139196,11 +139297,12 @@ class SetupPublisherInventoryReviewAdapter {
                 if (typeof token === 'string') {
                     if (typeof other !== 'string')
                         return unresolved();
-                    const actionPath = token.startsWith(actionPrefixes[0]) && other.startsWith(actionPrefixes[1])
+                    const directoryOnly = token === actionPrefixes[0].slice(0, -1) && other === actionPrefixes[1].slice(0, -1);
+                    const actionPath = directoryOnly || token.startsWith(actionPrefixes[0]) && other.startsWith(actionPrefixes[1])
                         && token.slice(actionPrefixes[0].length) === other.slice(actionPrefixes[1].length);
                     if (!actionPath && token !== other)
                         return unresolved();
-                    words.push({ value: actionPath ? token.slice(actionPrefixes[0].length) : token, actionPath });
+                    words.push({ value: directoryOnly ? '' : actionPath ? token.slice(actionPrefixes[0].length) : token, actionPath });
                 }
                 else if (token !== null && typeof token === 'object' && 'comment' in token
                     && other !== null && typeof other === 'object' && 'comment' in other)
@@ -139217,6 +139319,8 @@ class SetupPublisherInventoryReviewAdapter {
         active.delete(program.unit.id);
     }
     verifyNode(program, document, sources, context, active) {
+        if (!program.checkoutSafe)
+            return unresolved();
         this.assertWorkspaceFile(program.unit, context);
         if (hasRuntimeOverride(context.environment))
             return unresolved();
@@ -139230,7 +139334,7 @@ class SetupPublisherInventoryReviewAdapter {
         // same-named YAML claim. GITHUB_TOKEN is an explicitly passed credential.
         // The Node handler also removes NODE_ICU_DATA before starting the process.
         const boundEnvironment = new Map(Object.entries(context.environment)
-            .filter(([name]) => !/^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name) || name === 'GITHUB_TOKEN'));
+            .filter(([name]) => !providerEnvironment(name)));
         const imports = nodeImports(content, boundEnvironment);
         let count = 0;
         for (const dependency of imports) {

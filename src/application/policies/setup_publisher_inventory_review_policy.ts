@@ -180,13 +180,14 @@ function file(v: RecordValue): void {
   if (!path(v.path) || !member(v.mode, ['100644', '100755'])
     || !matches(v.blob, sha) || !matches(v.contentSha256, digest)) invalid();
 }
-function orderedUnique<T>(values: readonly T[], key: (v: T) => string, insensitive = false): void {
+function orderedUnique<T>(values: readonly T[], key: (v: T) => string): void {
   let last: string | undefined;
-  const seen = new Set<string>();
   for (const value of values) {
-    const name = key(value), folded = insensitive ? name.toLowerCase() : name;
-    if (last !== undefined && compare(last, name) >= 0 || seen.has(folded)) invalid();
-    seen.add(folded); last = name;
+    const name = key(value);
+    // Strict exact ordering also rejects every duplicate, without treating
+    // distinct immutable Git paths as filesystem-dependent case aliases.
+    if (last !== undefined && compare(last, name) >= 0) invalid();
+    last = name;
   }
 }
 function workflow(v: unknown): SetupPublisherInventoryWorkflow {
@@ -237,7 +238,7 @@ export function parseSetupPublisherInventoryDocument(source: string): SetupPubli
     || ['workflowSha256', 'actionManifestSha256', 'actionBundleSha256', 'contractSha256'].some(k => !matches(publisher[k], digest))) return invalid();
   const workflows = array(v.workflows, limits.workflows).map(workflow), units = array(v.units, limits.units).map(unit);
   const edges = array(v.edges, limits.edges).map(edge), inputs = array(v.inputs, limits.inputs).map(input);
-  orderedUnique(workflows, w => w.path, true); orderedUnique(units, u => u.id);
+  orderedUnique(workflows, w => w.path); orderedUnique(units, u => u.id);
   orderedUnique(edges, publisherInventoryEdgeIdentity); orderedUnique(inputs, i => i.id);
   const ids = new Set(units.map(u => u.id)), paths = new Set(workflows.map(w => w.path));
   if (edges.some(e => !ids.has(e.from) || !ids.has(e.to)) || workflows.some(w => w.entryUnits.some(id => !ids.has(id)))
