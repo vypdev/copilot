@@ -1,7 +1,10 @@
 /** Fixed external review input; never an installer output or an approval capability. */
 export const SETUP_PUBLISHER_INVENTORY_PATH = '.copilot/bugbot-publisher-inventory-review.json';
+/** Maintainer-owned eligibility input on the selected trusted default revision. */
+export const SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH = '.copilot/bugbot-publisher-human-reviewers.json';
 export const SETUP_PUBLISHER_INVENTORY_LIMITS = Object.freeze({
   bytes: 1_048_576, workflows: 128, units: 2048, edges: 8192, inputs: 1024, depth: 16, explanationBytes: 2048,
+  humanPolicyBytes: 100_000, humanReviewers: 1000,
 });
 
 export interface SetupPublisherInventoryLocator {
@@ -89,12 +92,28 @@ export interface SetupPublisherInventoryReviewer {
   readonly permission: 'admin' | 'write' | 'read' | 'none' | 'unavailable';
 }
 
+export interface SetupPublisherHumanReviewPolicy {
+  readonly schemaVersion: 1;
+  readonly kind: 'bugbot-publisher-human-reviewer-policy';
+  readonly humanReviewerActorIds: readonly number[];
+}
+
+/** Authenticated immutable-origin facts; never supplied by an approval body or proposal. */
+export interface SetupPublisherHumanReviewPolicyFact {
+  readonly repositoryId: number;
+  readonly commit: string;
+  readonly contentSha256: string;
+  readonly policy: SetupPublisherHumanReviewPolicy;
+}
+
 export interface SetupPublisherInventoryReviewAuthority {
   readonly authorId: number;
   readonly preparingActorIds: readonly number[];
   readonly reviews: readonly SetupPublisherInventoryReviewRecord[];
   readonly reviewers: readonly SetupPublisherInventoryReviewer[];
   readonly complete: boolean;
+  /** Absence is an unavailable prerequisite, never permission to infer eligibility. */
+  readonly humanReviewPolicy?: SetupPublisherHumanReviewPolicyFact;
 }
 
 /** Stable verified identity for approval/freshness; contains no source or credential values. */

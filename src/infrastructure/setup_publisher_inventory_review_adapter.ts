@@ -8,12 +8,13 @@ import { parse as parseJavaScript } from 'acorn';
 import { analyze as analyzeJavaScriptScopes } from 'eslint-scope';
 import type { SetupBatchTarget } from '../domain/setup_batch';
 import type { SetupPublisherInspection, SetupPublisherObservedFile, SetupPublisherProposal } from '../domain/setup_publisher_installation';
-import { SETUP_PUBLISHER_INVENTORY_PATH, SETUP_PUBLISHER_INVENTORY_LIMITS, SetupPublisherInventoryError,
+import { SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, SETUP_PUBLISHER_INVENTORY_PATH, SETUP_PUBLISHER_INVENTORY_LIMITS, SetupPublisherInventoryError,
   type SetupPublisherInventoryDocument, type SetupPublisherInventoryInput, type SetupPublisherInventoryInputOrigin,
   type SetupPublisherInventoryReviewFact, type SetupPublisherInventoryReviewRecord,
-  type SetupPublisherInventoryReviewer, type SetupPublisherInventoryUnit } from '../domain/setup_publisher_inventory_review';
+  type SetupPublisherInventoryReviewer, type SetupPublisherInventoryUnit,
+  type SetupPublisherHumanReviewPolicyFact } from '../domain/setup_publisher_inventory_review';
 import { assertSetupPublisherInventoryBindings, canonicalPublisherInventoryJson, decideSetupPublisherInventoryReview,
-  parseSetupPublisherInventoryDocument, publisherInventoryActorLogin, publisherInventoryConditionReferences,
+  parseSetupPublisherHumanReviewPolicy, parseSetupPublisherInventoryDocument, publisherInventoryActorLogin, publisherInventoryConditionReferences,
   publisherInventoryContractSha256, publisherInventorySha256 } from '../application/policies/setup_publisher_inventory_review_policy';
 import { setupInstallationTreeLevel } from '../application/policies/setup_installation_tree_policy';
 import { setupPublisherWorkflow } from '../application/policies/setup_publisher_installation_policy';
@@ -53,15 +54,23 @@ const unavailable = (): never => { throw new SetupPublisherInventoryError('revie
 const mismatch = (): never => { throw new SetupPublisherInventoryError('binding-mismatch'); };
 const safePath = (v: unknown): v is string => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}\p{Cf}]/u.test(v)
   && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
-/** A later parent checkout also replaces earlier nested checkouts. */
+/** Require identical bindings under exact and case-insensitive checkout resolution. */
 const workspaceFile = (workspace: readonly WorkspaceSource[], file: string): { source: WorkspaceSource; path: string } => {
   if (!safePath(file)) return unresolved();
-  const source = [...workspace].reverse().find(value => value.prefix === ''
-    || file === value.prefix || file.startsWith(value.prefix + '/'));
-  if (!source) return unresolved();
-  const path = source.prefix ? file.slice(source.prefix.length + 1) : file;
-  if (!safePath(path)) return unresolved();
-  return { source, path };
+  const resolve = (fold: boolean): { source: WorkspaceSource; path: string } | undefined => {
+    const key = fold ? file.toLowerCase() : file;
+    const source = [...workspace].reverse().find(value => {
+      const prefix = fold ? value.prefix.toLowerCase() : value.prefix;
+      return prefix === '' || key === prefix || key.startsWith(prefix + '/');
+    });
+    if (!source) return undefined;
+    const path = file.split('/').slice(source.prefix === '' ? 0 : source.prefix.split('/').length).join('/');
+    return safePath(path) ? { source, path } : undefined;
+  };
+  const exact = resolve(false), folded = resolve(true);
+  if (!exact || !folded || exact.source.repository.toLowerCase() !== folded.source.repository.toLowerCase()
+    || exact.source.commit !== folded.source.commit || exact.path !== folded.path) return unresolved();
+  return exact;
 };
 const sibling = (file: string, relative: string) => {
   if (!relative || relative.startsWith('/') || /[\\\p{Cc}\p{Cf}]/u.test(relative)) return unresolved();
@@ -473,6 +482,7 @@ export class SetupPublisherInventoryReviewAdapter {
     }
     this.verifyProducerMeaning(document, units);
     if (typeof head.ref !== 'string' || !head.ref || head.ref.length > 240 || /[\p{Cc}\p{Cf}]/u.test(head.ref)) return unavailable();
+    const humanReviewPolicy = await this.humanReviewPolicy(reader, target, tree);
     const preparingActorIds = await this.preparingActors(coordinate, locator.pullRequest, locator.head, head.ref, pull.commits, author.id, token);
     const reviews = await this.reviews(coordinate, locator.pullRequest, token);
     const reviewers: SetupPublisherInventoryReviewer[] = [];
@@ -488,13 +498,29 @@ export class SetupPublisherInventoryReviewAdapter {
       } catch { return unavailable(); }
     }
     const decision = decideSetupPublisherInventoryReview(document, locator, { authorId: author.id,
-      preparingActorIds, reviews, reviewers, complete: true });
+      preparingActorIds, reviews, reviewers, complete: true, humanReviewPolicy });
     if (document.workflows.some(w => w.disposition === 'incompatible')) throw new SetupPublisherInventoryError('incompatible-producer');
     if (document.workflows.some(w => w.disposition === 'unresolved')) return unresolved();
     return Object.freeze({ ...locator, base: base.sha, workflowSetSha256: document.workflowSetSha256,
       closureSha256: publisherInventorySha256({ units: document.units, edges: document.edges, inputs: document.inputs }),
       contractSha256: document.publisher.contractSha256, ...decision,
       workflows: Object.freeze(document.workflows.map(w => Object.freeze({ path: w.path, disposition: w.disposition }))) });
+  }
+
+  private async humanReviewPolicy(reader: SetupPublisherGitReader, target: SetupBatchTarget,
+    observedTree: string): Promise<SetupPublisherHumanReviewPolicyFact> {
+    try {
+      const tree = await reader.commitTree(target.baseSha);
+      if (tree !== observedTree) return mismatch();
+      const entry = await reader.find(tree, SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH);
+      if (!entry || entry.type !== 'blob' || entry.mode !== '100644') return unavailable();
+      const bytes = await reader.text(entry, SETUP_PUBLISHER_INVENTORY_LIMITS.humanPolicyBytes);
+      const policy = parseSetupPublisherHumanReviewPolicy(bytes);
+      return Object.freeze({ repositoryId: target.id, commit: target.baseSha, contentSha256: sha256(bytes), policy });
+    } catch (error) {
+      if (error instanceof SetupPublisherInventoryError && error.reason === 'binding-mismatch') throw error;
+      return unavailable();
+    }
   }
 
   private async assertReviewOnlyTree(reader: SetupPublisherGitReader, base: string, prepared: string, blob: string): Promise<void> {
@@ -1011,7 +1037,7 @@ export class SetupPublisherInventoryReviewAdapter {
         || !['node-entrypoint', 'data-file'].includes(called.unit.kind)) return unresolved();
       this.assertWorkspaceFile(called.unit, context);
       if (called.unit.kind === 'node-entrypoint') this.verifyNode(called, document, sources, context, active);
-      else if (!path.endsWith('.json')) return unresolved();
+      else if (!called.checkoutSafe || !path.endsWith('.json')) return unresolved();
     }
     active.delete(program.unit.id);
   }

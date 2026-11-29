@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml';
 import type { SetupPublisherInventoryDocument, SetupPublisherInventoryUnitKind } from '../../domain/setup_publisher_inventory_review';
-import { SETUP_PUBLISHER_INVENTORY_PATH } from '../../domain/setup_publisher_inventory_review';
+import { SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, SETUP_PUBLISHER_INVENTORY_PATH } from '../../domain/setup_publisher_inventory_review';
 import type { SetupPublisherProposal } from '../../domain/setup_publisher_installation';
 import { canonicalPublisherInventoryJson, publisherInventoryContractSha256, publisherInventoryEdgeIdentity,
   publisherInventorySha256, publisherInventoryWorkflowSetSha256 } from '../../application/policies/setup_publisher_inventory_review_policy';
@@ -61,7 +61,8 @@ function fixturePosixShells(source: string): string {
 
 /** Real Git-object fixtures through the actual transport/reader; no ready verdict is injected. */
 function fixture(options: { workflow?: string; workflowPath?: string; programs?: { id: string; path: string; kind: SetupPublisherInventoryUnitKind; content: string }[];
-  edges?: { from: string; to: string; role: string }[]; bindPosixShells?: boolean } = {}) {
+  edges?: { from: string; to: string; role: string }[]; bindPosixShells?: boolean;
+  humanPolicy?: string | null; humanPolicyMode?: '100644' | '100755' } = {}) {
   const baseline = setupPublisherFixture(), { target, source } = baseline.inspection;
   const sdk = setupPublisherGithubSourceFixture();
   source.actionManifestSha256 = baseline.proposal.source.actionManifestSha256 = hash(sdk.files['action.yml']);
@@ -75,10 +76,14 @@ function fixture(options: { workflow?: string; workflowPath?: string; programs?:
   const files = new Map([[entryPath, workflow],
     ...[baseline.inspection.installation.manifest!, ...baseline.inspection.installation.guidance].map(f => [f.path, f.content] as [string, string]),
     ...(programs ?? []).map(p => [p.path, p.content] as [string, string])]);
-  const sourceTree = setupInstallationTreeFixture(files);
+  if (options.humanPolicy !== null) files.set(SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH,
+    options.humanPolicy ?? canonicalPublisherInventoryJson({ schemaVersion: 1,
+      kind: 'bugbot-publisher-human-reviewer-policy', humanReviewerActorIds: [17, 18] }));
+  const modes = new Map<string, '100644' | '100755'>([[SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, options.humanPolicyMode ?? '100644']]);
+  const sourceTree = setupInstallationTreeFixture(files, modes);
   const trees = new Map<string, unknown>(), blobs = new Map<string, unknown>(), commits = new Map<string, string>();
   const retain = (contents: Map<string, string>) => {
-    const git = setupInstallationTreeFixture(contents);
+    const git = setupInstallationTreeFixture(contents, modes);
     for (const content of contents.values()) blobs.set(blob(content), { sha: blob(content), size: Buffer.byteLength(content),
       encoding: 'base64', content: Buffer.from(content).toString('base64') });
     for (const [sha, value] of git.trees) trees.set(sha, { ...value, tree: value.tree.map(entry => ({ ...entry,
@@ -149,6 +154,7 @@ function fixture(options: { workflow?: string; workflowPath?: string; programs?:
   const proposal: SetupPublisherProposal = { ...baseline.proposal, schemaVersion: 2, inventoryReview: locator };
   const observed = { target, source, tree: sourceTree.root, workflows: [{ path: entryPath, mode: '100644', content: workflow }] };
   return { document, proposal, observed, pull, request, trees, blobs, commits, locator, seal, files, retain, transport,
+    addReviewFile: (path: string, content: string) => { evidenceFiles.set(path, content); seal(); },
     setReviews: (value: unknown[]) => { reviews = value; }, setPermission: (value: unknown) => { permission = value; },
     setPreparingCommits: (value: unknown[]) => { preparingCommits = value; },
     setActivity: (value: unknown[]) => { activity = value; },
@@ -2396,6 +2402,8 @@ function orderedWorkspaceFixture(options: {
   mode?: 'action' | 'shell' | 'import';
   binding?: 'base' | 'replacement';
   localDirectory?: string;
+  localUsesPath?: string;
+  runner?: string;
   replacementActionAtRoot?: boolean;
   recursiveOwner?: 'workspace' | 'external' | 'self';
   localSource?: 'external' | 'self';
@@ -2415,8 +2423,9 @@ function orderedWorkspaceFixture(options: {
   const laterCheckouts = [...(options.afterCheckout ? [options.afterCheckout] : []),
     ...(options.restoreCheckout ? [{ ref: baseRef }] : [])];
   const localReference = localSource === 'external' ? `owner/project/${localDirectory}@${baseRef}`
-    : localSource === 'self' ? `$/${localDirectory}` : `./${localDirectory}`;
-  const workflow = 'on: push\njobs:\n  inspect:\n    steps:\n' + options.checkouts.map((value, index) =>
+    : localSource === 'self' ? `$/${localDirectory}` : `./${options.localUsesPath ?? localDirectory}`;
+  const workflow = 'on: push\njobs:\n  inspect:\n' + (options.runner ? `    runs-on: ${JSON.stringify(options.runner)}\n` : '')
+    + '    steps:\n' + options.checkouts.map((value, index) =>
     `      - uses: ${options.checkoutCoordinates?.[index] ?? 'actions/checkout'}@${options.checkoutActionPins?.[index] ?? checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('')
     + (mode === 'shell' ? '      - run: bash vendor/script.sh\n' : `      - uses: ${localReference}\n`)
     + laterCheckouts.map((value, index) => `      - uses: ${options.checkoutCoordinates?.[options.checkouts.length + index] ?? 'actions/checkout'}@${options.checkoutActionPins?.[options.checkouts.length + index] ?? checkoutRef}\n        with: ${JSON.stringify(value)}\n`).join('');
@@ -3388,3 +3397,146 @@ it.each([
   expect(f.request.mock.calls.some(([route, p]) => route.endsWith('/permission') && p.username === row.login)).toBe(true);
   expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
 });
+
+
+it.each([
+  {"name": "later lowercase alias cannot retain earlier source", "first": "Folder", "later": "folder", "requested": "Folder/local", "binding": "base", "same": false, "post": false, "postImport": false, "root": false, "allowed": false},
+  {"name": "later uppercase alias cannot retain earlier source", "first": "folder", "later": "FOLDER", "requested": "folder/local", "binding": "base", "same": false, "post": false, "postImport": false, "root": false, "allowed": false},
+  {"name": "nested prefix alias cannot retain earlier source", "first": "Root/Tools", "later": "root/tools", "requested": "Root/Tools/local", "binding": "base", "same": false, "post": false, "postImport": false, "root": false, "allowed": false},
+  {"name": "exact later lowercase checkout binds replacement", "first": "Folder", "later": "folder", "requested": "folder/local", "binding": "replacement", "same": false, "post": false, "postImport": false, "root": false, "allowed": true},
+  {"name": "exact later uppercase checkout binds replacement", "first": "folder", "later": "FOLDER", "requested": "FOLDER/local", "binding": "replacement", "same": false, "post": false, "postImport": false, "root": false, "allowed": true},
+  {"name": "same immutable source stays unambiguous across spellings", "first": "Folder", "later": "folder", "requested": "Folder/local", "binding": "base", "same": true, "post": false, "postImport": false, "root": false, "allowed": true},
+  {"name": "unrelated checkout preserves prior source", "first": "Folder", "later": "other", "requested": "Folder/local", "binding": "base", "same": false, "post": false, "postImport": false, "root": false, "allowed": true},
+  {"name": "exact stale overwrite still rejects", "first": "Folder", "later": "Folder", "requested": "Folder/local", "binding": "base", "same": false, "post": false, "postImport": false, "root": false, "allowed": false},
+  {"name": "exact replacement still resolves", "first": "Folder", "later": "Folder", "requested": "Folder/local", "binding": "replacement", "same": false, "post": false, "postImport": false, "root": false, "allowed": true},
+  {"name": "a later alias invalidates registered post metadata", "first": "Folder", "later": "folder", "requested": "Folder/local", "binding": "base", "same": false, "post": true, "postImport": false, "root": false, "allowed": false},
+  {"name": "a later alias invalidates registered post imports", "first": "Folder", "later": "folder", "requested": "Folder/local", "binding": "base", "same": false, "post": true, "postImport": true, "root": false, "allowed": false},
+  {"name": "same source post remains supported", "first": "Folder", "later": "folder", "requested": "Folder/local", "binding": "base", "same": true, "post": true, "postImport": false, "root": false, "allowed": true},
+  {"name": "case-variant nested replacement cannot retain parent binding", "first": "Root", "later": "root/local", "requested": "Root/local", "binding": "base", "same": false, "post": false, "postImport": false, "root": false, "allowed": false},
+  {"name": "exact nested replacement binds its actual root", "first": "Root", "later": "root/local", "requested": "root/local", "binding": "replacement", "same": false, "post": false, "postImport": false, "root": true, "allowed": true},
+] as const)('publisher-inventory-C29: review-a37 portable checkout, $name', async row => {
+  const base = '1'.repeat(40), replacement = row.same ? base : '4'.repeat(40);
+  const first = { ref: base, path: row.first }, later = { ref: replacement, path: row.later };
+  const f = orderedWorkspaceFixture({ checkouts: row.post ? [first] : [first, later],
+    localUsesPath: row.requested, runner: 'windows-latest', binding: row.binding,
+    replacementActionAtRoot: row.root, post: row.post, postImport: row.postImport,
+    ...(row.post ? { afterCheckout: later } : {}) });
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: expect.stringMatching(/^(?:binding-mismatch|unresolved-closure)$/u) });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+
+it.each([
+  {"name": "case-alias data filename remains unresolved", "path": "action/flags.json", "alternative": "action/FLAGS.json", "allowed": false, "stage": "main", "sameContents": false},
+  {"name": "mixed-case data filename remains unresolved", "path": "action/flags.json", "alternative": "action/FlAgS.json", "allowed": false, "stage": "main", "sameContents": false},
+  {"name": "data-only parent directory alias remains unresolved", "path": "action/assets/flags.json", "alternative": "action/Assets/flags.json", "allowed": false, "stage": "main", "sameContents": false},
+  {"name": "nested data-only directory alias remains unresolved", "path": "action/assets/nested/flags.json", "alternative": "action/assets/NESTED/flags.json", "allowed": false, "stage": "main", "sameContents": false},
+  {"name": "case-alias JSON extension remains unresolved", "path": "action/flags.json", "alternative": "action/flags.JSON", "allowed": false, "stage": "main", "sameContents": false},
+  {"name": "unique JSON source remains supported", "path": "action/flags.json", "alternative": "", "allowed": true, "stage": "main", "sameContents": false},
+  {"name": "unrelated sibling filename stays supported", "path": "action/flags.json", "alternative": "action/other.json", "allowed": true, "stage": "main", "sameContents": false},
+  {"name": "identical bytes do not erase ambiguous checkout spelling", "path": "action/flags.json", "alternative": "action/FLAGS.json", "allowed": false, "stage": "main", "sameContents": true},
+  {"name": "unrelated directory stays supported", "path": "action/assets/flags.json", "alternative": "action/other/flags.json", "allowed": true, "stage": "main", "sameContents": false},
+  {"name": "non-JSON data remains outside the profile", "path": "action/flags.txt", "alternative": "", "allowed": false, "stage": "main", "sameContents": false},
+  {"name": "pre entrypoint imports require checkout-safe data", "path": "action/flags.json", "alternative": "action/FLAGS.json", "allowed": false, "stage": "pre", "sameContents": false},
+  {"name": "post entrypoint imports require checkout-safe data", "path": "action/flags.json", "alternative": "action/FLAGS.json", "allowed": false, "stage": "post", "sameContents": false},
+] as const)('publisher-inventory-C27: review-a37 JSON checkout, $name', async row => {
+  const entryPath = row.stage === 'main' ? 'action/main.js' : `action/${row.stage}.js`;
+  const relative = row.path.slice('action/'.length), content = '{"enabled":true}\n';
+  const imported = `const flags = require('./${relative}'); module.exports = flags.enabled;\n`;
+  const manifest = 'runs:\n  using: node24\n  main: main.js\n' + (row.stage === 'main' ? '' : `  ${row.stage}: ${row.stage}.js\n`);
+  const f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    runs-on: windows-latest\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`,
+    programs: [{ id: 'action', path: 'action/action.yml', kind: 'action', content: manifest },
+      { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: row.stage === 'main' ? imported : 'module.exports = true;\n' },
+      ...(row.stage === 'main' ? [] : [{ id: row.stage, path: entryPath, kind: 'node-entrypoint' as const, content: imported }]),
+      { id: 'data', path: row.path, kind: 'data-file', content }],
+    edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' },
+      ...(row.stage === 'main' ? [] : [{ from: 'action', to: row.stage, role: row.stage }]),
+      { from: row.stage === 'main' ? 'main' : row.stage, to: 'data', role: 'import:1' }] });
+  if (row.alternative) {
+    f.files.set(row.alternative, row.sameContents ? content : '{"enabled":false}\n');
+    const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+    f.document.destination.tree = f.observed.tree = tree;
+    for (const unit of f.document.units) unit.tree = tree;
+    f.seal();
+  }
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+
+it.each([
+  { name: 'listed personal reviewer', actorId: 17, login: 'reviewer', permission: 'write', missing: false, allowed: true },
+  { name: 'unlisted service User with write', actorId: 19, login: 'release-service', permission: 'write', missing: false, allowed: false },
+  { name: 'unlisted service User with admin', actorId: 19, login: 'release-service', permission: 'admin', missing: false, allowed: false },
+  { name: 'personal claim without trusted source policy', actorId: 17, login: 'reviewer', permission: 'write', missing: true, allowed: false },
+] as const)('publisher-inventory-C63: review-a37 authenticated human policy, $name', async row => {
+  const f = fixture({ ...(row.missing ? { humanPolicy: null } : {}) });
+  const statement = { kind: 'bugbot-publisher-inventory-review', decision: 'compatible', documentSha256: f.locator.documentSha256,
+    destinationRepositoryId: f.document.destination.repositoryId, destinationHead: f.document.destination.head,
+    publisherContractSha256: f.document.publisher.contractSha256, reviewerActorId: row.actorId,
+    reviewerAttestation: 'independent-human-personal-review' };
+  const body = '<!-- copilot:publisher-inventory-review:v2 -->\n' + JSON.stringify(statement)
+    + '\n<!-- /copilot:publisher-inventory-review:v2 -->';
+  f.setReviews([{ id: 101, user: { id: row.actorId, login: row.login, type: 'User' }, state: 'APPROVED',
+    submitted_at: '2026-11-28T00:00:00Z', commit_id: f.locator.head, body }]);
+  f.setPermission({ permission: row.permission, user: { id: row.actorId, login: row.login } });
+  if (row.allowed) {
+    const result = await f.inspectComplete();
+    expect(result.inspection.installation.inventoryReview?.approvals).toEqual([{ reviewId: 101, actorId: 17, actorLogin: 'reviewer' }]);
+  } else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: row.missing ? 'review-unavailable' : 'review-required' });
+  if (row.missing) expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  else {
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(true);
+    expect(f.request.mock.calls.some(([route, values]) => route.endsWith('/permission') && values.username === row.login)).toBe(true);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+
+it.each(['noncanonical', 'malformed', 'empty', 'unlisted', 'bad-blob', 'mode', 'directory', 'policy-in-review', 'body-self-enrollment'] as const)(
+  'publisher-inventory-C63: review-a37 independent policy source, %s', async mode => {
+    const value = { humanReviewerActorIds: mode === 'empty' ? [] : mode === 'unlisted' ? [19] : [17, 18],
+      kind: 'bugbot-publisher-human-reviewer-policy', schemaVersion: 1 };
+    const canonical = JSON.stringify(value, null, 2) + '\n';
+    const raw = mode === 'malformed' ? '{' : mode === 'noncanonical' ? canonical.trimEnd() : canonical;
+    const f = fixture({ humanPolicy: mode === 'policy-in-review' || mode === 'directory' ? null : raw,
+      humanPolicyMode: mode === 'mode' ? '100755' : '100644' });
+    if (mode === 'directory') {
+      f.files.set(`${SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH}/child.json`, '{}\n');
+      const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+      f.document.destination.tree = f.observed.tree = tree;
+      for (const unit of f.document.units) unit.tree = tree;
+      f.seal();
+    }
+    if (mode === 'bad-blob') {
+      const sha = blob(raw), original = f.blobs.get(sha) as Record<string, unknown>;
+      f.blobs.set(sha, { ...original, content: Buffer.from('Controlled invalid policy transport bytes.').toString('base64') });
+    }
+    if (mode === 'policy-in-review') f.addReviewFile(SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, canonical);
+    if (mode === 'body-self-enrollment') {
+      const statement = { kind: 'bugbot-publisher-inventory-review', decision: 'compatible', documentSha256: f.locator.documentSha256,
+        destinationRepositoryId: f.document.destination.repositoryId, destinationHead: f.document.destination.head,
+        publisherContractSha256: f.document.publisher.contractSha256, reviewerActorId: 19,
+        reviewerAttestation: 'independent-human-personal-review' };
+      const body = '<!-- copilot:publisher-inventory-review:v2 -->\n' + JSON.stringify(statement)
+        + '\n<!-- /copilot:publisher-inventory-review:v2 -->\n\nReviewer-provided policy: '
+        + JSON.stringify({ ...value, humanReviewerActorIds: [19] });
+      f.setReviews([{ id: 101, user: { id: 19, login: 'release-service', type: 'User' }, state: 'APPROVED',
+        submitted_at: '2026-11-28T00:00:00Z', commit_id: f.locator.head, body }]);
+      f.setPermission({ permission: 'write', user: { id: 19, login: 'release-service' } });
+    }
+    const inspected = f.inspectComplete();
+    const authorityReached = mode === 'unlisted' || mode === 'body-self-enrollment';
+    await expect(inspected).rejects.toMatchObject({ reason: authorityReached ? 'review-required' : 'review-unavailable' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(authorityReached);
+    if (authorityReached) expect(f.request.mock.calls.some(([route]) => route.endsWith('/permission'))).toBe(true);
+    expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+  });

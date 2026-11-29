@@ -72631,6 +72631,7 @@ function invalid() { return new Error('The publisher proposal is invalid or unsu
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.publisherInventoryEdgeIdentity = exports.publisherInventorySha256 = void 0;
 exports.canonicalPublisherInventoryJson = canonicalPublisherInventoryJson;
+exports.parseSetupPublisherHumanReviewPolicy = parseSetupPublisherHumanReviewPolicy;
 exports.publisherInventoryConditionReferences = publisherInventoryConditionReferences;
 exports.parseSetupPublisherInventoryLocator = parseSetupPublisherInventoryLocator;
 exports.parseSetupPublisherInventoryDocument = parseSetupPublisherInventoryDocument;
@@ -72710,6 +72711,26 @@ function canonicalPublisherInventoryJson(value) {
 }
 const publisherInventorySha256 = (value) => hash(canonicalPublisherInventoryJson(value));
 exports.publisherInventorySha256 = publisherInventorySha256;
+/** Independent eligibility configuration; a review body cannot supply this policy. */
+function parseSetupPublisherHumanReviewPolicy(source) {
+    const unavailable = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('review-unavailable'); };
+    if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.humanPolicyBytes)
+        return unavailable();
+    let value;
+    try {
+        value = JSON.parse(source);
+    }
+    catch {
+        return unavailable();
+    }
+    if (!exact(value, ['schemaVersion', 'kind', 'humanReviewerActorIds']) || value.schemaVersion !== 1
+        || value.kind !== 'bugbot-publisher-human-reviewer-policy' || !Array.isArray(value.humanReviewerActorIds)
+        || value.humanReviewerActorIds.length === 0 || value.humanReviewerActorIds.length > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.humanReviewers
+        || value.humanReviewerActorIds.some((id, index, ids) => !positive(id) || index > 0 && ids[index - 1] >= id)
+        || canonicalPublisherInventoryJson(value) !== source)
+        return unavailable();
+    return frozen(value);
+}
 /** Parse the finite condition profile for input closure; never evaluate it. */
 function publisherInventoryConditionReferences(value) {
     const unresolved = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure'); };
@@ -73089,6 +73110,23 @@ function decideSetupPublisherInventoryReview(document, locator, authority) {
     if (authority.complete !== true || !positive(authority.authorId) || authority.reviews.length > 1000
         || authority.preparingActorIds.some(id => !positive(id)) || new Set(authority.preparingActorIds).size !== authority.preparingActorIds.length)
         return unavailable();
+    const root = authority.humanReviewPolicy;
+    if (!exact(root, ['repositoryId', 'commit', 'contentSha256', 'policy']) || !positive(root.repositoryId)
+        || !matches(root.commit, sha) || !matches(root.contentSha256, digest))
+        return unavailable();
+    let humanPolicy;
+    try {
+        humanPolicy = parseSetupPublisherHumanReviewPolicy(canonicalPublisherInventoryJson(root.policy));
+    }
+    catch {
+        return unavailable();
+    }
+    if (root.repositoryId !== document.destination.repositoryId || root.commit !== document.destination.head
+        || root.contentSha256 !== (0, exports.publisherInventorySha256)(humanPolicy))
+        throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('binding-mismatch');
+    const humanReviewPolicy = { repositoryId: root.repositoryId, commit: root.commit,
+        contentSha256: root.contentSha256, policy: humanPolicy };
+    const humanActors = new Set(humanPolicy.humanReviewerActorIds);
     const reviewers = new Map(authority.reviewers.map(actor => [actor.id, actor]));
     if (reviewers.size !== authority.reviewers.length || authority.reviewers.some(actor => !positive(actor.id) || !matches(actor.login, login)
         || !['admin', 'write', 'read', 'none', 'unavailable'].includes(actor.permission)))
@@ -73131,7 +73169,7 @@ function decideSetupPublisherInventoryReview(document, locator, authority) {
             ? approvedStatement(review.body, document, locator.documentSha256, review.actorId) : undefined;
         stable.push({ reviewId: review.id, actorId: actor.id, actorLogin: actor.login.toLowerCase(), permission: actor.permission,
             state: review.state, commit: review.commit, submittedAt: review.submittedAt, attestationSha256: attestationSha256 ?? null });
-        if (actor.permission !== 'admin' && actor.permission !== 'write')
+        if (!humanActors.has(review.actorId) || actor.permission !== 'admin' && actor.permission !== 'write')
             continue;
         if (review.state === 'CHANGES_REQUESTED')
             throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('changes-requested');
@@ -73142,7 +73180,8 @@ function decideSetupPublisherInventoryReview(document, locator, authority) {
     if (!approvals.length)
         throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('review-required');
     return Object.freeze({ approvals: Object.freeze(approvals.map(a => Object.freeze(a))), decisionsSha256: (0, exports.publisherInventorySha256)({
-            authorId: authority.authorId, preparingActorIds: [...authority.preparingActorIds].sort((a, b) => a - b), decisions: stable
+            authorId: authority.authorId, preparingActorIds: [...authority.preparingActorIds].sort((a, b) => a - b),
+            humanReviewPolicy, decisions: stable
         }) });
 }
 
@@ -73175,8 +73214,8 @@ const english = Object.freeze({
     inventoryNoAuthority: 'This message and the retained record grant no installation approval.',
     inventoryInvalid: 'The inventory document is invalid. Correct the document and obtain a fresh independent review.',
     inventoryStale: 'The inventory does not match the current source or destination. Refresh its source-bound review.',
-    inventoryUnavailable: 'The review or reviewer permissions could not be verified. Inspect access and retry inspection.',
-    inventoryRequired: 'A current independent inventory review is required. Obtain the purpose-bound review before continuing.',
+    inventoryUnavailable: 'The review, trusted human-reviewer list or current permissions could not be verified. Ask a responsible maintainer to check the list and access, then inspect again.',
+    inventoryRequired: 'A current personal inventory review by an independent person on the trusted reviewer list is required. Obtain that review before continuing.',
     inventoryChangesRequested: 'An independent reviewer requested changes. Resolve that decision before continuing.',
     inventoryIncompatible: 'An incompatible publisher is present. Complete a separate reviewed migration before installation.',
     inventoryUnresolved: 'Some executable code or input sources remain unresolved. Resolve those prerequisites and inspect again.',
@@ -73238,8 +73277,8 @@ const spanish = Object.freeze({
     inventoryNoAuthority: 'Este mensaje y el registro conservado no conceden autorización de instalación.',
     inventoryInvalid: 'El documento de inventario no es válido. Corrígelo y obtén una revisión independiente nueva.',
     inventoryStale: 'El inventario no coincide con la fuente o el destino actuales. Actualiza su revisión vinculada a las fuentes.',
-    inventoryUnavailable: 'No se han podido verificar la revisión o los permisos del revisor. Revisa el acceso y repite la inspección.',
-    inventoryRequired: 'Hace falta una revisión independiente del inventario actual. Obtén la revisión específica antes de continuar.',
+    inventoryUnavailable: 'No se han podido verificar la revisión, la lista de revisores humanos o los permisos actuales. Pide al responsable que compruebe la lista y el acceso; después repite la inspección.',
+    inventoryRequired: 'Hace falta una revisión personal del inventario actual por alguien independiente de la lista de revisores de confianza. Obtén esa revisión antes de continuar.',
     inventoryChangesRequested: 'Un revisor independiente ha pedido cambios. Resuelve esa decisión antes de continuar.',
     inventoryIncompatible: 'Hay un publicador incompatible. Completa una migración revisada por separado antes de instalar.',
     inventoryUnresolved: 'Quedan código ejecutable o fuentes de entrada sin verificar. Resuelve esos requisitos y vuelve a inspeccionar.',
@@ -73292,8 +73331,8 @@ const french = Object.freeze({
     inventoryNoAuthority: 'Ce message et l’enregistrement conservé n’autorisent aucune installation.',
     inventoryInvalid: 'Le document d’inventaire est invalide. Corrigez-le et obtenez un nouvel examen indépendant.',
     inventoryStale: 'L’inventaire ne correspond pas à la source ou à la destination actuelle. Renouvelez son examen lié aux sources.',
-    inventoryUnavailable: 'L’examen ou les droits du réviseur ne peuvent pas être vérifiés. Examinez les accès et relancez l’inspection.',
-    inventoryRequired: 'Un examen indépendant de l’inventaire actuel est requis. Obtenez cet examen spécifique avant de continuer.',
+    inventoryUnavailable: 'L’examen, la liste de réviseurs humains ou les droits actuels ne peuvent pas être vérifiés. Demandez au responsable de vérifier la liste et les accès, puis relancez l’inspection.',
+    inventoryRequired: 'Un examen personnel de l’inventaire actuel par une personne indépendante figurant dans la liste de confiance est requis. Obtenez cet examen avant de continuer.',
     inventoryChangesRequested: 'Un réviseur indépendant a demandé des modifications. Résolvez cette décision avant de continuer.',
     inventoryIncompatible: 'Un publicateur incompatible est présent. Effectuez une migration examinée séparément avant l’installation.',
     inventoryUnresolved: 'Du code exécutable ou des sources d’entrée restent non vérifiés. Résolvez ces prérequis et relancez l’inspection.',
@@ -73346,8 +73385,8 @@ const portuguese = Object.freeze({
     inventoryNoAuthority: 'Esta mensagem e o registro preservado não concedem aprovação de instalação.',
     inventoryInvalid: 'O documento de inventário é inválido. Corrija-o e obtenha uma nova revisão independente.',
     inventoryStale: 'O inventário não corresponde à origem ou ao destino atual. Renove sua revisão vinculada às fontes.',
-    inventoryUnavailable: 'Não foi possível verificar a revisão ou as permissões do revisor. Verifique o acesso e repita a inspeção.',
-    inventoryRequired: 'É necessária uma revisão independente do inventário atual. Obtenha a revisão específica antes de continuar.',
+    inventoryUnavailable: 'Não foi possível verificar a revisão, a lista de revisores humanos ou as permissões atuais. Peça ao responsável para verificar a lista e o acesso e repita a inspeção.',
+    inventoryRequired: 'É necessária uma revisão pessoal do inventário atual por uma pessoa independente da lista de confiança. Obtenha essa revisão antes de continuar.',
     inventoryChangesRequested: 'Um revisor independente solicitou alterações. Resolva essa decisão antes de continuar.',
     inventoryIncompatible: 'Há um publicador incompatível. Conclua uma migração revisada separadamente antes de instalar.',
     inventoryUnresolved: 'Ainda há código executável ou fontes de entrada sem verificação. Resolva esses requisitos e inspecione novamente.',
@@ -126621,11 +126660,14 @@ exports.SETUP_PUBLISHER_PROPOSAL_MAX_BYTES = 128 * 1024;
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SetupPublisherInventoryError = exports.SETUP_PUBLISHER_INVENTORY_LIMITS = exports.SETUP_PUBLISHER_INVENTORY_PATH = void 0;
+exports.SetupPublisherInventoryError = exports.SETUP_PUBLISHER_INVENTORY_LIMITS = exports.SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH = exports.SETUP_PUBLISHER_INVENTORY_PATH = void 0;
 /** Fixed external review input; never an installer output or an approval capability. */
 exports.SETUP_PUBLISHER_INVENTORY_PATH = '.copilot/bugbot-publisher-inventory-review.json';
+/** Maintainer-owned eligibility input on the selected trusted default revision. */
+exports.SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH = '.copilot/bugbot-publisher-human-reviewers.json';
 exports.SETUP_PUBLISHER_INVENTORY_LIMITS = Object.freeze({
     bytes: 1048576, workflows: 128, units: 2048, edges: 8192, inputs: 1024, depth: 16, explanationBytes: 2048,
+    humanPolicyBytes: 100000, humanReviewers: 1000,
 });
 class SetupPublisherInventoryError extends Error {
     constructor(reason) {
@@ -138251,18 +138293,26 @@ const unavailable = () => { throw new setup_publisher_inventory_review_1.SetupPu
 const mismatch = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('binding-mismatch'); };
 const safePath = (v) => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}\p{Cf}]/u.test(v)
     && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
-/** A later parent checkout also replaces earlier nested checkouts. */
+/** Require identical bindings under exact and case-insensitive checkout resolution. */
 const workspaceFile = (workspace, file) => {
     if (!safePath(file))
         return unresolved();
-    const source = [...workspace].reverse().find(value => value.prefix === ''
-        || file === value.prefix || file.startsWith(value.prefix + '/'));
-    if (!source)
+    const resolve = (fold) => {
+        const key = fold ? file.toLowerCase() : file;
+        const source = [...workspace].reverse().find(value => {
+            const prefix = fold ? value.prefix.toLowerCase() : value.prefix;
+            return prefix === '' || key === prefix || key.startsWith(prefix + '/');
+        });
+        if (!source)
+            return undefined;
+        const path = file.split('/').slice(source.prefix === '' ? 0 : source.prefix.split('/').length).join('/');
+        return safePath(path) ? { source, path } : undefined;
+    };
+    const exact = resolve(false), folded = resolve(true);
+    if (!exact || !folded || exact.source.repository.toLowerCase() !== folded.source.repository.toLowerCase()
+        || exact.source.commit !== folded.source.commit || exact.path !== folded.path)
         return unresolved();
-    const path = source.prefix ? file.slice(source.prefix.length + 1) : file;
-    if (!safePath(path))
-        return unresolved();
-    return { source, path };
+    return exact;
 };
 const sibling = (file, relative) => {
     if (!relative || relative.startsWith('/') || /[\\\p{Cc}\p{Cf}]/u.test(relative))
@@ -138807,6 +138857,7 @@ class SetupPublisherInventoryReviewAdapter {
         this.verifyProducerMeaning(document, units);
         if (typeof head.ref !== 'string' || !head.ref || head.ref.length > 240 || /[\p{Cc}\p{Cf}]/u.test(head.ref))
             return unavailable();
+        const humanReviewPolicy = await this.humanReviewPolicy(reader, target, tree);
         const preparingActorIds = await this.preparingActors(coordinate, locator.pullRequest, locator.head, head.ref, pull.commits, author.id, token);
         const reviews = await this.reviews(coordinate, locator.pullRequest, token);
         const reviewers = [];
@@ -138825,7 +138876,7 @@ class SetupPublisherInventoryReviewAdapter {
             }
         }
         const decision = (0, setup_publisher_inventory_review_policy_1.decideSetupPublisherInventoryReview)(document, locator, { authorId: author.id,
-            preparingActorIds, reviews, reviewers, complete: true });
+            preparingActorIds, reviews, reviewers, complete: true, humanReviewPolicy });
         if (document.workflows.some(w => w.disposition === 'incompatible'))
             throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('incompatible-producer');
         if (document.workflows.some(w => w.disposition === 'unresolved'))
@@ -138834,6 +138885,24 @@ class SetupPublisherInventoryReviewAdapter {
             closureSha256: (0, setup_publisher_inventory_review_policy_1.publisherInventorySha256)({ units: document.units, edges: document.edges, inputs: document.inputs }),
             contractSha256: document.publisher.contractSha256, ...decision,
             workflows: Object.freeze(document.workflows.map(w => Object.freeze({ path: w.path, disposition: w.disposition }))) });
+    }
+    async humanReviewPolicy(reader, target, observedTree) {
+        try {
+            const tree = await reader.commitTree(target.baseSha);
+            if (tree !== observedTree)
+                return mismatch();
+            const entry = await reader.find(tree, setup_publisher_inventory_review_1.SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH);
+            if (!entry || entry.type !== 'blob' || entry.mode !== '100644')
+                return unavailable();
+            const bytes = await reader.text(entry, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.humanPolicyBytes);
+            const policy = (0, setup_publisher_inventory_review_policy_1.parseSetupPublisherHumanReviewPolicy)(bytes);
+            return Object.freeze({ repositoryId: target.id, commit: target.baseSha, contentSha256: sha256(bytes), policy });
+        }
+        catch (error) {
+            if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError && error.reason === 'binding-mismatch')
+                throw error;
+            return unavailable();
+        }
     }
     async assertReviewOnlyTree(reader, base, prepared, blob) {
         const pending = [{ path: '', baseSha: base, preparedSha: prepared }];
@@ -139509,7 +139578,7 @@ class SetupPublisherInventoryReviewAdapter {
             this.assertWorkspaceFile(called.unit, context);
             if (called.unit.kind === 'node-entrypoint')
                 this.verifyNode(called, document, sources, context, active);
-            else if (!path.endsWith('.json'))
+            else if (!called.checkoutSafe || !path.endsWith('.json'))
                 return unresolved();
         }
         active.delete(program.unit.id);

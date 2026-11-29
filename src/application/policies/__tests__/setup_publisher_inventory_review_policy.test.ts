@@ -3,7 +3,7 @@ import type { SetupPublisherInventoryDocument, SetupPublisherInventoryReviewAuth
   SetupPublisherInventoryReviewRecord } from '../../../domain/setup_publisher_inventory_review';
 import { SetupPublisherInventoryError } from '../../../domain/setup_publisher_inventory_review';
 import { assertSetupPublisherInventoryBindings, canonicalPublisherInventoryJson, decideSetupPublisherInventoryReview,
-  parseSetupPublisherInventoryDocument, parseSetupPublisherInventoryLocator, publisherInventoryActorLogin, publisherInventoryConditionReferences, publisherInventoryContractSha256,
+  parseSetupPublisherHumanReviewPolicy, parseSetupPublisherInventoryDocument, parseSetupPublisherInventoryLocator, publisherInventoryActorLogin, publisherInventoryConditionReferences, publisherInventoryContractSha256,
   publisherInventorySha256, publisherInventoryWorkflowSetSha256, setupPublisherInventoryFactForPlan } from '../setup_publisher_inventory_review_policy';
 import { parseSetupPublisherProposal } from '../setup_publisher_installation_policy';
 import { planSetupPublisherInstallation } from '../setup_publisher_plan_policy';
@@ -79,7 +79,10 @@ function fixture() {
     body: '<!-- copilot:publisher-inventory-review:v2 -->\n' + JSON.stringify(statement)
       + '\n<!-- /copilot:publisher-inventory-review:v2 -->' };
   const authority: Mutable<SetupPublisherInventoryReviewAuthority> = { authorId: 9, preparingActorIds: [9], complete: true,
-    reviews: [review], reviewers: [{ id: 17, login: 'reviewer', permission: 'write' }] };
+    reviews: [review], reviewers: [{ id: 17, login: 'reviewer', permission: 'write' }],
+    humanReviewPolicy: { repositoryId: document.destination.repositoryId, commit: document.destination.head,
+      contentSha256: publisherInventorySha256({ schemaVersion: 1, kind: 'bugbot-publisher-human-reviewer-policy', humanReviewerActorIds: [17, 18] }),
+      policy: { schemaVersion: 1, kind: 'bugbot-publisher-human-reviewer-policy', humanReviewerActorIds: [17, 18] } } };
   const fact: Mutable<SetupPublisherInventoryReviewFact> = { ...locator, base: '7'.repeat(40),
     workflowSetSha256: document.workflowSetSha256, closureSha256: publisherInventorySha256({ units: document.units, edges: document.edges, inputs: document.inputs }),
     contractSha256: document.publisher.contractSha256, ...copy(decideSetupPublisherInventoryReview(document, locator, authority)),
@@ -577,4 +580,94 @@ it.each([
   const raw = canonicalPublisherInventoryJson(document);
   if (row.accepted) expect(parseSetupPublisherInventoryDocument(raw).kind).toBe(document.kind);
   else expect(() => parseSetupPublisherInventoryDocument(raw)).toThrow('invalid-document');
+});
+
+
+it.each(['listed', 'service-write', 'service-admin', 'missing', 'stale', 'foreign', 'wrong-digest', 'root-drift'] as const)(
+  'publisher-inventory-C63: review-a37 trusted human eligibility, %s', mode => {
+    const f = fixture(), authority = copy(f.authority);
+    const policy = { schemaVersion: 1 as const, kind: 'bugbot-publisher-human-reviewer-policy' as const, humanReviewerActorIds: [17] };
+    authority.humanReviewPolicy = { repositoryId: f.document.destination.repositoryId, commit: f.document.destination.head,
+      contentSha256: publisherInventorySha256(policy), policy };
+    if (mode.startsWith('service-')) {
+      const review = authority.reviews[0]; review.actorId = 19; review.actorLogin = 'release-service';
+      authority.reviewers = [{ id: 19, login: 'release-service', permission: mode === 'service-admin' ? 'admin' : 'write' }];
+      review.body = '<!-- copilot:publisher-inventory-review:v2 -->\n' + JSON.stringify({ ...f.statement, reviewerActorId: 19 })
+        + '\n<!-- /copilot:publisher-inventory-review:v2 -->';
+    }
+    if (mode === 'missing') authority.humanReviewPolicy = undefined;
+    if (mode === 'stale') authority.humanReviewPolicy!.commit = '0'.repeat(40);
+    if (mode === 'foreign') authority.humanReviewPolicy!.repositoryId = 84;
+    if (mode === 'wrong-digest') authority.humanReviewPolicy!.contentSha256 = '0'.repeat(64);
+    const decide = () => decideSetupPublisherInventoryReview(f.document, f.locator, authority);
+    if (mode === 'listed') expect(decide().approvals).toEqual([{ reviewId: 101, actorId: 17, actorLogin: 'reviewer' }]);
+    else if (mode === 'root-drift') {
+      const before = decide();
+      authority.humanReviewPolicy!.policy.humanReviewerActorIds = [17, 18];
+      authority.humanReviewPolicy!.contentSha256 = publisherInventorySha256(authority.humanReviewPolicy!.policy);
+      const after = decide();
+      expect(after.approvals).toEqual(before.approvals);
+      expect(after.decisionsSha256).not.toBe(before.decisionsSha256);
+    } else expect(decide).toThrow(mode.startsWith('service-') ? 'review-required'
+      : mode === 'missing' ? 'review-unavailable' : 'binding-mismatch');
+  });
+
+
+it.each(['valid', 'maximum-reviewers', 'non-string', 'over-bytes', 'malformed-json', 'non-object', 'unknown-field',
+  'schema-version', 'kind', 'non-array', 'empty', 'over-reviewers', 'string-id', 'zero-id', 'unsafe-id',
+  'duplicate-id', 'unordered', 'missing-final-lf', 'duplicate-field', 'numeric-alias', 'escaped-key'] as const)(
+  'publisher-inventory-C63: review-a37 human policy format, %s', mode => {
+    const value: Record<string, unknown> = { humanReviewerActorIds: [17, 18],
+      kind: 'bugbot-publisher-human-reviewer-policy', schemaVersion: 1 };
+    if (mode === 'maximum-reviewers' || mode === 'over-reviewers') value.humanReviewerActorIds =
+      Array.from({ length: mode === 'maximum-reviewers' ? 1000 : 1001 }, (_, index) => index + 1);
+    if (mode === 'unknown-field') value.source = 'review-body';
+    if (mode === 'schema-version') value.schemaVersion = 2;
+    if (mode === 'kind') value.kind = 'other';
+    if (mode === 'non-array') value.humanReviewerActorIds = null;
+    if (mode === 'empty') value.humanReviewerActorIds = [];
+    if (mode === 'string-id') value.humanReviewerActorIds = ['17'];
+    if (mode === 'zero-id') value.humanReviewerActorIds = [0];
+    if (mode === 'unsafe-id') value.humanReviewerActorIds = [Number.MAX_SAFE_INTEGER + 1];
+    if (mode === 'duplicate-id') value.humanReviewerActorIds = [17, 17];
+    if (mode === 'unordered') value.humanReviewerActorIds = [18, 17];
+    if (mode === 'numeric-alias') value.humanReviewerActorIds = [10];
+    // Construct raw inputs independently; the production formatter must not
+    // reject the malformed fixture before the parser under test sees it.
+    let raw: unknown = JSON.stringify(value, null, 2) + '\n';
+    if (mode === 'non-string') raw = 17;
+    if (mode === 'over-bytes') raw = ' '.repeat(100_001);
+    if (mode === 'malformed-json') raw = '{';
+    if (mode === 'non-object') raw = '[]\n';
+    if (mode === 'missing-final-lf') raw = String(raw).trimEnd();
+    if (mode === 'duplicate-field') raw = String(raw).replace('"schemaVersion": 1', '"schemaVersion": 1,\n  "schemaVersion": 1');
+    if (mode === 'numeric-alias') raw = String(raw).replace('10', '1e1');
+    if (mode === 'escaped-key') raw = String(raw).replace('"kind"', '"\\u006bind"');
+    if (mode === 'valid' || mode === 'maximum-reviewers') {
+      const parsed = parseSetupPublisherHumanReviewPolicy(raw as string);
+      expect(parsed).toEqual(value);
+      expect(Object.isFrozen(parsed)).toBe(true);
+      expect(Object.isFrozen(parsed.humanReviewerActorIds)).toBe(true);
+    } else expect(() => parseSetupPublisherHumanReviewPolicy(raw as string)).toThrow('review-unavailable');
+  });
+
+it.each(['extra-field', 'repository-id', 'commit', 'digest', 'policy-schema', 'non-json-policy'] as const)(
+  'publisher-inventory-C63: review-a37 authenticated policy shape, %s', fault => {
+    const f = fixture(), root = f.authority.humanReviewPolicy!;
+    if (fault === 'extra-field') Object.assign(root, { source: 'review-body' });
+    if (fault === 'repository-id') root.repositoryId = 0;
+    if (fault === 'commit') root.commit = 'not-a-commit';
+    if (fault === 'digest') root.contentSha256 = 'not-a-digest';
+    if (fault === 'policy-schema') (root.policy as unknown as Record<string, unknown>).kind = 'other';
+    if (fault === 'non-json-policy') (root as unknown as Record<string, unknown>).policy = undefined;
+    expect(() => decideSetupPublisherInventoryReview(f.document, f.locator, f.authority)).toThrow('review-unavailable');
+  });
+
+it('publisher-inventory-C63: review-a37 an unlisted service decision cannot veto a listed human approval', () => {
+  const f = fixture();
+  f.authority.reviewers.push({ id: 19, login: 'release-service', permission: 'admin' });
+  f.authority.reviews.push({ ...f.review, id: 102, actorId: 19, actorLogin: 'release-service', state: 'CHANGES_REQUESTED',
+    submittedAt: '2026-11-28T00:01:00Z', body: 'A service decision does not carry independent human authority.' });
+  expect(decideSetupPublisherInventoryReview(f.document, f.locator, f.authority).approvals)
+    .toEqual([{ reviewId: 101, actorId: 17, actorLogin: 'reviewer' }]);
 });

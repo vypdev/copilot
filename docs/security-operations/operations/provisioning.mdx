@@ -178,8 +178,33 @@ Limits are 1MiB, 128 workflows, 2,048 units, 8,192 edges, 1,024 inputs, nesting
 depth16 and 2,048UTF-8 bytes per explanation. Existing Git limits and the128KiB
 proposal limit remain unchanged.
 
-A distinct maintainer with freshly verified repository write/admin permission
-reviews the actual programs. A qualifying GitHub approval is on the selected
+First, a responsible maintainer must curate the known personal reviewers in
+`.copilot/bugbot-publisher-human-reviewers.json` on the independently reviewed,
+controlled destination default revision. Setup reads that exact immutable Git
+snapshot; the inventory PR and review body cannot provide or edit its authority.
+The installer does not create this file. Example only, with fictional actor IDs:
+
+```json
+{
+  "humanReviewerActorIds": [
+    123456,
+    234567
+  ],
+  "kind": "bugbot-publisher-human-reviewer-policy",
+  "schemaVersion": 1
+}
+```
+
+Use the canonical two-space/LF JSON profile, including one final LF, and regular
+Git mode 100644. IDs are positive safe integers, unique and strictly increasing;
+require 1–1,000 IDs and at most 100,000 UTF-8 bytes. Unknown/duplicate members and
+noncanonical bytes are rejected. Missing/unreadable policy leaves review
+unverified. A service account's own statement cannot add it to the list; a
+maintainer must independently establish the personal identities and control policy
+changes. A branch name alone does not establish that operating trust.
+
+A distinct listed personal maintainer with freshly verified repository write/admin
+permission reviews the actual programs. A qualifying GitHub approval is on the selected
 head and contains one closed statement between the HTML-comment markers
 `copilot:publisher-inventory-review:v2` and
 `/copilot:publisher-inventory-review:v2`. The statement has fields
@@ -515,4 +540,11 @@ responsibility for the review under their own account ID. Setup authenticates
 that attestation and current permission/source facts; it does not prove a person
 from account type. This preparing automation cannot supply the operational human
 decision. An older v1 approval needs a fresh genuine personal attestation, and
-separate exact installation authorization is still required.
+separate exact installation authorization is still required. The current
+[authority amendment](https://github.com/vypdev/copilot/blob/develop/specs/publisher-inventory-review-authority-v2.md)
+controls the human-policy and eight-field v2 requirements; the Action-selected
+companion's six-field v1 paragraph is historical. All other source and installation
+gates remain. Policy origin and bytes enter the exact approval digest: changing
+or revoking the trusted list requires a fresh preview and approval while retaining
+already known effects. There is no automatic enrollment or fallback for old v1
+reviews or absent policy.

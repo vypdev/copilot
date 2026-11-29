@@ -3,7 +3,7 @@ import { SETUP_PUBLISHER_INVENTORY_LIMITS as limits, SetupPublisherInventoryErro
   type SetupPublisherInventoryDocument, type SetupPublisherInventoryEdge, type SetupPublisherInventoryFile,
   type SetupPublisherInventoryInput, type SetupPublisherInventoryLocator, type SetupPublisherInventoryReviewAuthority,
   type SetupPublisherInventoryReviewFact, type SetupPublisherInventoryReviewRecord, type SetupPublisherInventoryUnit,
-  type SetupPublisherInventoryWorkflow } from '../../domain/setup_publisher_inventory_review';
+  type SetupPublisherInventoryWorkflow, type SetupPublisherHumanReviewPolicy } from '../../domain/setup_publisher_inventory_review';
 
 type RecordValue = Record<string, unknown>;
 const sha = /^[a-f0-9]{40}$/u, digest = /^[a-f0-9]{64}$/u;
@@ -59,6 +59,20 @@ export function canonicalPublisherInventoryJson(value: unknown): string {
 }
 
 export const publisherInventorySha256 = (value: unknown): string => hash(canonicalPublisherInventoryJson(value));
+
+/** Independent eligibility configuration; a review body cannot supply this policy. */
+export function parseSetupPublisherHumanReviewPolicy(source: string): SetupPublisherHumanReviewPolicy {
+  const unavailable = (): never => { throw new SetupPublisherInventoryError('review-unavailable'); };
+  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > limits.humanPolicyBytes) return unavailable();
+  let value: unknown;
+  try { value = JSON.parse(source); } catch { return unavailable(); }
+  if (!exact(value, ['schemaVersion', 'kind', 'humanReviewerActorIds']) || value.schemaVersion !== 1
+    || value.kind !== 'bugbot-publisher-human-reviewer-policy' || !Array.isArray(value.humanReviewerActorIds)
+    || value.humanReviewerActorIds.length === 0 || value.humanReviewerActorIds.length > limits.humanReviewers
+    || value.humanReviewerActorIds.some((id, index, ids) => !positive(id) || index > 0 && ids[index - 1] >= id)
+    || canonicalPublisherInventoryJson(value) !== source) return unavailable();
+  return frozen(value) as unknown as SetupPublisherHumanReviewPolicy;
+}
 
 export interface PublisherInventoryConditionReference {
   readonly context: 'env' | 'inputs' | 'vars' | 'github';
@@ -341,6 +355,17 @@ export function decideSetupPublisherInventoryReview(document: SetupPublisherInve
   const unavailable = (): never => { throw new SetupPublisherInventoryError('review-unavailable'); };
   if (authority.complete !== true || !positive(authority.authorId) || authority.reviews.length > 1000
     || authority.preparingActorIds.some(id => !positive(id)) || new Set(authority.preparingActorIds).size !== authority.preparingActorIds.length) return unavailable();
+  const root = authority.humanReviewPolicy;
+  if (!exact(root, ['repositoryId', 'commit', 'contentSha256', 'policy']) || !positive(root.repositoryId)
+    || !matches(root.commit, sha) || !matches(root.contentSha256, digest)) return unavailable();
+  let humanPolicy: SetupPublisherHumanReviewPolicy;
+  try { humanPolicy = parseSetupPublisherHumanReviewPolicy(canonicalPublisherInventoryJson(root.policy)); }
+  catch { return unavailable(); }
+  if (root.repositoryId !== document.destination.repositoryId || root.commit !== document.destination.head
+    || root.contentSha256 !== publisherInventorySha256(humanPolicy)) throw new SetupPublisherInventoryError('binding-mismatch');
+  const humanReviewPolicy = { repositoryId: root.repositoryId, commit: root.commit,
+    contentSha256: root.contentSha256, policy: humanPolicy };
+  const humanActors = new Set(humanPolicy.humanReviewerActorIds);
   const reviewers = new Map(authority.reviewers.map(actor => [actor.id, actor]));
   if (reviewers.size !== authority.reviewers.length || authority.reviewers.some(actor => !positive(actor.id) || !matches(actor.login, login)
     || !['admin', 'write', 'read', 'none', 'unavailable'].includes(actor.permission))) return unavailable();
@@ -374,7 +399,7 @@ export function decideSetupPublisherInventoryReview(document: SetupPublisherInve
       ? approvedStatement(review.body, document, locator.documentSha256, review.actorId) : undefined;
     stable.push({ reviewId: review.id, actorId: actor.id, actorLogin: actor.login.toLowerCase(), permission: actor.permission,
       state: review.state, commit: review.commit, submittedAt: review.submittedAt, attestationSha256: attestationSha256 ?? null });
-    if (actor.permission !== 'admin' && actor.permission !== 'write') continue;
+    if (!humanActors.has(review.actorId) || actor.permission !== 'admin' && actor.permission !== 'write') continue;
     if (review.state === 'CHANGES_REQUESTED') throw new SetupPublisherInventoryError('changes-requested');
     if (attestationSha256 !== undefined) {
       approvals.push({ reviewId: review.id, actorId: actor.id, actorLogin: actor.login });
@@ -382,5 +407,6 @@ export function decideSetupPublisherInventoryReview(document: SetupPublisherInve
   }
   if (!approvals.length) throw new SetupPublisherInventoryError('review-required');
   return Object.freeze({ approvals: Object.freeze(approvals.map(a => Object.freeze(a))), decisionsSha256: publisherInventorySha256({
-    authorId: authority.authorId, preparingActorIds: [...authority.preparingActorIds].sort((a, b) => a - b), decisions: stable }) });
+    authorId: authority.authorId, preparingActorIds: [...authority.preparingActorIds].sort((a, b) => a - b),
+    humanReviewPolicy, decisions: stable }) });
 }

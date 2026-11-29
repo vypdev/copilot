@@ -2852,9 +2852,10 @@ unchanged; an old v1 review requires a new genuine personal v2 attestation.
 | Complete source and current valid independent personal attestation | Review fact available | Inspect the exact preview and obtain separate installation authorization. |
 | Latest decision/permission/source revoked or changed | Stop with retained effects | Refresh review and exact approval before continuing. |
 
-The user flow, existing four locales, English fallback and primary review action
-are reused. There is no new setting, permission, retry bound, journal schema or
-installer file scope. Real independent review and installation remain #977 work;
+The source73c attestation step reuses the user flow, four locales, English
+fallback and primary review action without adding a setting, permission, retry
+bound, journal schema or installer file scope. The current authority amendment
+below separately adds its fixed maintainer-owned human-reviewer policy. Real independent review and installation remain #977 work;
 none is established by controlled provider DTOs.
 
 ### Source73c correction evidence and risk-control chronology
@@ -2923,3 +2924,80 @@ native review before source merge. Preserve the immutable Action companion,
 all prior negative/intermediate results and source identities. This source work
 performs no real producer execution, operational human review, installation,
 qualification, activation or evaluated-pilot write.
+
+
+### Current inventory authority amendment and portable source resolution
+
+The current normative authority contract is
+[publisher inventory authority v2](./publisher-inventory-review-authority-v2.md).
+For human eligibility and review-statement interpretation, it supersedes the
+original Action-selected companion's historical v1/six-field paragraph. Preserve
+that immutable baseline and all other requirements, original C01-C62 identities,
+source closure, permissions, freshness and installation gates. Production already
+rejects v1; this amendment removes the documentation ambiguity and adds an
+independent eligibility root rather than another self-assertion.
+
+IR977-R02/C63 requires the fixed canonical regular 100644 Git file
+.copilot/bugbot-publisher-human-reviewers.json from the selected independently
+controlled destination default revision. The exact closed schema, 100,000-byte
+and 1,000-ID bounds, maintenance ownership and canonical example are specified
+in the amendment. A responsible maintainer must independently classify known
+personal actor IDs; an inventory author, proposal or review body cannot enroll
+itself. Missing, malformed or unverifiable policy grants no authority. No new
+GitHub permission, configurable policy path, installer-managed file, bypass or
+personhood-service claim is introduced. Actual policy curation and genuine
+personal review are operational prerequisites, not inferred from controlled tests.
+
+The adapter authenticates the policy's immutable Git origin. Pure policy requires
+membership together with all existing User type, current write/admin permission,
+author/preparer exclusions and personal eight-field v2 purpose rules. Qualified
+vetoes use the same human eligibility boundary. Repository ID, default commit,
+policy bytes/digest and normalized document enter decisionsSha256; a changed
+policy invalidates exact approval. Before every effect, current authority must
+still pass. Retain previously known resources and older readable journals.
+
+| Case | Area | Requirements | Assertion |
+|---|---|---|---|
+| publisher-inventory-C63 | Independent human authority | IR977-R02, IR977-R06 | Only an independently listed current personal reviewer can approve or veto; policy origin, format and changes are authenticated and exact approval binds the policy. |
+
+IR977-R03/C29 resolves both exact and case-folded checkout prefixes, allowing
+execution only when both select the same immutable repository/commit/relative
+path. Case variants selecting stale or replaced bytes remain unresolved; no
+runner label asserts a physical OS. C27 requires checkout-safe spelling for
+JSON imports, including pre/post dependencies, just as for executable imports.
+Fourteen checkout and twelve JSON controls retain 12 PASS / 14 FAIL against
+published a37 and 26 PASS after correction, with unchanged frozen assertions.
+These controlled source observations do not substitute for real Windows gates.
+
+| Added stage after the preserved 663 subtotal | Risk rows | Cumulative |
+|---|---:|---:|
+| Exact and case-folded checkout resolution | 14 | 677 |
+| JSON imported-data spelling and pre/post closure | 12 | 689 |
+| Closed human-policy format and bounds | 21 | 710 |
+| Authenticated human-policy fact shapes | 6 | 716 |
+| Pure eligibility, veto and freshness | 9 | 725 |
+| Complete-reader human-policy origin and identity | 13 | 738 |
+
+The semantic floor becomes 63. Preserve all prior risk rows and coverage floors;
+parameter rows do not each create a semantic ID. Eight frozen pure authority
+controls retain 1 PASS / 7 FAIL before the correction and 8 PASS after; four
+complete-reader controls retain 1 PASS / 3 FAIL and 4 PASS, reaching matching
+reviewer and permission reads for the service-account cases. Additional closed
+format, source and identity negatives cover the remaining risks. All are
+controlled DTO/Git observations, not an actual personal approval or installation.
+
+The native a37 SDK run's original 5-second recovery-test timeout remains retained
+and its exact failing syscall is unknown. Three existing recovery assertions now
+start from byte-equivalent actual persisted fixtures, separating recovery from
+unrelated preparation flushes without increasing a timeout. Their three paired
+oracles detect an injected preparation failure only in the old fixture. Two new
+real-file manual-barrier controls prove creation/replacement wait for durable
+flush and detect a deliberately unawaited-flush mutation. These are separate SDK
+maintenance cases, excluded from the inventory budget. Production journal bytes
+and recovery assertions remain unchanged.
+
+Require all final-source local, package and native CI/Commit/full Review gates;
+retain all negative and intermediate originals. Source a37 is not merge eligible.
+Publish only safe counts, identities and limitations. Source completion does not
+curate an actual policy, perform real human review, install a publisher, qualify
+Bugbot, activate production or write to evaluated pilots.

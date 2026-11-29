@@ -148,8 +148,8 @@ Resolve the displayed prerequisite before approving a new installation preview:
 |---|---|
 | Invalid document | Correct its closed schema, canonical bytes and fixed bounds. |
 | Source or digest mismatch | Rebuild evidence against the actual target, code and inputs; obtain review of the new head. |
-| Review unavailable | Restore access and complete source/review/permission reads; an incomplete result grants no authority. |
-| Independent review required | Obtain a genuine personal v2 attestation from a distinct permitted human reviewer on the exact evidence head, bound to their own immutable account ID. |
+| Review unavailable | Restore complete source/review/permission reads and ask the responsible maintainer to verify the trusted reviewer policy on the selected default revision; an incomplete result grants no authority. |
+| Independent review required | Obtain a genuine personal v2 attestation from a distinct permitted human on the trusted reviewer list, on the exact evidence head and bound to their own immutable account ID. |
 | Changes requested | Resolve the current independent objection and obtain a new qualifying decision. |
 | Incompatible producer | Prepare a separate reviewed migration; preserve intended regression workflows. |
 | Unresolved execution | Supply enforceable source/input closure or leave the workflow blocked. |
@@ -184,7 +184,13 @@ not a substitute for the required real human review. Current review statements
 use v2 markers and explicitly bind the personal-human assertion and reviewer ID;
 a copied statement, an older v1 statement or a service assertion remains blocked.
 Preparers/agents may prepare evidence and templates but cannot manufacture that
-human decision. Follow the current provisioning format, not a historical example.
+human decision. Verify the fixed `.copilot/bugbot-publisher-human-reviewers.json`
+on the independently controlled selected default commit. An absent, malformed or
+unreadable list is unavailable authority; an unlisted account cannot approve or
+veto. A list placed only in the inventory PR or review body grants no authority.
+Have the responsible maintainer curate it through an independent trusted change,
+then obtain a fresh exact preview and approval. Follow the current provisioning
+format and its authority amendment, not a historical v1 example.
 Changed purpose/attestation bytes with changed meaning invalidate the exact
 operation approval; previously known PRs and older readable journals are retained.
 
