@@ -252,6 +252,15 @@ Floating refs, mutable candidate checkouts, dynamic loading,
 unbound downloads, unsupported matrices and unresolved expressions stay blocked.
 Runtime environment overrides that can select other executable code, including
 `NODE_OPTIONS` preloads, also remain unresolved for Node and shell programs.
+One target inspection also has a fixed shared envelope of2048 source/phase visits
+and100,000,000 inspected UTF-8 bytes, including repeated calls, Node pre/main/post,
+shell callees, producer checks and any Variable-witness rewalk. Unique source
+counts do not bound expanded execution paths. Each separate inspection starts
+fresh; crossing either envelope leaves source closure unresolved before review
+or installation effects. Resolve the source/profile requirement before another
+inspection. These work limits and the existing per-unit/collection limits are
+fixed rather than operator flags.
+
 Local Action and shell files follow checkout execution order. A later checkout
 can replace an earlier source, including a nested directory; metadata approval
 does not cover a replaced entrypoint or import. Supply literal workspace paths,

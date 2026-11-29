@@ -60,6 +60,16 @@ export function canonicalPublisherInventoryJson(value: unknown): string {
 
 export const publisherInventorySha256 = (value: unknown): string => hash(canonicalPublisherInventoryJson(value));
 
+/** Internal inspection usage starts at zero; byte costs are measured, never supplied by inventory input. */
+export function advanceSetupPublisherInventoryWork(usage: Readonly<{ visits: number; bytes: number }>,
+  inspectedBytes: number): Readonly<{ visits: number; bytes: number }> {
+  const next = { visits: usage.visits + 1, bytes: usage.bytes + inspectedBytes };
+  if (next.visits > limits.workVisits || next.bytes > limits.workBytes) {
+    throw new SetupPublisherInventoryError('unresolved-closure');
+  }
+  return Object.freeze(next);
+}
+
 /** Independent eligibility configuration; a review body cannot supply this policy. */
 export function parseSetupPublisherHumanReviewPolicy(source: string): SetupPublisherHumanReviewPolicy {
   const unavailable = (): never => { throw new SetupPublisherInventoryError('review-unavailable'); };

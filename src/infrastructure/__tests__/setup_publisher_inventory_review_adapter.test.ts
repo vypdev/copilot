@@ -2245,13 +2245,16 @@ it('publisher-inventory-C30: a Node runtime preload outside the reviewed Git gra
   try {
     const preload = join(directory, 'unbound-preload.cjs'), entry = join(directory, 'reviewed-entry.cjs');
     await writeFile(preload, 'process.stdout.write("controlled-preload:");\n');
-    const program = 'process.stdout.write("reviewed-entry");\n'; await writeFile(entry, program);
+    const program = 'console.log("reviewed-entry");\n'; await writeFile(entry, program);
     const options = `--require ${JSON.stringify(preload)}`;
     // The actual local interpreter runs this authored preload before the exact
     // authored entrypoint. This is a controlled oracle, not inspection execution.
     expect(execFileSync(process.execPath, [entry], { cwd: directory, encoding: 'utf8',
       env: { NODE_OPTIONS: options, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) } }))
-      .toBe('controlled-preload:reviewed-entry');
+      .toBe('controlled-preload:reviewed-entry\n');
+    const withoutPreload = nodeAction(program);
+    await expect(withoutPreload.inspectComplete()).resolves.toMatchObject({
+      inspection: { installation: { inventoryReview: { approvals: [{ actorId: 17 }] } } } });
     const f = nodeAction(program, undefined, `env: ${JSON.stringify({ NODE_OPTIONS: options })}\n`);
     const unit = f.document.units.find(u => u.id === 'workflow-ci')!;
     const anchor = { workflow: workflowPath, job: '', step: 0, input: 'env:NODE_OPTIONS', origin: 'workflow-env' as const };
@@ -4190,4 +4193,132 @@ it.each([
   else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(row.allowed);
   expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+
+/** Small immutable source DAG; repeated invocation routes are intentionally distinct. */
+function expandedReusableFixture(levels: number, branching = 3) {
+  const commit = 'a'.repeat(40), path = (level: number) => `.github/workflows/expanded-${level}.yml`;
+  const metadata = (level: number) => JSON.stringify({ name: `expanded-source-${level}`,
+    on: level === 0 ? 'push' : { workflow_call: {} },
+    jobs: level === levels ? { terminal: { 'runs-on': 'ubuntu-latest', steps: [] } }
+      : Object.fromEntries(Array.from({ length: branching }, (_, index) => [`call_${index}`,
+        { uses: `owner/reuse/${path(level + 1)}@${commit}` }])) }) + '\n';
+  const programs = Array.from({ length: levels }, (_, index) => ({ id: `expanded-${index + 1}`,
+    path: path(index + 1), kind: 'reusable-workflow' as const, content: metadata(index + 1) }));
+  const edges = Array.from({ length: levels }, (_, level) => Array.from({ length: branching }, (_, index) => ({
+    from: level === 0 ? 'workflow-ci' : `expanded-${level}`, to: `expanded-${level + 1}`, role: `uses:call_${index}` }))).flat();
+  const f = fixture({ workflow: metadata(0), programs, edges });
+  for (const program of programs) f.files.delete(program.path);
+  const targetTree = f.retain(f.files), externalTree = f.retain(new Map(programs.map(program => [program.path, program.content])));
+  f.commits.set(f.proposal.destination.head, targetTree); f.commits.set(commit, externalTree);
+  f.document.destination.tree = f.observed.tree = targetTree;
+  for (const unit of f.document.units) {
+    if (unit.id === 'workflow-ci') unit.tree = targetTree;
+    else Object.assign(unit, { repository: 'owner/reuse', repositoryId: 71, commit, tree: externalTree });
+  }
+  f.seal(); const original = f.request.getMockImplementation()!;
+  f.request.mockImplementation(async (route, parameters) => {
+    if (parameters.owner !== 'owner' || parameters.repo !== 'reuse') return original(route, parameters);
+    if (route === 'GET /repos/{owner}/{repo}') return { data: { id: 71, full_name: 'owner/reuse' } };
+    return original(route, { ...parameters, repo: 'project' });
+  });
+  return f;
+}
+
+it('publisher-inventory-C64: bounds expanded reusable invocation work across a small acyclic source graph', async () => {
+  const f = expandedReusableFixture(7);
+  expect(f.document.units).toHaveLength(8);
+  expect(f.document.edges).toHaveLength(21);
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+
+
+function refreshExpandedDestination(f: ReturnType<typeof expandedReusableFixture>) {
+  const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+  f.document.destination.tree = f.observed.tree = tree;
+  for (const unit of f.document.units) if (unit.repositoryId === f.document.destination.repositoryId) {
+    const content = f.files.get(unit.path)!;
+    Object.assign(unit, { tree, blob: blob(content), contentSha256: hash(content) });
+  }
+  for (const workflow of f.document.workflows) {
+    const content = f.files.get(workflow.path)!;
+    Object.assign(workflow, { blob: blob(content), contentSha256: hash(content) });
+    f.observed.workflows.find(file => file.path === workflow.path)!.content = content;
+  }
+  f.document.workflowSetSha256 = publisherInventoryWorkflowSetSha256(f.document.workflows);
+  f.seal();
+}
+function addExpandedRoot(f: ReturnType<typeof expandedReusableFixture>, content: string) {
+  const path = '.github/workflows/second.yml', source = f.document.units.find(unit => unit.id === 'workflow-ci')!;
+  f.files.set(path, content); f.document.units.push({ ...source, id: 'workflow-second', path });
+  f.document.workflows.push({ path, mode: '100644', blob: blob(content), contentSha256: hash(content),
+    entryUnits: ['workflow-second'], disposition: 'non-producer' });
+  f.observed.workflows.push({ path, mode: '100644', content });
+  return path;
+}
+function repeatedExecutionFixture(kind: 'node' | 'shell') {
+  const count = kind === 'node' ? 700 : 1100, directory = kind === 'node' ? 'bounded-node' : 'bounded-shell';
+  const workflow = JSON.stringify({ on: 'push', jobs: { inspect: { 'runs-on': 'ubuntu-latest',
+    steps: Array.from({ length: count }, () => ({ uses: `owner/project/${directory}@${'1'.repeat(40)}` })) } } });
+  const content = kind === 'node' ? JSON.stringify({ runs: { using: 'node24', main: 'entry.js', post: 'entry.js' } })
+    : JSON.stringify({ runs: { using: 'composite', steps: [{ run: 'printf controlled', shell: 'bash' }] } });
+  const action = { id: 'bounded-action', path: `${directory}/action.yml`,
+    kind: kind === 'node' ? 'action' as const : 'composite-action' as const, content };
+  const program = kind === 'node' ? { id: 'bounded-program', path: `${directory}/entry.js`,
+    kind: 'node-entrypoint' as const, content: 'console.log("controlled");' }
+    : { id: 'bounded-program', path: action.path, kind: 'shell-program' as const, content };
+  return fixture({ workflow, programs: [action, program], edges: [
+    ...Array.from({ length: count }, (_, index) => ({ from: 'workflow-ci', to: action.id, role: `uses:inspect:${index + 1}` })),
+    ...(kind === 'node' ? ['main', 'post'] : ['run:composite:1']).map(role => ({ from: action.id, to: program.id, role }))] });
+}
+
+it('publisher-inventory-C64: bounded repeated reusable routes retain complete review', async () => {
+  await expect(expandedReusableFixture(6).inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+});
+it('publisher-inventory-C64: one shared budget covers all workflow roots', async () => {
+  const f = expandedReusableFixture(6); addExpandedRoot(f, f.files.get(workflowPath)!);
+  f.document.edges.push(...f.document.edges.filter(edge => edge.from === 'workflow-ci')
+    .map(edge => ({ ...edge, from: 'workflow-second' })));
+  refreshExpandedDestination(f);
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C64: independent inspections receive fresh work budgets', async () => {
+  const f = expandedReusableFixture(6);
+  await expect(f.inspect()).resolves.toMatchObject({ approvals: [{ actorId: 17 }] });
+  await expect(f.inspect()).resolves.toMatchObject({ approvals: [{ actorId: 17 }] });
+});
+it('publisher-inventory-C64: a complete Variable witness does not reset consumed source work', async () => {
+  const f = expandedReusableFixture(6);
+  addExpandedRoot(f, JSON.stringify({ on: 'push', jobs: { terminal: {
+    'runs-on': 'ubuntu-latest', if: "vars.MODE == 'observe'", steps: [] } } }));
+  refreshExpandedDestination(f); const original = f.request.getMockImplementation()!;
+  f.request.mockImplementation(async (route, parameters) => {
+    if (parameters.repo === 'project' && route === 'GET /repos/{owner}/{repo}/actions/organization-variables') {
+      return { data: { total_count: 0, variables: [] } };
+    }
+    if (parameters.repo === 'project' && route === 'GET /repos/{owner}/{repo}/actions/variables') {
+      return { data: { total_count: 1, variables: [{ name: 'MODE', value: 'observe' }] } };
+    }
+    return original(route, parameters);
+  });
+  bindVariableContext(f, { MODE: { origin: 'repository-variable', value: 'observe' } });
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/actions/variables'))).toBe(true);
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it.each(['node', 'shell'] as const)(
+  'publisher-inventory-C64: repeated %s execution phases share metadata work', async kind => {
+    const f = repeatedExecutionFixture(kind);
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  });
+it('publisher-inventory-C64: source closure and serialized-producer analysis share one inspection budget', async () => {
+  const f = expandedReusableFixture(6), value = JSON.parse(f.files.get(workflowPath)!);
+  value.concurrency = sharedLane; f.files.set(workflowPath, JSON.stringify(value));
+  f.document.workflows[0].disposition = 'serialized-producer'; refreshExpandedDestination(f);
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { SetupPublisherInventoryDocument, SetupPublisherInventoryReviewAuthority, SetupPublisherInventoryReviewFact,
   SetupPublisherInventoryReviewRecord } from '../../../domain/setup_publisher_inventory_review';
 import { SetupPublisherInventoryError } from '../../../domain/setup_publisher_inventory_review';
-import { assertSetupPublisherInventoryBindings, canonicalPublisherInventoryJson, decideSetupPublisherInventoryReview,
+import { advanceSetupPublisherInventoryWork, assertSetupPublisherInventoryBindings, canonicalPublisherInventoryJson, decideSetupPublisherInventoryReview,
   parseSetupPublisherHumanReviewPolicy, parseSetupPublisherInventoryDocument, parseSetupPublisherInventoryLocator, publisherInventoryActorLogin, publisherInventoryConditionReferences, publisherInventoryContractSha256,
   publisherInventorySha256, publisherInventoryWorkflowSetSha256, setupPublisherInventoryFactForPlan } from '../setup_publisher_inventory_review_policy';
 import { parseSetupPublisherProposal } from '../setup_publisher_installation_policy';
@@ -670,4 +670,20 @@ it('publisher-inventory-C63: review-a37 an unlisted service decision cannot veto
     submittedAt: '2026-11-28T00:01:00Z', body: 'A service decision does not carry independent human authority.' });
   expect(decideSetupPublisherInventoryReview(f.document, f.locator, f.authority).approvals)
     .toEqual([{ reviewId: 101, actorId: 17, actorLogin: 'reviewer' }]);
+});
+
+
+it.each([
+  { name: 'first measured visit preserves its input', usage: { visits: 0, bytes: 0 }, bytes: 17, expected: { visits: 1, bytes: 17 } },
+  { name: 'both exact fixed boundaries remain admissible', usage: { visits: 2047, bytes: 99_999_999 }, bytes: 1,
+    expected: { visits: 2048, bytes: 100_000_000 } },
+  { name: 'one further visit is unresolved even without another byte', usage: { visits: 2048, bytes: 0 }, bytes: 0 },
+  { name: 'one further byte is unresolved before the visit limit', usage: { visits: 0, bytes: 100_000_000 }, bytes: 1 },
+])('publisher-inventory-C64: aggregate inspection work, $name', row => {
+  const previous = { ...row.usage };
+  if (row.expected) {
+    const next = advanceSetupPublisherInventoryWork(row.usage, row.bytes);
+    expect(next).toEqual(row.expected); expect(Object.isFrozen(next)).toBe(true);
+  } else expect(() => advanceSetupPublisherInventoryWork(row.usage, row.bytes)).toThrow(expect.objectContaining({ reason: 'unresolved-closure' }));
+  expect(row.usage).toEqual(previous);
 });

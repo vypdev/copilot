@@ -13,7 +13,7 @@ import { SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, SETUP_PUBLISHER_INVENTORY_PAT
   type SetupPublisherInventoryReviewFact, type SetupPublisherInventoryReviewRecord,
   type SetupPublisherInventoryReviewer, type SetupPublisherInventoryUnit,
   type SetupPublisherHumanReviewPolicyFact } from '../domain/setup_publisher_inventory_review';
-import { assertSetupPublisherInventoryBindings, canonicalPublisherInventoryJson, decideSetupPublisherInventoryReview,
+import { advanceSetupPublisherInventoryWork, assertSetupPublisherInventoryBindings, canonicalPublisherInventoryJson, decideSetupPublisherInventoryReview,
   parseSetupPublisherHumanReviewPolicy, parseSetupPublisherInventoryDocument, publisherInventoryActorLogin, publisherInventoryConditionReferences,
   publisherInventoryContractSha256, publisherInventorySha256 } from '../application/policies/setup_publisher_inventory_review_policy';
 import { setupInstallationTreeLevel } from '../application/policies/setup_installation_tree_policy';
@@ -30,7 +30,9 @@ interface UnitSource {
   checkoutSafe: boolean;
 }
 interface WorkspaceSource { repositoryId: number; repository: string; commit: string; prefix: string }
+type ConsumeInventoryWork = (source?: string) => void;
 interface ExecutionContext {
+  readonly consumeWork: ConsumeInventoryWork;
   workflow: string; route: string; inputs: Data; environment: Data;
   workspace: WorkspaceSource[];
   sourceWorkspace?: WorkspaceSource;
@@ -474,14 +476,18 @@ export class SetupPublisherInventoryReviewAdapter {
       throw new SetupPublisherInventoryError('incompatible-producer');
     }
     let units: ReadonlyMap<string, UnitSource>;
+    let work: Readonly<{ visits: number; bytes: number }> = { visits: 0, bytes: 0 };
+    const consumeWork: ConsumeInventoryWork = (content = '') => {
+      work = advanceSetupPublisherInventoryWork(work, Buffer.byteLength(content, 'utf8'));
+    };
     try {
       units = await this.readUnits(document, token);
-      await this.verifyClosure(document, units, target, token);
+      await this.verifyClosure(document, units, target, token, consumeWork);
     } catch (error) {
       if (error instanceof SetupPublisherInventoryError) throw error;
       return unresolved();
     }
-    this.verifyProducerMeaning(document, units);
+    this.verifyProducerMeaning(document, units, consumeWork);
     if (typeof head.ref !== 'string' || !head.ref || head.ref.length > 240 || /[\p{Cc}\p{Cf}]/u.test(head.ref)) return unavailable();
     const humanReviewPolicy = await this.humanReviewPolicy(reader, target, tree);
     const preparingActorIds = await this.preparingActors(coordinate, locator.pullRequest, locator.head, head.ref, pull.commits, author.id, token);
@@ -720,18 +726,18 @@ export class SetupPublisherInventoryReviewAdapter {
   }
 
   private async verifyClosure(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
-    target: SetupBatchTarget, token: string): Promise<void> {
+    target: SetupBatchTarget, token: string, consumeWork: ConsumeInventoryWork): Promise<void> {
     // Discover dependencies through the effective execution path. Comments,
     // display names and overridden defaults do not read the Variables context.
-    try { return await this.verifyClosureWithVariables(document, sources, target); }
+    try { return await this.verifyClosureWithVariables(document, sources, target, consumeWork); }
     catch (error) { if (!(error instanceof VariableWitnessRequired)) throw error; }
     let variables: VariableWitness;
     try { variables = await this.variableWitness(target, token); } catch { return unresolved(); }
-    return this.verifyClosureWithVariables(document, sources, target, variables);
+    return this.verifyClosureWithVariables(document, sources, target, consumeWork, variables);
   }
 
   private async verifyClosureWithVariables(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
-    target: SetupBatchTarget, witness?: VariableWitness): Promise<void> {
+    target: SetupBatchTarget, consumeWork: ConsumeInventoryWork, witness?: VariableWitness): Promise<void> {
     const inputs = new Map<string, SetupPublisherInventoryInput>(), active = new Set<string>();
     const variables: VariableWitness = witness ?? { fingerprint: {}, origins: new Map() };
     const requireVariables = (): void => { if (!witness) throw new VariableWitnessRequired(); };
@@ -833,6 +839,7 @@ export class SetupPublisherInventoryReviewAdapter {
       for (const key of ['if', 'continue-on-error', 'timeout-minutes']) condition(value[key], context);
     };
     const metadata = async (source: UnitSource, context: ExecutionContext, depth: number): Promise<void> => {
+      context.consumeWork(source.content);
       if (depth > 16 || active.has(source.unit.id)) return unresolved();
       active.add(source.unit.id);
       const value = this.yaml(source.content);
@@ -953,7 +960,7 @@ export class SetupPublisherInventoryReviewAdapter {
             path: source.unit.path, contentSha256: source.unit.contentSha256 }, variables: variables.fingerprint }) };
         inputs.set(record.id, record);
       }
-      await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [], postFiles: [] }, 0);
+      await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [], postFiles: [], consumeWork }, 0);
     }
     const expected = [...inputs.values()].sort((a, b) => order(a.id, b.id));
     if (canonicalPublisherInventoryJson(expected) !== canonicalPublisherInventoryJson(document.inputs)) return mismatch();
@@ -1019,6 +1026,7 @@ export class SetupPublisherInventoryReviewAdapter {
   private verifyShell(program: UnitSource, command: string, document: SetupPublisherInventoryDocument,
     sources: ReadonlyMap<string, UnitSource>, context: ExecutionContext, owner: UnitSource, active: Set<string>,
     ownerWorkspace?: WorkspaceSource, inlineMetadata = false): void {
+    context.consumeWork(command);
     // Literal bodies are reviewed programs, never executed by inspection. Their
     // source-bound callees must be present; dynamic program/ref construction is unresolved.
     if (!inlineMetadata && !program.checkoutSafe || active.has(program.unit.id) || active.size >= 16
@@ -1094,6 +1102,7 @@ export class SetupPublisherInventoryReviewAdapter {
 
   private verifyNode(program: UnitSource, document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
     context: ExecutionContext, active: Set<string>): void {
+    context.consumeWork(program.content);
     if (!program.checkoutSafe) return unresolved();
     this.assertWorkspaceFile(program.unit, context);
     // Startup crypto configuration can load native dependencies before this
@@ -1146,7 +1155,8 @@ export class SetupPublisherInventoryReviewAdapter {
     }
   }
 
-  private verifyProducerMeaning(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>): void {
+  private verifyProducerMeaning(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
+    consumeWork: ConsumeInventoryWork): void {
     const incompatible = (): never => { throw new SetupPublisherInventoryError('incompatible-producer'); };
     const preserving = (value: unknown): boolean => {
       const concurrency = batchObject(value);
@@ -1163,6 +1173,7 @@ export class SetupPublisherInventoryReviewAdapter {
     const metadata = (id: string, inheritedLane: boolean, active: ReadonlySet<string>): void => {
       if (active.has(id) || active.size >= 16) return incompatible();
       const current = sources.get(id); if (!current) return incompatible();
+      consumeWork(current.content);
       const value = this.yaml(current.content), jobs = scope(value.jobs), next = new Set([...active, id]);
       if (value.concurrency !== undefined && !preserving(value.concurrency)) return incompatible();
       const workflowLane = inheritedLane || lane(value.concurrency);
@@ -1181,6 +1192,7 @@ export class SetupPublisherInventoryReviewAdapter {
       const pending = [...workflow.entryUnits], reached = new Set<string>();
       while (pending.length) {
         const id = pending.pop()!; if (reached.has(id)) continue;
+        consumeWork();
         reached.add(id); pending.push(...document.edges.filter(e => e.from === id).map(e => e.to));
       }
       const content = [...reached].map(id => sources.get(id)!.content).join('\n');

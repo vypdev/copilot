@@ -3153,3 +3153,109 @@ invalidates that reuse. Keep the immutable Action companion, all prior negative
 results, disabled production and operating/qualification boundaries.
 
 [Safe causal evidence](../quality/bugbot/evidence/issue-1006/native-timing-fixture-correction.json).
+
+
+### Shared inspection work after source d131
+
+The complete source-d131 review finished21/21 parts with two confirmed findings.
+A small acyclic reusable source graph has8 unique units and21 edges but expands
+to3280 metadata invocations. The original complete reader admits that source;
+the preserved test fails because it expected unresolved closure, not because of
+a timeout. The broader frozen reader controls retain2 PASS/6 FAIL on the exact
+original three production files. All six failures are accepted-versus-unresolved
+mismatches, with no runtime error or timeout. The corrected four pure controls
+and eight complete-reader controls pass without changing their inputs.
+
+IR977-R01/R03/R04 and new `publisher-inventory-C64` MUST apply one work envelope
+to each authenticated target inspection. The fixed maxima are2048 source/phase
+visits and100,000,000 UTF-8 bytes inspected across those visits. These are
+independent of the unchanged unique-unit/edge, collection-byte, depth, syntax and
+input limits. Usage starts at zero inside the invocation and is never supplied
+by the proposal or inventory. Repeated calls retain their distinct execution
+contexts and each consumes work; a unit hash cannot memoize a compatibility
+verdict across callers, environment or phase.
+
+The same envelope MUST cover every workflow root, reusable/composite invocation,
+Node entry/import and pre/main/post phase, shell program/callee, optional complete
+Variable-witness rewalk, distinct per-workflow producer-graph reach and serialized
+producer-path analysis. Count actual metadata/program inspection bytes; graph
+reach with no parsing consumes a visit and zero bytes. Already reached graph IDs
+within that root are deduplicated under the existing finite edge bound. A
+separate target inspection receives a fresh envelope. The pure policy owns the
+fixed admissibility decision; the adapter owns measured costs and one invocation
+closure shared through all these paths. Pure policy has no provider/process I/O.
+
+```mermaid
+flowchart LR
+  A[Authenticated finite source] --> B[Consume shared inspection work]
+  B --> C{Within fixed envelope?}
+  C -->|yes| D[Verify this exact execution context]
+  D --> B
+  C -->|no| E[Retain unresolved inventory and stop before review or effects]
+```
+
+Text equivalent: collect the finite authenticated source, charge each context's
+work, verify it while the envelope remains admissible, and retain unresolved
+inventory on exhaustion before review authority or installation effects.
+
+Exhaustion MUST preserve the existing closed `unresolved-closure` outcome. The
+primary operator action remains resolving the named source/profile requirement;
+no new flag, automatic approval, source clipping, account privilege or runner
+change is introduced. It cannot authorize an otherwise unknown producer. The
+existing four-locale pending/blocked/partial presentation and recovery apply;
+this correction does not add a distinct localized failure reason or claim new
+human UX evidence. Source, permissions, personal review and operation freshness
+remain required after a successful bounded walk.
+
+C30's preload control MUST use an otherwise accepted entrypoint and positively
+exercise those same bytes without the runtime override. The owned real interpreter
+oracle is retained. The original test passes with only the relevant protection
+removed, establishing the mask. The corrected test passes with the guard and
+fails when that same guard is removed. Temporary mutations are restored exactly;
+no producer code is executed by source inspection.
+
+| Additional distinct risk controls | Cases | Required result |
+|---|---:|---|
+| Pure work accounting, exact boundaries and independent excess dimensions | 4 | Immutable usage and closed exhaustion |
+| Small acyclic expansion, bounded positive and all-root sharing | 3 | Oversized work unresolved; supported source still reviews |
+| Independent invocation and complete Variable-witness rewalk | 2 | Fresh invocation; no reset within one inspection |
+| Node phases, shell execution and producer analysis | 3 | All share the same work envelope |
+| Actual extracted-package CLI through the complete reader | 1 | Same bounded outcome and zero effects |
+| **Additional floor** | **13** | Existing rows are not counted again |
+
+The cumulative floor is811 authored risk rows (798+13) and64 semantic cases
+(C01–C63 preserved, C64 added). The strengthened C30 remains its original slot;
+mutation executions are differential evidence rather than additional rows. Four
+journal maintenance controls remain separate. Before publication, retain the
+actual package control, full source/package validations, unchanged stronger
+coverage thresholds and new source's complete native gates. Until executed,
+packaged/current-source native acceptance remains pending. The byte-equivalent
+old311 CLI/660 registered results are historical evidence; changed production
+programs require new execution and cannot use the test-only reuse from d131.
+
+Definition of Done includes the13-case floor, full existing regression and
+coverage gates, exact-source package and workflow validation, independent review
+adjudication and normal merge. No detector campaign, platform observation,
+personal inventory review, installation or activation is implied. Keep174
+COMPLETE_NEGATIVE,42 NOT_ADMITTED, verification disabled and pilot writes0.
+The immutable Action companion and all earlier negatives remain unchanged.
+
+| Path | Change |
+|---|---|
+| src/domain/setup_publisher_inventory_review.ts | update |
+| src/application/policies/setup_publisher_inventory_review_policy.ts | update |
+| src/application/policies/__tests__/setup_publisher_inventory_review_policy.test.ts | update |
+| src/infrastructure/setup_publisher_inventory_review_adapter.ts | update |
+| src/infrastructure/__tests__/setup_publisher_inventory_review_adapter.test.ts | update |
+| docs/security-operations/operations/provisioning.mdx | update |
+| specs/organization-configuration-reuse-and-batch-setup.md | update |
+| specs/catalog.json | update |
+| specs/CATALOG.md | update |
+| quality/bugbot/evidence/issue-1006/expanded-source-work-budget.json | create |
+| quality/bugbot/evidence/issue-1006/canonical-history-through-207.md | create |
+
+[Safe causal work evidence](../quality/bugbot/evidence/issue-1006/expanded-source-work-budget.json)
+records stage-specific executed facts and pending gates. The complete canonical
+history through207 is retained byte-for-byte in the named archive; after its
+actual source publication, the live canonical comment may use a concise current
+view with that immutable source link, preserving later updates separately.

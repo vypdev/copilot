@@ -5,6 +5,7 @@ export const SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH = '.copilot/bugbot-publish
 export const SETUP_PUBLISHER_INVENTORY_LIMITS = Object.freeze({
   bytes: 1_048_576, workflows: 128, units: 2048, edges: 8192, inputs: 1024, depth: 16, explanationBytes: 2048,
   humanPolicyBytes: 100_000, humanReviewers: 1000,
+  workVisits: 2048, workBytes: 100_000_000,
 });
 
 export interface SetupPublisherInventoryLocator {

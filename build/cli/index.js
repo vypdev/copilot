@@ -72631,6 +72631,7 @@ function invalid() { return new Error('The publisher proposal is invalid or unsu
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.publisherInventoryEdgeIdentity = exports.publisherInventorySha256 = void 0;
 exports.canonicalPublisherInventoryJson = canonicalPublisherInventoryJson;
+exports.advanceSetupPublisherInventoryWork = advanceSetupPublisherInventoryWork;
 exports.parseSetupPublisherHumanReviewPolicy = parseSetupPublisherHumanReviewPolicy;
 exports.publisherInventoryConditionReferences = publisherInventoryConditionReferences;
 exports.parseSetupPublisherInventoryLocator = parseSetupPublisherInventoryLocator;
@@ -72711,6 +72712,14 @@ function canonicalPublisherInventoryJson(value) {
 }
 const publisherInventorySha256 = (value) => hash(canonicalPublisherInventoryJson(value));
 exports.publisherInventorySha256 = publisherInventorySha256;
+/** Internal inspection usage starts at zero; byte costs are measured, never supplied by inventory input. */
+function advanceSetupPublisherInventoryWork(usage, inspectedBytes) {
+    const next = { visits: usage.visits + 1, bytes: usage.bytes + inspectedBytes };
+    if (next.visits > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.workVisits || next.bytes > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.workBytes) {
+        throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
+    }
+    return Object.freeze(next);
+}
 /** Independent eligibility configuration; a review body cannot supply this policy. */
 function parseSetupPublisherHumanReviewPolicy(source) {
     const unavailable = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('review-unavailable'); };
@@ -126668,6 +126677,7 @@ exports.SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH = '.copilot/bugbot-publisher-hu
 exports.SETUP_PUBLISHER_INVENTORY_LIMITS = Object.freeze({
     bytes: 1048576, workflows: 128, units: 2048, edges: 8192, inputs: 1024, depth: 16, explanationBytes: 2048,
     humanPolicyBytes: 100000, humanReviewers: 1000,
+    workVisits: 2048, workBytes: 100000000,
 });
 class SetupPublisherInventoryError extends Error {
     constructor(reason) {
@@ -138847,16 +138857,20 @@ class SetupPublisherInventoryReviewAdapter {
             throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('incompatible-producer');
         }
         let units;
+        let work = { visits: 0, bytes: 0 };
+        const consumeWork = (content = '') => {
+            work = (0, setup_publisher_inventory_review_policy_1.advanceSetupPublisherInventoryWork)(work, Buffer.byteLength(content, 'utf8'));
+        };
         try {
             units = await this.readUnits(document, token);
-            await this.verifyClosure(document, units, target, token);
+            await this.verifyClosure(document, units, target, token, consumeWork);
         }
         catch (error) {
             if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError)
                 throw error;
             return unresolved();
         }
-        this.verifyProducerMeaning(document, units);
+        this.verifyProducerMeaning(document, units, consumeWork);
         if (typeof head.ref !== 'string' || !head.ref || head.ref.length > 240 || /[\p{Cc}\p{Cf}]/u.test(head.ref))
             return unavailable();
         const humanReviewPolicy = await this.humanReviewPolicy(reader, target, tree);
@@ -139161,11 +139175,11 @@ class SetupPublisherInventoryReviewAdapter {
         visit(root, 0);
         return root;
     }
-    async verifyClosure(document, sources, target, token) {
+    async verifyClosure(document, sources, target, token, consumeWork) {
         // Discover dependencies through the effective execution path. Comments,
         // display names and overridden defaults do not read the Variables context.
         try {
-            return await this.verifyClosureWithVariables(document, sources, target);
+            return await this.verifyClosureWithVariables(document, sources, target, consumeWork);
         }
         catch (error) {
             if (!(error instanceof VariableWitnessRequired))
@@ -139178,9 +139192,9 @@ class SetupPublisherInventoryReviewAdapter {
         catch {
             return unresolved();
         }
-        return this.verifyClosureWithVariables(document, sources, target, variables);
+        return this.verifyClosureWithVariables(document, sources, target, consumeWork, variables);
     }
-    async verifyClosureWithVariables(document, sources, target, witness) {
+    async verifyClosureWithVariables(document, sources, target, consumeWork, witness) {
         const inputs = new Map(), active = new Set();
         const variables = witness ?? { fingerprint: {}, origins: new Map() };
         const requireVariables = () => { if (!witness)
@@ -139327,6 +139341,7 @@ class SetupPublisherInventoryReviewAdapter {
                 condition(value[key], context);
         };
         const metadata = async (source, context, depth) => {
+            context.consumeWork(source.content);
             if (depth > 16 || active.has(source.unit.id))
                 return unresolved();
             active.add(source.unit.id);
@@ -139486,7 +139501,7 @@ class SetupPublisherInventoryReviewAdapter {
                     }) };
                 inputs.set(record.id, record);
             }
-            await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [], postFiles: [] }, 0);
+            await metadata(source, { workflow: workflow.path, route: '', environment: {}, inputs: {}, workspace: [], postFiles: [], consumeWork }, 0);
         }
         const expected = [...inputs.values()].sort((a, b) => order(a.id, b.id));
         if ((0, setup_publisher_inventory_review_policy_1.canonicalPublisherInventoryJson)(expected) !== (0, setup_publisher_inventory_review_policy_1.canonicalPublisherInventoryJson)(document.inputs))
@@ -139566,6 +139581,7 @@ class SetupPublisherInventoryReviewAdapter {
             this.assertWorkspaceFile(binding.unit, { ...context, sourceWorkspace: binding.origin, post: false });
     }
     verifyShell(program, command, document, sources, context, owner, active, ownerWorkspace, inlineMetadata = false) {
+        context.consumeWork(command);
         // Literal bodies are reviewed programs, never executed by inspection. Their
         // source-bound callees must be present; dynamic program/ref construction is unresolved.
         if (!inlineMetadata && !program.checkoutSafe || active.has(program.unit.id) || active.size >= 16
@@ -139664,6 +139680,7 @@ class SetupPublisherInventoryReviewAdapter {
         active.delete(program.unit.id);
     }
     verifyNode(program, document, sources, context, active) {
+        context.consumeWork(program.content);
         if (!program.checkoutSafe)
             return unresolved();
         this.assertWorkspaceFile(program.unit, context);
@@ -139724,7 +139741,7 @@ class SetupPublisherInventoryReviewAdapter {
             context.postFiles.push({ unit, origin });
         }
     }
-    verifyProducerMeaning(document, sources) {
+    verifyProducerMeaning(document, sources, consumeWork) {
         const incompatible = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('incompatible-producer'); };
         const preserving = (value) => {
             const concurrency = (0, setup_batch_github_read_adapter_1.batchObject)(value);
@@ -139744,6 +139761,7 @@ class SetupPublisherInventoryReviewAdapter {
             const current = sources.get(id);
             if (!current)
                 return incompatible();
+            consumeWork(current.content);
             const value = this.yaml(current.content), jobs = scope(value.jobs), next = new Set([...active, id]);
             if (value.concurrency !== undefined && !preserving(value.concurrency))
                 return incompatible();
@@ -139769,6 +139787,7 @@ class SetupPublisherInventoryReviewAdapter {
                 const id = pending.pop();
                 if (reached.has(id))
                     continue;
+                consumeWork();
                 reached.add(id);
                 pending.push(...document.edges.filter(e => e.from === id).map(e => e.to));
             }
