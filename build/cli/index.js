@@ -87036,7 +87036,8 @@ class ApplySetupPublisherUseCase {
             if (error instanceof SetupPublisherApplyError)
                 throw error;
             if (error instanceof setup_installation_delivery_ports_1.SetupInstallationObservedEffectError)
-                throw fail(!this.ports.active() || error.reason === 'cancelled' ? 'cancelled' : 'stale');
+                throw fail(!this.ports.active() || error.reason === 'cancelled'
+                    ? 'cancelled' : error.reason === 'drift' ? 'stale' : 'delivery');
             throw fail(!this.ports.active() ? 'cancelled' : error instanceof setup_installation_delivery_ports_1.SetupInstallationSnapshotChanged ? 'stale' : 'delivery');
         }
         finally {
@@ -87290,7 +87291,7 @@ class DeliverSetupInstallationUseCase {
                 const observed = error.observed;
                 const number = observed.effect === 'pull-request' ? observed.pullRequestNumber : undefined;
                 const keys = observed.effect === 'branch' ? 'commit,effect' : 'commit,effect,pullRequestNumber';
-                if (!['branch', 'pull-request'].includes(observed.effect) || !['cancelled', 'drift'].includes(error.reason)
+                if (!['branch', 'pull-request'].includes(observed.effect) || !['cancelled', 'drift', 'provider'].includes(error.reason)
                     || Object.keys(observed).sort().join(',') !== keys || typeof observed.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(observed.commit)
                     || observed.commit !== state.preparedCommit || state.uncertain !== observed.effect || state.effects.includes(observed.effect)
                     || observed.effect === 'pull-request' && (!state.effects.includes('branch') || !Number.isSafeInteger(number) || Number(number) <= 0
@@ -135453,7 +135454,7 @@ class SetupInstallationGithubDeliveryAdapter {
         }
         catch (error) {
             throw new setup_installation_delivery_ports_1.SetupInstallationObservedEffectError(error instanceof setup_installation_delivery_ports_1.SetupInstallationDeliveryCancelled || !this.active()
-                ? 'cancelled' : 'drift', observed);
+                ? 'cancelled' : error instanceof setup_installation_delivery_ports_1.SetupInstallationSnapshotChanged ? 'drift' : 'provider', observed);
         }
     }
     call(route, parameters) {
@@ -138315,6 +138316,16 @@ const hasRuntimeOverride = (values) => Object.keys(values)
         && !(typeof values[key] === 'string' && values[key].toLowerCase() === 'false'));
 const providerEnvironment = (name) => /^(?:GITHUB_|RUNNER_|ACTIONS_|STATE_|NODE_ICU_DATA$)/iu.test(name)
     && name !== 'GITHUB_TOKEN';
+/** Only source-literal runner selectors are modeled; labels do not prove runtime availability or trust. */
+function literalRunnerSelector(value) {
+    const label = (v) => typeof v === 'string' && v.trim().length > 0 && !v.includes('${{');
+    const labels = (v) => label(v) || Array.isArray(v) && v.length > 0 && v.every(label);
+    if (value === undefined || labels(value))
+        return true;
+    const selector = (0, setup_batch_github_read_adapter_1.batchObject)(value);
+    return !!selector && Object.keys(selector).length > 0 && Object.keys(selector).every(k => k === 'group' || k === 'labels')
+        && (selector.group === undefined || label(selector.group)) && (selector.labels === undefined || labels(selector.labels));
+}
 // These names are initialized or changed by the interpreter. A same-named
 // YAML declaration cannot establish their value inside, or after, that shell.
 const shellManagedEnvironment = new Set(['_', 'UID', 'EUID', 'PPID', 'SHLVL', 'PWD', 'RANDOM', 'SRANDOM', 'SECONDS',
@@ -138470,6 +138481,7 @@ function shellTokens(line, values, actionDirectory) {
 /** A finite source profile, not proof of arbitrary JavaScript behavior. */
 function nodeImports(content, boundEnvironment) {
     let root, globals, unreadBindings;
+    const bindingReads = new Map();
     try {
         root = (0, acorn_1.parse)(content, { ecmaVersion: 'latest', sourceType: 'module',
             ranges: true, allowHashBang: true, allowReturnOutsideFunction: true });
@@ -138477,6 +138489,13 @@ function nodeImports(content, boundEnvironment) {
         if (!scopes.globalScope)
             return unresolved();
         globals = new Set(scopes.globalScope.through.map(reference => reference.identifier));
+        for (const scope of scopes.scopes)
+            for (const variable of scope.variables) {
+                const references = variable.references.map(reference => ({ identifier: reference.identifier,
+                    write: reference.isWrite(), initial: reference.init === true }));
+                for (const identifier of variable.identifiers)
+                    bindingReads.set(identifier, references);
+            }
         unreadBindings = new Set(scopes.scopes.flatMap(scope => scope.variables)
             .filter(variable => variable.defs.length === 1 && !variable.references.some(reference => reference.isRead()))
             .flatMap(variable => variable.defs.filter(definition => definition.type === 'Variable'
@@ -138525,7 +138544,8 @@ function nodeImports(content, boundEnvironment) {
     };
     const module = Array.isArray(root.body) && root.body.some(value => /^(?:Import|Export)/u.test(String((0, setup_batch_github_read_adapter_1.batchObject)(value)?.type)));
     const parents = new Map();
-    const imports = new Map(), pending = [
+    const imports = new Map(), importNodes = new Map();
+    const pending = [
         { node: root, depth: 0, strict: module || strictBody(root), thisSafe: true },
     ];
     let count = 0;
@@ -138605,6 +138625,115 @@ function nodeImports(content, boundEnvironment) {
                 }
             }
         }
+        if (imports.has(Number(node.start)) && !importNodes.has(Number(node.start)))
+            importNodes.set(Number(node.start), node);
+    }
+    // A built-in module can expose program loading as well as data utilities.
+    // Bind the actual imported capability, including aliases and namespaces;
+    // a module-name allowlist alone cannot close native loading or opaque escape.
+    const cryptoUtilities = new Set(['createHash', 'createHmac', 'hash', 'randomBytes', 'randomFill', 'randomFillSync',
+        'randomInt', 'randomUUID', 'timingSafeEqual', 'getHashes', 'getCiphers', 'getCurves', 'getFips',
+        'pbkdf2', 'pbkdf2Sync', 'scrypt', 'scryptSync', 'hkdf', 'hkdfSync', 'checkPrime', 'checkPrimeSync',
+        'generatePrime', 'generatePrimeSync', 'createSecretKey']);
+    const exportName = (node) => {
+        const value = (0, setup_batch_github_read_adapter_1.batchObject)(node);
+        if (value?.type === 'Identifier' && typeof value.name === 'string')
+            return value.name;
+        return literal(node);
+    };
+    const checkExport = (name) => { if (!cryptoUtilities.has(name))
+        return unresolved(); };
+    const checkPattern = (pattern) => {
+        if (pattern.type !== 'ObjectPattern' || !Array.isArray(pattern.properties))
+            return unresolved();
+        for (const raw of pattern.properties) {
+            const property = (0, setup_batch_github_read_adapter_1.batchObject)(raw), value = (0, setup_batch_github_read_adapter_1.batchObject)(property?.value);
+            if (property?.type !== 'Property' || property.computed && (0, setup_batch_github_read_adapter_1.batchObject)(property.key)?.type !== 'Literal' || !value
+                || value.type !== 'Identifier' && !(value.type === 'AssignmentPattern'
+                    && (0, setup_batch_github_read_adapter_1.batchObject)(value.left)?.type === 'Identifier'))
+                return unresolved();
+            checkExport(exportName(property.key));
+        }
+    };
+    const checkBinding = (identifier, active = new Set()) => {
+        if (active.has(identifier) || active.size >= 64)
+            return unresolved();
+        const references = bindingReads.get(identifier);
+        if (!references)
+            return unresolved();
+        const next = new Set([...active, identifier]);
+        for (const reference of references) {
+            if (reference.identifier === identifier && reference.initial)
+                continue;
+            const parent = parents.get(reference.identifier);
+            if (reference.write)
+                return unresolved();
+            if (parent?.type === 'MemberExpression' && parent.object === reference.identifier)
+                checkExport(memberName(parent));
+            else if (parent?.type === 'VariableDeclarator' && parent.init === reference.identifier) {
+                const declaration = parents.get(parent), pattern = (0, setup_batch_github_read_adapter_1.batchObject)(parent.id);
+                if (!pattern || declaration && String(parents.get(declaration)?.type).startsWith('Export'))
+                    return unresolved();
+                if (pattern.type === 'Identifier')
+                    checkBinding(pattern, next);
+                else
+                    checkPattern(pattern);
+            }
+            else
+                return unresolved();
+        }
+    };
+    const checkNamespace = (node) => {
+        let parent = parents.get(node);
+        if (parent?.type === 'AwaitExpression' && parent.argument === node) {
+            node = parent;
+            parent = parents.get(node);
+        }
+        if (parent?.type === 'MemberExpression' && parent.object === node) {
+            checkExport(memberName(parent));
+            return;
+        }
+        if (parent?.type === 'ExpressionStatement' || parent?.type === 'UnaryExpression' && parent.operator === 'void')
+            return;
+        if (parent?.type !== 'VariableDeclarator' || parent.init !== node)
+            return unresolved();
+        const declaration = parents.get(parent), pattern = (0, setup_batch_github_read_adapter_1.batchObject)(parent.id);
+        if (!pattern || declaration && String(parents.get(declaration)?.type).startsWith('Export'))
+            return unresolved();
+        if (pattern.type === 'Identifier')
+            checkBinding(pattern);
+        else
+            checkPattern(pattern);
+    };
+    for (const [start, dependency] of imports) {
+        if (dependency.specifier.replace(/^node:/u, '') !== 'crypto')
+            continue;
+        const node = importNodes.get(start);
+        if (!node)
+            return unresolved();
+        if (node.type === 'ImportDeclaration') {
+            if (!Array.isArray(node.specifiers))
+                return unresolved();
+            for (const raw of node.specifiers) {
+                const specifier = (0, setup_batch_github_read_adapter_1.batchObject)(raw), local = (0, setup_batch_github_read_adapter_1.batchObject)(specifier?.local);
+                if (!specifier || !local)
+                    return unresolved();
+                if (specifier.type === 'ImportSpecifier' && exportName(specifier.imported) !== 'default')
+                    checkExport(exportName(specifier.imported));
+                else
+                    checkBinding(local);
+            }
+        }
+        else if (node.type === 'ExportNamedDeclaration') {
+            if (!Array.isArray(node.specifiers))
+                return unresolved();
+            for (const raw of node.specifiers)
+                checkExport(exportName((0, setup_batch_github_read_adapter_1.batchObject)(raw)?.local));
+        }
+        else if (node.type === 'ExportAllDeclaration')
+            return unresolved();
+        else
+            checkNamespace(node);
     }
     return [...imports].sort((a, b) => a[0] - b[0]).map(([, specifier]) => specifier);
 }
@@ -139080,6 +139209,8 @@ class SetupPublisherInventoryReviewAdapter {
                     // they must not reuse one unexpanded set of input fingerprints.
                     if (job.strategy !== undefined)
                         return unresolved();
+                    if (!literalRunnerSelector(job['runs-on']))
+                        return unresolved();
                     const local = { ...context, environment: environment(workflowEnvironment, scope(job.env)), workspace: [], postFiles: [] };
                     observe(source, local, name, 0, 'env', scope(job.env), 'job-env');
                     condition(job.if, local);
@@ -139268,9 +139399,15 @@ class SetupPublisherInventoryReviewAdapter {
                     words = [];
                     return;
                 }
-                if (!['node', 'bash', 'sh'].includes(executable) || !args.length || args[0].value.startsWith('-'))
+                if (!['node', 'bash', 'sh'].includes(executable) || !args.length)
                     return unresolved();
                 const { value: relative, actionPath } = args[0];
+                // Bind an actual file argument, not an interpreter option/subcommand.
+                // An Action directory or explicit ./ prefix already disambiguates a
+                // legitimate filename that happens to resemble an invocation mode.
+                if (!actionPath && (relative.startsWith('-') || executable !== 'node' && relative.startsWith('+')
+                    || executable === 'node' && relative === 'inspect'))
+                    return unresolved();
                 if (actionPath && owner.unit.kind !== 'composite-action')
                     return unresolved();
                 const resolved = actionPath ? undefined : workspaceFile(context.workspace, relative.replace(/^\.\//u, ''));

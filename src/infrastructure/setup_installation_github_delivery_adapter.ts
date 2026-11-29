@@ -151,7 +151,7 @@ export class SetupInstallationGithubDeliveryAdapter {
       if (!this.active()) throw new SetupInstallationDeliveryCancelled();
     }
     catch (error) { throw new SetupInstallationObservedEffectError(error instanceof SetupInstallationDeliveryCancelled || !this.active()
-      ? 'cancelled' : 'drift', observed); }
+      ? 'cancelled' : error instanceof SetupInstallationSnapshotChanged ? 'drift' : 'provider', observed); }
   }
   private call(route: string, parameters: Record<string, unknown>): Promise<unknown> {
     return this.transport.call(this.#token, route, { owner: this.plan.target.owner, repo: this.plan.target.name, ...parameters });

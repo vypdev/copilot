@@ -462,6 +462,431 @@ it.each(['action/A.js', 'action/ACTION.yml'])(
     expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
   });
 
+it.each<{ name: string; executable: 'bash' | 'sh' | 'node'; argument?: string; file: string;
+  workspace?: boolean; tail?: boolean; extended?: boolean; allowed: boolean }>([
+  { name: 'bash option word', executable: 'bash', argument: '+e', file: '+e', workspace: true, tail: true, allowed: false },
+  { name: 'sh option word', executable: 'sh', argument: '+e', file: '+e', workspace: true, tail: true, allowed: false },
+  { name: 'bash extended option word', executable: 'bash', argument: '+O', file: '+O', workspace: true, tail: true, extended: true, allowed: false },
+  { name: 'Node literal plus filename', executable: 'node', argument: '+e', file: '+e', workspace: true, allowed: true },
+  { name: 'bash explicit relative plus filename', executable: 'bash', argument: './+e', file: '+e', workspace: true, allowed: true },
+  { name: 'sh explicit relative plus filename', executable: 'sh', argument: './+e', file: '+e', workspace: true, allowed: true },
+  { name: 'bash Action plus filename', executable: 'bash', file: '+e', allowed: true },
+  { name: 'bash Action minus filename', executable: 'bash', file: '-e', allowed: true },
+  { name: 'Node Action minus filename', executable: 'node', file: '-e', allowed: true },
+  { name: 'Node explicit relative minus filename', executable: 'node', argument: './-e', file: '-e', workspace: true, allowed: true },
+  { name: 'Node inspector invocation', executable: 'node', argument: 'inspect', file: 'inspect', workspace: true, tail: true, allowed: false },
+  { name: 'Node explicit relative inspector filename', executable: 'node', argument: './inspect', file: 'inspect', workspace: true, allowed: true },
+  { name: 'Node Action inspector filename', executable: 'node', file: 'inspect', allowed: true },
+])('publisher-inventory-C27: review-b0 interpreter invocation preserves the actual file, $name', async row => {
+  const argument = row.workspace ? row.argument! : `"$GITHUB_ACTION_PATH/${row.file}"`;
+  const tail = row.tail ? (row.extended ? ' extglob' : '')
+    + ` "$GITHUB_ACTION_PATH/aunreviewed.${row.executable === 'node' ? 'js' : 'sh'}"` : '';
+  const f = shellSelectionFixture(row.executable + ' ' + argument + tail, row.file, {}, row.workspace);
+  const unit = f.document.units.find(value => value.id === 'reviewed')!;
+  const content = row.executable === 'node' ? 'console.log("REVIEWED");\n' : 'printf REVIEWED\n';
+  unit.kind = row.executable === 'node' ? 'node-entrypoint' : 'shell-program';
+  unit.blob = blob(content); unit.contentSha256 = hash(content);
+  f.files.set(unit.path, content); f.files.set('action/aunreviewed.sh', 'printf UNREVIEWED\n');
+  const tree = f.retain(f.files); f.commits.set(f.proposal.destination.head, tree);
+  f.observed.tree = f.document.destination.tree = tree;
+  for (const value of f.document.units) if (value.repositoryId === f.observed.target.id
+    && value.commit === f.proposal.destination.head) value.tree = tree;
+  f.seal();
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+it.each([
+  {
+    "name": "literal label",
+    "selector": "ubuntu-latest",
+    "allowed": true
+  },
+  {
+    "name": "literal labels",
+    "selector": [
+      "self-hosted",
+      "linux",
+      "ARM64"
+    ],
+    "allowed": true
+  },
+  {
+    "name": "literal group",
+    "selector": {
+      "group": "owned-runner-group"
+    },
+    "allowed": true
+  },
+  {
+    "name": "literal group and label",
+    "selector": {
+      "group": "owned-runner-group",
+      "labels": "linux"
+    },
+    "allowed": true
+  },
+  {
+    "name": "literal group and labels",
+    "selector": {
+      "group": "owned-runner-group",
+      "labels": [
+        "linux",
+        "ARM64"
+      ]
+    },
+    "allowed": true
+  },
+  {
+    "name": "literal labels object",
+    "selector": {
+      "labels": [
+        "linux"
+      ]
+    },
+    "allowed": true
+  },
+  {
+    "name": "absent selector source only",
+    "selector": null,
+    "allowed": true
+  },
+  {
+    "name": "dynamic input",
+    "selector": "${{ inputs.runner }}",
+    "allowed": false
+  },
+  {
+    "name": "dynamic input label object",
+    "selector": {
+      "labels": "${{ inputs.runner }}"
+    },
+    "allowed": false
+  },
+  {
+    "name": "dynamic event context",
+    "selector": "${{ github.event.inputs.runner }}",
+    "allowed": false
+  },
+  {
+    "name": "embedded expression",
+    "selector": "owned-${{ github.ref_name }}",
+    "allowed": false
+  },
+  {
+    "name": "dynamic label array",
+    "selector": [
+      "self-hosted",
+      "${{ inputs.runner }}"
+    ],
+    "allowed": false
+  },
+  {
+    "name": "dynamic input group",
+    "selector": {
+      "group": "${{ inputs.runner }}"
+    },
+    "allowed": false
+  },
+  {
+    "name": "unknown object property",
+    "selector": {
+      "group": "owned",
+      "future": "value"
+    },
+    "allowed": false
+  },
+  {
+    "name": "nonstring label",
+    "selector": [
+      false
+    ],
+    "allowed": false
+  },
+  {
+    "name": "empty labels",
+    "selector": [],
+    "allowed": false
+  }
+])('publisher-inventory-C29: review-b0 literal runner selector, $name', async row => {
+  const workflow = { on: 'push', jobs: { inspect: { ...(row.selector === null ? {} : { 'runs-on': row.selector }),
+    steps: [{ run: 'printf ok', shell: 'bash' }] } } };
+  const f = fixture({ workflow: JSON.stringify(workflow) });
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+const nativeUtilityCases: readonly { name: string; program: string; allowed: boolean }[] = [
+  {
+    "name": "static namespace loading node:crypto",
+    "program": "const utility=require(\"node:crypto\");utility.setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "inline loading node:crypto",
+    "program": "require(\"node:crypto\").setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "static namespace loading crypto",
+    "program": "const utility=require(\"crypto\");utility.setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "inline loading crypto",
+    "program": "require(\"crypto\").setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "destructured loading alias",
+    "program": "const {setEngine: operation}=require(\"node:crypto\");operation(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "ESM named loading alias",
+    "program": "import {setEngine as operation} from \"node:crypto\";operation(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "ESM default loading",
+    "program": "import utility from \"node:crypto\";utility.setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "ESM namespace loading",
+    "program": "import * as utility from \"node:crypto\";utility.setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "namespace enumeration",
+    "program": "const utility=require(\"node:crypto\");module.exports=Object.values(utility);",
+    "allowed": false
+  },
+  {
+    "name": "inline enumeration",
+    "program": "module.exports=Object.values(require(\"node:crypto\"));",
+    "allowed": false
+  },
+  {
+    "name": "namespace escape",
+    "program": "const utility=require(\"node:crypto\");module.exports=utility;",
+    "allowed": false
+  },
+  {
+    "name": "namespace alias escape",
+    "program": "const utility=require(\"node:crypto\");const alias=utility;module.exports=alias;",
+    "allowed": false
+  },
+  {
+    "name": "rest namespace escape",
+    "program": "const {createHash,...remaining}=require(\"node:crypto\");module.exports=remaining;",
+    "allowed": false
+  },
+  {
+    "name": "default namespace export",
+    "program": "import utility from \"node:crypto\";export default utility;",
+    "allowed": false
+  },
+  {
+    "name": "exported namespace declaration",
+    "program": "export const utility=require(\"node:crypto\");",
+    "allowed": false
+  },
+  {
+    "name": "direct namespace export",
+    "program": "module.exports=require(\"node:crypto\");",
+    "allowed": false
+  },
+  {
+    "name": "star reexport",
+    "program": "export * from \"node:crypto\";",
+    "allowed": false
+  },
+  {
+    "name": "loading reexport",
+    "program": "export {setEngine as operation} from \"node:crypto\";",
+    "allowed": false
+  },
+  {
+    "name": "deferred namespace escape",
+    "program": "import(\"node:crypto\").then(value=>Object.values(value));",
+    "allowed": false
+  },
+  {
+    "name": "await namespace escape",
+    "program": "const utility=await import(\"node:crypto\");export default utility;",
+    "allowed": false
+  },
+  {
+    "name": "await loading",
+    "program": "const {setEngine: operation}=await import(\"node:crypto\");operation(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "namespace safe hash",
+    "program": "const utility=require(\"node:crypto\");module.exports=utility.createHash(\"sha256\").update(\"owned\").digest(\"hex\");",
+    "allowed": true
+  },
+  {
+    "name": "bare namespace safe hash",
+    "program": "const utility=require(\"crypto\");module.exports=utility.createHash(\"sha256\").update(\"owned\").digest(\"hex\");",
+    "allowed": true
+  },
+  {
+    "name": "inline safe hash",
+    "program": "module.exports=require(\"node:crypto\").hash(\"sha256\",\"owned\");",
+    "allowed": true
+  },
+  {
+    "name": "destructured safe hash alias",
+    "program": "const {createHash: operation}=require(\"node:crypto\");module.exports=operation(\"sha256\").update(\"owned\").digest(\"hex\");",
+    "allowed": true
+  },
+  {
+    "name": "ESM safe named alias",
+    "program": "import {createHash as operation} from \"node:crypto\";export default operation(\"sha256\").update(\"owned\").digest(\"hex\");",
+    "allowed": true
+  },
+  {
+    "name": "ESM safe default",
+    "program": "import utility from \"node:crypto\";export default utility.randomUUID();",
+    "allowed": true
+  },
+  {
+    "name": "ESM safe namespace",
+    "program": "import * as utility from \"node:crypto\";export default utility.randomBytes(8);",
+    "allowed": true
+  },
+  {
+    "name": "static bracket export",
+    "program": "const utility=require(\"node:crypto\");module.exports=utility[\"createHmac\"](\"sha256\",\"owned\").update(\"data\").digest(\"hex\");",
+    "allowed": true
+  },
+  {
+    "name": "safe function alias",
+    "program": "const utility=require(\"node:crypto\");const hash=utility.createHash;module.exports=hash(\"sha256\").update(\"owned\").digest(\"hex\");",
+    "allowed": true
+  },
+  {
+    "name": "safe named reexport",
+    "program": "export {createHash as digest} from \"node:crypto\";",
+    "allowed": true
+  },
+  {
+    "name": "safe awaited destructuring",
+    "program": "const {createHash: operation}=await import(\"node:crypto\");module.exports=operation(\"sha256\");",
+    "allowed": true
+  },
+  {
+    "name": "safe awaited namespace",
+    "program": "const utility=await import(\"node:crypto\");module.exports=utility.timingSafeEqual(Buffer.from(\"a\"),Buffer.from(\"a\"));",
+    "allowed": true
+  },
+  {
+    "name": "safe inline awaited namespace",
+    "program": "module.exports=(await import(\"node:crypto\")).randomUUID();",
+    "allowed": true
+  },
+  {
+    "name": "inert loading name",
+    "program": "const text=\"setEngine\";module.exports=text;",
+    "allowed": true
+  },
+  {
+    "name": "local same named member",
+    "program": "const local={setEngine(value){return value;}};module.exports=local.setEngine(\"owned\");",
+    "allowed": true
+  },
+  {
+    "name": "shadowed namespace binding",
+    "program": "const utility=require(\"node:crypto\");function owned(utility){return utility.setEngine(\"owned\");}module.exports=utility.randomUUID();",
+    "allowed": true
+  },
+  {
+    "name": "side effect import",
+    "program": "import \"node:crypto\";export const value=1;",
+    "allowed": true
+  },
+  {
+    "name": "discarded require",
+    "program": "require(\"node:crypto\");module.exports=1;",
+    "allowed": true
+  },
+  {
+    "name": "unused namespace",
+    "program": "const utility=require(\"node:crypto\");module.exports=1;",
+    "allowed": true
+  },
+  {
+    "name": "safe function export",
+    "program": "const {createHash}=require(\"node:crypto\");module.exports=createHash;",
+    "allowed": true
+  },
+  {
+    "name": "safe literal default binding",
+    "program": "const {randomUUID: operation=()=>\"owned\"}=require(\"node:crypto\");module.exports=operation();",
+    "allowed": true
+  },
+  {
+    "name": "ESM named default namespace",
+    "program": "import {default as utility} from \"node:crypto\";export default utility.createHash(\"sha256\");",
+    "allowed": true
+  },
+  {
+    "name": "namespace destructuring",
+    "program": "const utility=require(\"node:crypto\");const {createHash: operation}=utility;module.exports=operation(\"sha256\");",
+    "allowed": true
+  },
+  {
+    "name": "safe namespace alias",
+    "program": "const utility=require(\"node:crypto\");const alias=utility;module.exports=alias.randomUUID();",
+    "allowed": true
+  },
+  {
+    "name": "quoted destructuring key",
+    "program": "const {\"randomUUID\": operation}=require(\"node:crypto\");module.exports=operation();",
+    "allowed": true
+  },
+  {
+    "name": "static computed destructuring key",
+    "program": "const {[\"randomUUID\"]: operation}=require(\"node:crypto\");module.exports=operation();",
+    "allowed": true
+  },
+  {
+    "name": "loading through namespace alias",
+    "program": "const utility=require(\"node:crypto\");const alias=utility;alias.setEngine(\"/owned-absent/native-engine.so\");",
+    "allowed": false
+  },
+  {
+    "name": "exported namespace alias",
+    "program": "const utility=require(\"node:crypto\");export const alias=utility;",
+    "allowed": false
+  },
+  {
+    "name": "namespace assignment replacement",
+    "program": "let utility=require(\"node:crypto\");utility={randomUUID(){return \"owned\";}};module.exports=utility.randomUUID();",
+    "allowed": false
+  }
+];
+
+it.each(nativeUtilityCases)('publisher-inventory-C28: review-b0 native utility capabilities, $name', async row => {
+  const f = nodeAction(row.program);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else {
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+  }
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
 it.each<{ name: string; command: string; values?: Record<string, string>; allowed: boolean }>([
   { name: 'printf assignment', command: 'printf -v TARGET %s aunreviewed.js', allowed: false },
   { name: 'printf joined assignment', command: 'printf -vTARGET %s aunreviewed.js', allowed: false },

@@ -48,6 +48,22 @@ describe('shared approved-file delivery and retained effects', () => {
       expect(f.commands.prepareCommit).not.toHaveBeenCalled();
     }
   });
+  it.each(['branch', 'pull-request'] as const)(
+    'publisher-inventory-C58: review-b0 coordinator retains verified %s after provider failure', async effect => {
+      const f = fixture(), observed = effect === 'branch' ? { effect, commit }
+        : { effect, commit, pullRequestNumber: 73 };
+      const error = new SetupInstallationObservedEffectError('drift', observed);
+      Object.assign(error, { reason: 'provider' });
+      if (effect === 'branch') f.commands.branch.mockRejectedValue(error);
+      else f.commands.pullRequest.mockRejectedValue(error);
+      const state: SetupInstallationDeliveryState = { preparedCommit: commit, effects: effect === 'branch' ? [] : ['branch'] };
+      await expect(f.execute(state)).rejects.toMatchObject({ reason: 'provider', retained: { preparedCommit: commit,
+        effects: effect === 'branch' ? ['branch'] : ['branch', 'pull-request'], uncertain: undefined,
+        ...(effect === 'pull-request' ? { pullRequestNumber: 73 } : {}) } });
+      expect(f.states.at(-1)?.effects).toContain(effect);
+      expect(f.commands.prepareCommit).not.toHaveBeenCalled();
+      if (effect === 'branch') expect(f.commands.pullRequest).not.toHaveBeenCalled();
+    });
   it('publisher977-C96: cancellation while retaining preparation intent permits a fresh reviewed no-write resume', async () => {
     const f = fixture(), retain = f.control.retain.getMockImplementation()!;
     f.control.retain.mockImplementation(async state => {

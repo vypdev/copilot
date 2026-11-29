@@ -158,6 +158,18 @@ describe('actual shared Git delivery composition with controlled provider', () =
       ...(effect === 'pull-request' ? { pullRequestNumber: 73 } : {}) } });
     expect(f.fresh).toHaveBeenCalledTimes(1); expect(f.posts()).toEqual([]);
   });
+  it.each((['branch', 'pull-request'] as const).flatMap(effect => [false, true].map(cancelled => ({ effect, cancelled }))))(
+    'publisher-inventory-C58: review-b0 provider failure after verified $effect, cancellation=$cancelled', async ({ effect, cancelled }) => {
+      const f = deliveryFixture(); f.setBranch(f.commit); f.setPulls([f.pull()]);
+      f.fresh.mockRejectedValue(new SetupBatchProviderError('transient'));
+      let active = true;
+      const fresh = async () => { try { return await f.fresh(); } finally { if (cancelled) active = false; } };
+      const writer = new SetupInstallationGithubDeliveryAdapter(f.transport, f.plan, 'private-fixture-token', fresh, () => active);
+      const work = effect === 'branch' ? writer.branch(f.commit, true) : writer.pullRequest(f.commit, true);
+      await expect(work).rejects.toMatchObject({ reason: cancelled ? 'cancelled' : 'provider', observed: { effect, commit: f.commit,
+        ...(effect === 'pull-request' ? { pullRequestNumber: 73 } : {}) } });
+      expect(f.fresh).toHaveBeenCalledTimes(1); expect(f.posts()).toEqual([]);
+    });
   it.each(['foreign branch', 'foreign PR', 'unavailable PR readback'] as const)(
     'never reports an owned observation for %s even if freshness is lost', async kind => {
       const f = deliveryFixture(); f.setBranch(kind === 'foreign branch' ? 'f'.repeat(40) : f.commit);

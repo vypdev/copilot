@@ -2502,3 +2502,152 @@ independent human review and exact authorized installation remain required.
 
 Primary contracts: [GitHub interpreter selection](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell)
 and [PowerShell quoting](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules).
+
+### Interpreter invocation and file operands
+
+IR977-R03/C27/C29 MUST bind the actual file operand selected by the supported
+interpreter. A word that the interpreter consumes as an option or subcommand
+cannot be accredited by a same-named reviewed Git file. This includes option
+forms supported by Bash/sh and Node's documented inspector invocation. The
+closed profile does not model those modes; they remain unresolved without
+executing any program. Do not treat quoting alone as an option terminator.
+
+The check MUST retain word origin. A genuine quoted Action directory or explicit
+relative file prefix disambiguates a legitimate filename, including names that
+resemble options or subcommands. Classify the operand for its actual interpreter:
+an ordinary plus-prefixed Node filename remains a file. Do not add a blanket
+filename ban or require a workspace for an independently bound Action file.
+
+Thirteen additional complete-reader controls retain 7 PASS / 6 FAIL before the
+correction and 13 PASS after, with identical assertions. Four unsafe admissions
+and two pre-existing over-refusals are covered. Five separate owned constant
+program observations establish local operand selection and preserve legitimate
+file forms. Node inspector mode is supported by primary documentation; no
+debugger session or remote attachment was executed. These observations do not
+execute the collected real producers or count toward the six platform cases.
+
+The cumulative risk-control budget becomes 505 (492 + 13); the 62 semantic
+identities and every existing coverage floor remain unchanged. For the current
+source-b0 adjudication, retain its full native review before publishing the
+combined correction. Retain all original negatives and require the final
+committed-source, package, native CI and full review gates before merge. Existing source gates on the preceding revision
+cannot discharge this newly confirmed omission. The blocked inventory view,
+configuration, locales, qualification and installation boundaries are unchanged.
+
+Traceability: file-operand selection -> IR977-R03/C27/C29 -> complete source/Git
+reader and owned local observations -> provisioning guidance. Primary contracts:
+[Bash invocation](https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html)
+and [Node24 command-line modes](https://nodejs.org/download/release/v24.20.0/docs/api/cli.html).
+
+
+### Native utility capability binding
+
+IR977-R03/C27/C29 MUST close capabilities exposed by a permitted built-in, not
+infer closure from its module name. The supported Node crypto subset consists
+of hash/HMAC, random data, timing comparison, digest/cipher/curve names, FIPS
+status, password/key derivation, prime operations and secret-key construction.
+This is a fixed source profile, not configurable installation approval. Other
+crypto exports, including native engine loading and opaque namespace escape,
+remain unresolved until separately modeled; arbitrary crypto programs are not
+accredited by this increment.
+
+The parser MUST resolve actual lexical bindings for CommonJS require and ESM
+imports, including named/default/namespace imports, static named reexports,
+awaited imports, literal member selection, simple namespace aliases and safe
+object destructuring. Every namespace alias must terminate only in a supported
+export selection. Enumeration, rest capture, export of the whole namespace,
+assignment replacement and deferred opaque consumption remain unresolved.
+Literal strings, locally shadowed objects and legitimate supported utility
+functions MUST remain admitted. No property-name blacklist may substitute for
+binding the imported capability. Existing reflective and constructor fences
+remain in force, and the parser never executes reviewed programs.
+
+The complete-reader gate precedes independent decisions:
+
+```mermaid
+flowchart LR
+  A[Committed program] --> B[Resolve imported capability and lexical aliases]
+  B --> C{Every namespace use is supported?}
+  C -->|Yes| D[Continue source bindings and independent review]
+  C -->|No| E[Inventory remains unresolved]
+```
+
+Text equivalent: inspect exact committed program bytes, resolve the utility
+import and every alias, then continue only when all uses select modeled exports.
+An unresolved use reaches the existing blocked inventory view before independent
+reviews are requested. No new UI state, setting or locale is introduced.
+
+The risk-derived increment contains 50 complete-reader controls: 24 refusals
+cover loading, import forms, namespace escape/aliasing and replacement; 26
+positive controls preserve legitimate utilities and equivalent syntax,
+lexical shadowing and inert text. Preserve the identical 50-case before/after
+assertions on the published source and correction, plus the initial 42-case
+intermediate results; do not discard failed implementations or change an
+assertion to obtain admission. This raises the cumulative risk budget to 555
+(505 + 50), with the 62 semantic identities and every coverage floor unchanged.
+Provisioning guidance, catalog evidence, actual packaged route controls and final
+native validation must match the correction before merge.
+
+A separate owned local observation used an absent private test library and
+received the native loader error. No external library or reviewed producer was
+loaded or executed. The ability to select a shared library is supported by the
+[Node24 crypto contract](https://nodejs.org/download/release/v24.20.0/docs/api/crypto.html#cryptosetengineengine-flags).
+This does not establish real producer support, runtime/dependency closure,
+Windows/Linux desktop observations, successful installation or qualification.
+Those existing acceptance obligations and the disabled production setting remain.
+
+
+### Source-b0 native review closure
+
+The complete current review covers all 16 source-bound partitions and retains
+three additional findings. IR977-R03/C29 MUST reject every unmodeled dynamic
+`runs-on` selector rather than infer an execution domain from unchanged workflow
+bytes. Literal labels, label arrays and the closed group/labels object remain
+source-bound. No expressions or unknown object fields acquire authority from an
+input declaration alone. Literal labels identify requested placement, not actual
+availability, installed interpreters, privileges or a trusted runner attestation.
+An absent selector in a source-only fixture supplies no runtime evidence; valid
+reusable-workflow callers may omit it. Actual producer/runtime acceptance remains
+separate and MUST still establish the concrete runner domain.
+
+Sixteen complete-reader controls cover seven literal/source-only positives and
+nine dynamic/malformed refusals. Retain the initial 9PASS/7FAIL result: two
+Variable-based fixtures lacked authenticated metadata and were rejected before
+the selector check. Replace only their selectors with input-based expressions to
+isolate this omission; the corrected identical pair is 7PASS/9FAIL before and
+16PASS after. Do not claim that the initial Variable fixtures demonstrated the
+new guard. Primary syntax: [GitHub runner selection](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idruns-on).
+
+IR977-R02/C06 MUST isolate each of the four independent collection caps using
+otherwise-valid, unique records. Each one-over-limit canonical document MUST
+fit within the unchanged 1MiB byte limit, and its exact-cap counterpart MUST
+parse successfully. Preserve the old C06 test passing with all four collection
+caps removed, the four corrected controls failing under that same mutation and
+all four passing after byte-exact restoration. This changes evidence, not
+resource limits or parser behavior; four controls are added to the risk budget.
+
+IR977-R02/C58 shared file delivery MUST preserve verified historical branch/PR
+effects independently of the reason a later read stops. The semantic observation
+port has three closed reasons: cancelled, drift and provider. Only a positively
+observed snapshot mismatch is drift. A failed provider read must retain the
+confirmed effect and report provider failure. Cancellation remains dominant when
+observed by the adapter. The common coordinator validates the effect and reason,
+retains them before stopping and never starts the next phase on that receipt.
+
+Ordinary batch setup keeps its existing provider/partial recovery route;
+transient read failure must not become terminal blocked drift. Completed
+publisher recovery keeps its exact durable receipt and reports the existing
+delivery failure, without rewriting the receipt or inventing a new effect.
+Ten added controls span actual shared delivery (four), actual batch/journal
+recovery (two), semantic coordinator retention (two) and completed publisher
+recovery (two). Keep the original eight failed provider assertions and both
+cancellation controls, then require all ten to pass. Existing drift, ownership,
+unknown-result, cancellation and no-replay controls remain mandatory. Controlled
+provider effects are test observations, not an installation or pilot write.
+
+The cumulative risk budget is 585 (555 + 16 + 4 + 10), retaining the 62 semantic
+identities and all coverage floors. Existing blocked/partial/provider UX and four
+locales are reused. The only contract extension is the typed historical-effect
+stop reason; no serialized journal schema, configuration, retry limit, permission
+or installation scope changes. Update provisioning/recovery guidance and catalog
+evidence together, then require final-source hooks, package, CI and full review.

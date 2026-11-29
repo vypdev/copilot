@@ -103,7 +103,8 @@ export class ApplySetupPublisherUseCase {
       }
     } catch (error) {
       if (error instanceof SetupPublisherApplyError) throw error;
-      if (error instanceof SetupInstallationObservedEffectError) throw fail(!this.ports.active() || error.reason === 'cancelled' ? 'cancelled' : 'stale');
+      if (error instanceof SetupInstallationObservedEffectError) throw fail(!this.ports.active() || error.reason === 'cancelled'
+        ? 'cancelled' : error.reason === 'drift' ? 'stale' : 'delivery');
       throw fail(!this.ports.active() ? 'cancelled' : error instanceof SetupInstallationSnapshotChanged ? 'stale' : 'delivery');
     } finally { await journal(release); }
   }

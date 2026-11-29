@@ -79,7 +79,7 @@ export class DeliverSetupInstallationUseCase implements SetupInstallationDeliver
         const observed = error.observed;
         const number = observed.effect === 'pull-request' ? observed.pullRequestNumber : undefined;
         const keys = observed.effect === 'branch' ? 'commit,effect' : 'commit,effect,pullRequestNumber';
-        if (!['branch', 'pull-request'].includes(observed.effect) || !['cancelled', 'drift'].includes(error.reason)
+        if (!['branch', 'pull-request'].includes(observed.effect) || !['cancelled', 'drift', 'provider'].includes(error.reason)
           || Object.keys(observed).sort().join(',') !== keys || typeof observed.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(observed.commit)
           || observed.commit !== state.preparedCommit || state.uncertain !== observed.effect || state.effects.includes(observed.effect)
           || observed.effect === 'pull-request' && (!state.effects.includes('branch') || !Number.isSafeInteger(number) || Number(number) <= 0

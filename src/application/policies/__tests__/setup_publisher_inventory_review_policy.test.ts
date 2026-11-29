@@ -207,16 +207,31 @@ describe('publisher inventory closed input and binding', () => {
   it('publisher-inventory-C06: rejects complete over-limit inputs rather than clipping their records', () => {
     const f = fixture();
     expect(() => parseSetupPublisherInventoryDocument(' '.repeat(1_048_577))).toThrow();
-    for (const [key, count] of [['workflows', 129], ['units', 2049], ['edges', 8193], ['inputs', 1025]] as const) {
-      const d = copy(f.document); Object.assign(d, { [key]: Array(count).fill(d.workflows[0]) });
-      expect(() => parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(d))).toThrow();
-    }
     const d = copy(f.document); d.units[0].behavior = 'x'.repeat(2048);
     expect(parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(d)).units[0].behavior).toHaveLength(2048);
     d.units[0].behavior += 'x'; expect(() => parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(d))).toThrow();
     let deep: unknown = 0; for (let i = 0; i < 17; i++) deep = [deep];
     expect(() => canonicalPublisherInventoryJson(deep)).toThrow();
   });
+  it.each([['workflows', 128], ['units', 2048], ['edges', 8192], ['inputs', 1024]] as const)(
+    'publisher-inventory-C06: review-b0 valid unique %s records isolate their collection cap', (key, maximum) => {
+      const make = (count: number) => {
+        const d = copy(fixture().document), first = { ...d.units[0], id: 'u', path: 'x', repository: 'a/b', behavior: 'b' };
+        d.units = [first]; d.edges = []; d.workflows[0].entryUnits = ['u'];
+        if (key === 'workflows') d.workflows = Array.from({ length: count }, (_, n) => ({ ...d.workflows[0],
+          path: `.github/workflows/w${String(n).padStart(4, '0')}.yml` }));
+        if (key === 'units') { d.units = Array.from({ length: count }, (_, n) => ({ ...first, id: `u${String(n).padStart(4, '0')}` }));
+          d.workflows[0].entryUnits = [d.units[0].id]; }
+        if (key === 'edges') d.edges = Array.from({ length: count }, (_, n) => ({ from: 'u', to: 'u', role: `r${String(n).padStart(4, '0')}` }));
+        if (key === 'inputs') d.inputs = Array.from({ length: count }, (_, n) => ({ id: `i${String(n).padStart(4, '0')}`,
+          workflow: d.workflows[0].path, job: '', step: 0, input: `i${String(n).padStart(4, '0')}`, origin: 'literal', sourceFingerprint: '0'.repeat(64) }));
+        return canonicalPublisherInventoryJson(d);
+      };
+      const boundary = make(maximum), over = make(maximum + 1);
+      expect(Buffer.byteLength(over)).toBeLessThanOrEqual(1_048_576);
+      expect(parseSetupPublisherInventoryDocument(boundary)[key]).toHaveLength(maximum);
+      expect(() => parseSetupPublisherInventoryDocument(over)).toThrow(SetupPublisherInventoryError);
+    });
   it('publisher-inventory-C07: rejects destination, source and contract drift despite internally matching hashes', () => {
     const f = fixture(), observed = { destination: f.document.destination, publisher: f.document.publisher, workflows: [f.file] };
     expect(() => assertSetupPublisherInventoryBindings(f.document, observed)).not.toThrow();

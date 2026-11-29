@@ -92,8 +92,8 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
   // Each case runs two durable journal traversals and real cleanup. Native
   // observations include one sync at 4,977 ms and another pending at 5,152 ms;
   // use the existing integration allowance without changing product deadlines.
-  it.each((['branch', 'pull-request'] as const).flatMap(phase => (['drift', 'cancelled'] as const).map(reason => ({ phase, reason }))))(
-    'publisher-inventory-C58: ordinary batch retains verified $phase after $reason and preserves its existing recovery policy without inventory authority', async ({ phase, reason }) => {
+  it.each((['branch', 'pull-request'] as const).flatMap(phase => (['drift', 'cancelled', 'provider'] as const).map(reason => ({ phase, reason }))))(
+    'publisher-inventory-C58: review-b0 ordinary batch retains verified $phase after $reason and preserves its existing recovery policy without inventory authority', async ({ phase, reason }) => {
       let active = true;
       const f = await recoveryFixture({ active: () => active });
       try {
@@ -104,13 +104,14 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
           if (!changed && route === selected) {
             changed = true;
             if (reason === 'cancelled') active = false;
+            else if (reason === 'provider') jest.mocked(f.read.resolve).mockRejectedValue(new SetupBatchProviderError('transient'));
             else jest.mocked(f.read.resolve).mockResolvedValue({ ...f.plan.target, baseSha: 'd'.repeat(40) });
           }
           return result;
         });
         const first = await f.execute();
         expect(changed).toBe(true);
-        expect(first).toMatchObject({ schemaVersion: 1, targets: [{ status: reason === 'drift' ? 'blocked' : 'cancelled', reason, preparedCommit: prepared,
+        expect(first).toMatchObject({ schemaVersion: 1, targets: [{ status: reason === 'drift' ? 'blocked' : reason === 'cancelled' ? 'cancelled' : 'partial', reason, preparedCommit: prepared,
           effects: ['access', 'variables', 'labels', 'issue-types', 'branch', ...(phase === 'pull-request' ? ['pull-request'] : [])],
           ...(phase === 'pull-request' ? { pullRequestNumber: 31 } : {}) }] });
         expect(await f.receipt()).toEqual(JSON.parse(JSON.stringify(first)));

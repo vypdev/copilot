@@ -303,3 +303,15 @@ it.each((['branch', 'pullRequest'] as const).flatMap(phase => (['drift', 'cancel
     if (phase === 'branch') expect(f.writer.pullRequest).not.toHaveBeenCalled();
   },
 );
+
+it.each(['branch', 'pullRequest'] as const)(
+  'publisher-inventory-C58: review-b0 completed publisher recovery reports %s provider failure without changing its receipt', async phase => {
+    const f = fixture(), existing = f.completed(['tree', 'commit', 'branch', 'pull-request']); f.retain(existing);
+    const observed = phase === 'branch' ? { effect: 'branch' as const, commit }
+      : { effect: 'pull-request' as const, commit, pullRequestNumber: 73 };
+    const error = new SetupInstallationObservedEffectError('drift', observed); Object.assign(error, { reason: 'provider' });
+    f.writer[phase].mockRejectedValue(error);
+    await expect(f.execute(existing)).rejects.toMatchObject({ reason: 'delivery', retained: existing, lastPersisted: existing });
+    expect(f.states).toEqual([]); expect(f.writes).toEqual([]); expect(f.release).toHaveBeenCalledTimes(1);
+    if (phase === 'branch') expect(f.writer.pullRequest).not.toHaveBeenCalled();
+  });

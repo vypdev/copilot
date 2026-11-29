@@ -34,7 +34,7 @@ export type SetupInstallationObservedEffect =
 /** Complete ownership was observed before the final authority/cancellation check stopped the command. */
 export class SetupInstallationObservedEffectError extends Error {
   readonly observed: SetupInstallationObservedEffect;
-  constructor(readonly reason: 'cancelled' | 'drift', observed: SetupInstallationObservedEffect) {
+  constructor(readonly reason: 'cancelled' | 'drift' | 'provider', observed: SetupInstallationObservedEffect) {
     super('Setup file delivery stopped after a verified object observation. Inspect the retained operation before resuming.');
     this.observed = Object.freeze({ ...observed });
   }
