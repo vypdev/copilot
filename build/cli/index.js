@@ -139049,6 +139049,7 @@ class SetupPublisherInventoryReviewAdapter {
     }
     async readUnits(document, token) {
         const readers = new Map(), commits = new Map(), result = new Map();
+        const inertAttributes = new Map();
         let bytes = 0;
         for (const unit of document.units) {
             const [owner, repo] = unit.repository.split('/'), coordinate = { owner, repo };
@@ -139084,11 +139085,44 @@ class SetupPublisherInventoryReviewAdapter {
             // GitHub reads workflow bytes from Git. Action/script files also need
             // the existing checkout spelling fence before they can execute. Exact
             // source collection alone never grants that filesystem authority.
-            let checkoutSafe = false;
+            let checkoutSafe;
             try {
                 checkoutSafe = (await reader.find(tree, unit.path))?.sha === unit.blob;
+                // Workflow and inline run bodies come directly from Git. Files that
+                // are materialized must also exclude unmodeled attribute transforms.
+                const materialized = !['workflow', 'reusable-workflow'].includes(unit.kind)
+                    && (unit.kind !== 'shell-program' || document.edges.some(edge => edge.to === unit.id && edge.role.startsWith('program:')));
+                const parts = unit.path.split('/');
+                for (let depth = 0; checkoutSafe && materialized && depth < parts.length; depth++) {
+                    const path = [...parts.slice(0, depth), '.gitattributes'].join('/');
+                    const attributeKey = `${unit.repositoryId}:${unit.commit}:${path}`;
+                    let inert = inertAttributes.get(attributeKey);
+                    if (inert === undefined) {
+                        // Cache failure as well: a denied/malformed metadata read is not
+                        // absence and must not be retried for each dependent source unit.
+                        inertAttributes.set(attributeKey, false);
+                        const attributes = await reader.find(tree, path);
+                        inert = attributes === null;
+                        if (attributes?.type === 'blob' && ['100644', '100755'].includes(attributes.mode) && attributes.size <= 100000) {
+                            bytes += attributes.size;
+                            if (bytes > 100000000)
+                                return unresolved();
+                            const content = await reader.text(attributes, 100000);
+                            // Only comments/ASCII whitespace are modeled here. Active
+                            // policies need a profile that binds their materialized bytes.
+                            inert = content.split('\n').every(line => /^[ \t\r]*(?:#[^\n]*)?$/u.test(line));
+                        }
+                        inertAttributes.set(attributeKey, inert);
+                    }
+                    if (!inert)
+                        checkoutSafe = false;
+                }
             }
-            catch { /* Remains unresolved for checkout execution. */ }
+            catch {
+                checkoutSafe = false; /* Remains unresolved for materialized execution. */
+            }
+            if (bytes > 100000000)
+                return unresolved();
             if (unit.kind === 'action' || unit.kind === 'composite-action') {
                 if (!/(?:^|\/)action\.ya?ml$/u.test(unit.path))
                     return unresolved();
@@ -139504,15 +139538,26 @@ class SetupPublisherInventoryReviewAdapter {
         return sourceWorkspace;
     }
     checkout(step, context, target) {
-        const values = scope(step.with), ref = values.ref;
+        // The runner projects input names to uppercase INPUT_* keys. Apply the
+        // checkout guards to those same case-insensitive names and reject aliases
+        // that would otherwise hide an enabled or conflicting option.
+        const entries = Object.entries(scope(step.with));
+        const values = Object.fromEntries(entries.map(([name, value]) => [name.toLowerCase(), value]));
+        if (Object.keys(values).length !== entries.length)
+            return unresolved();
+        const ref = values.ref;
         const repository = values.repository === undefined || values.repository === '${{ github.repository }}'
             ? `${target.owner}/${target.name}` : values.repository;
         const prefix = values.path === undefined ? '' : values.path;
         const clean = values.clean === undefined || values.clean === true
             || typeof values.clean === 'string' && ['true', 'True', 'TRUE'].includes(values.clean.trim());
+        // LFS materializes object bytes rather than the authenticated Git pointer.
+        // This finite profile does not collect or bind that additional object.
+        const lfsDisabled = values.lfs === undefined || values.lfs === false
+            || typeof values.lfs === 'string' && ['', 'false'].includes(values.lfs.trim().toLowerCase());
         if (!(0, setup_batch_github_read_adapter_1.batchSha)(ref) || typeof repository !== 'string' || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)
             || typeof prefix !== 'string' || prefix !== '' && !safePath(prefix) || prefix.includes('${{') || step.if !== undefined
-            || !clean || values['sparse-checkout'] !== undefined)
+            || !clean || !lfsDisabled || values['sparse-checkout'] !== undefined)
             return unresolved();
         context.workspace.push({ repositoryId: target.id, repository, commit: ref, prefix });
         // Registered local post actions can run after any later step fails. Every
@@ -139660,7 +139705,9 @@ class SetupPublisherInventoryReviewAdapter {
             this.assertWorkspaceFile(called.unit, context);
             if (called.unit.kind === 'node-entrypoint')
                 this.verifyNode(called, document, sources, context, active);
-            else if (!called.checkoutSafe || !path.endsWith('.json'))
+            // A Git LFS pointer is not the JSON object it may materialize into,
+            // including for remotely downloaded Action archives.
+            else if (!called.checkoutSafe || !path.endsWith('.json') || /^version\b/u.test(called.content.trimStart()))
                 return unresolved();
         }
         active.delete(program.unit.id);

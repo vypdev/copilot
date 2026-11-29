@@ -3044,3 +3044,58 @@ assertions and now verifies rejection before Variables reads. Its complete missi
 selector partner still requires both collections. Preserve the first 26-suite
 result (1,926 PASS / 1 FAIL) exposing the old unnecessary-read expectation; this
 assertion correction creates no new risk row and changes no admission oracle.
+
+
+### Materialized source: LFS and Git attribute boundaries
+
+IR977-R03/C27/C29 MUST NOT authorize a filesystem file merely because its Git
+blob and spelling match. LFS can materialize an object where Git stores a pointer;
+working-tree encoding and other attribute policies can also change prepared bytes.
+The current finite profile MUST reject enabled, dynamic or unrecognized LFS input.
+Omitted LFS remains disabled; literal false and empty/trimmed case-insensitive
+false strings remain supported. Normalize checkout input names using the runner's
+case-insensitive INPUT projection before all existing ref/repository/path/clean/
+sparse guards. Case-colliding names remain unresolved; preserve the original
+source names and values in input fingerprints. No reviewer assertion waives a guard.
+
+For materialized Action metadata, Node/data files and external shell callees,
+check every .gitattributes ancestor in the same immutable source. Exact and folded
+spelling must agree. This finite profile models only comments and ASCII whitespace;
+active policies, symlinks, denied/malformed reads or metadata beyond100,000 bytes
+remain unresolved. Cache the immutable result, including failed observations, and
+include actually read metadata in the unchanged100,000,000-byte aggregate budget.
+Never clip a policy or execute its filters. Unrelated sibling policies do not
+apply. Inline workflow/run bodies remain direct Git source rather than filesystem
+programs. LFS-pointer-like JSON data is unresolved even without an attribute file;
+it is not the materialized object, including when considering remote Action inputs.
+A future materializing profile must authenticate the actual object/transform and
+runtime boundary separately; this amendment adds no fetcher or permissive override.
+
+Two controlled compositions use real local tools with no configured remote.
+Git LFS3.7.1 retains a127-byte Git pointer when disabled and materializes a different
+18-byte cached object when enabled, while the Git blob stays unchanged. A separate
+Git encoding composition retains a15-byte UTF-8 blob, prepares14 different bytes,
+and a real Node JSON parse returns a different value. The sole parser probe is
+owned inert test code; no collected producer program is executed. These observations
+are not an actual actions/checkout run, platform observation, human review or install.
+
+| Added risk area after preserved763 rows | Rows | Cumulative |
+|---|---:|---:|
+| LFS/default/phase/ordering/data boundaries | 14 | 777 |
+| Case-insensitive checkout options and collision rejection | 6 | 783 |
+| Attribute scope, spelling, inert metadata, pointer data and bounds | 15 | 798 |
+
+The semantic floor remains63; preserve every earlier control and negative result.
+The frozen20 checkout controls retain7 PASS/13 FAIL on published ed189 and20 PASS
+after the LFS/name correction. The additional15 controls expose the incomplete
+LFS-only correction (5 PASS/10 FAIL), then all35 pass with materialization fences.
+The first20-case preparation failed TypeScript inference before any assertion ran;
+its original file/log/receipt remain preserved. Only a helper's static optional-key
+type changed before the admitted frozen before/after; runtime rows and assertions
+were unchanged. Separate real-tool compositions are not counted as extra SDK rows.
+All existing stronger coverage, package, native/full-review and operating gates remain.
+
+Primary behavior: [Git attributes](https://git-scm.com/docs/gitattributes),
+[Git LFS pointers](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md),
+[checkout LFS control](https://github.com/actions/checkout/blob/main/src/git-command-manager.ts),
+[runner input projection](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/Handler.cs).

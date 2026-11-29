@@ -3785,3 +3785,409 @@ it.each([
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(row.allowed);
   expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
 });
+
+
+function lfsCheckoutFixture(row: { flags: Readonly<Record<string, boolean | string | undefined>>; stage: string; pointer: boolean; nested: boolean; late: boolean }) {
+  const base = '1'.repeat(40);
+  const first = { ref: base, ...(row.nested ? { path: 'Folder' } : {}), ...(row.late ? {} : row.flags) };
+  const later = row.late ? { ref: base, ...row.flags } : undefined;
+  const f = orderedWorkspaceFixture({ checkouts: [first], ...(row.nested ? { localUsesPath: 'Folder/local' } : {}),
+    ...(row.stage === 'post' ? { post: true } : {}), ...(later ? { afterCheckout: later } : {}) });
+  const main = f.document.units.find(unit => unit.id === 'local-main')!;
+  const object = '{"enabled":false}\n';
+  const pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:' + hash(object) + '\nsize ' + Buffer.byteLength(object) + '\n';
+  const data = row.pointer ? pointer : object;
+  const imported = "const settings = require('./settings.json'); module.exports = settings.enabled;\n";
+  const bind = (id: string, path: string, kind: SetupPublisherInventoryUnitKind, content: string): void => {
+    let unit = f.document.units.find(unit => unit.id === id);
+    if (!unit) { unit = { ...main, id, path, kind }; f.document.units.push(unit); }
+    Object.assign(unit, { path, kind, blob: blob(content), contentSha256: hash(content) });
+    f.files.set(path, content);
+  };
+  if (row.stage === 'main') bind('local-main', 'local/main.js', 'node-entrypoint', imported);
+  else {
+    bind('local', 'local/action.yml', 'action', 'runs:\n  using: node24\n  main: main.js\n  ' + row.stage + ': ' + row.stage + '.js\n');
+    bind('local-' + row.stage, 'local/' + row.stage + '.js', 'node-entrypoint', imported);
+    if (row.stage === 'pre') f.document.edges.push({ from: 'local', to: 'local-pre', role: 'pre' });
+  }
+  bind('lfs-data', 'local/settings.json', 'data-file', data);
+  f.document.edges.push({ from: 'local-' + row.stage, to: 'lfs-data', role: 'import:1' });
+  if (row.pointer) f.files.set('.gitattributes', 'local/settings.json filter=lfs diff=lfs merge=lfs -text\n');
+  const tree = f.retain(f.files); f.commits.set(base, tree); f.document.destination.tree = f.observed.tree = tree;
+  for (const unit of f.document.units) if (unit.repositoryId === main.repositoryId && unit.commit === base) unit.tree = tree;
+  f.seal();
+  return f;
+}
+
+it.each([
+  {
+    "name": "default disabled checkout retains ordinary JSON",
+    "flags": {},
+    "allowed": true,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "literal false retains ordinary JSON",
+    "flags": {
+      "lfs": false
+    },
+    "allowed": true,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "string false retains ordinary JSON",
+    "flags": {
+      "lfs": "false"
+    },
+    "allowed": true,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "trimmed mixed false retains ordinary JSON",
+    "flags": {
+      "lfs": " fAlSe "
+    },
+    "allowed": true,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "empty input retains default disabled mode",
+    "flags": {
+      "lfs": ""
+    },
+    "allowed": true,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "enabled LFS cannot substitute main data",
+    "flags": {
+      "lfs": true
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "string true cannot substitute main data",
+    "flags": {
+      "lfs": "true"
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "trimmed mixed true cannot substitute main data",
+    "flags": {
+      "lfs": " TrUe "
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "enabled LFS cannot substitute pre data",
+    "flags": {
+      "lfs": true
+    },
+    "allowed": false,
+    "stage": "pre",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "enabled LFS cannot substitute post data",
+    "flags": {
+      "lfs": true
+    },
+    "allowed": false,
+    "stage": "post",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "nested checkout cannot substitute imported data",
+    "flags": {
+      "lfs": true
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": true,
+    "nested": true,
+    "late": false
+  },
+  {
+    "name": "same-ref later LFS cannot replace registered post data",
+    "flags": {
+      "lfs": true
+    },
+    "allowed": false,
+    "stage": "post",
+    "pointer": true,
+    "nested": false,
+    "late": true
+  },
+  {
+    "name": "same-ref later disabled checkout preserves post data",
+    "flags": {
+      "lfs": false
+    },
+    "allowed": true,
+    "stage": "post",
+    "pointer": false,
+    "nested": false,
+    "late": true
+  },
+  {
+    "name": "enabled LFS remains outside profile with ordinary data",
+    "flags": {
+      "lfs": true
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "uppercase LFS cannot bypass source guard",
+    "flags": {
+      "LFS": true
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "mixed-case Lfs cannot replace post data",
+    "flags": {
+      "LfS": true
+    },
+    "allowed": false,
+    "stage": "post",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "uppercase disabled LFS remains supported",
+    "flags": {
+      "LFS": false
+    },
+    "allowed": true,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "uppercase CLEAN cannot bypass required cleanup",
+    "flags": {
+      "CLEAN": false
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "uppercase sparse option remains unsupported",
+    "flags": {
+      "SPARSE-CHECKOUT": "local"
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": false,
+    "nested": false,
+    "late": false
+  },
+  {
+    "name": "case-colliding LFS selectors remain ambiguous",
+    "flags": {
+      "lfs": false,
+      "LFS": true
+    },
+    "allowed": false,
+    "stage": "main",
+    "pointer": true,
+    "nested": false,
+    "late": false
+  }
+] as const)('publisher-inventory-C29: review-ed189 LFS checkout, $name', async row => {
+  const f = lfsCheckoutFixture(row);
+  if (row.pointer) {
+    const unit = f.document.units.find(unit => unit.id === 'lfs-data')!;
+    expect(f.files.get(unit.path)).toMatch(/^version https:\/\/git-lfs\.github\.com\/spec\/v1\n/u);
+    expect(unit.contentSha256).toBe(hash(f.files.get(unit.path)!));
+  }
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(row.allowed);
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+
+
+function attributeMaterializationFixture(row: { attributesPath?: string; policy?: string; nestedData?: boolean; nestedProgram?: boolean;
+  remote?: boolean; inline?: boolean; pointer?: boolean; dataText?: string; deepData?: boolean; oversize?: boolean }) {
+  const base = '1'.repeat(40);
+  let f: ReturnType<typeof fixture>;
+  if (row.inline) f = fixture({ workflow: 'on: push\njobs:\n  inspect:\n    steps:\n      - run: printf reviewed\n        shell: bash\n' });
+  else if (row.remote) f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/local/meta@${base}\n`,
+    programs: [{ id: 'local', path: 'local/meta/action.yml', kind: 'action', content: 'runs:\n  using: node24\n  main: ../main.js\n' },
+      { id: 'local-main', path: 'local/main.js', kind: 'node-entrypoint', content: "const settings = require('./settings.json'); module.exports = settings.enabled;\n" },
+      { id: 'lfs-data', path: 'local/settings.json', kind: 'data-file', content: '{"enabled":true}\n' }],
+    edges: [{ from: 'workflow-ci', to: 'local', role: 'uses:inspect:1' }, { from: 'local', to: 'local-main', role: 'main' },
+      { from: 'local-main', to: 'lfs-data', role: 'import:1' }] });
+  else f = lfsCheckoutFixture({ flags: { lfs: false }, stage: 'main', pointer: false, nested: false, late: false });
+  if (!row.inline) {
+    const main = f.document.units.find(unit => unit.id === 'local-main')!, data = f.document.units.find(unit => unit.id === 'lfs-data')!;
+    const object = row.dataText ?? '{"enabled":"é"}\n';
+    const content = row.pointer ? 'version https://git-lfs.github.com/spec/v1\noid sha256:' + hash(object) + '\nsize ' + Buffer.byteLength(object) + '\n' : object;
+    const dataPath = row.nestedData ? 'local/assets/' + (row.deepData ? 'nested/' : '') + 'settings.json' : 'local/settings.json';
+    const mainPath = row.nestedProgram ? 'local/code/main.js' : 'local/main.js';
+    const relative = row.nestedProgram ? '../settings.json' : row.nestedData ? './assets/' + (row.deepData ? 'nested/' : '') + 'settings.json' : './settings.json';
+    const program = `const settings = require('${relative}'); module.exports = 'é' + settings.enabled;\n`;
+    if (data.path !== dataPath) f.files.delete(data.path);
+    if (main.path !== mainPath) f.files.delete(main.path);
+    Object.assign(data, { path: dataPath, blob: blob(content), contentSha256: hash(content) }); f.files.set(dataPath, content);
+    Object.assign(main, { path: mainPath, blob: blob(program), contentSha256: hash(program) }); f.files.set(mainPath, program);
+    if (row.nestedProgram) {
+      const manifest = 'runs:\n  using: node24\n  main: code/main.js\n', unit = f.document.units.find(unit => unit.id === 'local')!;
+      Object.assign(unit, { blob: blob(manifest), contentSha256: hash(manifest) }); f.files.set(unit.path, manifest);
+    }
+  }
+  if (row.attributesPath) f.files.set(row.attributesPath, row.oversize ? '#' + 'a'.repeat(100_000) : row.policy!);
+  const tree = f.retain(f.files); f.commits.set(base, tree); f.document.destination.tree = f.observed.tree = tree;
+  for (const unit of f.document.units) if (unit.repository === 'owner/project' && unit.commit === base) unit.tree = tree;
+  f.seal(); return f;
+}
+
+it.each([
+  {
+    "name": "root encoding policy is unmodeled",
+    "attributesPath": ".gitattributes",
+    "policy": "*.json working-tree-encoding=ISO-8859-1 -text\n",
+    "allowed": false
+  },
+  {
+    "name": "action directory encoding policy is unmodeled",
+    "attributesPath": "local/.gitattributes",
+    "policy": "*.json working-tree-encoding=ISO-8859-1 -text\n",
+    "allowed": false
+  },
+  {
+    "name": "data-only directory policy cannot be skipped",
+    "attributesPath": "local/assets/.gitattributes",
+    "policy": "*.json working-tree-encoding=ISO-8859-1 -text\n",
+    "nestedData": true,
+    "allowed": false
+  },
+  {
+    "name": "program-only directory policy cannot be skipped",
+    "attributesPath": "local/code/.gitattributes",
+    "policy": "*.js working-tree-encoding=ISO-8859-1 -text\n",
+    "nestedProgram": true,
+    "allowed": false
+  },
+  {
+    "name": "attribute filename casing cannot bypass the fence",
+    "attributesPath": ".GITATTRIBUTES",
+    "policy": "*.json filter=lfs\n",
+    "allowed": false
+  },
+  {
+    "name": "nested attribute casing cannot bypass the fence",
+    "attributesPath": "local/.GitAttributes",
+    "policy": "*.json filter=lfs\n",
+    "allowed": false
+  },
+  {
+    "name": "remote metadata materialization has the same fence",
+    "attributesPath": "local/meta/.gitattributes",
+    "policy": "*.yml working-tree-encoding=ISO-8859-1 -text\n",
+    "remote": true,
+    "allowed": false
+  },
+  {
+    "name": "remote JSON pointer is not bound object data",
+    "remote": true,
+    "pointer": true,
+    "allowed": false
+  },
+  {
+    "name": "comments-only attribute file is inert",
+    "attributesPath": ".gitattributes",
+    "policy": "# No active checkout directives\n \t\n",
+    "allowed": true
+  },
+  {
+    "name": "unrelated sibling attribute file stays supported",
+    "attributesPath": "other/.gitattributes",
+    "policy": "*.json filter=lfs\n",
+    "allowed": true
+  },
+  {
+    "name": "unrelated nested attribute file stays supported",
+    "attributesPath": "local/other/.gitattributes",
+    "policy": "*.json filter=lfs\n",
+    "allowed": true
+  },
+  {
+    "name": "inline workflow source is read directly from Git",
+    "attributesPath": ".gitattributes",
+    "policy": "*.yml working-tree-encoding=ISO-8859-1 -text\n",
+    "inline": true,
+    "allowed": true
+  },
+  {
+    "name": "inert JSON value is not a pointer",
+    "dataText": "{\"enabled\":\"version https://git-lfs.github.com/spec/v1\"}\n",
+    "allowed": true
+  },
+  {
+    "name": "data ancestor policies cannot be skipped",
+    "attributesPath": "local/assets/.gitattributes",
+    "policy": "*.json working-tree-encoding=ISO-8859-1 -text\n",
+    "nestedData": true,
+    "deepData": true,
+    "allowed": false
+  },
+  {
+    "name": "oversize attribute metadata is not clipped",
+    "attributesPath": ".gitattributes",
+    "oversize": true,
+    "allowed": false
+  }
+] as const)('publisher-inventory-C27: review-ed189 attribute materialization, $name', async row => {
+  const f = attributeMaterializationFixture(row);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(row.allowed);
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});

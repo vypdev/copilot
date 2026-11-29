@@ -323,6 +323,22 @@ Local Node cleanup actions also retain their metadata, post program and imports
 after every later checkout: cleanup may run after a subsequent step fails.
 Replacing those files blocks review even if a still later step would restore
 them; an unrelated checkout does not invalidate their source.
+The finite inventory profile supports checkout with LFS disabled. Enabled or
+unresolved LFS cannot qualify: prepared object bytes can differ from the Git
+pointer. Checkout option names use the runner's case-insensitive input rules;
+colliding names cannot hide LFS, disabled cleanup or unsupported sparse checkout.
+Materialized files also require inert attribute metadata throughout their source
+ancestors. Comments-only policies and unrelated sibling policies remain supported;
+active policies require a separately supported materialization profile. Oversized,
+ambiguous or unreadable policies remain unresolved. Inline workflow bodies still
+come directly from Git. A pointer is not approved JSON object data.
+
+For producers using these transformations, prepare a reviewed migration or a
+profile that binds their actual prepared bytes and runtime. Changing the approval
+text cannot supply that evidence. Source review does not execute filters, retrieve
+LFS objects or run the producer. Existing qualified-review and installation gates
+remain in force.
+
 Publisher review requests Variables access only when the effective execution
 metadata uses the `vars` context. Comments, display names, file/input names,
 literal text, quoted expression literals and an Action default overridden by a
