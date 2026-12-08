@@ -3380,5 +3380,11 @@ controls must still pass. Validate the original-production negative, the new
 reader controls, related complete suites, a current extracted package, the
 full repository hooks, and native CI, Commit and complete Review on the final
 source. Compare the same constructed-marker input against the old package once.
-The two CI timeout tests retain their existing assertions, with deadlines scoped
-to those tests rather than any production time or work limit.
+The two initial CI timeout tests and four later C36 timeouts retain their
+existing assertions, with 30-second deadlines scoped to those six tests rather
+than any production time or work limit. The later native CI run was canceled
+while Ubuntu runners were being updated; its four completed C36 failures each
+reached the prior 5-second Jest deadline. Its separate production dependency
+audit found `cross-spawn@7.0.6` below the newly patched `7.1.1`. The root
+override and frozen lockfile select `7.1.1`; `pnpm audit --prod
+--audit-level=high` and the package checks must pass on the final source.

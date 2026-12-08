@@ -9,6 +9,7 @@
       "source-map-js@>=1.0.0 <1.2.2": "1.2.2",
       "brace-expansion@>=2.0.0 <2.1.7": "2.1.7",
       "brace-expansion@>=5.0.0 <5.0.12": "5.0.12",
+      "cross-spawn@>=7.0.0 <7.1.1": "7.1.1",
       "@istanbuljs/load-nyc-config>js-yaml": "4.3.2",
       "@actions/artifact>@actions/github": "8.0.1",
       "@actions/artifact>@azure/storage-blob": "12.33.0"

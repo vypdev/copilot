@@ -1763,7 +1763,7 @@ it.each(['tree', 'commit', 'branch'] as const)(
       expect(f.request.mock.calls.filter(([route]) => route.startsWith('POST '))).toHaveLength(count);
       expect((await journal.load(state.operation))!.effects).toEqual(phases.slice(0, count));
     } finally { await rm(directory, { recursive: true, force: true }); }
-  });
+  }, 30_000);
 
 
 it.each([
@@ -2951,6 +2951,7 @@ it.each(['tree', 'commit', 'branch'] as const)(
       expect((await journal.load(state.operation))!.effects).toEqual(phases.slice(0, count));
     } finally { await rm(directory, { recursive: true, force: true }); }
   },
+  30_000,
 );
 it('publisher-inventory-C37: a revoked purpose decision stops the actual next reinspection without delivery', async () => {
   const f = reviewedOperation(); f.present.mockImplementation(async () => { f.setReviews([]); });
