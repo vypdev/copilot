@@ -3334,3 +3334,51 @@ Current provisioning documents the blocked-source action; catalog evidence is
 in `quality/bugbot/evidence/issue-1006/status-writer-alias-correction.json`.
 The actual target producer profile, protected human policy, genuine independent
 review and native installation remain separate operational prerequisites.
+
+### Constructed status markers and bounded writer bodies (C66)
+
+The native review of source `5a7648c` found that a writer could construct the
+status marker from string fragments. The previous raw-text marker gate then
+skipped writer analysis. Three complete-reader controls on that source admit
+such programs as non-producers. The same source's CI timed out two tests with a
+5-second Jest deadline on shared runners. These are separate implementation and
+test-scheduling defects.
+
+For every reached, source-bound Node entry or import, the infrastructure reader
+MUST inspect writer references and bounded static string values. A direct writer
+with a proven status marker conflicts with a non-producer disposition. An
+indirect writer reference or a writer body whose status cannot be proved stays
+unresolved. A writer whose body is demonstrably an ordinary static string may
+continue through the other source and review checks. Marker text in an inert
+label remains insufficient to establish a writer. Each parsed source uses the
+existing shared work budget. Inspection never executes the repository program.
+
+```mermaid
+flowchart LR
+  S[Bound Node source] --> A[Inspect writer references and static strings]
+  A --> K{Direct status writer?}
+  K -->|Yes| C[Producer conflict]
+  K -->|No| U{Writer or body unresolved?}
+  U -->|Yes| R[Keep inventory unresolved]
+  U -->|No| E[Continue source and review checks]
+```
+
+Text equivalent: inspect the bound source, reject a proven direct status writer,
+keep uncertain writers unresolved, and continue the other checks only when the
+status writer concern is excluded. No new public setting, schema, permission or
+bypass is introduced. Existing inventory observations remain historical. An
+operation requires a fresh preview and personal review of its actual source.
+Operator guidance must explain how to handle an unresolved writer body.
+
+The new minimum is **835 inventory risk rows and 66 semantic cases**. Preserve
+the existing 829 rows, add three constructed-marker forms, one unresolved
+dynamic body, one ordinary direct writer body, and one extracted-package CLI
+case. The three forms cover concatenated literals, escaped Unicode and escaped
+hex spelling. Keep the four real-file journal controls and one transaction
+fixture lifecycle control separate. The unchanged 17 C65 rows and prior package
+controls must still pass. Validate the original-production negative, the new
+reader controls, related complete suites, a current extracted package, the
+full repository hooks, and native CI, Commit and complete Review on the final
+source. Compare the same constructed-marker input against the old package once.
+The two CI timeout tests retain their existing assertions, with deadlines scoped
+to those tests rather than any production time or work limit.

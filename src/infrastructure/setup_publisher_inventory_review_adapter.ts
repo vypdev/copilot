@@ -1196,7 +1196,9 @@ export class SetupPublisherInventoryReviewAdapter {
         reached.add(id); pending.push(...document.edges.filter(e => e.from === id).map(e => e.to));
       }
       const content = [...reached].map(id => sources.get(id)!.content).join('\n');
-      const writerReference = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content) ? (/\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(content) ? 'known' : this.statusWriterReference(reached, sources, document, consumeWork)) : 'none';
+      const literalMarker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content);
+      const directWriter = literalMarker && /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(content);
+      const writerReference = directWriter ? 'known' : this.statusWriterReference(reached, sources, document, consumeWork, literalMarker);
       if (writerReference === 'possible' && workflow.disposition === 'non-producer') throw new SetupPublisherInventoryError('unresolved-closure');
       const knownWriter = writerReference === 'known';
       if (workflow.disposition === 'incompatible' || knownWriter && workflow.disposition !== 'serialized-producer') return incompatible();
@@ -1209,10 +1211,27 @@ export class SetupPublisherInventoryReviewAdapter {
   }
 
   private statusWriterReference(reached: ReadonlySet<string>, sources: ReadonlyMap<string, UnitSource>,
-    document: SetupPublisherInventoryDocument, consumeWork: ConsumeInventoryWork): 'none' | 'known' | 'possible' {
+    document: SetupPublisherInventoryDocument, consumeWork: ConsumeInventoryWork,
+    literalMarker: boolean): 'none' | 'known' | 'possible' {
     const imported = new Set(document.edges.filter((edge) => edge.role.startsWith('import:')).map((edge) => edge.to));
     const writerName = (value: unknown): boolean => value === 'createComment' || value === 'updateComment';
-    let possible = false;
+    const marker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u;
+    const staticString = (value: unknown, depth = 0): string | undefined => {
+      if (depth > 32) return undefined;
+      const node = batchObject(value);
+      if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+      if (node?.type === 'BinaryExpression' && node.operator === '+') {
+        const left = staticString(node.left, depth + 1), right = staticString(node.right, depth + 1);
+        return left === undefined || right === undefined ? undefined : left + right;
+      }
+      if (node?.type === 'TemplateLiteral' && Array.isArray(node.expressions) && node.expressions.length === 0
+        && Array.isArray(node.quasis) && node.quasis.length === 1) {
+        const quasi = batchObject(batchObject(node.quasis[0])?.value);
+        return typeof quasi?.cooked === 'string' ? quasi.cooked : undefined;
+      }
+      return undefined;
+    };
+    let possible = false, known = false, constructedMarker = false, ambiguousBody = false;
     for (const id of reached) {
       const source = sources.get(id);
       if (!source) throw new SetupPublisherInventoryError('unresolved-closure');
@@ -1224,29 +1243,40 @@ export class SetupPublisherInventoryReviewAdapter {
         program = parseJavaScript(source.content, { ecmaVersion: 'latest', sourceType: 'module', ranges: true,
           allowHashBang: true, allowReturnOutsideFunction: true });
       } catch { throw new SetupPublisherInventoryError('unresolved-closure'); }
+      let localWriter = false, bodySeen = false, unknownBody = false;
       const pending: { value: unknown; parentType: string; childKey: string }[] = [{ value: program, parentType: '', childKey: '' }];
       while (pending.length) {
         const frame = pending.pop()!; const node = batchObject(frame.value);
         if (!node || typeof node.type !== 'string') continue;
+        const value = staticString(node);
+        if (value !== undefined && marker.test(value)) constructedMarker = true;
         if (node.type === 'MemberExpression') {
           const property = batchObject(node.property);
           const name = node.computed === true ? (property?.type === 'Literal' ? property.value : undefined) : property?.name;
           if (writerName(name)) {
+            localWriter = true;
             const object = batchObject(node.object); const propertyName = batchObject(object?.property);
             const issues = (object?.type === 'Identifier' && object.name === 'issues') ||
               (object?.type === 'MemberExpression' && (object.computed === true
                 ? propertyName?.type === 'Literal' && propertyName.value === 'issues' : propertyName?.name === 'issues'));
-            if (frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues) return 'known';
+            if (frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues) known = true;
             possible = true;
           }
-          if (node.computed === true && property?.type !== 'Literal') possible = true;
+          if (node.computed === true && property?.type !== 'Literal') { possible = true; localWriter = true; }
         }
         if (node.type === 'Property' && frame.parentType === 'ObjectPattern') {
           const key = batchObject(node.key);
           const name = node.computed === true ? (key?.type === 'Literal' ? key.value : undefined)
             : key?.type === 'Identifier' ? key.name : key?.type === 'Literal' ? key.value : undefined;
-          if (writerName(name)) possible = true;
-          if (node.computed === true && key?.type !== 'Literal') possible = true;
+          if (writerName(name)) { possible = true; localWriter = true; }
+          if (node.computed === true && key?.type !== 'Literal') { possible = true; localWriter = true; }
+        }
+        if (node.type === 'Property' && frame.parentType !== 'ObjectPattern') {
+          const key = batchObject(node.key);
+          if (key?.name === 'body' || key?.value === 'body') {
+            bodySeen = true;
+            if (staticString(node.value) === undefined) unknownBody = true;
+          }
         }
         for (const [key, value] of Object.entries(node)) {
           if (Array.isArray(value)) {
@@ -1254,8 +1284,10 @@ export class SetupPublisherInventoryReviewAdapter {
           } else if (value && typeof value === 'object') pending.push({ value, parentType: node.type, childKey: key });
         }
       }
+      if (localWriter && (!bodySeen || unknownBody)) ambiguousBody = true;
     }
-    return possible ? 'possible' : 'none';
+    if (literalMarker || constructedMarker) return known ? 'known' : possible ? 'possible' : 'none';
+    return possible && ambiguousBody ? 'possible' : 'none';
   }
 
 

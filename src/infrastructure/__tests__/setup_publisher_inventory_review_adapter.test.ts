@@ -3016,7 +3016,7 @@ it('publisher-inventory-recovery-C02: a failed save preserves the observed PR se
     expect(durable!.pullRequestNumber).toBeUndefined();
     expect(f.request.mock.calls.filter(([route]) => route.startsWith('POST '))).toHaveLength(4);
   } finally { await rm(directory, { recursive: true, force: true }); }
-});
+}, 30_000);
 it('publisher-inventory-C42: a valid old journal cannot manufacture a current inventory review during actual resume', async () => {
   const f = fixture(), operationId = '11111111-1111-4111-8111-111111111111';
   const directory = await mkdtemp(join(tmpdir(), 'publisher-inventory-old-journal-'));
@@ -4448,5 +4448,33 @@ describe('publisher-inventory-C65: source-bound status-writer references', () =>
       await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
     }
     expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+  });
+});
+
+describe('publisher-inventory-C66: constructed status markers', () => {
+  it.each([
+    ["'COPILOT_' + 'BUGBOT_STATUS_CARD'", 'incompatible-producer'],
+    ["'\\u0043OPILOT_BUGBOT_STATUS_CARD'", 'incompatible-producer'],
+    ["'\\x43OPILOT_BUGBOT_STATUS_CARD'", 'incompatible-producer'],
+  ])('rejects a non-producer whose writer uses %s', async (body, reason) => {
+    const f = nodeAction(`const api = require('./helper.js'); api.issues.createComment({ body: ${body} });`, c65StatusWriterHelper);
+    f.document.workflows[0].disposition = 'non-producer';
+    f.seal();
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason });
+    expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+  });
+
+  it('keeps an unproved dynamic writer body unresolved', async () => {
+    const f = nodeAction("const api = require('./helper.js'); api.issues.createComment({ body: process.env.BODY });", c65StatusWriterHelper);
+    f.document.workflows[0].disposition = 'non-producer';
+    f.seal();
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  });
+
+  it('admits a proven ordinary comment body', async () => {
+    const f = nodeAction("const api = require('./helper.js'); api.issues.createComment({ body: 'ordinary fixture comment' });", c65StatusWriterHelper);
+    f.document.workflows[0].disposition = 'non-producer';
+    f.seal();
+    await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
   });
 });

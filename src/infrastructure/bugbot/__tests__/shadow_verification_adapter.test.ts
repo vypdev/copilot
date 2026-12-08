@@ -275,7 +275,7 @@ describe('pinned Bugbot verifier adapter', () => {
                 status: 'verdict', verdict: 'inconclusive', investigation: { closureRepairs: 1 },
             });
             expect(turn).toBe(2);
-        },
+        }, 30_000,
     );
 
     it('fails closed when the installed checkout loses its Git metadata before a provider turn', async () => {

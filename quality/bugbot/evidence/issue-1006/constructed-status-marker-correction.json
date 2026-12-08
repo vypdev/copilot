@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "state": "LOCAL_C66_READER_AND_314_CURRENT_PACKAGE_CONTROLS_PASS_NATIVE_PENDING",
+  "sourceParent": "5a7648c343942323d5f72b8eb18e71a01cd1e050",
+  "publishedNativeNegative": {
+    "ciPassedSuites": 972,
+    "ciFailedSuites": 2,
+    "ciPassedTests": 21100,
+    "ciFailedTests": 2,
+    "reviewPartsCompleted": 24,
+    "newFindingComment": 4732690562,
+    "allSevenOriginalsRetained": true
+  },
+  "causalOriginalReaderProbe": {
+    "canonicalRejected": true,
+    "constructedFormsAccepted": 3,
+    "programsExecuted": 0,
+    "providerWrites": 0
+  },
+  "correctedReader": {
+    "newControls": 5,
+    "relatedSuites": 2,
+    "passed": 878,
+    "failed": 0,
+    "priorC65RowsPreserved": 17
+  },
+  "testScheduling": {
+    "affectedTests": 2,
+    "assertionsPreserved": true,
+    "scopedDeadlineMs": 30000,
+    "productionLimitChanged": false
+  },
+  "budget": {
+    "priorRiskRows": 829,
+    "newReaderRows": 5,
+    "newPackageRowsRequired": 1,
+    "cumulativeRiskRows": 835,
+    "semanticCases": 66
+  },
+  "oldPackageCounterfactual": {
+    "sameProposalAndRoutesAsCurrent": true,
+    "proposalSha256": "fe067f088083e61916dc3a4d848bc960b7974bfe1a11cb403fda3289acb7b561",
+    "routesSha256": "ce6af232b049a2854d73e2106e976600ef0756871f4b71788068487f6a9257db",
+    "cliSha256": "cc261954422a300b038529fd17e2eb015f1496170238ffb2a8d69ac8f361393b",
+    "accepted": true,
+    "providerWrites": 0
+  },
+  "currentPackage": {
+    "packageSha256": "46bf5c73dc6bc0c01dc1847093f87ded6072094bda29c2d325e9ce94f24a7026",
+    "cliSha256": "73cb61d43b3ba2e6444ec0b4646990ed1ba6094aba2f05805d2da513dda19637",
+    "files": 104,
+    "scenarios": 314,
+    "constructedMarkerRejected": true,
+    "providerWrites": 0,
+    "localEffectAttempts": 0,
+    "nativeInstallation": false,
+    "buildAndPackageValidatorsPassed": true,
+    "smokePassedWithLocalhostAccess": true
+  },
+  "fullLocalJest": "INCOMPLETE_LOCAL_INSTALL_WAIT_NATIVE_CI_REQUIRED",
+  "normalCommitHooks": "PENDING",
+  "nativeFinalSource": "PENDING",
+  "publisherInstalled": false,
+  "productionVerificationMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "qualifiedProfiles": [],
+  "at": "2026-12-08T21:44:17.747539+00:00"
+}
