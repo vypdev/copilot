@@ -1204,6 +1204,11 @@ export class SetupPublisherInventoryReviewAdapter {
         && ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
           'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'].includes(String(concurrency?.group));
     };
+    const reservedLane = (value: unknown): boolean => {
+      const concurrency = batchObject(value);
+      return ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
+        'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'].includes(String(concurrency?.group));
+    };
     const metadata = (id: string, inheritedLane: boolean, active: ReadonlySet<string>): void => {
       if (active.has(id) || active.size >= 16) return incompatible();
       const current = sources.get(id); if (!current) return incompatible();
@@ -1229,11 +1234,23 @@ export class SetupPublisherInventoryReviewAdapter {
         consumeWork();
         reached.add(id); pending.push(...document.edges.filter(e => e.from === id).map(e => e.to));
       }
+      // An auxiliary workflow can cancel the publisher even when it contains
+      // no status writer. Inspect every reached workflow's shared lane.
+      for (const id of reached) {
+        const source = sources.get(id);
+        if (source?.unit.kind !== 'workflow' && source?.unit.kind !== 'reusable-workflow') continue;
+        consumeWork(source.content);
+        const value = this.yaml(source.content);
+        if (reservedLane(value.concurrency) && !preserving(value.concurrency)) return incompatible();
+        for (const raw of Object.values(scope(value.jobs))) {
+          const concurrency = scope(raw).concurrency;
+          if (reservedLane(concurrency) && !preserving(concurrency)) return incompatible();
+        }
+      }
       const content = [...reached].map(id => sources.get(id)!.content).join('\n');
       const literalMarker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content);
-      const directWriter = literalMarker && [...reached].some(id => /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(sources.get(id)!.content));
       const writerReference = this.statusWriterReference(reached, sources, document, consumeWork, literalMarker);
-      const writerKind = directWriter ? 'known' : writerReference.kind;
+      const writerKind = writerReference.kind;
       if (writerKind === 'possible' && workflow.disposition === 'non-producer') throw new SetupPublisherInventoryError('unresolved-closure');
       const knownWriter = writerKind === 'known';
       if (workflow.disposition === 'incompatible' || knownWriter && workflow.disposition !== 'serialized-producer') return incompatible();
@@ -1247,8 +1264,6 @@ export class SetupPublisherInventoryReviewAdapter {
           && unit.contentSha256 === document.publisher.actionBundleSha256;
       };
       if (writerKind !== 'none' && writerReference.writerUnits.some(id => !trustedWriter(id))) return incompatible();
-      if (directWriter && [...reached].some(id => /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(sources.get(id)!.content)
-        && !trustedWriter(id))) return incompatible();
       // The independent review identifies semantic writer paths. Observable
       // serialization must also hold; a claimed compatible label cannot waive
       // missing queue preservation or cancel an older publication.
@@ -1297,17 +1312,42 @@ export class SetupPublisherInventoryReviewAdapter {
         if (!node || typeof node.type !== 'string') continue;
         const value = staticString(node);
         if (value !== undefined && marker.test(value)) constructedMarker = true;
+        if (node.type === 'CallExpression') {
+          const callee = batchObject(node.callee);
+          if (callee?.type === 'MemberExpression') {
+            const property = batchObject(callee.property);
+            const name = callee.computed === true ? (property?.type === 'Literal' ? property.value : undefined) : property?.name;
+            const object = batchObject(callee.object), propertyName = batchObject(object?.property);
+            const issues = (object?.type === 'Identifier' && object.name === 'issues') ||
+              (object?.type === 'MemberExpression' && (object.computed === true
+                ? propertyName?.type === 'Literal' && propertyName.value === 'issues' : propertyName?.name === 'issues'));
+            if (writerName(name) && issues) {
+              const argumentsList = Array.isArray(node.arguments) ? node.arguments : [];
+              const argument = batchObject(argumentsList[0]);
+              const body = argument?.type === 'ObjectExpression' && Array.isArray(argument.properties)
+                ? argument.properties.find((raw: unknown) => {
+                  const key = batchObject(batchObject(raw)?.key);
+                  return key?.name === 'body' || key?.value === 'body';
+                }) : undefined;
+              const staticBody = staticString(batchObject(body)?.value);
+              if (staticBody === undefined) { possible = true; localWriter = true; ambiguousBody = true; }
+              else if (marker.test(staticBody)) { known = true; localWriter = true; }
+            }
+          }
+        }
         if (node.type === 'MemberExpression') {
           const property = batchObject(node.property);
           const name = node.computed === true ? (property?.type === 'Literal' ? property.value : undefined) : property?.name;
           if (writerName(name)) {
-            localWriter = true;
             const object = batchObject(node.object); const propertyName = batchObject(object?.property);
             const issues = (object?.type === 'Identifier' && object.name === 'issues') ||
               (object?.type === 'MemberExpression' && (object.computed === true
                 ? propertyName?.type === 'Literal' && propertyName.value === 'issues' : propertyName?.name === 'issues'));
-            if (frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues) known = true;
-            possible = true;
+            // Direct calls are classified from their own body above. An
+            // extracted method or indirect invocation remains unresolved.
+            if (!(frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues)) {
+              possible = true; localWriter = true;
+            }
           }
           if (node.computed === true && property?.type !== 'Literal') { possible = true; localWriter = true; }
         }
@@ -1334,7 +1374,7 @@ export class SetupPublisherInventoryReviewAdapter {
       if (localWriter) writerUnits.add(id);
       if (localWriter && (!bodySeen || unknownBody)) ambiguousBody = true;
     }
-    const kind = literalMarker || constructedMarker ? known ? 'known' : possible ? 'possible' : 'none'
+    const kind = known ? 'known' : literalMarker || constructedMarker ? possible ? 'possible' : 'none'
       : possible && ambiguousBody ? 'possible' : 'none';
     return { kind, writerUnits: [...writerUnits] };
   }

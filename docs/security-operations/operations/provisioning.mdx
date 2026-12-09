@@ -171,7 +171,7 @@ and one trailing LF. The exact profile preserves Unicode without normalization,
 uses unsigned UTF-16 comparisons (not locale/code-point order), literal UTF-8
 except required JSON escapes, safe decimal integers and deterministic index-key
 ordering in generic fingerprints. See the
-[full byte profile](https://github.com/vypdev/copilot/blob/develop/specs/organization-configuration-reuse-and-batch-setup.md#canonical-review-document-and-fingerprint-bytes)
+[full byte profile](https://github.com/vypdev/copilot/blob/4205a2a8c3d9f0de1440bab7bb373465aa3a2bbe/specs/organization-configuration-reuse-and-batch-setup.md#canonical-review-document-and-fingerprint-bytes)
 and its independent golden vectors. Extra fields, repaired Unicode and
 noncanonical bytes are rejected.
 Limits are 1MiB, 128 workflows, 2,048 units, 8,192 edges, 1,024 inputs, nesting
@@ -413,6 +413,10 @@ concurrency lane does not make another program that publisher. A case-folded
 alternate Action manifest also blocks source review. A producer migration needs
 a separate reviewed change preserving candidate Action regression coverage. This review mechanism
 does not itself prove the real repository inventory compatible.
+Every inventoried workflow and reachable reusable job that claims the reserved
+publisher lane must preserve queued and running publications, including workflows
+classified as non-producers. A conflicting cancellation or queue policy blocks
+the inventory review before personal approval.
 
 Before each Git effect and recovery, Setup rechecks the live target, relevant
 source/input facts, review and reviewer permissions. Drift invalidates the old
@@ -582,7 +586,7 @@ that attestation and current permission/source facts; it does not prove a person
 from account type. This preparing automation cannot supply the operational human
 decision. An older v1 approval needs a fresh genuine personal attestation, and
 separate exact installation authorization is still required. The current
-[authority amendment](https://github.com/vypdev/copilot/blob/develop/specs/publisher-inventory-review-authority-v2.md)
+[authority amendment](https://github.com/vypdev/copilot/blob/4205a2a8c3d9f0de1440bab7bb373465aa3a2bbe/specs/publisher-inventory-review-authority-v2.md)
 controls the human-policy and eight-field v2 requirements; the Action-selected
 companion's six-field v1 paragraph is historical. All other source and installation
 gates remain. Policy origin and bytes enter the exact approval digest: changing
@@ -611,3 +615,5 @@ When a comment writer's body cannot be established from the bound source, the
 inventory stays unresolved. Inspect the exact program and its inputs, then
 prepare a producer migration or a fresh independent review as appropriate. A
 literal ordinary comment body may continue through the remaining checks.
+An unrelated marker in the same bound source does not turn a proven ordinary
+static comment body into a status writer.

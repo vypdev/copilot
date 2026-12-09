@@ -1647,6 +1647,21 @@ it.each([
 });
 
 const sharedLane = { group: 'copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}', queue: 'max', 'cancel-in-progress': false };
+it.each([
+  { scope: 'workflow', cancel: true, queue: 'max', reject: true },
+  { scope: 'job', cancel: true, queue: 'max', reject: true },
+  { scope: 'workflow', cancel: false, queue: 'single', reject: true },
+  { scope: 'job', cancel: false, queue: 'max', reject: false },
+] as const)('publisher-inventory-C34: non-producer $scope reserved lane cannot cancel publisher, $cancel/$queue', async row => {
+  const policy = { ...sharedLane, queue: row.queue, 'cancel-in-progress': row.cancel };
+  const workflow = 'on: pull_request\n' + (row.scope === 'workflow' ? `concurrency: ${JSON.stringify(policy)}\n` : '')
+    + 'jobs:\n  inspect:\n' + (row.scope === 'job' ? `    concurrency: ${JSON.stringify(policy)}\n` : '')
+    + '    steps:\n      - run: printf reviewed\n';
+  const f = fixture({ workflow }); f.document.workflows[0].disposition = 'non-producer'; f.seal();
+  if (row.reject) await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'incompatible-producer' });
+  else await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
 it.each(['workflow', 'job'] as const)('publisher-inventory-C34: a shared %s lane preserves the documented cancellation default', async scope => {
   const policy = { group: sharedLane.group, queue: sharedLane.queue };
   const workflow = 'on: pull_request\n' + (scope === 'workflow' ? `concurrency: ${JSON.stringify(policy)}\n` : '')
@@ -4578,5 +4593,12 @@ describe('publisher-inventory-C66: constructed status markers', () => {
     f.document.workflows[0].disposition = 'non-producer';
     f.seal();
     await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  });
+
+  it('does not classify an inert marker beside an ordinary static comment as a status writer', async () => {
+    const f = nodeAction("const api = require('./helper.js'); const label = 'COPILOT_BUGBOT_STATUS_CARD'; api.issues.createComment({ body: 'ordinary fixture comment' }); void label;", c65StatusWriterHelper);
+    f.document.workflows[0].disposition = 'non-producer'; f.seal();
+    await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+    expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
   });
 });

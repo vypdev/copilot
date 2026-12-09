@@ -3435,3 +3435,27 @@ Preserve the existing malformed-default and alternate-manifest controls and the
 specification validation, packaged controls and final native checks remain
 required. No new public setting, schema, permission, runner change, source
 execution or model call is introduced.
+
+### Reserved-lane conflicts and correlated comment bodies
+
+The final native review found two further source-bound classification gaps.
+Every inventoried workflow and reachable reusable workflow/job MUST preserve
+the reserved publisher lane whenever it declares that lane, regardless of its
+producer disposition. A declaration using that lane with cancellation enabled
+or without the preserving maximum queue is incompatible before personal review;
+an unrelated lane remains subject to its existing disposition-specific rules.
+This closes the case where a nominal non-producer could cancel a publisher run.
+
+For a direct `issues.createComment` or `issues.updateComment` call, the reader
+MUST classify the actual call body's bounded static value. A proven status body
+is a writer conflict; an unknown body remains unresolved; a proven ordinary
+static body may continue even if an inert status marker occurs elsewhere in the
+same source. Indirect references retain the existing conservative C65 rule.
+Inspection neither executes the source nor grants authority from a label.
+
+Add four complete-reader reserved-lane controls covering workflow and job
+cancellation, an insufficient workflow queue, and a preserving job lane, plus
+one inert-marker/ordinary-body control. The cumulative inventory minimum is
+**840 risk rows and 66 semantic cases**. Preserve all prior controls, the
+extracted-package run and the final-source native gates. No new setting,
+schema, permission or operational installation is introduced.
