@@ -1245,12 +1245,14 @@ export class SetupPublisherInventoryReviewAdapter {
       const current = sources.get(id); if (!current) return incompatible();
       consumeWork(current.content);
       const value = this.yaml(current.content), jobs = scope(value.jobs), next = new Set([...active, id]);
+      const hasSiblingJobs = Object.keys(jobs).length > 1;
       if (value.concurrency !== undefined && !preserving(value.concurrency)) return incompatible();
       const workflowLane = inheritedLane || lane(value.concurrency);
       for (const [name, raw] of Object.entries(jobs)) {
         const job = scope(raw);
         if (job.concurrency !== undefined && !preserving(job.concurrency)) return incompatible();
-        const jobLane = workflowLane || lane(job.concurrency);
+        // Workflow concurrency orders runs, not sibling jobs inside one run.
+        const jobLane = hasSiblingJobs ? lane(job.concurrency) : workflowLane || lane(job.concurrency);
         if (typeof job.uses === 'string') {
           const edges = document.edges.filter(edge => edge.from === id && edge.role === `uses:${name}`);
           if (edges.length !== 1) return incompatible();
@@ -1350,15 +1352,25 @@ export class SetupPublisherInventoryReviewAdapter {
         program = parseJavaScript(source.content, { ecmaVersion: 'latest', sourceType: 'module', ranges: true,
           allowHashBang: true, allowReturnOutsideFunction: true });
       } catch { throw new SetupPublisherInventoryError('unresolved-closure'); }
-      let localWriter = false, bodySeen = false, unknownBody = false;
-      const pending: { value: unknown; parentType: string; childKey: string }[] = [{ value: program, parentType: '', childKey: '' }];
+      let localWriter = false;
+      const aliases = new Set<string>();
+      const calls: { name: string; body: string | undefined }[] = [];
+      const uses: { name: string; parentType: string; childKey: string; parent?: Data }[] = [];
+      const pending: { value: unknown; parentType: string; childKey: string; parent?: Data }[] =
+        [{ value: program, parentType: '', childKey: '' }];
       while (pending.length) {
         const frame = pending.pop()!; const node = batchObject(frame.value);
         if (!node || typeof node.type !== 'string') continue;
         const value = staticString(node);
         if (value !== undefined && marker.test(value)) constructedMarker = true;
+        if (node.type === 'Identifier' && typeof node.name === 'string') {
+          uses.push({ name: node.name, parentType: frame.parentType, childKey: frame.childKey, parent: frame.parent });
+        }
         if (node.type === 'CallExpression') {
           const callee = batchObject(node.callee);
+          if (callee?.type === 'Identifier' && typeof callee.name === 'string') {
+            calls.push({ name: callee.name, body: effectiveBody(batchObject(Array.isArray(node.arguments) ? node.arguments[0] : undefined)) });
+          }
           if (callee?.type === 'MemberExpression') {
             const property = batchObject(callee.property);
             const name = callee.computed === true ? (property?.type === 'Literal' ? property.value : undefined) : property?.name;
@@ -1389,32 +1401,45 @@ export class SetupPublisherInventoryReviewAdapter {
             // extracted method or indirect invocation remains unresolved.
             if (!(frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues)) {
               possible = true; localWriter = true;
+              const binding = frame.parentType === 'VariableDeclarator' && frame.childKey === 'init'
+                ? batchObject(frame.parent?.id) : undefined;
+              if (binding?.type === 'Identifier' && typeof binding.name === 'string') aliases.add(binding.name);
+              else ambiguousBody = true;
             }
           }
-          if (node.computed === true && property?.type !== 'Literal') { possible = true; localWriter = true; }
+          if (node.computed === true && property?.type !== 'Literal') {
+            possible = true; localWriter = true; ambiguousBody = true;
+          }
         }
         if (node.type === 'Property' && frame.parentType === 'ObjectPattern') {
           const key = batchObject(node.key);
           const name = node.computed === true ? (key?.type === 'Literal' ? key.value : undefined)
             : key?.type === 'Identifier' ? key.name : key?.type === 'Literal' ? key.value : undefined;
-          if (writerName(name)) { possible = true; localWriter = true; }
-          if (node.computed === true && key?.type !== 'Literal') { possible = true; localWriter = true; }
-        }
-        if (node.type === 'Property' && frame.parentType !== 'ObjectPattern') {
-          const key = batchObject(node.key);
-          if (key?.name === 'body' || key?.value === 'body') {
-            bodySeen = true;
-            if (staticString(node.value) === undefined) unknownBody = true;
+          if (writerName(name)) {
+            possible = true; localWriter = true;
+            const binding = batchObject(node.value);
+            if (binding?.type === 'Identifier' && typeof binding.name === 'string') aliases.add(binding.name);
+            else ambiguousBody = true;
+          }
+          if (node.computed === true && key?.type !== 'Literal') {
+            possible = true; localWriter = true; ambiguousBody = true;
           }
         }
         for (const [key, value] of Object.entries(node)) {
           if (Array.isArray(value)) {
-            for (const child of value) pending.push({ value: child, parentType: node.type, childKey: key });
-          } else if (value && typeof value === 'object') pending.push({ value, parentType: node.type, childKey: key });
+            for (const child of value) pending.push({ value: child, parentType: node.type, childKey: key, parent: node });
+          } else if (value && typeof value === 'object') pending.push({ value, parentType: node.type, childKey: key, parent: node });
         }
       }
       if (localWriter) writerUnits.add(id);
-      if (localWriter && (!bodySeen || unknownBody)) ambiguousBody = true;
+      for (const alias of aliases) {
+        if (calls.some(call => call.name === alias && call.body === undefined)) ambiguousBody = true;
+        if (uses.some(use => use.name === alias
+          && !(use.parentType === 'VariableDeclarator' && use.childKey === 'id')
+          && !(use.parentType === 'CallExpression' && use.childKey === 'callee')
+          && !(use.parentType === 'MemberExpression' && use.childKey === 'property' && use.parent?.computed !== true)
+          && !(use.parentType === 'Property' && use.childKey === 'key' && use.parent?.computed !== true))) ambiguousBody = true;
+      }
     }
     const kind = known ? 'known' : literalMarker || constructedMarker ? possible ? 'possible' : 'none'
       : possible && ambiguousBody ? 'possible' : 'none';

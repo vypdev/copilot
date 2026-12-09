@@ -292,11 +292,17 @@ function nodeAction(main: string, helper?: string, concurrency = '') {
       ...(helper === undefined ? [] : [{ from: 'main', to: 'helper', role: 'import:1' }])] });
 }
 
-function trustedPublisherWriter(concurrency: string) {
+function trustedPublisherWriter(concurrency: string, jobs: readonly boolean[] = [false]) {
   const bundle = 'client.issues.updateComment({body: "<!-- copilot:bugbot-status -->"});\n';
   const commit = setupPublisherFixture().proposal.source.commit;
-  const f = fixture({ workflow: `on: push\n${concurrency}jobs:\n  inspect:\n    steps:\n      - uses: vypdev/copilot@${commit}\n`, sourceBundle: bundle, programs: [],
-    edges: [{ from: 'workflow-ci', to: 'publisher-action', role: 'uses:inspect:1' },
+  const names = jobs.map((_, index) => index === 0 ? 'inspect' : `sibling-${index}`);
+  const jobPolicy = { group: 'copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
+    queue: 'max', 'cancel-in-progress': false };
+  const workflow = `on: push\n${concurrency}jobs:\n` + names.map((name, index) => `  ${name}:\n`
+    + (jobs[index] ? `    concurrency: ${JSON.stringify(jobPolicy)}\n` : '')
+    + `    steps:\n      - uses: vypdev/copilot@${commit}\n`).join('');
+  const f = fixture({ workflow, sourceBundle: bundle, programs: [],
+    edges: [...names.map(name => ({ from: 'workflow-ci', to: 'publisher-action', role: `uses:${name}:1` })),
       { from: 'publisher-action', to: 'publisher-main', role: 'main' }] });
   for (const [id, path, kind] of [['publisher-action', 'action.yml', 'action'],
     ['publisher-main', 'build/github_action/index.js', 'node-entrypoint']] as const) {
@@ -3011,6 +3017,17 @@ it('publisher-inventory-C34: source-complete reviewed writing code requires the 
     await expect(invalid.inspect()).rejects.toMatchObject({ reason: 'incompatible-producer' });
   }
 });
+it.each([
+  { name: 'workflow lane does not serialize sibling writer jobs', root: true, jobs: [false, false], allowed: false },
+  { name: 'one job lane does not serialize its sibling writer', root: true, jobs: [true, false], allowed: false },
+  { name: 'both writer jobs share a preserving job lane', root: false, jobs: [true, true], allowed: true },
+])('publisher-inventory-C34: $name', async row => {
+  const root = row.root ? 'concurrency:\n  group: copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}\n  queue: max\n  cancel-in-progress: false\n' : '';
+  const f = trustedPublisherWriter(root, row.jobs);
+  if (row.allowed) await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  else await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'incompatible-producer' });
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
 it('publisher-inventory-C35: drift during actual preview invalidates operation approval before delivery', async () => {
   const f = reviewedOperation(); f.present.mockImplementation(async () => {
     f.observed.target.baseSha = '8'.repeat(40); f.commits.set(f.observed.target.baseSha, f.observed.tree);
@@ -4371,13 +4388,13 @@ it.each([
 
 
 /** Small immutable source DAG; repeated invocation routes are intentionally distinct. */
-function expandedReusableFixture(levels: number, branching = 3) {
+function expandedReusableFixture(levels: number, branching = 3, withJobLane = false) {
   const commit = 'a'.repeat(40), path = (level: number) => `.github/workflows/expanded-${level}.yml`;
   const metadata = (level: number) => JSON.stringify({ name: `expanded-source-${level}`,
     on: level === 0 ? 'push' : { workflow_call: {} },
     jobs: level === levels ? { terminal: { 'runs-on': 'ubuntu-latest', steps: [] } }
       : Object.fromEntries(Array.from({ length: branching }, (_, index) => [`call_${index}`,
-        { uses: `owner/reuse/${path(level + 1)}@${commit}` }])) }) + '\n';
+        { uses: `owner/reuse/${path(level + 1)}@${commit}`, ...(withJobLane ? { concurrency: sharedLane } : {}) }])) }) + '\n';
   const programs = Array.from({ length: levels }, (_, index) => ({ id: `expanded-${index + 1}`,
     path: path(index + 1), kind: 'reusable-workflow' as const, content: metadata(index + 1) }));
   const edges = Array.from({ length: levels }, (_, level) => Array.from({ length: branching }, (_, index) => ({
@@ -4490,7 +4507,7 @@ it.each(['node', 'shell'] as const)(
     expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
   });
 it('publisher-inventory-C64: source closure and serialized-producer analysis share one inspection budget', async () => {
-  const f = expandedReusableFixture(6), value = JSON.parse(f.files.get(workflowPath)!);
+  const f = expandedReusableFixture(6, 3, true), value = JSON.parse(f.files.get(workflowPath)!);
   value.concurrency = sharedLane; f.files.set(workflowPath, JSON.stringify(value));
   f.document.workflows[0].disposition = 'serialized-producer'; refreshExpandedDestination(f);
   await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
@@ -4623,6 +4640,17 @@ describe('publisher-inventory-C65: source-bound status-writer references', () =>
       await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
     }
     expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+  });
+  it.each([
+    { serialized: false, reason: 'unresolved-closure' },
+    { serialized: true, reason: 'incompatible-producer' },
+  ])('an unrelated static body cannot settle an opaque extracted writer, serialized=$serialized', async row => {
+    const main = "const api = require('./helper.js'); const send = api.issues.updateComment;"
+      + " const metadata = { body: 'ordinary' }; function dispatch(request) { send(request); } dispatch(metadata);";
+    const f = nodeAction(main, c65StatusWriterHelper, row.serialized ? c65PreservingLane : '');
+    f.document.workflows[0].disposition = row.serialized ? 'serialized-producer' : 'non-producer'; f.seal();
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason: row.reason });
+    expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
   });
 });
 

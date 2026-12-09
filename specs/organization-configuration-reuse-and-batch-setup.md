@@ -3524,3 +3524,33 @@ controls raise the current minimum to **864 inventory risk rows and 66 semantic
 cases**. The previously added review-only comparison and human-policy controls
 continue to require the same `unresolved-closure` result when that budget is
 exhausted in their respective phases.
+
+### Indirect writers and sibling-job serialization
+
+An extracted Node comment method with an indirect invocation MUST retain its
+own body uncertainty. A static `body` property elsewhere in the source MUST
+NOT settle an opaque argument to that method. A simple alias invoked only with
+proved ordinary static bodies may remain non-producing; opaque calls or alias
+escapes remain possible writers. A serialized-producer claim cannot authorize
+such a possible writer outside the exact reviewed publisher bundle.
+
+Workflow-level concurrency orders workflow runs, not sibling jobs within one
+run. For a serialized-producer workflow or reachable reusable workflow with
+more than one job, every job MUST declare its own proved preserving reserved
+publisher lane. A single-job workflow may inherit its preserving workflow or
+caller lane. An unprotected sibling cannot inherit authority from a root lane,
+including when both jobs reach the same trusted publisher unit in the review
+graph. This deliberately rejects multi-job producer workflows with an
+unprotected non-writer sibling rather than assuming it cannot invoke a writer
+through an unmodeled path.
+
+Add two complete-reader alias controls for an opaque indirect call with an
+unrelated static body under non-producer and serialized-producer claims. Add
+three complete-reader two-job controls: root-only lane rejection, rejection
+when only one job has a lane, and acceptance when both writer jobs have the
+same preserving job lane. The cumulative minimum becomes **869 inventory risk
+rows and 66 semantic cases**. Preserve all earlier controls, package/native
+checks, fixed limits and separate installation authorization. The existing
+C64 source-plus-producer budget control must give every branching reusable job
+a preserving lane so it still proves work exhaustion, not an earlier lane
+rejection.

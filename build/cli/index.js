@@ -139873,6 +139873,7 @@ class SetupPublisherInventoryReviewAdapter {
                 return incompatible();
             consumeWork(current.content);
             const value = this.yaml(current.content), jobs = scope(value.jobs), next = new Set([...active, id]);
+            const hasSiblingJobs = Object.keys(jobs).length > 1;
             if (value.concurrency !== undefined && !preserving(value.concurrency))
                 return incompatible();
             const workflowLane = inheritedLane || lane(value.concurrency);
@@ -139880,7 +139881,8 @@ class SetupPublisherInventoryReviewAdapter {
                 const job = scope(raw);
                 if (job.concurrency !== undefined && !preserving(job.concurrency))
                     return incompatible();
-                const jobLane = workflowLane || lane(job.concurrency);
+                // Workflow concurrency orders runs, not sibling jobs inside one run.
+                const jobLane = hasSiblingJobs ? lane(job.concurrency) : workflowLane || lane(job.concurrency);
                 if (typeof job.uses === 'string') {
                     const edges = document.edges.filter(edge => edge.from === id && edge.role === `uses:${name}`);
                     if (edges.length !== 1)
@@ -140001,7 +140003,10 @@ class SetupPublisherInventoryReviewAdapter {
             catch {
                 throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
             }
-            let localWriter = false, bodySeen = false, unknownBody = false;
+            let localWriter = false;
+            const aliases = new Set();
+            const calls = [];
+            const uses = [];
             const pending = [{ value: program, parentType: '', childKey: '' }];
             while (pending.length) {
                 const frame = pending.pop();
@@ -140011,8 +140016,14 @@ class SetupPublisherInventoryReviewAdapter {
                 const value = staticString(node);
                 if (value !== undefined && marker.test(value))
                     constructedMarker = true;
+                if (node.type === 'Identifier' && typeof node.name === 'string') {
+                    uses.push({ name: node.name, parentType: frame.parentType, childKey: frame.childKey, parent: frame.parent });
+                }
                 if (node.type === 'CallExpression') {
                     const callee = (0, setup_batch_github_read_adapter_1.batchObject)(node.callee);
+                    if (callee?.type === 'Identifier' && typeof callee.name === 'string') {
+                        calls.push({ name: callee.name, body: effectiveBody((0, setup_batch_github_read_adapter_1.batchObject)(Array.isArray(node.arguments) ? node.arguments[0] : undefined)) });
+                    }
                     if (callee?.type === 'MemberExpression') {
                         const property = (0, setup_batch_github_read_adapter_1.batchObject)(callee.property);
                         const name = callee.computed === true ? (property?.type === 'Literal' ? property.value : undefined) : property?.name;
@@ -140052,11 +140063,18 @@ class SetupPublisherInventoryReviewAdapter {
                         if (!(frame.parentType === 'CallExpression' && frame.childKey === 'callee' && issues)) {
                             possible = true;
                             localWriter = true;
+                            const binding = frame.parentType === 'VariableDeclarator' && frame.childKey === 'init'
+                                ? (0, setup_batch_github_read_adapter_1.batchObject)(frame.parent?.id) : undefined;
+                            if (binding?.type === 'Identifier' && typeof binding.name === 'string')
+                                aliases.add(binding.name);
+                            else
+                                ambiguousBody = true;
                         }
                     }
                     if (node.computed === true && property?.type !== 'Literal') {
                         possible = true;
                         localWriter = true;
+                        ambiguousBody = true;
                     }
                 }
                 if (node.type === 'Property' && frame.parentType === 'ObjectPattern') {
@@ -140066,33 +140084,39 @@ class SetupPublisherInventoryReviewAdapter {
                     if (writerName(name)) {
                         possible = true;
                         localWriter = true;
+                        const binding = (0, setup_batch_github_read_adapter_1.batchObject)(node.value);
+                        if (binding?.type === 'Identifier' && typeof binding.name === 'string')
+                            aliases.add(binding.name);
+                        else
+                            ambiguousBody = true;
                     }
                     if (node.computed === true && key?.type !== 'Literal') {
                         possible = true;
                         localWriter = true;
-                    }
-                }
-                if (node.type === 'Property' && frame.parentType !== 'ObjectPattern') {
-                    const key = (0, setup_batch_github_read_adapter_1.batchObject)(node.key);
-                    if (key?.name === 'body' || key?.value === 'body') {
-                        bodySeen = true;
-                        if (staticString(node.value) === undefined)
-                            unknownBody = true;
+                        ambiguousBody = true;
                     }
                 }
                 for (const [key, value] of Object.entries(node)) {
                     if (Array.isArray(value)) {
                         for (const child of value)
-                            pending.push({ value: child, parentType: node.type, childKey: key });
+                            pending.push({ value: child, parentType: node.type, childKey: key, parent: node });
                     }
                     else if (value && typeof value === 'object')
-                        pending.push({ value, parentType: node.type, childKey: key });
+                        pending.push({ value, parentType: node.type, childKey: key, parent: node });
                 }
             }
             if (localWriter)
                 writerUnits.add(id);
-            if (localWriter && (!bodySeen || unknownBody))
-                ambiguousBody = true;
+            for (const alias of aliases) {
+                if (calls.some(call => call.name === alias && call.body === undefined))
+                    ambiguousBody = true;
+                if (uses.some(use => use.name === alias
+                    && !(use.parentType === 'VariableDeclarator' && use.childKey === 'id')
+                    && !(use.parentType === 'CallExpression' && use.childKey === 'callee')
+                    && !(use.parentType === 'MemberExpression' && use.childKey === 'property' && use.parent?.computed !== true)
+                    && !(use.parentType === 'Property' && use.childKey === 'key' && use.parent?.computed !== true)))
+                    ambiguousBody = true;
+            }
         }
         const kind = known ? 'known' : literalMarker || constructedMarker ? possible ? 'possible' : 'none'
             : possible && ambiguousBody ? 'possible' : 'none';
