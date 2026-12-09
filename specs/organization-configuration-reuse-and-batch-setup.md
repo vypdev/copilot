@@ -3554,3 +3554,22 @@ checks, fixed limits and separate installation authorization. The existing
 C64 source-plus-producer budget control must give every branching reusable job
 a preserving lane so it still proves work exhaustion, not an earlier lane
 rejection.
+
+### Final review clarification: proved alias body and job policy
+
+A complete source-only inventory MAY omit a runner selector; this does not
+assert that a native runner is available. The retained C29 literal-selector
+control proves this case. An explicit job concurrency policy MUST be checked
+for queue and cancellation preservation before any workflow lane is inherited.
+The retained C34 negative rows reject dropping or cancelling auxiliary job
+policies, including when a single-job workflow has a preserving root lane.
+
+An inert status marker elsewhere in a reached source MUST NOT turn an
+extracted comment-method alias with a proved ordinary static call body into a
+status writer. An alias call with a status marker in its own effective body
+remains a possible writer, as do opaque arguments and escapes. One additional
+complete-reader positive C65 control combines a proved ordinary alias body
+with an unrelated inert marker. The cumulative minimum becomes **870 inventory
+risk rows and 66 semantic cases**. The multi-job operator guidance now directs
+maintainers to configure the preserving publisher lane on every job. All
+previous controls and separate package/native acceptance remain required.

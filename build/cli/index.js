@@ -138410,7 +138410,10 @@ const nodeCryptoLoadingEnvironment = new Set(['OPENSSL_CONF', 'OPENSSL_CONF_INCL
 function literalRunnerSelector(value) {
     const label = (v) => typeof v === 'string' && v.trim().length > 0 && !v.includes('${{');
     const labels = (v) => label(v) || Array.isArray(v) && v.length > 0 && v.every(label);
-    if (value === undefined || labels(value))
+    // An absent selector is source-only evidence; it does not assert runner availability.
+    if (value === undefined)
+        return true;
+    if (labels(value))
         return true;
     const selector = (0, setup_batch_github_read_adapter_1.batchObject)(value);
     return !!selector && Object.keys(selector).length > 0 && Object.keys(selector).every(k => k === 'group' || k === 'labels')
@@ -139879,6 +139882,7 @@ class SetupPublisherInventoryReviewAdapter {
             const workflowLane = inheritedLane || lane(value.concurrency);
             for (const [name, raw] of Object.entries(jobs)) {
                 const job = scope(raw);
+                // Validate an explicit job policy before considering an inherited workflow lane.
                 if (job.concurrency !== undefined && !preserving(job.concurrency))
                     return incompatible();
                 // Workflow concurrency orders runs, not sibling jobs inside one run.
@@ -139917,9 +139921,7 @@ class SetupPublisherInventoryReviewAdapter {
                     conflictingLane(concurrency);
                 }
             }
-            const content = [...reached].map(id => sources.get(id).content).join('\n');
-            const literalMarker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content);
-            const writerReference = this.statusWriterReference(reached, sources, document, consumeWork, literalMarker);
+            const writerReference = this.statusWriterReference(reached, sources, document, consumeWork);
             const writerKind = writerReference.kind;
             if (writerKind === 'possible' && workflow.disposition === 'non-producer')
                 throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure');
@@ -139944,7 +139946,7 @@ class SetupPublisherInventoryReviewAdapter {
             metadata(workflow.entryUnits[0], false, new Set());
         }
     }
-    statusWriterReference(reached, sources, document, consumeWork, literalMarker) {
+    statusWriterReference(reached, sources, document, consumeWork) {
         const imported = new Set(document.edges.filter((edge) => edge.role.startsWith('import:')).map((edge) => edge.to));
         const writerName = (value) => value === 'createComment' || value === 'updateComment';
         const marker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u;
@@ -139985,7 +139987,7 @@ class SetupPublisherInventoryReviewAdapter {
             }
             return body;
         };
-        let possible = false, known = false, constructedMarker = false, ambiguousBody = false;
+        let possible = false, known = false, aliasMarkerBody = false, ambiguousBody = false;
         const writerUnits = new Set();
         for (const id of reached) {
             const source = sources.get(id);
@@ -140013,9 +140015,6 @@ class SetupPublisherInventoryReviewAdapter {
                 const node = (0, setup_batch_github_read_adapter_1.batchObject)(frame.value);
                 if (!node || typeof node.type !== 'string')
                     continue;
-                const value = staticString(node);
-                if (value !== undefined && marker.test(value))
-                    constructedMarker = true;
                 if (node.type === 'Identifier' && typeof node.name === 'string') {
                     uses.push({ name: node.name, parentType: frame.parentType, childKey: frame.childKey, parent: frame.parent });
                 }
@@ -140108,6 +140107,9 @@ class SetupPublisherInventoryReviewAdapter {
             if (localWriter)
                 writerUnits.add(id);
             for (const alias of aliases) {
+                // A marker elsewhere cannot turn a proved ordinary alias call into a status writer.
+                if (calls.some(call => call.name === alias && call.body !== undefined && marker.test(call.body)))
+                    aliasMarkerBody = true;
                 if (calls.some(call => call.name === alias && call.body === undefined))
                     ambiguousBody = true;
                 if (uses.some(use => use.name === alias
@@ -140118,8 +140120,7 @@ class SetupPublisherInventoryReviewAdapter {
                     ambiguousBody = true;
             }
         }
-        const kind = known ? 'known' : literalMarker || constructedMarker ? possible ? 'possible' : 'none'
-            : possible && ambiguousBody ? 'possible' : 'none';
+        const kind = known ? 'known' : possible && (ambiguousBody || aliasMarkerBody) ? 'possible' : 'none';
         return { kind, writerUnits: [...writerUnits] };
     }
     async variableWitness(target, token) {

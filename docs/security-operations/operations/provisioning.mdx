@@ -343,8 +343,9 @@ workspace checkout binding. Quote Action paths; an unquoted directory may split
 at spaces and select another file unless a real runtime context proves otherwise.
 A workflow-level producer disposition currently treats every job as a potential
 writer. A non-writing sibling's freeform description cannot waive its lane;
-use a preserving shared root lane within this profile. Actual mixed-job support
-and producer migration still require separately reviewed source/runtime support.
+use the same preserving publisher job lane on every job in a multi-job
+workflow. Actual mixed-job support and producer migration still require
+separately reviewed source/runtime support.
 Local Node cleanup actions also retain their metadata, post program and imports
 after every later checkout: cleanup may run after a subsequent step fails.
 Replacing those files blocks review even if a still later step would restore

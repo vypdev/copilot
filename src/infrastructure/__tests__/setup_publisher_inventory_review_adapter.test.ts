@@ -4583,6 +4583,11 @@ const c65StatusWriterAliasCases = [
     "reject": false
   },
   {
+    "name": "ordinary-comment-alias-with-unrelated-status-marker",
+    "main": "const api = require('./helper.js'); const send = api.issues.createComment; const inert = 'COPILOT_BUGBOT_STATUS_CARD'; send({ body: 'ordinary fixture comment' }); void inert;",
+    "reject": false
+  },
+  {
     "name": "status-marker-with-known-nonwriter-member",
     "main": "const api = require('./helper.js'); const metadata = { label: 'COPILOT_BUGBOT_STATUS_CARD' }; void metadata.label;",
     "reject": false
