@@ -2815,7 +2815,7 @@
       "id": "branch-synchronization",
       "title": "Branch synchronization and conflict recovery",
       "status": "implemented",
-      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch; stream large tracked candidate diffs into bounded-memory verification identity while preserving change guards",
+      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch; stream large tracked candidate diffs into bounded-memory verification identity and prepare canonical bundles before freezing the verified merge paths",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-09",
       "specs": [
@@ -2938,6 +2938,7 @@
         "src/infrastructure/__tests__/git_commit_adapter.test.ts",
         "src/infrastructure/__tests__/branch_sync_sdd_catalog.test.ts",
         "src/infrastructure/__tests__/branch_sync_generated_bundle_validation.test.ts",
+        "src/infrastructure/__tests__/branch_sync_prebuild_generated_outputs.test.ts",
         "src/application/policies/__tests__/branch_sync_lifecycle_recovery.test.ts",
         "src/infrastructure/__tests__/branch_sync_resolved_workspace.test.ts",
         "src/infrastructure/__tests__/branch_sync_communication_budget.test.ts",

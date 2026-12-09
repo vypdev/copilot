@@ -417,10 +417,18 @@ The observer checks that an issue is still open before requesting locale copy.
 If it closes while that copy is being resolved, the observer retires its existing
 card and skips the branch comparison and new advice.
 
-When generated bundles conflict, the fixer must regenerate the admitted bundles
-before returning its resolution. The Action stages that result and verifies it
-again. A rebuild that changes the staged resolution during verification stops
-the synchronization with `unstaged-changes`; no synchronization commit is pushed.
+When a checked-in bundle entrypoint conflicts and `pnpm run build` is one of
+the configured verification commands, the fixer resolves the source conflicts
+and leaves generated bundles to the Action. The Action checks the original
+conflict and index boundaries, runs that build without credentials, admits
+changes only to the four fixed bundle entrypoints, and stages the verified
+outputs before freezing the resolved path set. Full verification runs afterward.
+A build failure, any other changed path or index entry, or a later change to
+the frozen output stops synchronization before the normal push. The result card
+reports the closed cause; `generated-bundle-preparation-failed` means the
+configured build itself did not complete. Inspect the exact merge and build,
+then retry `/copilot sync-branch` after correcting the cause. Without the
+configured build, the existing strict conflict-path rule remains.
 
 
 ### Candidate dependencies and blocked verification

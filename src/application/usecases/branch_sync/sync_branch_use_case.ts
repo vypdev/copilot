@@ -160,7 +160,11 @@ export class SyncBranchUseCase implements ParamUseCase<SyncBranchRequest, Result
     if (!response?.text?.trim()) {
       return { agentUsed: false, failure: { reason: "The conflict-resolution agent returned no usable response." } };
     }
-    const validation = await this.workspace.validatePreparedMerge(preparation.conflictPaths);
+    const configuredBuild = limitVerifyCommands([...context.verifyCommands])
+      .some(command => command.trim() === 'pnpm run build');
+    const validation = configuredBuild
+      ? await this.workspace.validatePreparedMerge(preparation.conflictPaths, true)
+      : await this.workspace.validatePreparedMerge(preparation.conflictPaths);
     if (!validation.valid && isBranchSyncCatalogDiagnostic(validation.catalogDiagnostic)) throw new BranchSyncCatalogFailure(validation.catalogDiagnostic);
     return validation.valid
       ? { agentUsed: true }

@@ -122149,7 +122149,11 @@ class SyncBranchUseCase {
         if (!response?.text?.trim()) {
             return { agentUsed: false, failure: { reason: "The conflict-resolution agent returned no usable response." } };
         }
-        const validation = await this.workspace.validatePreparedMerge(preparation.conflictPaths);
+        const configuredBuild = (0, verify_command_policy_1.limitVerifyCommands)([...context.verifyCommands])
+            .some(command => command.trim() === 'pnpm run build');
+        const validation = configuredBuild
+            ? await this.workspace.validatePreparedMerge(preparation.conflictPaths, true)
+            : await this.workspace.validatePreparedMerge(preparation.conflictPaths);
         if (!validation.valid && (0, branch_sync_catalog_diagnostic_1.isBranchSyncCatalogDiagnostic)(validation.catalogDiagnostic))
             throw new branch_sync_catalog_diagnostic_1.BranchSyncCatalogFailure(validation.catalogDiagnostic);
         return validation.valid
@@ -151646,6 +151650,7 @@ exports.BRANCH_SYNC_VALIDATION_CODES = Object.freeze([
     'merge-state-mismatch', 'head-changed', 'merge-parent-changed',
     'unresolved-conflicts', 'unexpected-paths', 'unstaged-changes',
     'protected-index-changed', 'sdd-catalog-invalid', 'communication-budget-invalid', 'staging-failed',
+    'generated-bundle-preparation-failed',
     'whitespace-or-conflict-markers', 'parent-head-changed', 'working-head-changed',
     'unclassified',
 ]);
@@ -161061,6 +161066,8 @@ exports.BranchSyncWorkspaceAdapter = void 0;
 const git_push_failure_1 = __nccwpck_require__(60353);
 const branch_sync_publication_1 = __nccwpck_require__(67857);
 const branch_sync_communication_budget_1 = __nccwpck_require__(99786);
+const node_fs_1 = __nccwpck_require__(87561);
+const node_path_1 = __nccwpck_require__(49411);
 const logging_ports_1 = __nccwpck_require__(6152);
 const workspace_changes_1 = __nccwpck_require__(93370);
 const branch_sync_sdd_catalog_1 = __nccwpck_require__(88632);
@@ -161068,6 +161075,7 @@ const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(15677);
 // ncc output includes vendor/webpack whitespace. Keep conflict-marker checks
 // on these exact artifacts; source and every other path retain strict checks.
 const GENERATED_BUNDLES = ['build/cli/index.js', 'build/api/index.js', 'build/github_action/index.js'];
+const CANONICAL_BUNDLE_OUTPUTS = [...GENERATED_BUNDLES, 'build/deployment_recovery/index.js'];
 /** Owns Git's merge state while keeping credentials confined to fetch/push subprocesses. */
 class BranchSyncWorkspaceAdapter {
     constructor(git, repositoryRoot = process.cwd()) {
@@ -161146,8 +161154,10 @@ class BranchSyncWorkspaceAdapter {
             ? { kind: "conflicted", parentSha, childSha, conflictPaths }
             : { kind: "clean", parentSha, childSha };
     }
-    async validatePreparedMerge(conflictPaths) {
+    async validatePreparedMerge(conflictPaths, regenerateCanonicalBundles = false) {
         const snapshot = this.snapshot;
+        const rebuildBeforeFreeze = !this.resolutionValidated && regenerateCanonicalBundles
+            && conflictPaths.some(path => CANONICAL_BUNDLE_OUTPUTS.includes(path));
         if (!snapshot || !sameSet(snapshot.conflictPaths, conflictPaths))
             return invalid("Merge state does not match the expected conflict set.", "merge-state-mismatch");
         if (await this.read("git", ["rev-parse", "HEAD"]) !== snapshot.childSha)
@@ -161172,6 +161182,8 @@ class BranchSyncWorkspaceAdapter {
             if (indexEntries.get(path) !== entry)
                 return invalid(`The agent changed non-conflicted path ${path}.`, "protected-index-changed");
         }
+        let builtPaths = currentPaths;
+        let unstagedAfterBuild = unstaged;
         try {
             if (!this.resolutionValidated && conflictPaths.includes(branch_sync_communication_budget_1.COMMUNICATION_BUDGET_PATH)
                 && !(0, branch_sync_communication_budget_1.refreshBranchSyncCommunicationBudget)(this.repositoryRoot))
@@ -161184,12 +161196,50 @@ class BranchSyncWorkspaceAdapter {
                     return { ...invalid('The resolved SDD catalog is invalid.', 'sdd-catalog-invalid'),
                         catalogDiagnostic: refreshed.diagnostic };
             }
+            if (rebuildBeforeFreeze) {
+                // The configured offline build runs with the same credential-free
+                // prerequisites as verification, but before trusted staging freezes
+                // the path set. Its only admitted new/changed paths are fixed outputs.
+                try {
+                    const buildExit = await this.git.execute('pnpm', ['run', 'build'], { untrusted: true, verifyRuntimePrerequisites: true });
+                    if (buildExit !== 0)
+                        return invalid('Canonical bundle preparation failed.', 'generated-bundle-preparation-failed');
+                }
+                catch {
+                    return invalid('Canonical bundle preparation failed.', 'generated-bundle-preparation-failed');
+                }
+                builtPaths = await this.listWorkspacePaths();
+                if (builtPaths.some(path => !snapshot.workspacePaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))
+                    || snapshot.workspacePaths.some(path => !builtPaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+                    reportWorkspacePathRejection(snapshot, builtPaths, 'trusted-staging');
+                    return invalid('The build changed paths outside canonical bundles.', 'unexpected-paths');
+                }
+                if (!sameMap(indexEntries, await this.readIndexEntries())) {
+                    return invalid('The build changed the Git index.', 'protected-index-changed');
+                }
+                for (const path of builtPaths.filter(path => CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+                    try {
+                        if (!(0, node_fs_1.lstatSync)((0, node_path_1.join)(this.repositoryRoot, path)).isFile())
+                            throw new Error('not a regular file');
+                    }
+                    catch {
+                        return invalid('A canonical bundle output is not a regular file.', 'generated-bundle-preparation-failed');
+                    }
+                }
+                unstagedAfterBuild = await this.readPaths(['diff', '--name-only', '-z']);
+                if (unstagedAfterBuild.some(path => !conflictPaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+                    return invalid('The build changed a non-bundle file.', 'unexpected-paths');
+                }
+            }
             await this.checkResolvedDiff(false);
             // The agent edits files without Git write authority. Only this trusted
             // adapter stages the verified original conflict set, once before checks.
-            if (unresolved.length > 0) {
+            const generatedToStage = rebuildBeforeFreeze
+                ? builtPaths.filter(path => CANONICAL_BUNDLE_OUTPUTS.includes(path)
+                    && (!snapshot.workspacePaths.includes(path) || unstagedAfterBuild.includes(path))) : [];
+            if (unresolved.length > 0 || generatedToStage.length > 0) {
                 try {
-                    await this.git.stagePaths([...new Set(unresolved)]);
+                    await this.git.stagePaths([...new Set([...unresolved, ...generatedToStage])]);
                 }
                 catch {
                     return invalid("Trusted staging of the conflict resolution failed.", "staging-failed");
@@ -161212,12 +161262,16 @@ class BranchSyncWorkspaceAdapter {
             // that resolved path set before checks; added paths and disappearance of
             // non-conflicted parent changes remain invalid.
             const resolvedPaths = await this.listWorkspacePaths();
-            if (resolvedPaths.some(path => !snapshot.workspacePaths.includes(path))
-                || snapshot.workspacePaths.some(path => !resolvedPaths.includes(path) && !snapshot.conflictPaths.includes(path))) {
+            if (resolvedPaths.some(path => !snapshot.workspacePaths.includes(path)
+                && !(rebuildBeforeFreeze && CANONICAL_BUNDLE_OUTPUTS.includes(path)))
+                || snapshot.workspacePaths.some(path => !resolvedPaths.includes(path)
+                    && !snapshot.conflictPaths.includes(path)
+                    && !(rebuildBeforeFreeze && CANONICAL_BUNDLE_OUTPUTS.includes(path)))) {
                 reportWorkspacePathRejection(snapshot, resolvedPaths, 'trusted-staging');
                 return invalid("The agent changed paths outside the prepared merge.", "unexpected-paths");
             }
-            this.snapshot = { ...snapshot, workspacePaths: resolvedPaths };
+            this.snapshot = { ...snapshot, workspacePaths: resolvedPaths,
+                protectedIndexEntries: rebuildBeforeFreeze ? await this.readIndexEntries() : snapshot.protectedIndexEntries };
         }
         this.resolutionValidated = true;
         return { valid: true };
@@ -161381,6 +161435,9 @@ function reportWorkspacePathRejection(snapshot, current, phase) {
 }
 function sameSet(left, right) {
     return left.length === right.length && left.every((value) => right.includes(value));
+}
+function sameMap(left, right) {
+    return left.size === right.size && [...left].every(([path, entry]) => right.get(path) === entry);
 }
 function invalid(reason, code) {
     return { valid: false, reason, code };
@@ -163640,7 +163697,8 @@ function bindBranchComparison(port, binding) {
 function bindBranchSyncWorkspace(port, binding) {
     return Object.freeze({
         prepare: (parentBranch, workingBranch) => port.prepare(parentBranch, workingBranch, binding.token),
-        validatePreparedMerge: (paths) => port.validatePreparedMerge(paths),
+        validatePreparedMerge: (paths, regenerateCanonicalBundles) => regenerateCanonicalBundles
+            ? port.validatePreparedMerge(paths, true) : port.validatePreparedMerge(paths),
         assertRemoteHeadsUnchanged: (parentBranch, parentSha, workingBranch, childSha) => port.assertRemoteHeadsUnchanged(parentBranch, parentSha, workingBranch, childSha, binding.token),
         commitAndPush: (workingBranch, message, author) => port.commitAndPush(workingBranch, message, author, binding.token),
         abort: () => port.abort(),
@@ -168785,7 +168843,7 @@ Working branch: {{workingBranch}}
 Files with merge conflicts:
 {{conflictPaths}}
 
-Resolve every existing conflict conservatively, preserving the intent of both branches. You may inspect the repository and edit only the listed conflicted files. Do not run git commit, git push, git checkout, git reset, git rebase, or start another merge. Do not modify workflows, credentials, lockfiles, generated files, or any path outside the conflict list unless that path itself is listed. Remove all conflict markers, but do not stage files or modify the Git index. If specs/CATALOG.md is listed, it is a derived index: preserve the full owning metadata in specs/catalog.json; do not invent path counts or discard either branch's evidence. Trusted Action code regenerates the listed index with its bundled validator before checks and stages only the original conflicted files. If canonical generated bundles are in the conflict list, regenerate them with the existing offline repository build before returning; do not concatenate or hand-edit generated conflict hunks. Inspect the resulting changes and preserve the original conflict-path boundary: do not change or stage a non-listed file. The trusted Action stages your completed resolution before its verification commands; those commands must reproduce the same bundle bytes without any worktree changes. A build changing files outside the admitted conflict list means the resolution is incomplete and must be reported, not silently accepted. Before returning, run existing offline tests for the affected source modules and the repository typecheck when their toolchains are available. Preserve behavior for missing optional adapters and for both issue and pull-request entrypoints. A compilation or test failure means the resolution is incomplete: correct only the listed conflicted files. Do not claim checks passed when tools are unavailable. Then give a concise summary of the decisions and checks you made.`;
+Resolve every non-generated conflict conservatively, preserving the intent of both branches. You may inspect the repository and edit only the listed conflicted files. Do not run git commit, git push, git checkout, git reset, git rebase, or start another merge. Do not modify workflows, credentials, lockfiles, generated files, or any path outside the conflict list unless that path itself is listed. Remove all conflict markers from non-generated files, but do not stage files or modify the Git index. If specs/CATALOG.md is listed, it is a derived index: preserve the full owning metadata in specs/catalog.json; do not invent path counts or discard either branch's evidence. Trusted Action code regenerates the listed index with its bundled validator before checks. If canonical generated bundles are in the conflict list, leave those files for the trusted Action's configured offline build; do not concatenate, hand-edit or rebuild generated conflict hunks. The Action validates your non-generated resolution, rebuilds admitted canonical bundles before freezing the prepared path set, and stages the verified result. Later verification commands must reproduce the same bundle bytes without any worktree changes. Report any non-generated conflict you could not resolve. Before returning, run existing offline tests for the affected source modules and the repository typecheck when their toolchains are available. Preserve behavior for missing optional adapters and for both issue and pull-request entrypoints. A compilation or test failure means the resolution is incomplete: correct only the listed non-generated conflicted files. Do not claim checks passed when tools are unavailable. Then give a concise summary of the decisions and checks you made.`;
 function getBranchSyncConflictsPrompt(params) {
     return (0, fill_1.fillTemplate)(TEMPLATE, params);
 }
