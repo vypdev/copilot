@@ -3286,6 +3286,13 @@ the exact source/input graph still supplies semantic assurance, and all original
 source, policy, permission, preparation-independence and freshness rules remain.
 A serialized-producer claim still requires the reviewed publisher contract and a
 preserving shared lane across every potential writer job and reusable path.
+For a recognized status-card writer, the reader MUST also bind its source to
+the selected publisher repository ID, immutable commit, exact
+`build/github_action/index.js` path and bundle digest. A foreign direct or
+aliased writer remains incompatible even inside the shared lane. A case-folded
+alternate Action manifest remains unresolved before review because checkout
+could select different code. These are source gates; the independent personal
+review still supplies the semantic producer claim.
 Changing the report's disposition alone cannot repair an actual uncoordinated
 producer; its migration remains separately reviewed.
 
