@@ -48,7 +48,7 @@ export function captureSourceDependencyPreparation(
     return async environment => {
         if (realpathSync(process.cwd()) !== root) throw new SourceDependencyError('candidate-changed');
         validateGraph(root);
-        const identity = candidateIdentity(root, environment);
+        const identity = await candidateIdentity(root, environment);
         try {
             const flags = ['--config.manage-package-manager-versions=false', '--ignore-pnpmfile'];
             const version = await execute(process.execPath, [pnpm, ...flags, '--version'], dirname(pnpm), environment);
@@ -56,7 +56,7 @@ export function captureSourceDependencyPreparation(
             logInfo('Preparing candidate workspace dependencies (pnpm 10.12.4; frozen lockfile; scripts and pnpmfile hooks disabled).');
             await execute(process.execPath, [pnpm, ...flags, 'install', '--frozen-lockfile', '--ignore-scripts', '--prod=false', '--reporter=silent', '--store-dir', join(root, '.tmp/copilot-verification-store')], root, environment);
         } catch (error) { throw error instanceof SourceDependencyError ? error : new SourceDependencyError('install-failed'); }
-        if (candidateIdentity(root, environment) !== identity) throw new SourceDependencyError('candidate-changed');
+        if (await candidateIdentity(root, environment) !== identity) throw new SourceDependencyError('candidate-changed');
     };
 }
 
@@ -100,8 +100,8 @@ function validateGraph(root: string): void {
     } catch { throw new SourceDependencyError('unsupported-graph'); }
 }
 
-function candidateIdentity(root: string, environment: Record<string, string>): string {
-    try { return verificationCandidateIdentity(root, environment); }
+async function candidateIdentity(root: string, environment: Record<string, string>): Promise<string> {
+    try { return await verificationCandidateIdentity(root, environment); }
     catch { throw new SourceDependencyError('candidate-changed'); }
 }
 

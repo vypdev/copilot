@@ -62,17 +62,39 @@ describe('native session provenance and filesystem contracts', () => {
         writeNativeRecord(f.session, 'staging.json', { target: '/other' });
         expect(() => cleanupNativeVerificationAction(f.session, f.root)).toThrow('handoff-invalid');
     });
-    it('binds tracked contents, branch and staged content, not filesystem timestamps', () => {
-        const before = verificationCandidateIdentity(f.root, f.runtime.environment);
-        fs.utimesSync(join(f.root, 'manifest'), new Date(), new Date()); expect(verificationCandidateIdentity(f.root, f.runtime.environment)).toBe(before);
-        f.git('checkout', '-b', 'other'); expect(verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(before);
+    it('binds tracked contents, branch and staged content, not filesystem timestamps', async () => {
+        const before = await verificationCandidateIdentity(f.root, f.runtime.environment);
+        fs.utimesSync(join(f.root, 'manifest'), new Date(), new Date());
+        expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).toBe(before);
+        f.git('checkout', '-b', 'other');
+        const onOtherBranch = await verificationCandidateIdentity(f.root, f.runtime.environment);
+        expect(onOtherBranch).not.toBe(before);
+        fs.writeFileSync(join(f.root, 'manifest'), 'staged'); f.git('add', 'manifest');
+        const staged = await verificationCandidateIdentity(f.root, f.runtime.environment);
+        expect(staged).not.toBe(onOtherBranch);
+        f.git('update-index', '--chmod=+x', 'manifest');
+        expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(staged);
     });
-    it('rejects excessive publishable untracked files', () => {
+    it('streams a tracked diff larger than 16 MiB and still detects a byte change', async () => {
+        const before = await verificationCandidateIdentity(f.root, f.runtime.environment);
+        fs.writeFileSync(join(f.root, 'manifest'), Buffer.alloc(17 * 1024 * 1024, 0x61));
+        const large = await verificationCandidateIdentity(f.root, f.runtime.environment);
+        expect(large).not.toBe(before);
+        expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).toBe(large);
+        fs.appendFileSync(join(f.root, 'manifest'), '!');
+        expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(large);
+    });
+    it('maps Git observation failure to a closed diagnostic without raw output', async () => {
+        await expect(verificationCandidateIdentity(f.session, f.runtime.environment))
+            .rejects.toThrow('candidate-changed');
+    });
+    it('rejects excessive publishable untracked files', async () => {
         for (let i = 0; i < 257; i++) fs.writeFileSync(join(f.root, `untracked-${i}`), 'x');
-        expect(() => verificationCandidateIdentity(f.root, f.runtime.environment)).toThrow('candidate-changed');
+        await expect(verificationCandidateIdentity(f.root, f.runtime.environment)).rejects.toThrow('candidate-changed');
     });
-    it('binds untracked file content and links without following the link', () => {
-        fs.writeFileSync(join(f.root, 'untracked'), 'one'); const before = verificationCandidateIdentity(f.root, f.runtime.environment);
-        fs.writeFileSync(join(f.root, 'untracked'), 'two'); expect(verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(before);
+    it('binds untracked file content and links without following the link', async () => {
+        fs.writeFileSync(join(f.root, 'untracked'), 'one'); const before = await verificationCandidateIdentity(f.root, f.runtime.environment);
+        fs.writeFileSync(join(f.root, 'untracked'), 'two');
+        expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(before);
     });
 });

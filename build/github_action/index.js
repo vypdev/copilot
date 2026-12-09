@@ -166092,7 +166092,7 @@ const node_fs_1 = __nccwpck_require__(87561);
 const node_path_1 = __nccwpck_require__(49411);
 const verification_setup_policy_1 = __nccwpck_require__(65326);
 /** Bind setup to the exact HEAD, branch, index, tracked edits and publishable untracked files. */
-function verificationCandidateIdentity(workspace, environment) {
+async function verificationCandidateIdentity(workspace, environment) {
     const hash = (0, node_crypto_1.createHash)('sha256');
     const git = (...args) => {
         const result = (0, node_child_process_1.spawnSync)('git', ['--no-replace-objects', ...args], { cwd: workspace, env: environment, shell: false,
@@ -166102,10 +166102,41 @@ function verificationCandidateIdentity(workspace, environment) {
         hash.update(result.stdout).update('\0');
         return result.stdout;
     };
+    const diff = () => new Promise((resolve, reject) => {
+        let child;
+        try {
+            child = (0, node_child_process_1.spawn)('git', ['--no-replace-objects', 'diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--'], { cwd: workspace, env: environment, shell: false, windowsHide: true, timeout: 10000,
+                stdio: ['ignore', 'pipe', 'ignore'] });
+        }
+        catch {
+            reject(new verification_setup_policy_1.VerificationSetupError('candidate-changed'));
+            return;
+        }
+        const output = child.stdout;
+        if (!output) {
+            child.kill();
+            reject(new verification_setup_policy_1.VerificationSetupError('candidate-changed'));
+            return;
+        }
+        let failed = false;
+        output.on('data', (chunk) => { if (!failed)
+            hash.update(chunk); });
+        output.on('error', () => { failed = true; child.kill(); });
+        child.on('error', () => { failed = true; });
+        child.on('close', (code, signal) => {
+            if (failed || code !== 0 || signal) {
+                reject(new verification_setup_policy_1.VerificationSetupError('candidate-changed'));
+                return;
+            }
+            hash.update('\0');
+            resolve();
+        });
+    });
     git('rev-parse', '--verify', 'HEAD');
     git('rev-parse', '--symbolic-full-name', 'HEAD');
     git('ls-files', '--stage', '-z');
-    git('diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--');
+    // Stream the binary patch into the digest without a process output buffer.
+    await diff();
     const paths = git('ls-files', '--others', '--exclude-standard', '-z').toString('utf8').split('\0').filter(Boolean);
     let total = 0;
     if (paths.length > 256)
@@ -167566,7 +167597,7 @@ function captureSourceDependencyPreparation(metadata = process.env, workspace = 
         if ((0, node_fs_1.realpathSync)(process.cwd()) !== root)
             throw new source_verification_dependency_policy_1.SourceDependencyError('candidate-changed');
         validateGraph(root);
-        const identity = candidateIdentity(root, environment);
+        const identity = await candidateIdentity(root, environment);
         try {
             const flags = ['--config.manage-package-manager-versions=false', '--ignore-pnpmfile'];
             const version = await execute(process.execPath, [pnpm, ...flags, '--version'], (0, node_path_1.dirname)(pnpm), environment);
@@ -167578,7 +167609,7 @@ function captureSourceDependencyPreparation(metadata = process.env, workspace = 
         catch (error) {
             throw error instanceof source_verification_dependency_policy_1.SourceDependencyError ? error : new source_verification_dependency_policy_1.SourceDependencyError('install-failed');
         }
-        if (candidateIdentity(root, environment) !== identity)
+        if (await candidateIdentity(root, environment) !== identity)
             throw new source_verification_dependency_policy_1.SourceDependencyError('candidate-changed');
     };
 }
@@ -167636,9 +167667,9 @@ function validateGraph(root) {
         throw new source_verification_dependency_policy_1.SourceDependencyError('unsupported-graph');
     }
 }
-function candidateIdentity(root, environment) {
+async function candidateIdentity(root, environment) {
     try {
-        return (0, native_verification_candidate_1.verificationCandidateIdentity)(root, environment);
+        return await (0, native_verification_candidate_1.verificationCandidateIdentity)(root, environment);
     }
     catch {
         throw new source_verification_dependency_policy_1.SourceDependencyError('candidate-changed');
@@ -168226,7 +168257,7 @@ async function prepareRepositoryVerification(setup, environment) {
         if ((0, node_fs_1.realpathSync)(process.cwd()) !== setup.workspace)
             throw new verification_setup_policy_1.VerificationSetupError('workspace-changed');
         (0, native_verification_profiles_1.registerNativeVerificationProfile)(session, environment.HOME);
-        const identity = (0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment);
+        const identity = await (0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment);
         (0, native_verification_staging_1.stageNativeVerificationAction)(setup, session);
         const id = (0, node_crypto_1.randomUUID)();
         (0, native_verification_protocol_1.writeNativeRecord)(session, 'request.json', { id, sourceSha: setup.sourceSha, digest: (0, verification_setup_snapshot_1.verificationSetupDigest)(setup), environment });
@@ -168243,7 +168274,7 @@ async function prepareRepositoryVerification(setup, environment) {
         }
         if (response.id !== id || response.success !== true)
             throw new verification_setup_policy_1.VerificationSetupError('process-failed');
-        if ((0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment) !== identity)
+        if (await (0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment) !== identity)
             throw new verification_setup_policy_1.VerificationSetupError('candidate-changed');
         if (typeof response.path !== 'string' || response.path.length > 16384 || response.javaHome !== undefined && typeof response.javaHome !== 'string')
             throw new verification_setup_policy_1.VerificationSetupError('result-invalid');
