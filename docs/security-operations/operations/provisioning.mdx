@@ -261,6 +261,13 @@ or installation effects. Resolve the source/profile requirement before another
 inspection. These work limits and the existing per-unit/collection limits are
 fixed rather than operator flags.
 
+Git collection is also bounded before source inspection: one target inspection
+permits up to256 uncached tree reads and8,192 aggregate tree entries across all
+source repositories. Inventory units with no declared path from a workflow
+entry are rejected before their source is fetched. If either collection bound
+is reached, the inventory remains unresolved before personal review or
+installation; narrow the declared source graph or obtain a supported profile.
+
 Local Action and shell files follow checkout execution order. A later checkout
 can replace an earlier source, including a nested directory; metadata approval
 does not cover a replaced entrypoint or import. Supply literal workspace paths,

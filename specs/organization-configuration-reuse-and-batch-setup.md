@@ -3400,3 +3400,38 @@ reached the prior 5-second Jest deadline. Its separate production dependency
 audit found `cross-spawn@7.0.6` below the newly patched `7.1.1`. The root
 override and frozen lockfile select `7.1.1`; `pnpm audit --prod
 --audit-level=high` and the package checks must pass on the final source.
+
+### Bounded Git collection before source inspection
+
+The source/phase work envelope above begins when authenticated source is available.
+It does not bound Git tree traversal while collecting declared units. A valid
+document can name many deep source paths and exhaust provider requests before
+the source/phase envelope starts. For each target inspection, all Git readers
+MUST share a separate fixed limit of 256 uncached tree GETs and 8,192 aggregate
+entries in their successful tree responses. Charge a read before issuing its
+GET and entries before traversing them. Cache hits do not consume either limit;
+the limits cannot reset for another repository or another phase within the same
+inspection. Exhaustion retains `unresolved-closure` before review or effects,
+including when it occurs during review-only tree comparison or human-policy
+lookup. Those catches MUST NOT turn collection exhaustion into a reviewer or
+permission availability diagnosis.
+
+Before fetching declared source units, the reader MUST reject a document with
+any unit unreachable from its workflow entry units through declared graph
+edges. This syntactic preflight does not certify edge roles or executable
+behavior; the complete closure reader still verifies both. It prevents unused
+units from consuming the collection budget. Action metadata rejection tests
+MUST bind an otherwise valid entrypoint and edge so a missing entrypoint cannot
+mask a malformed default or noncanonical manifest path.
+
+The incremental test budget is six complete-reader controls: one valid Action
+baseline, one unused-unit rejection before blob reads, one deep reachable graph
+that stops at the tree-read limit, one aggregate-entry exhaustion case, and
+two later-phase exhaustion cases at review-only comparison and human-policy
+lookup. The latter must prove the real shared budget reaches each catch and
+the original `unresolved-closure` reason survives.
+Preserve the existing malformed-default and alternate-manifest controls and the
+835-risk-row/66-semantic-case floor. Type, lint, focused and global suites,
+specification validation, packaged controls and final native checks remain
+required. No new public setting, schema, permission, runner change, source
+execution or model call is introduced.

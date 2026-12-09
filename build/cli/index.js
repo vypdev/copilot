@@ -126678,6 +126678,7 @@ exports.SETUP_PUBLISHER_INVENTORY_LIMITS = Object.freeze({
     bytes: 1048576, workflows: 128, units: 2048, edges: 8192, inputs: 1024, depth: 16, explanationBytes: 2048,
     humanPolicyBytes: 100000, humanReviewers: 1000,
     workVisits: 2048, workBytes: 100000000,
+    treeReads: 256, treeEntries: 8192,
 });
 class SetupPublisherInventoryError extends Error {
     constructor(reason) {
@@ -137940,9 +137941,10 @@ const node_crypto_1 = __nccwpck_require__(6005);
 const setup_batch_github_read_adapter_1 = __nccwpck_require__(9703);
 /** Complete nonrecursive immutable reads. No resource inventory or write capability. */
 class SetupPublisherGitReader {
-    constructor(transport, token, repository) {
+    constructor(transport, token, repository, budget) {
         this.transport = transport;
         this.repository = repository;
+        this.budget = budget;
         _SetupPublisherGitReader_token.set(this, void 0);
         this.trees = new Map();
         __classPrivateFieldSet(this, _SetupPublisherGitReader_token, token, "f");
@@ -137962,10 +137964,12 @@ class SetupPublisherGitReader {
         const cached = this.trees.get(sha);
         if (cached)
             return cached;
+        this.budget?.beforeTreeFetch();
         const data = (0, setup_batch_github_read_adapter_1.batchObject)(await this.transport.call(__classPrivateFieldGet(this, _SetupPublisherGitReader_token, "f"), 'GET /repos/{owner}/{repo}/git/trees/{tree_sha}', { ...this.repository, tree_sha: sha }));
         if (data?.sha !== sha || data.truncated !== false || !Array.isArray(data.tree) || data.tree.length > 100000) {
             throw new setup_batch_github_read_adapter_1.SetupBatchProviderError('malformed');
         }
+        this.budget?.countTreeEntries(data.tree.length);
         const names = new Set();
         const entries = data.tree.map((raw) => {
             const item = (0, setup_batch_github_read_adapter_1.batchObject)(raw);
@@ -138835,7 +138839,14 @@ class SetupPublisherInventoryReviewAdapter {
             || head?.sha !== locator.head || !belongs(head.repo) || !belongs(base?.repo) || !(0, setup_batch_github_read_adapter_1.batchSha)(base?.sha)
             || !(0, setup_batch_github_read_adapter_1.batchPositive)(author?.id) || !['User', 'Bot'].includes(String(author.type)))
             return unavailable();
-        const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate);
+        let treeReads = 0, treeEntries = 0;
+        const treeBudget = {
+            beforeTreeFetch: () => { if (++treeReads > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads)
+                return unresolved(); },
+            countTreeEntries: count => { if ((treeEntries += count) > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries)
+                return unresolved(); },
+        };
+        const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate, treeBudget);
         const reviewTree = await reader.commitTree(locator.head), baseTree = await reader.commitTree(base.sha);
         const documentEntry = await reader.find(reviewTree, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_PATH);
         if (!documentEntry || documentEntry.mode !== '100644')
@@ -138862,7 +138873,7 @@ class SetupPublisherInventoryReviewAdapter {
             work = (0, setup_publisher_inventory_review_policy_1.advanceSetupPublisherInventoryWork)(work, Buffer.byteLength(content, 'utf8'));
         };
         try {
-            units = await this.readUnits(document, token);
+            units = await this.readUnits(document, token, treeBudget);
             await this.verifyClosure(document, units, target, token, consumeWork);
         }
         catch (error) {
@@ -138915,7 +138926,8 @@ class SetupPublisherInventoryReviewAdapter {
             return Object.freeze({ repositoryId: target.id, commit: target.baseSha, contentSha256: sha256(bytes), policy });
         }
         catch (error) {
-            if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError && error.reason === 'binding-mismatch')
+            if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError
+                && (error.reason === 'binding-mismatch' || error.reason === 'unresolved-closure'))
                 throw error;
             return unavailable();
         }
@@ -138930,7 +138942,9 @@ class SetupPublisherInventoryReviewAdapter {
             try {
                 pending.push(...(0, setup_installation_tree_policy_1.setupInstallationTreeLevel)(item.path, await tree(item.baseSha), await tree(item.preparedSha), [{ path: setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_PATH, sha: blob, mode: '100644' }]));
             }
-            catch {
+            catch (error) {
+                if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError && error.reason === 'unresolved-closure')
+                    throw error;
                 return unavailable();
             }
         }
@@ -139064,7 +139078,29 @@ class SetupPublisherInventoryReviewAdapter {
         }
         return unavailable();
     }
-    async readUnits(document, token) {
+    async readUnits(document, token, treeBudget) {
+        // Reject unused declarations before fetching their potentially deep trees.
+        const ids = new Set(document.units.map(unit => unit.id));
+        const outgoing = new Map();
+        for (const edge of document.edges) {
+            if (!ids.has(edge.from) || !ids.has(edge.to))
+                return unresolved();
+            const targets = outgoing.get(edge.from) ?? [];
+            targets.push(edge.to);
+            outgoing.set(edge.from, targets);
+        }
+        const pending = document.workflows.flatMap(workflow => workflow.entryUnits), reached = new Set();
+        while (pending.length) {
+            const id = pending.pop();
+            if (!ids.has(id))
+                return unresolved();
+            if (reached.has(id))
+                continue;
+            reached.add(id);
+            pending.push(...(outgoing.get(id) ?? []));
+        }
+        if (reached.size !== ids.size)
+            return unresolved();
         const readers = new Map(), commits = new Map(), result = new Map();
         const inertAttributes = new Map();
         let bytes = 0;
@@ -139076,7 +139112,7 @@ class SetupPublisherInventoryReviewAdapter {
                 if (metadata?.id !== unit.repositoryId || typeof metadata.full_name !== 'string'
                     || metadata.full_name.toLowerCase() !== unit.repository.toLowerCase())
                     return mismatch();
-                reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate);
+                reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate, treeBudget);
                 readers.set(unit.repository, reader);
             }
             const key = `${unit.repository}:${unit.commit}`;
@@ -139135,7 +139171,9 @@ class SetupPublisherInventoryReviewAdapter {
                         checkoutSafe = false;
                 }
             }
-            catch {
+            catch (error) {
+                if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError)
+                    throw error;
                 checkoutSafe = false; /* Remains unresolved for materialized execution. */
             }
             if (bytes > 100000000)

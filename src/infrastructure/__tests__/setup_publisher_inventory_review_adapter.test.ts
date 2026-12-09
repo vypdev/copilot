@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml';
 import type { SetupPublisherInventoryDocument, SetupPublisherInventoryUnitKind } from '../../domain/setup_publisher_inventory_review';
-import { SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, SETUP_PUBLISHER_INVENTORY_PATH } from '../../domain/setup_publisher_inventory_review';
+import { SETUP_PUBLISHER_HUMAN_REVIEW_POLICY_PATH, SETUP_PUBLISHER_INVENTORY_PATH,
+  SETUP_PUBLISHER_INVENTORY_LIMITS } from '../../domain/setup_publisher_inventory_review';
 import type { SetupPublisherProposal } from '../../domain/setup_publisher_installation';
 import { canonicalPublisherInventoryJson, publisherInventoryContractSha256, publisherInventoryEdgeIdentity,
   publisherInventorySha256, publisherInventoryWorkflowSetSha256 } from '../../application/policies/setup_publisher_inventory_review_policy';
@@ -3181,15 +3182,73 @@ it('publisher-inventory-C27: a recursive composite Action does not become a fini
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.some(([r]) => r.endsWith('/reviews'))).toBe(false);
 });
+const c28BoundAction = (fault: 'malformed default' | 'noncanonical manifest name' | 'valid') => fixture({
+  workflow: `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`,
+  programs: [{ id: 'action', path: fault === 'noncanonical manifest name' ? 'action/metadata.yml' : 'action/action.yml',
+    kind: 'action', content: `${fault === 'malformed default' ? 'inputs: {mode: false}\n' : ''}runs: {using: node24, main: main.js}\n` },
+  { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: 'console.log("controlled");\n' }],
+  edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' }],
+});
+it('publisher-inventory-C28: the otherwise identical bound action is accepted', async () => {
+  await expect(c28BoundAction('valid').inspect()).resolves.toMatchObject({ approvals: [{ actorId: 17 }] });
+});
 it.each(['malformed default', 'noncanonical manifest name'] as const)(
   'publisher-inventory-C28: source identity cannot waive a %s', async fault => {
-    const f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`,
-      programs: [{ id: 'action', path: fault === 'malformed default' ? 'action/action.yml' : 'action/metadata.yml', kind: 'action',
-        content: 'inputs: {mode: false}\nruns: {using: node24, main: main.js}\n' }],
-      edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }] });
+    const f = c28BoundAction(fault);
     await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
     expect(f.request.mock.calls.some(([r]) => r.endsWith('/reviews'))).toBe(false);
   });
+it('publisher-inventory-C28: unused source units are rejected before their blobs are fetched', async () => {
+  const unused = 'console.log("unused");\n';
+  const f = fixture({ programs: [{ id: 'unused', path: 'unused/main.js', kind: 'node-entrypoint', content: unused }], edges: [] });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([, p]) => p.file_sha === blob(unused))).toBe(false);
+});
+it('publisher-inventory-C28: deep bound paths stop before the shared tree-read limit is exceeded', async () => {
+  const boundActions = (count: number) => {
+    const actions = Array.from({ length: count }, (_, index) => {
+      const directory = `deep-${index}/a/b/c/d/e/f/g/h`;
+      return { id: `action-${index}`, path: `${directory}/action.yml`, directory };
+    });
+    return fixture({ workflow: `on: push\njobs:\n  inspect:\n    steps:\n${actions.map(action =>
+      `      - uses: owner/project/${action.directory}@${'1'.repeat(40)}\n`).join('')}`,
+    programs: actions.map(action => ({ id: action.id, path: action.path, kind: 'composite-action',
+      content: `name: ${action.id}\nruns:\n  using: composite\n  steps: []\n` })),
+    edges: actions.map((action, index) => ({ from: 'workflow-ci', to: action.id, role: `uses:inspect:${index + 1}` })) });
+  };
+  await expect(boundActions(8).inspect()).resolves.toMatchObject({ approvals: [{ actorId: 17 }] });
+  const f = boundActions(32);
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.filter(([route]) => route.endsWith('/git/trees/{tree_sha}')).length)
+    .toBeLessThanOrEqual(SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads);
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C28: aggregate tree entries stop inspection before review', async () => {
+  const f = fixture(), root = f.document.destination.tree;
+  const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
+  f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries },
+    (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C28: review-only tree comparison preserves collection exhaustion', async () => {
+  const f = fixture(), root = f.commits.get(evidenceBase)!;
+  const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
+  f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries },
+    (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(1);
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
+it('publisher-inventory-C28: human-policy tree lookup preserves collection exhaustion', async () => {
+  const f = fixture(), root = f.document.destination.tree;
+  const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
+  f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: 1 + SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries / 2 },
+    (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
+  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(2);
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
 it('publisher-inventory-C27: a bare module without an authenticated source unit remains unresolved', async () => {
   const f = nodeAction("require('unreviewed-package');\n");
   await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });

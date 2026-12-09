@@ -20,7 +20,7 @@ import { setupInstallationTreeLevel } from '../application/policies/setup_instal
 import { setupPublisherWorkflow } from '../application/policies/setup_publisher_installation_policy';
 import type { SetupInstallationTree, SetupInstallationSubtree } from '../application/contracts/setup_installation_delivery';
 import { batchObject, batchPositive, batchSha, SetupBatchGithubTransport } from './setup_batch_github_read_adapter';
-import { SetupPublisherGitReader } from './setup_publisher_git_reader';
+import { SetupPublisherGitReader, type SetupPublisherGitTreeBudget } from './setup_publisher_git_reader';
 import { inspectSetupPublisherWorkflows } from './setup_publisher_workflow_inventory';
 
 type Data = Record<string, unknown>;
@@ -456,7 +456,12 @@ export class SetupPublisherInventoryReviewAdapter {
     if (pull?.number !== locator.pullRequest || pull.state !== 'open' || pull.merged !== false
       || head?.sha !== locator.head || !belongs(head.repo) || !belongs(base?.repo) || !batchSha(base?.sha)
       || !batchPositive(author?.id) || !['User', 'Bot'].includes(String(author.type))) return unavailable();
-    const reader = new SetupPublisherGitReader(this.transport, token, coordinate);
+    let treeReads = 0, treeEntries = 0;
+    const treeBudget: SetupPublisherGitTreeBudget = {
+      beforeTreeFetch: () => { if (++treeReads > SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads) return unresolved(); },
+      countTreeEntries: count => { if ((treeEntries += count) > SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries) return unresolved(); },
+    };
+    const reader = new SetupPublisherGitReader(this.transport, token, coordinate, treeBudget);
     const reviewTree = await reader.commitTree(locator.head), baseTree = await reader.commitTree(base.sha);
     const documentEntry = await reader.find(reviewTree, SETUP_PUBLISHER_INVENTORY_PATH);
     if (!documentEntry || documentEntry.mode !== '100644') return unavailable();
@@ -481,7 +486,7 @@ export class SetupPublisherInventoryReviewAdapter {
       work = advanceSetupPublisherInventoryWork(work, Buffer.byteLength(content, 'utf8'));
     };
     try {
-      units = await this.readUnits(document, token);
+      units = await this.readUnits(document, token, treeBudget);
       await this.verifyClosure(document, units, target, token, consumeWork);
     } catch (error) {
       if (error instanceof SetupPublisherInventoryError) throw error;
@@ -525,7 +530,8 @@ export class SetupPublisherInventoryReviewAdapter {
       const policy = parseSetupPublisherHumanReviewPolicy(bytes);
       return Object.freeze({ repositoryId: target.id, commit: target.baseSha, contentSha256: sha256(bytes), policy });
     } catch (error) {
-      if (error instanceof SetupPublisherInventoryError && error.reason === 'binding-mismatch') throw error;
+      if (error instanceof SetupPublisherInventoryError
+        && (error.reason === 'binding-mismatch' || error.reason === 'unresolved-closure')) throw error;
       return unavailable();
     }
   }
@@ -539,7 +545,10 @@ export class SetupPublisherInventoryReviewAdapter {
           type: entry.type, sha: entry.sha })) as SetupInstallationTree['entries'] });
       try { pending.push(...setupInstallationTreeLevel(item.path, await tree(item.baseSha), await tree(item.preparedSha),
         [{ path: SETUP_PUBLISHER_INVENTORY_PATH, sha: blob, mode: '100644' }])); }
-      catch { return unavailable(); }
+      catch (error) {
+        if (error instanceof SetupPublisherInventoryError && error.reason === 'unresolved-closure') throw error;
+        return unavailable();
+      }
     }
   }
 
@@ -643,7 +652,24 @@ export class SetupPublisherInventoryReviewAdapter {
     return unavailable();
   }
 
-  private async readUnits(document: SetupPublisherInventoryDocument, token: string): Promise<ReadonlyMap<string, UnitSource>> {
+  private async readUnits(document: SetupPublisherInventoryDocument, token: string,
+    treeBudget: SetupPublisherGitTreeBudget): Promise<ReadonlyMap<string, UnitSource>> {
+    // Reject unused declarations before fetching their potentially deep trees.
+    const ids = new Set(document.units.map(unit => unit.id));
+    const outgoing = new Map<string, string[]>();
+    for (const edge of document.edges) {
+      if (!ids.has(edge.from) || !ids.has(edge.to)) return unresolved();
+      const targets = outgoing.get(edge.from) ?? [];
+      targets.push(edge.to); outgoing.set(edge.from, targets);
+    }
+    const pending = document.workflows.flatMap(workflow => workflow.entryUnits), reached = new Set<string>();
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (!ids.has(id)) return unresolved();
+      if (reached.has(id)) continue;
+      reached.add(id); pending.push(...(outgoing.get(id) ?? []));
+    }
+    if (reached.size !== ids.size) return unresolved();
     const readers = new Map<string, SetupPublisherGitReader>(), commits = new Map<string, string>(), result = new Map<string, UnitSource>();
     const inertAttributes = new Map<string, boolean>();
     let bytes = 0;
@@ -654,7 +680,7 @@ export class SetupPublisherInventoryReviewAdapter {
         const metadata = batchObject(await this.transport.call(token, 'GET /repos/{owner}/{repo}', coordinate));
         if (metadata?.id !== unit.repositoryId || typeof metadata.full_name !== 'string'
           || metadata.full_name.toLowerCase() !== unit.repository.toLowerCase()) return mismatch();
-        reader = new SetupPublisherGitReader(this.transport, token, coordinate); readers.set(unit.repository, reader);
+        reader = new SetupPublisherGitReader(this.transport, token, coordinate, treeBudget); readers.set(unit.repository, reader);
       }
       const key = `${unit.repository}:${unit.commit}`;
       let tree = commits.get(key);
@@ -701,7 +727,10 @@ export class SetupPublisherInventoryReviewAdapter {
           }
           if (!inert) checkoutSafe = false;
         }
-      } catch { checkoutSafe = false; /* Remains unresolved for materialized execution. */ }
+      } catch (error) {
+        if (error instanceof SetupPublisherInventoryError) throw error;
+        checkoutSafe = false; /* Remains unresolved for materialized execution. */
+      }
       if (bytes > 100_000_000) return unresolved();
       if (unit.kind === 'action' || unit.kind === 'composite-action') {
         if (!/(?:^|\/)action\.ya?ml$/u.test(unit.path)) return unresolved();

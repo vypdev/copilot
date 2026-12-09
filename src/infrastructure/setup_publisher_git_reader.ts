@@ -9,12 +9,19 @@ export interface SetupPublisherGitEntry {
   readonly size?: number;
 }
 
+/** Shared across readers in one inventory inspection; only uncached trees are charged. */
+export interface SetupPublisherGitTreeBudget {
+  beforeTreeFetch(): void;
+  countTreeEntries(count: number): void;
+}
+
 /** Complete nonrecursive immutable reads. No resource inventory or write capability. */
 export class SetupPublisherGitReader {
   readonly #token: string;
   private readonly trees = new Map<string, readonly SetupPublisherGitEntry[]>();
   constructor(private readonly transport: SetupBatchGithubTransport, token: string,
-    private readonly repository: { readonly owner: string; readonly repo: string }) { this.#token = token; }
+    private readonly repository: { readonly owner: string; readonly repo: string },
+    private readonly budget?: SetupPublisherGitTreeBudget) { this.#token = token; }
 
   async commitTree(commit: string): Promise<string> {
     if (!batchSha(commit)) throw new SetupBatchProviderError('malformed');
@@ -28,11 +35,13 @@ export class SetupPublisherGitReader {
   async tree(sha: string): Promise<readonly SetupPublisherGitEntry[]> {
     if (!batchSha(sha)) throw new SetupBatchProviderError('malformed');
     const cached = this.trees.get(sha); if (cached) return cached;
+    this.budget?.beforeTreeFetch();
     const data = batchObject(await this.transport.call(this.#token, 'GET /repos/{owner}/{repo}/git/trees/{tree_sha}',
       { ...this.repository, tree_sha: sha }));
     if (data?.sha !== sha || data.truncated !== false || !Array.isArray(data.tree) || data.tree.length > 100_000) {
       throw new SetupBatchProviderError('malformed');
     }
+    this.budget?.countTreeEntries(data.tree.length);
     const names = new Set<string>();
     const entries = data.tree.map((raw): SetupPublisherGitEntry => {
       const item = batchObject(raw);
