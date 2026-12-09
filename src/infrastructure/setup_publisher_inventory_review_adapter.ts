@@ -30,7 +30,7 @@ interface UnitSource {
   checkoutSafe: boolean;
 }
 interface WorkspaceSource { repositoryId: number; repository: string; commit: string; prefix: string }
-type ConsumeInventoryWork = (source?: string) => void;
+type ConsumeInventoryWork = (source?: string | number) => void;
 interface ExecutionContext {
   readonly consumeWork: ConsumeInventoryWork;
   workflow: string; route: string; inputs: Data; environment: Data;
@@ -42,6 +42,7 @@ interface ExecutionContext {
 interface VariableWitness {
   readonly fingerprint: Readonly<{ effectiveVariablesSha256?: string }>;
   readonly origins: ReadonlyMap<string, 'repository-variable' | 'organization-variable'>;
+  readonly values: ReadonlyMap<string, string>;
 }
 class VariableWitnessRequired extends Error {}
 interface InventoryObservation {
@@ -483,16 +484,17 @@ export class SetupPublisherInventoryReviewAdapter {
     let units: ReadonlyMap<string, UnitSource>;
     let work: Readonly<{ visits: number; bytes: number }> = { visits: 0, bytes: 0 };
     const consumeWork: ConsumeInventoryWork = (content = '') => {
-      work = advanceSetupPublisherInventoryWork(work, Buffer.byteLength(content, 'utf8'));
+      work = advanceSetupPublisherInventoryWork(work, typeof content === 'number' ? content : Buffer.byteLength(content, 'utf8'));
     };
+    let variableWitness: VariableWitness | undefined;
     try {
       units = await this.readUnits(document, token, treeBudget);
-      await this.verifyClosure(document, units, target, token, consumeWork);
+      variableWitness = await this.verifyClosure(document, units, target, token, consumeWork);
     } catch (error) {
       if (error instanceof SetupPublisherInventoryError) throw error;
       return unresolved();
     }
-    this.verifyProducerMeaning(document, units, consumeWork);
+    this.verifyProducerMeaning(document, units, consumeWork, variableWitness);
     if (typeof head.ref !== 'string' || !head.ref || head.ref.length > 240 || /[\p{Cc}\p{Cf}]/u.test(head.ref)) return unavailable();
     const humanReviewPolicy = await this.humanReviewPolicy(reader, target, tree);
     const preparingActorIds = await this.preparingActors(coordinate, locator.pullRequest, locator.head, head.ref, pull.commits, author.id, token);
@@ -760,20 +762,21 @@ export class SetupPublisherInventoryReviewAdapter {
   }
 
   private async verifyClosure(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
-    target: SetupBatchTarget, token: string, consumeWork: ConsumeInventoryWork): Promise<void> {
+    target: SetupBatchTarget, token: string, consumeWork: ConsumeInventoryWork): Promise<VariableWitness | undefined> {
     // Discover dependencies through the effective execution path. Comments,
     // display names and overridden defaults do not read the Variables context.
-    try { return await this.verifyClosureWithVariables(document, sources, target, consumeWork); }
+    try { await this.verifyClosureWithVariables(document, sources, target, consumeWork); return undefined; }
     catch (error) { if (!(error instanceof VariableWitnessRequired)) throw error; }
     let variables: VariableWitness;
     try { variables = await this.variableWitness(target, token); } catch { return unresolved(); }
-    return this.verifyClosureWithVariables(document, sources, target, consumeWork, variables);
+    await this.verifyClosureWithVariables(document, sources, target, consumeWork, variables);
+    return variables;
   }
 
   private async verifyClosureWithVariables(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
     target: SetupBatchTarget, consumeWork: ConsumeInventoryWork, witness?: VariableWitness): Promise<void> {
     const inputs = new Map<string, SetupPublisherInventoryInput>(), active = new Set<string>();
-    const variables: VariableWitness = witness ?? { fingerprint: {}, origins: new Map() };
+    const variables: VariableWitness = witness ?? { fingerprint: {}, origins: new Map(), values: new Map() };
     const requireVariables = (): void => { if (!witness) throw new VariableWitnessRequired(); };
     // Concurrency strings can interpolate a broader context than the finite
     // condition profile. Recognize root vars tokens only inside expressions;
@@ -1071,6 +1074,17 @@ export class SetupPublisherInventoryReviewAdapter {
     // a forgeable string prefix. The spaced directory also requires a quoted
     // Action path unless an actual runtime-path witness is modeled separately.
     const actionPrefixes = ['__COPILOT_BOUND_ACTION_PATH_LEFT__/', '__COPILOT BOUND ACTION PATH RIGHT__/'] as const;
+    const substitution = /\$\{\{\s*github\.action_path\s*\}\}\//gu;
+    const originalBytes = Buffer.byteLength(command, 'utf8');
+    let expandedBytes = originalBytes * actionPrefixes.length, lines = 1;
+    for (let index = 0; index < command.length; index++) if (command[index] === '\n') lines++;
+    if (lines > SETUP_PUBLISHER_INVENTORY_LIMITS.workVisits) return unresolved();
+    for (const match of command.matchAll(substitution)) {
+      expandedBytes += actionPrefixes.reduce((sum, prefix) => sum + Buffer.byteLength(prefix, 'utf8')
+        - Buffer.byteLength(match[0], 'utf8'), 0);
+    }
+    // Charge both expanded copies before replace/split allocates either one.
+    context.consumeWork(expandedBytes);
     const bodies = actionPrefixes.map(prefix => command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, prefix).split(/\r?\n/u));
     if (bodies.some(lines => lines.some(line => line.includes('${{')))) return unresolved();
     active.add(program.unit.id);
@@ -1190,7 +1204,7 @@ export class SetupPublisherInventoryReviewAdapter {
   }
 
   private verifyProducerMeaning(document: SetupPublisherInventoryDocument, sources: ReadonlyMap<string, UnitSource>,
-    consumeWork: ConsumeInventoryWork): void {
+    consumeWork: ConsumeInventoryWork, variables?: VariableWitness): void {
     const incompatible = (): never => { throw new SetupPublisherInventoryError('incompatible-producer'); };
     const preserving = (value: unknown): boolean => {
       const concurrency = batchObject(value);
@@ -1198,16 +1212,36 @@ export class SetupPublisherInventoryReviewAdapter {
         && concurrency.queue === 'max'
         && typeof concurrency.group === 'string' && concurrency.group.length > 0;
     };
-    const lane = (value: unknown): boolean => {
-      const concurrency = batchObject(value);
-      return preserving(value)
-        && ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
-          'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'].includes(String(concurrency?.group));
+    const reserved = ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
+      'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'];
+    const literalRelation = (value: string): 'disjoint' | 'unknown' => {
+      const lower = value.toLowerCase();
+      return lower.startsWith('copilot-bugbot-status-') ? 'unknown' : 'disjoint';
     };
-    const reservedLane = (value: unknown): boolean => {
-      const concurrency = batchObject(value);
-      return ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
-        'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'].includes(String(concurrency?.group));
+    const groupRelation = (group: unknown): 'reserved' | 'disjoint' | 'unknown' => {
+      if (typeof group !== 'string' || group.length === 0) return 'unknown';
+      const lower = group.toLowerCase();
+      if (reserved.includes(lower)) return 'reserved';
+      // GitHub evaluates format() before comparing groups case-insensitively.
+      const formatted = /^\$\{\{\s*format\(\s*'copilot-bugbot-status-\{0\}-\{1\}'\s*,\s*github\.repository_id\s*,\s*(inputs\.pull_number|github\.event\.pull_request\.number)\s*\)\s*\}\}$/iu.exec(group);
+      if (formatted) return 'reserved';
+      const variable = /^\$\{\{\s*vars\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/iu.exec(group);
+      if (variable) {
+        const value = variables?.values.get(variable[1].toUpperCase());
+        return value === undefined ? 'unknown' : literalRelation(value);
+      }
+      if (!lower.includes('${{')) return literalRelation(lower);
+      const prefix = lower.split('${{', 1)[0];
+      if (prefix && !'copilot-bugbot-status-'.startsWith(prefix) && !prefix.startsWith('copilot-bugbot-status-')) return 'disjoint';
+      return 'unknown';
+    };
+    const lane = (value: unknown): boolean => preserving(value) && groupRelation(batchObject(value)?.group) === 'reserved';
+    const conflictingLane = (value: unknown): void => {
+      if (value === undefined || preserving(value)) return;
+      const object = batchObject(value);
+      const relation = groupRelation(object ? object.group : value);
+      if (relation === 'reserved') return incompatible();
+      if (relation === 'unknown') return unresolved();
     };
     const metadata = (id: string, inheritedLane: boolean, active: ReadonlySet<string>): void => {
       if (active.has(id) || active.size >= 16) return incompatible();
@@ -1241,10 +1275,10 @@ export class SetupPublisherInventoryReviewAdapter {
         if (source?.unit.kind !== 'workflow' && source?.unit.kind !== 'reusable-workflow') continue;
         consumeWork(source.content);
         const value = this.yaml(source.content);
-        if (reservedLane(value.concurrency) && !preserving(value.concurrency)) return incompatible();
+        conflictingLane(value.concurrency);
         for (const raw of Object.values(scope(value.jobs))) {
           const concurrency = scope(raw).concurrency;
-          if (reservedLane(concurrency) && !preserving(concurrency)) return incompatible();
+          conflictingLane(concurrency);
         }
       }
       const content = [...reached].map(id => sources.get(id)!.content).join('\n');
@@ -1417,7 +1451,8 @@ export class SetupPublisherInventoryReviewAdapter {
     if (Buffer.byteLength(canonicalPublisherInventoryJson(merged), 'utf8') > 256 * 1024) return unresolved();
     // Only a fingerprint enters the document/fact. Values never leave this read scope.
     return { fingerprint: { effectiveVariablesSha256: publisherInventorySha256(merged) }, origins: new Map(Object.entries(merged)
-      .map(([name, value]) => [name, (value as { origin: 'repository-variable' | 'organization-variable' }).origin])) };
+      .map(([name, value]) => [name, (value as { origin: 'repository-variable' | 'organization-variable' }).origin])),
+    values: new Map(Object.entries(merged).map(([name, value]) => [name, (value as { value: string }).value])) };
   }
 
   private variable(values: Data, variable: Data, origin: string): void {

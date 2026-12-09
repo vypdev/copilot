@@ -138870,18 +138870,19 @@ class SetupPublisherInventoryReviewAdapter {
         let units;
         let work = { visits: 0, bytes: 0 };
         const consumeWork = (content = '') => {
-            work = (0, setup_publisher_inventory_review_policy_1.advanceSetupPublisherInventoryWork)(work, Buffer.byteLength(content, 'utf8'));
+            work = (0, setup_publisher_inventory_review_policy_1.advanceSetupPublisherInventoryWork)(work, typeof content === 'number' ? content : Buffer.byteLength(content, 'utf8'));
         };
+        let variableWitness;
         try {
             units = await this.readUnits(document, token, treeBudget);
-            await this.verifyClosure(document, units, target, token, consumeWork);
+            variableWitness = await this.verifyClosure(document, units, target, token, consumeWork);
         }
         catch (error) {
             if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError)
                 throw error;
             return unresolved();
         }
-        this.verifyProducerMeaning(document, units, consumeWork);
+        this.verifyProducerMeaning(document, units, consumeWork, variableWitness);
         if (typeof head.ref !== 'string' || !head.ref || head.ref.length > 240 || /[\p{Cc}\p{Cf}]/u.test(head.ref))
             return unavailable();
         const humanReviewPolicy = await this.humanReviewPolicy(reader, target, tree);
@@ -139227,7 +139228,8 @@ class SetupPublisherInventoryReviewAdapter {
         // Discover dependencies through the effective execution path. Comments,
         // display names and overridden defaults do not read the Variables context.
         try {
-            return await this.verifyClosureWithVariables(document, sources, target, consumeWork);
+            await this.verifyClosureWithVariables(document, sources, target, consumeWork);
+            return undefined;
         }
         catch (error) {
             if (!(error instanceof VariableWitnessRequired))
@@ -139240,11 +139242,12 @@ class SetupPublisherInventoryReviewAdapter {
         catch {
             return unresolved();
         }
-        return this.verifyClosureWithVariables(document, sources, target, consumeWork, variables);
+        await this.verifyClosureWithVariables(document, sources, target, consumeWork, variables);
+        return variables;
     }
     async verifyClosureWithVariables(document, sources, target, consumeWork, witness) {
         const inputs = new Map(), active = new Set();
-        const variables = witness ?? { fingerprint: {}, origins: new Map() };
+        const variables = witness ?? { fingerprint: {}, origins: new Map(), values: new Map() };
         const requireVariables = () => { if (!witness)
             throw new VariableWitnessRequired(); };
         // Concurrency strings can interpolate a broader context than the finite
@@ -139642,6 +139645,20 @@ class SetupPublisherInventoryReviewAdapter {
         // a forgeable string prefix. The spaced directory also requires a quoted
         // Action path unless an actual runtime-path witness is modeled separately.
         const actionPrefixes = ['__COPILOT_BOUND_ACTION_PATH_LEFT__/', '__COPILOT BOUND ACTION PATH RIGHT__/'];
+        const substitution = /\$\{\{\s*github\.action_path\s*\}\}\//gu;
+        const originalBytes = Buffer.byteLength(command, 'utf8');
+        let expandedBytes = originalBytes * actionPrefixes.length, lines = 1;
+        for (let index = 0; index < command.length; index++)
+            if (command[index] === '\n')
+                lines++;
+        if (lines > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.workVisits)
+            return unresolved();
+        for (const match of command.matchAll(substitution)) {
+            expandedBytes += actionPrefixes.reduce((sum, prefix) => sum + Buffer.byteLength(prefix, 'utf8')
+                - Buffer.byteLength(match[0], 'utf8'), 0);
+        }
+        // Charge both expanded copies before replace/split allocates either one.
+        context.consumeWork(expandedBytes);
         const bodies = actionPrefixes.map(prefix => command.replace(/\$\{\{\s*github\.action_path\s*\}\}\//gu, prefix).split(/\r?\n/u));
         if (bodies.some(lines => lines.some(line => line.includes('${{'))))
             return unresolved();
@@ -139789,7 +139806,7 @@ class SetupPublisherInventoryReviewAdapter {
             context.postFiles.push({ unit, origin });
         }
     }
-    verifyProducerMeaning(document, sources, consumeWork) {
+    verifyProducerMeaning(document, sources, consumeWork, variables) {
         const incompatible = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('incompatible-producer'); };
         const preserving = (value) => {
             const concurrency = (0, setup_batch_github_read_adapter_1.batchObject)(value);
@@ -139797,16 +139814,44 @@ class SetupPublisherInventoryReviewAdapter {
                 && concurrency.queue === 'max'
                 && typeof concurrency.group === 'string' && concurrency.group.length > 0;
         };
-        const lane = (value) => {
-            const concurrency = (0, setup_batch_github_read_adapter_1.batchObject)(value);
-            return preserving(value)
-                && ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
-                    'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'].includes(String(concurrency?.group));
+        const reserved = ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
+            'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'];
+        const literalRelation = (value) => {
+            const lower = value.toLowerCase();
+            return lower.startsWith('copilot-bugbot-status-') ? 'unknown' : 'disjoint';
         };
-        const reservedLane = (value) => {
-            const concurrency = (0, setup_batch_github_read_adapter_1.batchObject)(value);
-            return ['copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}',
-                'copilot-bugbot-status-${{ github.repository_id }}-${{ github.event.pull_request.number }}'].includes(String(concurrency?.group));
+        const groupRelation = (group) => {
+            if (typeof group !== 'string' || group.length === 0)
+                return 'unknown';
+            const lower = group.toLowerCase();
+            if (reserved.includes(lower))
+                return 'reserved';
+            // GitHub evaluates format() before comparing groups case-insensitively.
+            const formatted = /^\$\{\{\s*format\(\s*'copilot-bugbot-status-\{0\}-\{1\}'\s*,\s*github\.repository_id\s*,\s*(inputs\.pull_number|github\.event\.pull_request\.number)\s*\)\s*\}\}$/iu.exec(group);
+            if (formatted)
+                return 'reserved';
+            const variable = /^\$\{\{\s*vars\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/iu.exec(group);
+            if (variable) {
+                const value = variables?.values.get(variable[1].toUpperCase());
+                return value === undefined ? 'unknown' : literalRelation(value);
+            }
+            if (!lower.includes('${{'))
+                return literalRelation(lower);
+            const prefix = lower.split('${{', 1)[0];
+            if (prefix && !'copilot-bugbot-status-'.startsWith(prefix) && !prefix.startsWith('copilot-bugbot-status-'))
+                return 'disjoint';
+            return 'unknown';
+        };
+        const lane = (value) => preserving(value) && groupRelation((0, setup_batch_github_read_adapter_1.batchObject)(value)?.group) === 'reserved';
+        const conflictingLane = (value) => {
+            if (value === undefined || preserving(value))
+                return;
+            const object = (0, setup_batch_github_read_adapter_1.batchObject)(value);
+            const relation = groupRelation(object ? object.group : value);
+            if (relation === 'reserved')
+                return incompatible();
+            if (relation === 'unknown')
+                return unresolved();
         };
         const metadata = (id, inheritedLane, active) => {
             if (active.has(id) || active.size >= 16)
@@ -139852,12 +139897,10 @@ class SetupPublisherInventoryReviewAdapter {
                     continue;
                 consumeWork(source.content);
                 const value = this.yaml(source.content);
-                if (reservedLane(value.concurrency) && !preserving(value.concurrency))
-                    return incompatible();
+                conflictingLane(value.concurrency);
                 for (const raw of Object.values(scope(value.jobs))) {
                     const concurrency = scope(raw).concurrency;
-                    if (reservedLane(concurrency) && !preserving(concurrency))
-                        return incompatible();
+                    conflictingLane(concurrency);
                 }
             }
             const content = [...reached].map(id => sources.get(id).content).join('\n');
@@ -140080,7 +140123,8 @@ class SetupPublisherInventoryReviewAdapter {
             return unresolved();
         // Only a fingerprint enters the document/fact. Values never leave this read scope.
         return { fingerprint: { effectiveVariablesSha256: (0, setup_publisher_inventory_review_policy_1.publisherInventorySha256)(merged) }, origins: new Map(Object.entries(merged)
-                .map(([name, value]) => [name, value.origin])) };
+                .map(([name, value]) => [name, value.origin])),
+            values: new Map(Object.entries(merged).map(([name, value]) => [name, value.value])) };
     }
     variable(values, variable, origin) {
         const name = variable.name;

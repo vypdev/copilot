@@ -1662,6 +1662,34 @@ it.each([
   else await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
   expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
 });
+it.each([
+  { name: 'formatted reserved group', group: "${{ format('copilot-bugbot-status-{0}-{1}', github.repository_id, github.event.pull_request.number) }}", reason: 'incompatible-producer' },
+  { name: 'case-folded reserved group', group: sharedLane.group.toUpperCase(), reason: 'incompatible-producer' },
+  { name: 'unproved dynamic group', group: '${{ github.ref }}', reason: 'unresolved-closure' },
+  { name: 'disjoint literal prefix', group: 'auxiliary-${{ github.ref }}', reason: undefined },
+] as const)('publisher-inventory-C34: $name cannot bypass reserved-lane preservation', async row => {
+  const workflow = `on: pull_request\nconcurrency: ${JSON.stringify({ group: row.group, queue: 'single', 'cancel-in-progress': true })}\n`
+    + 'jobs:\n  inspect:\n    steps:\n      - run: printf reviewed\n';
+  const f = fixture({ workflow }); f.document.workflows[0].disposition = 'non-producer'; f.seal();
+  if (row.reason) await expect(f.inspectComplete()).rejects.toMatchObject({ reason: row.reason });
+  else await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
+it('publisher-inventory-C34: a preserving formatted reserved lane is admitted for a claimed producer', async () => {
+  const group = "${{ format('copilot-bugbot-status-{0}-{1}', github.repository_id, github.event.pull_request.number) }}";
+  const workflow = `on: pull_request\nconcurrency: ${JSON.stringify({ group, queue: 'max', 'cancel-in-progress': false })}\n`
+    + 'jobs:\n  inspect:\n    steps:\n      - run: printf reviewed\n';
+  const f = fixture({ workflow }); f.document.workflows[0].disposition = 'serialized-producer'; f.seal();
+  await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+});
+it('publisher-inventory-C64: shell-line expansion is bounded before synthetic copies are allocated', async () => {
+  const workflow = 'on: push\njobs:\n  inspect:\n    steps:\n      - run: |\n'
+    + Array.from({ length: SETUP_PUBLISHER_INVENTORY_LIMITS.workVisits + 1 }, () => '          printf reviewed\n').join('')
+    + '        shell: bash\n';
+  const f = fixture({ workflow });
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
 it.each(['workflow', 'job'] as const)('publisher-inventory-C34: a shared %s lane preserves the documented cancellation default', async scope => {
   const policy = { group: sharedLane.group, queue: sharedLane.queue };
   const workflow = 'on: pull_request\n' + (scope === 'workflow' ? `concurrency: ${JSON.stringify(policy)}\n` : '')
@@ -2026,11 +2054,13 @@ it.each(['missing creation', 'unpublished head', 'foreign ref', 'duplicate event
     if (fault === 'unknown activity') push.activity_type = 'unrecognized';
     if (fault === 'unknown actor') push.actor = null;
     let values: unknown = fault === 'missing creation' ? [push] : [push, creation];
-    if (fault === 'duplicate event') values = [push, push];
+    if (fault === 'duplicate event') values = [push, { ...creation, id: push.id }];
     if (fault === 'empty page') values = [];
-    if (fault === 'overfull page') values = [
-      ...Array.from({ length: 100 }, (_, index) => ({ ...push, id: 301 + index })), creation,
-    ];
+    if (fault === 'overfull page') {
+      const states = [head, ...Array.from({ length: 100 }, (_, index) => (index + 1).toString(16).padStart(40, '0'))];
+      values = Array.from({ length: 101 }, (_, index) => ({ ...push, id: 301 + index, after: states[index],
+        before: index === 100 ? '0'.repeat(40) : states[index + 1], activity_type: index === 100 ? 'branch_creation' : 'push' }));
+    }
     if (fault === 'non-array page') values = {};
     const original = f.request.getMockImplementation()!;
     f.request.mockImplementation(async (route, parameters) => route.endsWith('/activity') ? { data: values } : original(route, parameters));
@@ -2682,6 +2712,9 @@ it.each(['root action', 'action', 'reusable workflow'] as const)(
       f.document.units.push({ ...f.document.units.find(unit => unit.id === 'called')!, id: 'workflow-reusable', kind: 'workflow' });
       f.document.edges.push({ from: 'workflow-reusable', to: 'called-shell', role: 'run:child:1' });
       f.document.workflowSetSha256 = publisherInventoryWorkflowSetSha256(f.document.workflows);
+      // The direct-adapter observation must agree with the fresh tree scan
+      // performed by inspectComplete for this destination-local workflow.
+      f.observed.workflows.push({ path, mode: '100644', content });
       f.seal();
     }
     const snapshot = await f.inspectComplete();
@@ -3251,7 +3284,7 @@ it('publisher-inventory-C28: review-only tree comparison preserves collection ex
   const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
   f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries },
     (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
-  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(1);
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });
@@ -3260,8 +3293,11 @@ it('publisher-inventory-C28: human-policy tree lookup preserves collection exhau
   const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
   f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: 1 + SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries / 2 },
     (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
-  await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
-  expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(2);
+  const review = new ReviewSetupPublisherUseCase({ inspect: p => f.inspectComplete(p), present: jest.fn(),
+    confirm: jest.fn(), active: () => true });
+  await expect(review.execute({ proposal: f.proposal, operationId: '11111111-1111-4111-8111-111111111111', dryRun: true },
+    jest.fn())).rejects.toMatchObject({ reason: 'inventory', blocked: { reason: 'unresolved-closure' } });
+  expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(3);
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });
 it('publisher-inventory-C27: a bare module without an authenticated source unit remains unresolved', async () => {

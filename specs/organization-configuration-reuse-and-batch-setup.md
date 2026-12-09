@@ -3456,6 +3456,38 @@ Inspection neither executes the source nor grants authority from a label.
 Add four complete-reader reserved-lane controls covering workflow and job
 cancellation, an insufficient workflow queue, and a preserving job lane, plus
 one inert-marker/ordinary-body control. The cumulative inventory minimum is
-**840 risk rows and 66 semantic cases**. Preserve all prior controls, the
+**846 risk rows and 66 semantic cases**. The six bounded-Git controls above
+remain additive to the prior 835-row floor. Preserve all prior controls, the
 extracted-package run and the final-source native gates. No new setting,
 schema, permission or operational installation is introduced.
+
+### Review follow-up: equivalent lanes and shell expansion
+
+GitHub [compares concurrency groups without case](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
+and evaluates supported expressions before comparison. The inventory reader MUST treat a case variant
+or the closed `format()` expression for the publisher repository and pull
+number as the same reserved lane. A non-preserving policy on that lane is
+incompatible even when the workflow claims to be a non-producer. When an
+expression can overlap the reserved lane but its value is not proved, a
+non-preserving policy remains `unresolved-closure`; a proved distinct literal
+prefix may continue. A repository Variable used as the entire group may prove
+a distinct value from the authenticated effective Variable witness. Those
+values remain local to inspection and never enter the review document or
+receipt. Producer jobs still require a proved preserving shared lane.
+
+Before building the two independent synthetic Action-path shell views, the
+reader MUST charge their projected UTF-8 bytes to the existing shared work
+budget. It MUST reject a command with more than 2,048 lines before allocating
+the split line arrays. Exhaustion stays `unresolved-closure` before review or
+effects. The source-bound invocation is never executed by this inspection.
+
+The destination-local reusable-workflow fixture MUST align its direct-adapter
+observation with the actual tree-scanning reader. The duplicate-activity and
+overfull-page negative fixtures MUST retain a coherent publication chain so
+their named rejection is the first failing guard. The previous cumulative
+floor is 846 rows, including the six bounded-Git controls. Add four rejecting
+or distinct-lane expression controls, one preserving formatted-lane positive
+control and one shell-expansion control for a new minimum of **852 inventory
+risk rows and 66 semantic cases**. Preserve all
+prior cases, the package controls, full hooks and final-head native gates. No
+public setting, schema, permission or installation authority changes.
