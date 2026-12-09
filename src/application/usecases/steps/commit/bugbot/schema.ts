@@ -32,7 +32,7 @@ export const BUGBOT_RESPONSE_SCHEMA = {
                     endLine: { type: ['integer', 'null'], minimum: 1, description: 'Inclusive final line, or null when no range applies' },
                     severity: { type: ['string', 'null'], enum: ['high', 'medium', 'low', 'info', null], description: 'Severity, or null only when it cannot be assigned' },
                     confidence: { type: ['number', 'null'], minimum: 0, maximum: 1, description: 'Confidence from 0 to 1, or null when unavailable' },
-                    category: { type: ['string', 'null'], enum: ['correctness', 'security', 'performance', 'reliability', 'maintainability', null], description: 'Primary defect category, or null when unavailable' },
+                    category: { type: ['string', 'null'], enum: ['correctness', 'security', 'performance', 'reliability', 'maintainability', null], description: 'Primary demonstrated defect impact under the review category rule, or null when unavailable' },
                     evidence: { type: ['string', 'null'], maxLength: 8000, description: 'Concrete evidence, or null when unavailable' },
                     suggestion: { type: ['string', 'null'], maxLength: 8000, description: 'Suggested fix, or null when no safe suggestion applies' },
                     symbol: { type: ['string', 'null'], maxLength: 500, description: 'Nearest stable symbol, or null when unavailable' },

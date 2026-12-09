@@ -9,6 +9,12 @@ import {
 } from '../schema';
 
 describe('BUGBOT_RESPONSE_SCHEMA', () => {
+    it('keeps the fixed category vocabulary while asking for the demonstrated primary impact', () => {
+        const category = BUGBOT_RESPONSE_SCHEMA.properties.findings.items.properties.category;
+        expect(category.enum).toEqual(['correctness', 'security', 'performance', 'reliability', 'maintainability', null]);
+        expect(category.description).toContain('Primary demonstrated defect impact');
+        expect(BUGBOT_PARTITION_RESPONSE_SCHEMA.properties.findings.items.properties.category).toEqual(category);
+    });
     it('satisfies the strict native structured-output contract', () => {
         expect(() => assertStrictOutputSchema(BUGBOT_RESPONSE_SCHEMA)).not.toThrow();
         expect(() => assertStrictOutputSchema(BUGBOT_PARTITION_RESPONSE_SCHEMA)).not.toThrow();

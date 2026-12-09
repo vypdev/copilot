@@ -326,6 +326,16 @@ Each finding is posted as a **separate comment** on the issue. The comment inclu
 - Optional **file and exact line/range** (when the finding is tied to a specific location).
 - A **description**, category, confidence, concrete evidence, and optional suggestion.
 
+Bugbot chooses the primary category from the closest demonstrated effect of the
+change. A wrong result or required protocol value is **correctness**; inability
+to build, start, complete, recover or remain available is **reliability** when
+no more specific wrong-result contract is shown. Demonstrated latency or
+contention with otherwise correct behavior is **performance**. **Security**
+requires demonstrated unauthorized disclosure, tampering, access or trust
+boundary bypass. **Maintainability** covers a concrete maintenance hazard
+without a current effect in the other categories. Severity is separate from
+category, and unproved effects do not become findings.
+
 The action embeds a **hidden marker** in each comment so it can later **update** the same comment (e.g. when the finding is fixed and the configured agent reports it as resolved) or match it when you ask to “fix it” from a PR review thread.
 
 ### On the pull request
