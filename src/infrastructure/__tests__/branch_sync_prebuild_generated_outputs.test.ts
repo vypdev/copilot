@@ -187,12 +187,23 @@ describe('real Git canonical bundle preparation before branch sync path freeze',
   it('retains the old refusal when the build is not configured', async () => {
     const f = fixture(() => { throw new Error('Build must not run'); });
     try {
-      const prepared = await f.adapter.prepare('develop', 'feature/42', 'fixture');
-      if (prepared.kind !== 'conflicted') throw new Error('Expected conflicts');
-      const result = await f.adapter.validatePreparedMerge(prepared.conflictPaths);
-      expect(result.valid).toBe(false);
+      const workspace = bindBranchSyncWorkspace(f.adapter, { owner: 'org', repository: 'repo', token: 'fixture' });
+      const dependencies = { resolveTarget: async () => ({ issueNumber: 42, conversationNumber: 42,
+        parentBranch: 'develop', workingBranch: 'feature/42' }), listOpenDependencies: async () => [] };
+      const fixer = { fix: jest.fn(async (_input: { prompt: string }) => ({ text: 'No bundle resolution supplied.' })) };
+      const authenticatedUser = { getUserDetails: async () => ({ name: 'Fixture', email: 'fixture@example.com' }) };
+      const context = projectBranchSyncContext({ owner: 'org', repo: 'repo', tokens: { token: 'fixture' },
+        issue: { number: 42 }, pullRequest: { number: -1 }, issueNumber: 42,
+        ai: { getAgentConfiguration: () => ({ provider: 'codex', model: 'model' }),
+          getBugbotFixVerifyCommands: () => [] } } as unknown as Execution);
+      const useCase = new SyncBranchUseCase(dependencies, workspace, fixer as never, authenticatedUser as never, f.port);
+      const [result] = await useCase.invoke({ context, options: { dryRun: false, useAgent: true } });
+      expect(result.errors).not.toEqual([]);
+      expect(fixer.fix.mock.calls[0]?.[0]?.prompt)
+        .toContain('regenerate them with the existing offline repository build before returning');
       expect(f.port.execute.mock.calls.filter(([program]) => program === 'pnpm')).toHaveLength(0);
       expect(f.port.stagePaths).not.toHaveBeenCalled();
+      expect(f.port.push).not.toHaveBeenCalled();
     } finally { rmSync(f.root, { recursive: true, force: true }); }
   });
 

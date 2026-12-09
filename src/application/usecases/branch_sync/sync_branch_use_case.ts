@@ -146,6 +146,8 @@ export class SyncBranchUseCase implements ParamUseCase<SyncBranchRequest, Result
     const failure = branchSyncConflictEligibilityFailure(preparation, useAgent, context.agentConfiguration);
     if (failure) return { agentUsed: false, failure };
 
+    const configuredBuild = limitVerifyCommands([...context.verifyCommands])
+      .some(command => command.trim() === 'pnpm run build');
     logInfo(`Invoking the fixer agent for ${preparation.conflictPaths.length} merge conflict(s).`);
     const response = await this.fixer.fix({
       configuration: context.agentConfiguration,
@@ -155,13 +157,11 @@ export class SyncBranchUseCase implements ParamUseCase<SyncBranchRequest, Result
         parentBranch,
         workingBranch: target.workingBranch,
         conflictPaths: preparation.conflictPaths.map((path) => `- ${path}`).join("\n"),
-      }),
+      }, configuredBuild),
     });
     if (!response?.text?.trim()) {
       return { agentUsed: false, failure: { reason: "The conflict-resolution agent returned no usable response." } };
     }
-    const configuredBuild = limitVerifyCommands([...context.verifyCommands])
-      .some(command => command.trim() === 'pnpm run build');
     const validation = configuredBuild
       ? await this.workspace.validatePreparedMerge(preparation.conflictPaths, true)
       : await this.workspace.validatePreparedMerge(preparation.conflictPaths);

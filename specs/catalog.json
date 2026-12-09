@@ -2939,6 +2939,7 @@
         "src/infrastructure/__tests__/branch_sync_sdd_catalog.test.ts",
         "src/infrastructure/__tests__/branch_sync_generated_bundle_validation.test.ts",
         "src/infrastructure/__tests__/branch_sync_prebuild_generated_outputs.test.ts",
+        "src/prompts/__tests__/branch_sync_conflicts.test.ts",
         "src/application/policies/__tests__/branch_sync_lifecycle_recovery.test.ts",
         "src/infrastructure/__tests__/branch_sync_resolved_workspace.test.ts",
         "src/infrastructure/__tests__/branch_sync_communication_budget.test.ts",

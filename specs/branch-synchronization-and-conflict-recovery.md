@@ -1359,8 +1359,12 @@ then push normally. A failed build, unexpected output or later mutation stops
 before publication and retains the original remote heads.
 
 No new user setting, permission, runner privilege, migration or persistent
-state is introduced. If the exact build command is absent or no canonical
-bundle is conflicted, the existing path and verification behavior applies.
+state is introduced. If the exact build command is absent, the fixer retains
+the previous instruction to regenerate listed bundle conflicts with its existing
+offline build and keep every output inside the original conflict list; the
+Action does not run an additional preparatory build. If no canonical bundle is
+conflicted, the existing path and verification behavior applies. The fixer
+instruction and Action preparation MUST select the same configured-build branch.
 The application use case selects the configured command; the workspace adapter
 owns Git identity, path, mode and index checks; the Git adapter runs the build
 without inherited credentials or caller-supplied environment. The Action's
@@ -1380,7 +1384,8 @@ as restored. Dry-run, `--no-agent`, moved heads, protected paths, ordinary
 non-bundle merges and existing in-flight operations keep their current rules.
 Rollback is an ordinary source commit; it does not rewrite a published merge.
 
-The incremental budget is **ten distinct real-Git cases**:
+The incremental budget is **ten distinct real-Git cases** plus **two prompt
+branch controls** for configured and absent build commands:
 
 | Area | Cases | Required behavior |
 |---|---:|---|
@@ -1391,6 +1396,9 @@ The incremental budget is **ten distinct real-Git cases**:
 | **Total** | **10** | No case is counted twice |
 
 The foreign-path test also checks that the diagnostic omits its private name.
+The prompt controls assert that only the configured-build route defers bundles
+to the Action; the absent-build route retains the original fixer build and
+conflict-path boundary.
 The real-Git fixture uses a 30-second test timeout for shared-runner scheduling;
 no production verification deadline, retry count or acceptance threshold changes.
 Retain all existing branch-sync real-Git, moved-head, no-force, catalog,
