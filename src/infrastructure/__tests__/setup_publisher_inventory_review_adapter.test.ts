@@ -1457,17 +1457,20 @@ it.each(['IFS', 'BASHOPTS'])('publisher-inventory-C27: review-ae3 edge parser ru
 });
 
 it.each([
-  { name: 'workflow producer with unguarded sibling', producer: true, root: false, allowed: false },
-  { name: 'foreign writer with shared root lane', producer: true, root: true, allowed: false },
-  { name: 'wholly non-producing workflow without lanes', producer: false, root: false, allowed: true },
+  { name: 'workflow producer with unguarded sibling', producer: true, root: false, sibling: false, writer: false, allowed: false },
+  { name: 'workflow producer with guarded sibling', producer: true, root: false, sibling: true, writer: false, allowed: true },
+  { name: 'foreign writer with shared root lane', producer: true, root: true, sibling: false, writer: true, allowed: false },
+  { name: 'wholly non-producing workflow without lanes', producer: false, root: false, sibling: false, writer: false, allowed: true },
 ])('publisher-inventory-C34: review-ae3 workflow-scoped producer contract: $name', async row => {
   const lane = { group: 'copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}', queue: 'max', 'cancel-in-progress': false };
   const workflow = 'on: push\n' + (row.root ? `concurrency: ${JSON.stringify(lane)}\n` : '') + 'jobs:\n  inspect:\n'
     + (row.producer ? `    concurrency: ${JSON.stringify(lane)}\n` : '')
-    + `    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n  auxiliary:\n    steps:\n      - run: printf reviewed\n`;
+    + `    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n  auxiliary:\n`
+    + (row.sibling ? `    concurrency: ${JSON.stringify(lane)}\n` : '')
+    + '    steps:\n      - run: printf reviewed\n';
   const f = fixture({ workflow, programs: [
     { id: 'action', path: 'action/action.yml', kind: 'action', content: 'runs: {using: node24, main: main.js}\n' },
-    { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: row.producer
+    { id: 'main', path: 'action/main.js', kind: 'node-entrypoint', content: row.writer
       ? 'client.issues.updateComment({body: "<!-- copilot:bugbot-status -->"});\n' : 'module.exports = "NON_PRODUCER";\n' },
     { id: 'auxiliary', path: workflowPath, kind: 'shell-program', content: workflow },
   ], edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' },
@@ -3279,6 +3282,16 @@ it('publisher-inventory-C28: aggregate tree entries stop inspection before revie
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });
+it('publisher-inventory-C28: source and destination trees share the complete-reader budget', async () => {
+  const f = fixture(), root = f.commits.get(f.observed.target.baseSha)!;
+  const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
+  f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries - tree.tree.length },
+    (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.filter(([route]) => route.endsWith('/pulls/{pull_number}'))).toHaveLength(1);
+  expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(1);
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
 it('publisher-inventory-C28: review-only tree comparison preserves collection exhaustion', async () => {
   const f = fixture(), root = f.commits.get(evidenceBase)!;
   const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
@@ -3291,7 +3304,7 @@ it('publisher-inventory-C28: review-only tree comparison preserves collection ex
 it('publisher-inventory-C28: human-policy tree lookup preserves collection exhaustion', async () => {
   const f = fixture(), root = f.document.destination.tree;
   const tree = f.trees.get(root) as { sha: string; truncated: boolean; tree: unknown[] };
-  f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: 1 + SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries / 2 },
+  f.trees.set(root, { ...tree, tree: [...tree.tree, ...Array.from({ length: 1 + Math.ceil(SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries / 3) },
     (_, index) => ({ path: `extra-${index}`, type: 'blob', mode: '100644', sha: 'a'.repeat(40), size: 0 }))] });
   const review = new ReviewSetupPublisherUseCase({ inspect: p => f.inspectComplete(p), present: jest.fn(),
     confirm: jest.fn(), active: () => true });

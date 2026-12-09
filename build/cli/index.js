@@ -137939,8 +137939,20 @@ var __classPrivateFieldGet = (this && this.__classPrivateFieldGet) || function (
 var _SetupPublisherGitReader_token;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.SetupPublisherGitReader = void 0;
+exports.createSetupPublisherGitTreeBudget = createSetupPublisherGitTreeBudget;
 const node_crypto_1 = __nccwpck_require__(6005);
+const setup_publisher_inventory_review_1 = __nccwpck_require__(20843);
 const setup_batch_github_read_adapter_1 = __nccwpck_require__(9703);
+function createSetupPublisherGitTreeBudget() {
+    let reads = 0, entries = 0;
+    const unresolved = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure'); };
+    return {
+        beforeTreeFetch: () => { if (++reads > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads)
+            unresolved(); },
+        countTreeEntries: count => { if ((entries += count) > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries)
+            unresolved(); },
+    };
+}
 /** Complete nonrecursive immutable reads. No resource inventory or write capability. */
 class SetupPublisherGitReader {
     constructor(transport, token, repository, budget) {
@@ -138079,6 +138091,7 @@ class SetupPublisherGithubReadAdapter {
     }
     async inspect(input) {
         const proposal = (0, setup_publisher_installation_policy_1.parseSetupPublisherProposal)(input);
+        const treeBudget = proposal.schemaVersion === 2 ? (0, setup_publisher_git_reader_1.createSetupPublisherGitTreeBudget)() : undefined;
         return this.credentials.read(async (token, session) => {
             const identity = await this.transport.identity(token), actor = (0, setup_batch_github_read_adapter_1.batchObject)(identity.user);
             if (!(0, setup_batch_github_read_adapter_1.batchPositive)(actor?.id))
@@ -138108,9 +138121,9 @@ class SetupPublisherGithubReadAdapter {
                 contents: scopes === null ? 'unknown' : repositoryGrant ? 'write' : 'denied',
                 pullRequests: scopes === null ? 'unknown' : repositoryGrant ? 'write' : 'denied',
                 workflows: scopes === null ? 'unknown' : repositoryGrant && scopes.includes('workflow') ? 'write' : 'denied' };
-            const source = await this.source.read(proposal, token, session);
+            const source = await this.source.read(proposal, token, session, treeBudget);
             const expected = (0, setup_publisher_installation_policy_1.setupPublisherWorkflow)(source.workflow, source.commit);
-            const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate), root = await reader.commitTree(target.baseSha);
+            const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate, treeBudget), root = await reader.commitTree(target.baseSha);
             let bytes = 0, count = 0;
             const load = async (path, entry) => {
                 bytes += entry.size ?? 0;
@@ -138143,7 +138156,7 @@ class SetupPublisherGithubReadAdapter {
                     continue;
                 workflows.push(await load(path, entry));
             }
-            const inventoryReview = proposal.schemaVersion === 2 ? await this.inventory.inspect(proposal, { target, source, tree: root, workflows }, token) : undefined;
+            const inventoryReview = proposal.schemaVersion === 2 ? await this.inventory.inspect(proposal, { target, source, tree: root, workflows }, token, treeBudget) : undefined;
             return { session, inspection: { target, authority, source, installation: { complete: true, manifest,
                         guidance, workflows, publisher: (0, setup_publisher_workflow_inventory_1.inspectSetupPublisherWorkflows)(workflows, expected, inventoryReview),
                         ...(inventoryReview ? { inventoryReview } : {}) } } };
@@ -138187,7 +138200,7 @@ class SetupPublisherGithubSourceAdapter {
         this.transport = transport;
         _SetupPublisherGithubSourceAdapter_cache.set(this, void 0);
     }
-    async read(proposal, token, session) {
+    async read(proposal, token, session, treeBudget) {
         if (proposal.source.repository !== 'vypdev/copilot' || !(0, setup_batch_github_read_adapter_1.batchSha)(proposal.source.commit)
             || !(0, setup_batch_github_read_adapter_1.batchPositive)(proposal.source.pullRequest))
             throw new setup_batch_github_read_adapter_1.SetupBatchProviderError('malformed');
@@ -138212,7 +138225,7 @@ class SetupPublisherGithubSourceAdapter {
         // An authenticated maintainer merge is the source review decision. Prove
         // its complete tree equals the selected PR head, including generated code.
         // This is not independent producer-code attestation or a human UX observation.
-        const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, source);
+        const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, source, treeBudget);
         const tree = await reader.commitTree(proposal.source.commit), reviewedTree = await reader.commitTree(head.sha);
         if (tree !== reviewedTree)
             throw new setup_batch_github_read_adapter_1.SetupBatchProviderError('malformed');
@@ -138819,11 +138832,11 @@ class SetupPublisherInventoryReviewAdapter {
     constructor(transport) {
         this.transport = transport;
     }
-    async inspect(proposal, observed, token) {
+    async inspect(proposal, observed, token, treeBudget = (0, setup_publisher_git_reader_1.createSetupPublisherGitTreeBudget)()) {
         if (proposal.schemaVersion !== 2)
             throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('review-required');
         try {
-            return await this.inspectBound(proposal, observed, token);
+            return await this.inspectBound(proposal, observed, token, treeBudget);
         }
         catch (error) {
             if (error instanceof setup_publisher_inventory_review_1.SetupPublisherInventoryError)
@@ -138831,7 +138844,7 @@ class SetupPublisherInventoryReviewAdapter {
             return unavailable();
         }
     }
-    async inspectBound(proposal, observed, token) {
+    async inspectBound(proposal, observed, token, treeBudget) {
         const { target, source, tree, workflows } = observed, locator = proposal.inventoryReview;
         const coordinate = { owner: target.owner, repo: target.name };
         const pull = (0, setup_batch_github_read_adapter_1.batchObject)(await this.transport.call(token, 'GET /repos/{owner}/{repo}/pulls/{pull_number}', { ...coordinate, pull_number: locator.pullRequest }));
@@ -138845,13 +138858,6 @@ class SetupPublisherInventoryReviewAdapter {
             || head?.sha !== locator.head || !belongs(head.repo) || !belongs(base?.repo) || !(0, setup_batch_github_read_adapter_1.batchSha)(base?.sha)
             || !(0, setup_batch_github_read_adapter_1.batchPositive)(author?.id) || !['User', 'Bot'].includes(String(author.type)))
             return unavailable();
-        let treeReads = 0, treeEntries = 0;
-        const treeBudget = {
-            beforeTreeFetch: () => { if (++treeReads > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads)
-                return unresolved(); },
-            countTreeEntries: count => { if ((treeEntries += count) > setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries)
-                return unresolved(); },
-        };
         const reader = new setup_publisher_git_reader_1.SetupPublisherGitReader(this.transport, token, coordinate, treeBudget);
         const reviewTree = await reader.commitTree(locator.head), baseTree = await reader.commitTree(base.sha);
         const documentEntry = await reader.find(reviewTree, setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_PATH);

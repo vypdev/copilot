@@ -3510,3 +3510,17 @@ must reject that unknown inventory before installation approval. Five C66
 object-order controls, two legacy image controls and one composed v1 control
 raise the cumulative minimum to **862 inventory risk rows and 66 semantic
 cases**. The earlier totals remain historical floors.
+
+The fixed Git collection budget starts with the authenticated publisher source
+read, then follows the destination snapshot, review-only comparison, declared
+units and human-policy lookup in the same inspection. Source and destination
+readers cannot reset it before inventory review. At the exact entry ceiling,
+prior source entries make a destination read fail as `unresolved-closure`
+before the inventory pull request is read. The C34 unguarded-sibling control
+must have no foreign status writer, so it actually reaches the per-job lane
+check; a matching guarded-sibling control proves that the same workflow is
+accepted when every job has a preserving lane. These two added complete-reader
+controls raise the current minimum to **864 inventory risk rows and 66 semantic
+cases**. The previously added review-only comparison and human-policy controls
+continue to require the same `unresolved-closure` result when that budget is
+exhausted in their respective phases.

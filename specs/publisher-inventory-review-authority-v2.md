@@ -254,7 +254,7 @@ human-policy boundary. Minimum new authority rows: 21 closed-format/boundary,
 authenticated-reader/origin cases, total 49. Retain the separately proved 14
 checkout-resolution and 12 JSON-spelling rows.
 This amendment's historical subtotal was 738 risk rows and 63 semantic cases.
-The owning SDD's current cumulative minimum is 862 inventory risk rows and 66
+The owning SDD's current cumulative minimum is 864 inventory risk rows and 66
 semantic cases, including later source-order and legacy image controls. Increase
 it if independent uncovered risks require further cases; never claim counts
 unexecuted.

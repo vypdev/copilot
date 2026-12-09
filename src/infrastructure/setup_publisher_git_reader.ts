@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { SETUP_PUBLISHER_INVENTORY_LIMITS, SetupPublisherInventoryError } from '../domain/setup_publisher_inventory_review';
 import { batchObject, batchSha, SetupBatchGithubTransport, SetupBatchProviderError } from './setup_batch_github_read_adapter';
 
 export interface SetupPublisherGitEntry {
@@ -13,6 +14,15 @@ export interface SetupPublisherGitEntry {
 export interface SetupPublisherGitTreeBudget {
   beforeTreeFetch(): void;
   countTreeEntries(count: number): void;
+}
+
+export function createSetupPublisherGitTreeBudget(): SetupPublisherGitTreeBudget {
+  let reads = 0, entries = 0;
+  const unresolved = (): never => { throw new SetupPublisherInventoryError('unresolved-closure'); };
+  return {
+    beforeTreeFetch: () => { if (++reads > SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads) unresolved(); },
+    countTreeEntries: count => { if ((entries += count) > SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries) unresolved(); },
+  };
 }
 
 /** Complete nonrecursive immutable reads. No resource inventory or write capability. */

@@ -20,7 +20,7 @@ import { setupInstallationTreeLevel } from '../application/policies/setup_instal
 import { setupPublisherWorkflow } from '../application/policies/setup_publisher_installation_policy';
 import type { SetupInstallationTree, SetupInstallationSubtree } from '../application/contracts/setup_installation_delivery';
 import { batchObject, batchPositive, batchSha, SetupBatchGithubTransport } from './setup_batch_github_read_adapter';
-import { SetupPublisherGitReader, type SetupPublisherGitTreeBudget } from './setup_publisher_git_reader';
+import { createSetupPublisherGitTreeBudget, SetupPublisherGitReader, type SetupPublisherGitTreeBudget } from './setup_publisher_git_reader';
 import { inspectSetupPublisherWorkflows } from './setup_publisher_workflow_inventory';
 
 type Data = Record<string, unknown>;
@@ -435,9 +435,9 @@ export class SetupPublisherInventoryReviewAdapter {
   constructor(private readonly transport: SetupBatchGithubTransport) {}
 
   async inspect(proposal: SetupPublisherProposal, observed: InventoryObservation,
-  token: string): Promise<SetupPublisherInventoryReviewFact> {
+  token: string, treeBudget: SetupPublisherGitTreeBudget = createSetupPublisherGitTreeBudget()): Promise<SetupPublisherInventoryReviewFact> {
     if (proposal.schemaVersion !== 2) throw new SetupPublisherInventoryError('review-required');
-    try { return await this.inspectBound(proposal, observed, token); }
+    try { return await this.inspectBound(proposal, observed, token, treeBudget); }
     catch (error) {
       if (error instanceof SetupPublisherInventoryError) throw error;
       return unavailable();
@@ -445,7 +445,7 @@ export class SetupPublisherInventoryReviewAdapter {
   }
 
   private async inspectBound(proposal: SetupPublisherProposal & { readonly schemaVersion: 2 }, observed: InventoryObservation,
-    token: string): Promise<SetupPublisherInventoryReviewFact> {
+    token: string, treeBudget: SetupPublisherGitTreeBudget): Promise<SetupPublisherInventoryReviewFact> {
     const { target, source, tree, workflows } = observed, locator = proposal.inventoryReview;
     const coordinate = { owner: target.owner, repo: target.name };
     const pull = batchObject(await this.transport.call(token, 'GET /repos/{owner}/{repo}/pulls/{pull_number}',
@@ -459,11 +459,6 @@ export class SetupPublisherInventoryReviewAdapter {
     if (pull?.number !== locator.pullRequest || pull.state !== 'open' || pull.merged !== false
       || head?.sha !== locator.head || !belongs(head.repo) || !belongs(base?.repo) || !batchSha(base?.sha)
       || !batchPositive(author?.id) || !['User', 'Bot'].includes(String(author.type))) return unavailable();
-    let treeReads = 0, treeEntries = 0;
-    const treeBudget: SetupPublisherGitTreeBudget = {
-      beforeTreeFetch: () => { if (++treeReads > SETUP_PUBLISHER_INVENTORY_LIMITS.treeReads) return unresolved(); },
-      countTreeEntries: count => { if ((treeEntries += count) > SETUP_PUBLISHER_INVENTORY_LIMITS.treeEntries) return unresolved(); },
-    };
     const reader = new SetupPublisherGitReader(this.transport, token, coordinate, treeBudget);
     const reviewTree = await reader.commitTree(locator.head), baseTree = await reader.commitTree(base.sha);
     const documentEntry = await reader.find(reviewTree, SETUP_PUBLISHER_INVENTORY_PATH);
