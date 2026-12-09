@@ -2772,6 +2772,10 @@ canonical-serialization requirement.
   before parsing and reject unpaired UTF-16 surrogates; never repair either.
   Preserve case, composed/decomposed spellings and every scalar value without
   Unicode normalization.
+  Semantic inventory text rejects control characters but preserves valid format
+  scalars. Exact Git workflow paths admit the U+200C/U+200D joiners while
+  excluding other format scalars that could obscure displayed path identity.
+  The destination branch validator retains its separate format-character guard.
 - String quoting follows the JSON string rules of
   [ECMA-262, edition 16](https://262.ecma-international.org/16.0/#sec-json.stringify):
   quote and reverse-solidus are escaped; the five short control escapes are
@@ -3491,3 +3495,8 @@ control and one shell-expansion control for a new minimum of **852 inventory
 risk rows and 66 semantic cases**. Preserve all
 prior cases, the package controls, full hooks and final-head native gates. No
 public setting, schema, permission or installation authority changes.
+
+Two additional complete-reader C05 controls prove that valid Unicode joiners
+survive both canonical inventory text and exact Git workflow-path lookup. The
+cumulative minimum is **854 inventory risk rows and 66 semantic cases**; the
+destination branch guard and all previous negative controls remain.

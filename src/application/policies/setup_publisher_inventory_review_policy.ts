@@ -19,12 +19,14 @@ const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(
 const matches = (v: unknown, pattern: RegExp): v is string => typeof v === 'string' && pattern.test(v);
 const member = (v: unknown, values: readonly string[]): v is string => typeof v === 'string' && values.includes(v);
 const invalid = (): never => { throw new SetupPublisherInventoryError('invalid-document'); };
+const disallowedPathFormat = /(?![\u200c\u200d])\p{Cf}/u;
 const text = (v: unknown, maximum: number = limits.explanationBytes): v is string => typeof v === 'string'
-  && v.length > 0 && Buffer.byteLength(v, 'utf8') <= maximum && !/[\p{Cc}\p{Cf}]/u.test(v) && validUnicode(v);
-const path = (v: unknown): v is string => text(v, 512) && !v.includes('\\')
+  && v.length > 0 && Buffer.byteLength(v, 'utf8') <= maximum && !/\p{Cc}/u.test(v) && validUnicode(v);
+const path = (v: unknown): v is string => text(v, 512) && !v.includes('\\') && !disallowedPathFormat.test(v)
   && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
 const workflowPath = (v: unknown): v is string => path(v) && /^\.github\/workflows\/[^/]+\.ya?ml$/iu.test(v);
-const branch = (v: unknown): v is string => text(v, 240) && !/[~^:?*\\\s]/u.test(v) && !v.includes('[') && !v.includes('..')
+const branch = (v: unknown): v is string => text(v, 240) && !/\p{Cf}/u.test(v)
+  && !/[~^:?*\\\s]/u.test(v) && !v.includes('[') && !v.includes('..')
   && !v.includes('@{') && v.split('/').every(p => p !== '' && !p.startsWith('.') && !p.endsWith('.') && !p.endsWith('.lock'));
 const hash = (v: string): string => createHash('sha256').update(v, 'utf8').digest('hex');
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;

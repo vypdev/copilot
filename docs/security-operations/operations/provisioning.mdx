@@ -174,6 +174,9 @@ ordering in generic fingerprints. See the
 [full byte profile](https://github.com/vypdev/copilot/blob/4205a2a8c3d9f0de1440bab7bb373465aa3a2bbe/specs/organization-configuration-reuse-and-batch-setup.md#canonical-review-document-and-fingerprint-bytes)
 and its independent golden vectors. Extra fields, repaired Unicode and
 noncanonical bytes are rejected.
+Valid Unicode format scalars are preserved in inventory explanations. Exact
+workflow paths admit the U+200C/U+200D joiners; destination branch names retain
+their separate restrictions.
 Limits are 1MiB, 128 workflows, 2,048 units, 8,192 edges, 1,024 inputs, nesting
 depth16 and 2,048UTF-8 bytes per explanation. Existing Git limits and the128KiB
 proposal limit remain unchanged.

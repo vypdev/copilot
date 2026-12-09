@@ -45,7 +45,8 @@ export class SetupPublisherGitReader {
     const names = new Set<string>();
     const entries = data.tree.map((raw): SetupPublisherGitEntry => {
       const item = batchObject(raw);
-      if (!item || typeof item.path !== 'string' || !item.path || /[/\p{Cc}\p{Cf}]/u.test(item.path)
+      if (!item || typeof item.path !== 'string' || !item.path || /[/\p{Cc}]/u.test(item.path)
+        || /(?![\u200c\u200d])\p{Cf}/u.test(item.path)
         || item.path === '.' || item.path === '..' || names.has(item.path) || !batchSha(item.sha)
         || !(item.type === 'tree' && item.mode === '040000' || item.type === 'blob'
           && ['100644', '100755', '120000'].includes(String(item.mode)) && Number.isSafeInteger(item.size) && Number(item.size) >= 0
@@ -69,7 +70,8 @@ export class SetupPublisherGitReader {
 
   private async findPath(root: string, path: string, exactSource: boolean): Promise<SetupPublisherGitEntry | null> {
     const parts = path.split('/');
-    if (parts.some(part => !part || part === '.' || part === '..' || /[\\\p{Cc}\p{Cf}]/u.test(part))) {
+    if (parts.some(part => !part || part === '.' || part === '..' || /[\\\p{Cc}]/u.test(part)
+      || /(?![\u200c\u200d])\p{Cf}/u.test(part))) {
       throw new SetupBatchProviderError('malformed');
     }
     let tree = root;

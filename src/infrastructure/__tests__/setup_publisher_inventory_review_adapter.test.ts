@@ -2260,9 +2260,9 @@ it.each([
   ['non-string entrypoint', 'runs: {using: node24, main: 7}\n'], ['absolute entrypoint', 'runs: {using: node24, main: /main.js}\n'],
   ['escaping entrypoint', 'runs: {using: node24, main: ../../main.js}\n'],
   ['composite without steps', 'runs: {using: composite}\n'],
-])('publisher-inventory-C28: malformed or unsupported Action execution blocks: %s', async (_name, content) => {
+])('publisher-inventory-C28: malformed or unsupported Action execution blocks: %s', async (name, content) => {
   const f = fixture({ workflow: `on: push\njobs:\n  inspect:\n    steps:\n      - uses: owner/project/action@${'1'.repeat(40)}\n`,
-    programs: [{ id: 'action', path: 'action/action.yml', kind: 'action', content }],
+    programs: [{ id: 'action', path: 'action/action.yml', kind: name === 'composite without steps' ? 'composite-action' : 'action', content }],
     edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }] });
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
   expect(f.request.mock.calls.some(([r]) => r.endsWith('/reviews'))).toBe(false);
@@ -3300,6 +3300,15 @@ it('publisher-inventory-C28: human-policy tree lookup preserves collection exhau
   expect(f.request.mock.calls.filter(([route, p]) => route.endsWith('/git/trees/{tree_sha}') && p.tree_sha === root)).toHaveLength(3);
   expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });
+it.each([['non-joiner', '\u200c'], ['joiner', '\u200d']])(
+  'publisher-inventory-C05: complete reader preserves valid %s in inventory text and workflow paths', async (_name, joiner) => {
+    const workflow = `.github/workflows/ci${joiner}.yml`, f = fixture({ workflowPath: workflow });
+    f.document.units[0].behavior = `Source ${joiner} identity remains exact.`;
+    f.seal();
+    await expect(f.inspectComplete()).resolves.toMatchObject({ inspection: { installation: {
+      inventoryReview: { approvals: [{ actorId: 17 }], workflows: [{ path: workflow }] },
+    } } });
+  });
 it('publisher-inventory-C27: a bare module without an authenticated source unit remains unresolved', async () => {
   const f = nodeAction("require('unreviewed-package');\n");
   await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });

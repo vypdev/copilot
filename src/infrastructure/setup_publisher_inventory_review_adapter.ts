@@ -56,7 +56,8 @@ const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const unresolved = (): never => { throw new SetupPublisherInventoryError('unresolved-closure'); };
 const unavailable = (): never => { throw new SetupPublisherInventoryError('review-unavailable'); };
 const mismatch = (): never => { throw new SetupPublisherInventoryError('binding-mismatch'); };
-const safePath = (v: unknown): v is string => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}\p{Cf}]/u.test(v)
+const safePath = (v: unknown): v is string => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}]/u.test(v)
+  && !/(?![\u200c\u200d])\p{Cf}/u.test(v)
   && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
 /** Require identical bindings under exact and case-insensitive checkout resolution. */
 const workspaceFile = (workspace: readonly WorkspaceSource[], file: string): { source: WorkspaceSource; path: string } => {
@@ -77,7 +78,8 @@ const workspaceFile = (workspace: readonly WorkspaceSource[], file: string): { s
   return exact;
 };
 const sibling = (file: string, relative: string) => {
-  if (!relative || relative.startsWith('/') || /[\\\p{Cc}\p{Cf}]/u.test(relative)) return unresolved();
+  if (!relative || relative.startsWith('/') || /[\\\p{Cc}]/u.test(relative)
+    || /(?![\u200c\u200d])\p{Cf}/u.test(relative)) return unresolved();
   const path = posix.normalize(posix.join(posix.dirname(file), relative));
   if (!safePath(path)) return unresolved(); return path;
 };

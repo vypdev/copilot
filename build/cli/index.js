@@ -72657,12 +72657,14 @@ const positive = (v) => Number.isSafeInteger(v) && Number(v) > 0;
 const matches = (v, pattern) => typeof v === 'string' && pattern.test(v);
 const member = (v, values) => typeof v === 'string' && values.includes(v);
 const invalid = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('invalid-document'); };
+const disallowedPathFormat = /(?![\u200c\u200d])\p{Cf}/u;
 const text = (v, maximum = setup_publisher_inventory_review_1.SETUP_PUBLISHER_INVENTORY_LIMITS.explanationBytes) => typeof v === 'string'
-    && v.length > 0 && Buffer.byteLength(v, 'utf8') <= maximum && !/[\p{Cc}\p{Cf}]/u.test(v) && validUnicode(v);
-const path = (v) => text(v, 512) && !v.includes('\\')
+    && v.length > 0 && Buffer.byteLength(v, 'utf8') <= maximum && !/\p{Cc}/u.test(v) && validUnicode(v);
+const path = (v) => text(v, 512) && !v.includes('\\') && !disallowedPathFormat.test(v)
     && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
 const workflowPath = (v) => path(v) && /^\.github\/workflows\/[^/]+\.ya?ml$/iu.test(v);
-const branch = (v) => text(v, 240) && !/[~^:?*\\\s]/u.test(v) && !v.includes('[') && !v.includes('..')
+const branch = (v) => text(v, 240) && !/\p{Cf}/u.test(v)
+    && !/[~^:?*\\\s]/u.test(v) && !v.includes('[') && !v.includes('..')
     && !v.includes('@{') && v.split('/').every(p => p !== '' && !p.startsWith('.') && !p.endsWith('.') && !p.endsWith('.lock'));
 const hash = (v) => (0, node_crypto_1.createHash)('sha256').update(v, 'utf8').digest('hex');
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -137973,7 +137975,8 @@ class SetupPublisherGitReader {
         const names = new Set();
         const entries = data.tree.map((raw) => {
             const item = (0, setup_batch_github_read_adapter_1.batchObject)(raw);
-            if (!item || typeof item.path !== 'string' || !item.path || /[/\p{Cc}\p{Cf}]/u.test(item.path)
+            if (!item || typeof item.path !== 'string' || !item.path || /[/\p{Cc}]/u.test(item.path)
+                || /(?![\u200c\u200d])\p{Cf}/u.test(item.path)
                 || item.path === '.' || item.path === '..' || names.has(item.path) || !(0, setup_batch_github_read_adapter_1.batchSha)(item.sha)
                 || !(item.type === 'tree' && item.mode === '040000' || item.type === 'blob'
                     && ['100644', '100755', '120000'].includes(String(item.mode)) && Number.isSafeInteger(item.size) && Number(item.size) >= 0
@@ -137997,7 +138000,8 @@ class SetupPublisherGitReader {
     }
     async findPath(root, path, exactSource) {
         const parts = path.split('/');
-        if (parts.some(part => !part || part === '.' || part === '..' || /[\\\p{Cc}\p{Cf}]/u.test(part))) {
+        if (parts.some(part => !part || part === '.' || part === '..' || /[\\\p{Cc}]/u.test(part)
+            || /(?![\u200c\u200d])\p{Cf}/u.test(part))) {
             throw new setup_batch_github_read_adapter_1.SetupBatchProviderError('malformed');
         }
         let tree = root;
@@ -138307,7 +138311,8 @@ const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const unresolved = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('unresolved-closure'); };
 const unavailable = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('review-unavailable'); };
 const mismatch = () => { throw new setup_publisher_inventory_review_1.SetupPublisherInventoryError('binding-mismatch'); };
-const safePath = (v) => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}\p{Cf}]/u.test(v)
+const safePath = (v) => typeof v === 'string' && v.length <= 512 && !/[\\\p{Cc}]/u.test(v)
+    && !/(?![\u200c\u200d])\p{Cf}/u.test(v)
     && v.split('/').every(p => p !== '' && p !== '.' && p !== '..' && p.toLowerCase() !== '.git');
 /** Require identical bindings under exact and case-insensitive checkout resolution. */
 const workspaceFile = (workspace, file) => {
@@ -138331,7 +138336,8 @@ const workspaceFile = (workspace, file) => {
     return exact;
 };
 const sibling = (file, relative) => {
-    if (!relative || relative.startsWith('/') || /[\\\p{Cc}\p{Cf}]/u.test(relative))
+    if (!relative || relative.startsWith('/') || /[\\\p{Cc}]/u.test(relative)
+        || /(?![\u200c\u200d])\p{Cf}/u.test(relative))
         return unresolved();
     const path = node_path_1.posix.normalize(node_path_1.posix.join(node_path_1.posix.dirname(file), relative));
     if (!safePath(path))

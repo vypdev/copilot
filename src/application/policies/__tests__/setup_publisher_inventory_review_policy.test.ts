@@ -179,6 +179,8 @@ describe('publisher inventory closed input and binding', () => {
       d => Object.assign(d, { schemaVersion: 2 }), d => Object.assign(d, { kind: 'another-purpose' }),
       d => Object.assign(d, { approval: true }), d => Object.assign(d.destination, { actorId: 17 }),
       d => Object.assign(d.destination, { defaultBranch: '../outside' }), d => Object.assign(d.destination, { repositoryId: 0 }),
+      d => Object.assign(d.destination, { defaultBranch: 'main\u200d' }),
+      d => Object.assign(d.workflows[0], { path: '.github/workflows/ci\u202e.yml' }),
       d => Object.assign(d.destination, { repository: 'foreign' }), d => Object.assign(d.destination, { head: 'bad' }),
       d => Object.assign(d.destination, { tree: 'bad' }), d => Object.assign(d.publisher, { extra: true }),
       d => Object.assign(d.publisher, { commit: 'bad' }), d => Object.assign(d.publisher, { repositoryId: 0 }),
@@ -207,6 +209,14 @@ describe('publisher inventory closed input and binding', () => {
     expect(() => canonicalPublisherInventoryJson({ ['\ud800']: 'bad' })).toThrow();
     const d = copy(f.document); d.units[0].behavior = '\ud800';
     expect(() => parseSetupPublisherInventoryDocument(JSON.stringify(d))).toThrow();
+    const scalar = copy(f.document), workflowPath = '.github/workflows/ci\u200d.yml';
+    scalar.units[0].behavior = 'Reviewed source \u200d remains distinct.';
+    scalar.workflows[0].path = workflowPath;
+    for (const unit of scalar.units) unit.path = workflowPath;
+    scalar.workflowSetSha256 = publisherInventoryWorkflowSetSha256([{ ...f.file, path: workflowPath }]);
+    const parsed = parseSetupPublisherInventoryDocument(canonicalPublisherInventoryJson(scalar));
+    expect(parsed.units[0].behavior).toBe(scalar.units[0].behavior);
+    expect(parsed.workflows[0].path).toBe(workflowPath);
   });
   it('publisher-inventory-C06: rejects complete over-limit inputs rather than clipping their records', () => {
     const f = fixture();
