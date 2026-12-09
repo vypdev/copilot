@@ -1328,6 +1328,20 @@ export class SetupPublisherInventoryReviewAdapter {
       }
       return undefined;
     };
+    const effectiveBody = (argument: Data | undefined): string | undefined => {
+      if (argument?.type !== 'ObjectExpression' || !Array.isArray(argument.properties)) return undefined;
+      let body: string | undefined;
+      for (const raw of argument.properties) {
+        const property = batchObject(raw);
+        if (property?.type !== 'Property') { body = undefined; continue; }
+        const key = batchObject(property.key);
+        const name = property.computed === true ? (key?.type === 'Literal' ? key.value : undefined)
+          : key?.type === 'Identifier' ? key.name : key?.type === 'Literal' ? key.value : undefined;
+        if (name === 'body') body = staticString(property.value);
+        else if (name === undefined) body = undefined;
+      }
+      return body;
+    };
     let possible = false, known = false, constructedMarker = false, ambiguousBody = false;
     const writerUnits = new Set<string>();
     for (const id of reached) {
@@ -1360,12 +1374,9 @@ export class SetupPublisherInventoryReviewAdapter {
             if (writerName(name) && issues) {
               const argumentsList = Array.isArray(node.arguments) ? node.arguments : [];
               const argument = batchObject(argumentsList[0]);
-              const body = argument?.type === 'ObjectExpression' && Array.isArray(argument.properties)
-                ? argument.properties.find((raw: unknown) => {
-                  const key = batchObject(batchObject(raw)?.key);
-                  return key?.name === 'body' || key?.value === 'body';
-                }) : undefined;
-              const staticBody = staticString(batchObject(body)?.value);
+              // Object properties are evaluated in order. A later spread or
+              // unresolved computed key can replace a previously known body.
+              const staticBody = effectiveBody(argument);
               if (staticBody === undefined) { possible = true; localWriter = true; ambiguousBody = true; }
               else if (marker.test(staticBody)) { known = true; localWriter = true; }
             }

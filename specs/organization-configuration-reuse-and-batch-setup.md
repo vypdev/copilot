@@ -3500,3 +3500,13 @@ Two additional complete-reader C05 controls prove that valid Unicode joiners
 survive both canonical inventory text and exact Git workflow-path lookup. The
 cumulative minimum is **854 inventory risk rows and 66 semantic cases**; the
 destination branch guard and all previous negative controls remain.
+
+The bound Node writer check now follows JavaScript object property order: a
+later spread or unresolved computed key cannot inherit an earlier static
+`body`, while a final explicit static `body` can settle an earlier spread or
+duplicate. The legacy workflow classifier treats service and job container
+images as unknown executable sources. The authenticated v1 read-to-plan route
+must reject that unknown inventory before installation approval. Five C66
+object-order controls, two legacy image controls and one composed v1 control
+raise the cumulative minimum to **862 inventory risk rows and 66 semantic
+cases**. The earlier totals remain historical floors.

@@ -253,8 +253,11 @@ human-policy boundary. Minimum new authority rows: 21 closed-format/boundary,
 6 authenticated-policy shape, 9 pure eligibility/freshness and 13 complete
 authenticated-reader/origin cases, total 49. Retain the separately proved 14
 checkout-resolution and 12 JSON-spelling rows.
-The inventory minimum becomes 738 risk rows and 63 semantic cases; increase it
-if independent uncovered risks require further cases, never claim counts unexecuted.
+This amendment's historical subtotal was 738 risk rows and 63 semantic cases.
+The owning SDD's current cumulative minimum is 862 inventory risk rows and 66
+semantic cases, including later source-order and legacy image controls. Increase
+it if independent uncovered risks require further cases; never claim counts
+unexecuted.
 
 The two PAT real-file durability barriers are additional SDK maintenance tests,
 not duplicate inventory case IDs. Preserve all three recovery assertions and

@@ -139957,6 +139957,26 @@ class SetupPublisherInventoryReviewAdapter {
             }
             return undefined;
         };
+        const effectiveBody = (argument) => {
+            if (argument?.type !== 'ObjectExpression' || !Array.isArray(argument.properties))
+                return undefined;
+            let body;
+            for (const raw of argument.properties) {
+                const property = (0, setup_batch_github_read_adapter_1.batchObject)(raw);
+                if (property?.type !== 'Property') {
+                    body = undefined;
+                    continue;
+                }
+                const key = (0, setup_batch_github_read_adapter_1.batchObject)(property.key);
+                const name = property.computed === true ? (key?.type === 'Literal' ? key.value : undefined)
+                    : key?.type === 'Identifier' ? key.name : key?.type === 'Literal' ? key.value : undefined;
+                if (name === 'body')
+                    body = staticString(property.value);
+                else if (name === undefined)
+                    body = undefined;
+            }
+            return body;
+        };
         let possible = false, known = false, constructedMarker = false, ambiguousBody = false;
         const writerUnits = new Set();
         for (const id of reached) {
@@ -139997,12 +140017,9 @@ class SetupPublisherInventoryReviewAdapter {
                         if (writerName(name) && issues) {
                             const argumentsList = Array.isArray(node.arguments) ? node.arguments : [];
                             const argument = (0, setup_batch_github_read_adapter_1.batchObject)(argumentsList[0]);
-                            const body = argument?.type === 'ObjectExpression' && Array.isArray(argument.properties)
-                                ? argument.properties.find((raw) => {
-                                    const key = (0, setup_batch_github_read_adapter_1.batchObject)((0, setup_batch_github_read_adapter_1.batchObject)(raw)?.key);
-                                    return key?.name === 'body' || key?.value === 'body';
-                                }) : undefined;
-                            const staticBody = staticString((0, setup_batch_github_read_adapter_1.batchObject)(body)?.value);
+                            // Object properties are evaluated in order. A later spread or
+                            // unresolved computed key can replace a previously known body.
+                            const staticBody = effectiveBody(argument);
                             if (staticBody === undefined) {
                                 possible = true;
                                 localWriter = true;
@@ -140294,6 +140311,10 @@ function meaning(content) {
         environment(document);
         for (const value of Object.values(document.jobs)) {
             const job = value;
+            // Service and job containers execute image code that the legacy workflow
+            // classifier cannot inspect. Only a source-bound v2 review can clear it.
+            if (own(job, 'services') || own(job, 'container'))
+                unknown = true;
             execution(job, false);
             if (own(job, 'steps')) {
                 if (!Array.isArray(job.steps) || job.steps.some(step => !object(step)))

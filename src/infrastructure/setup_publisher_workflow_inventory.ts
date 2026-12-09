@@ -89,6 +89,9 @@ function meaning(content: string): Meaning {
     environment(document);
     for (const value of Object.values(document.jobs)) {
       const job = value as Record<string, unknown>;
+      // Service and job containers execute image code that the legacy workflow
+      // classifier cannot inspect. Only a source-bound v2 review can clear it.
+      if (own(job, 'services') || own(job, 'container')) unknown = true;
       execution(job, false);
       if (own(job, 'steps')) {
         if (!Array.isArray(job.steps) || job.steps.some(step => !object(step))) unknown = true;

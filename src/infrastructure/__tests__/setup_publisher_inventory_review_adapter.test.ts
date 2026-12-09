@@ -4646,4 +4646,21 @@ describe('publisher-inventory-C66: constructed status markers', () => {
     await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
     expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
   });
+  it.each([
+    ["{ body: 'ordinary fixture comment', ...{ body: 'COPILOT_BUGBOT_STATUS_CARD' } }", 'unresolved-closure'],
+    ["{ body: 'ordinary fixture comment', body: 'COPILOT_BUGBOT_STATUS_CARD' }", 'incompatible-producer'],
+    ["{ body: 'ordinary fixture comment', [process.env.KEY]: 'COPILOT_BUGBOT_STATUS_CARD' }", 'unresolved-closure'],
+  ])('does not prove an ordinary body when a later property can replace it: %s', async (argument, reason) => {
+    const f = nodeAction(`const api = require('./helper.js'); api.issues.createComment(${argument});`, c65StatusWriterHelper);
+    f.document.workflows[0].disposition = 'non-producer'; f.seal();
+    await expect(f.inspectComplete()).rejects.toMatchObject({ reason });
+  });
+  it.each([
+    "{ ...{ body: 'COPILOT_BUGBOT_STATUS_CARD' }, body: 'ordinary fixture comment' }",
+    "{ body: 'COPILOT_BUGBOT_STATUS_CARD', body: 'ordinary fixture comment' }",
+  ])('accepts a final proven ordinary body after an earlier property: %s', async argument => {
+    const f = nodeAction(`const api = require('./helper.js'); api.issues.createComment(${argument});`, c65StatusWriterHelper);
+    f.document.workflows[0].disposition = 'non-producer'; f.seal();
+    await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  });
 });
