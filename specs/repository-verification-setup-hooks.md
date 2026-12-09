@@ -3,10 +3,10 @@
 - Status: Ready for implementation
 - Date: 2026-10-22
 - Catalog capability ID: branch-synchronization
-- Last verified: 2026-10-22
+- Last verified: 2026-12-09
 - Owners: Copilot maintainers
 - Scope: Prepare authorized repository verification through a trusted native composite action, without editing generated workflows.
-- Related issues/PRs: [#647](https://github.com/vypdev/copilot/issues/647), [#652](https://github.com/vypdev/copilot/pull/652)
+- Related issues/PRs: [#647](https://github.com/vypdev/copilot/issues/647), [#652](https://github.com/vypdev/copilot/pull/652), [#1012](https://github.com/vypdev/copilot/issues/1012)
 - Required review gates: product UX, architecture, testing, documentation, security/operations
 - Open decisions blocking readiness: none; the maintainer selected a same-job composite dependency action on 2026-10-21 and centralized reusable-workflow coordination on 2026-10-22.
 
@@ -104,7 +104,7 @@ Text equivalent: Copilot prepares the candidate, pauses, the runner executes tru
 
 1. Composition MUST capture immutable trusted Git objects before candidate mutation. The action directory is limited to 32 regular files, 64 KiB per file and 256 KiB total. Its root metadata MUST be `action.yml`, valid composite YAML with 1–32 steps. Asset paths MUST use portable ASCII letters/digits/underscore/dot/dash/slash, at most 200 characters, without empty/parent segments or Windows reserved names. Symlinks, submodules, unsafe paths and nested local `uses` actions are rejected. Native external actions and reviewed auxiliary scripts are supported.
 2. At the existing verifier boundary, a private same-job worker MUST retain the admitted call stack. Generated workflows do not rerun the full operation to continue it.
-3. The worker MUST bind HEAD, symbolic branch, index, tracked changes and publishable untracked contents. Git observations are bounded to 16 MiB, 256 untracked files and 16 MiB aggregate untracked contents; oversized candidates fail closed. Ignored dependency caches are excluded.
+3. The worker MUST bind HEAD, symbolic branch, index, tracked changes and publishable untracked contents. Short Git metadata observations remain bounded to 16 MiB. The tracked binary diff MUST stream into the candidate digest without accumulating its bytes in memory or logs, and each Git observation retains its ten-second timeout. There are at most 256 publishable untracked files and 16 MiB aggregate untracked contents. Failed or timed-out Git observations, oversized metadata and oversized untracked sets fail closed. Ignored dependency caches are excluded.
 4. The trusted snapshot MUST be staged at the reserved local metadata path `.git/copilot-verification-setup`, outside publishable candidate files. Native execution requires the normal directory-based `.git` checkout produced by generated `actions/checkout` steps. The candidate's consumer action directory MUST never be rewritten. Staging MUST persist until native post steps finish. Runner state MUST retain the initial source SHA and digest of all captured file paths, bytes and modes. Before each runner-managed aggregate composite post phase, a trusted Copilot post step MUST use its initially pinned absolute Git executable to restore that exact snapshot from Git objects at the pinned SHA and verify the saved digest, never a moved branch or candidate file. This aggregate phase contains the nested actions' post hooks; it is not a composite YAML `post` key or a restoration between individual nested hooks. An unknown preexisting staging directory MUST fail closed without being overwritten.
 5. The continuation MUST match the session, current request, run, attempt, job and workspace. Duplicate/stale responses fail closed. The candidate identity MUST still match.
 6. Only new existing PATH directories within the workspace, private HOME or trusted tool cache, and an approved JAVA_HOME, MAY reach the verifier. The existing closed 16-KiB result validation and eight-directory ceiling remain in force.
@@ -231,18 +231,18 @@ Existing installations remain disabled by default. The unreleased `.copilot/veri
 
 ## 14. Testing strategy and numeric budget
 
-Minimum **193 distinct automated cases**, allocated without double counting:
+Minimum **195 distinct automated cases**, allocated without double counting:
 
 | Area | Minimum | Risk |
 |---|---:|---|
 | Policy/configuration | 30 | Defaults, invalid values, closed runtime schema |
 | Trusted snapshot/assets | 22 | Pinning, hashes, file modes, malformed/native metadata |
 | Native protocol/controller | 36 | Lifecycle, output framing, replay, timeout, cancellation |
-| Candidate/runner orchestration | 24 | Ordering, fresh profiles, candidate identity, failure gates |
+| Candidate/runner orchestration | 26 | Ordering, fresh profiles, streamed large-diff identity, closed Git failure, failure gates |
 | Workflows/setup contracts | 58 | Native step structure, env, limits, source/distribution, preservation |
 | Real Git/composition integration | 8 | Exact managed ref, merge manifests, abort/push guards |
 | Runtime result filesystem security | 15 | Bounds, links, containment, races, owned staging and three early-rejection request ownership cases |
-| **Total** | **193** | Native rewrite adds at least 70 cases beyond retained applicable baseline; release review adds three ownership cases |
+| **Total** | **195** | Native rewrite baseline plus two #1012 candidate-identity cases; release review adds three ownership cases |
 
 Repository-wide thresholds remain in force. New pure policy targets 100% branches; changed setup adapters target aggregate 95% lines/statements and 90% branches/functions. Deterministic unit fakes cover runner responses without interpreting YAML. Separate native CI acceptance MUST execute real composite `uses`/`run` steps with Python/pytest and Node/pnpm on hosted Linux, Windows and macOS, asserting candidate changes, trusted-source selection, fresh profiles candidate preservation, source-runtime immutability even after candidate bundle changes, and final post cleanup. Controlled local Git acceptance covers the exact same managed branch and no release. Native CI evidence is additional to the distinct Jest budget.
 
@@ -264,6 +264,7 @@ Repository-wide thresholds remain in force. New pure policy targets 100% branche
 6. Native Python/pytest and Node/pnpm acceptance passes on all three hosted platforms. No PAT/model credentials are forwarded to the consumer action or verifier.
 7. Updating Copilot twice preserves the consumer directory. Old/missing native callback support and CLI opt-in fail with actionable help.
 8. Existing post-verification remote-head/workspace guards and truthful partial-success reporting remain authoritative.
+9. A tracked binary diff exceeding 16 MiB is digested without buffer overflow; repeated unchanged observations match, and a byte, index-mode or branch change blocks continuation. Git failure and existing untracked bounds still fail closed without publishing raw diff content.
 
 ## 17. Requirements traceability
 
@@ -271,6 +272,7 @@ Repository-wide thresholds remain in force. New pure policy targets 100% branche
 |---|---|---|
 | §§4–7 source/defaults/routes | Policy, snapshot, config/composition and sync tests | Verification/setup reference |
 | §6 native handoff/candidate | Runner, protocol, staging, controller tests | Architecture/recovery |
+| §6 streamed candidate identity (#1012) | Large tracked-diff and closed Git-failure tests; retained index-mode and untracked-bound cases | Verification limits and branch-sync recovery |
 | §§8–11 workflows/security/cleanup | Structural mutation tests, result filesystem tests, platform fixture | Native steps and trust boundary |
 | §§12–16 compatibility/acceptance | Setup preservation, real Git integration, hosted native acceptance | Migration/operator guide |
 
@@ -336,3 +338,36 @@ including copied private-venv base metadata, before ordinary runtime probes.
 PATH/JAVA_HOME remain the only native result fields; the parent Node environment,
 provider credentials, complete configured commands and deferred cleanup keep
 their existing boundaries. Do not double count the amendment's cases here.
+
+### Streamed candidate identity for large tracked diffs — #1012, 2026-12-09
+
+The #993 branch-sync candidate produced a 72,617,838-byte binary diff. The prior
+16-MiB subprocess buffer returned `candidate-changed` before verification, even
+though no workspace mutation had been established. This was an observation
+capacity failure, not evidence that the branch or candidate changed.
+
+The infrastructure Git adapter now streams tracked diff bytes into the same
+ordered SHA-256 candidate digest. HEAD, symbolic branch, index and publishable
+untracked observations retain their existing framing; short Git metadata output
+remains capped at 16 MiB. The 256-file and 16-MiB aggregate untracked bounds,
+per-Git ten-second timeout, fixed command arguments and fail-closed Git error
+mapping remain non-configurable. No diff bytes, stderr or private candidate path
+are added to result cards, comments or logs. Before native setup and after its
+continuation, both callers MUST await the completed identity observation; a
+Promise object or partial digest cannot count as candidate equality.
+
+The user journey and state machine are unchanged: a valid large candidate proceeds
+to verification, while a genuine change, Git failure or timeout withholds
+verification and push and uses the existing recovery card. There is no new
+consumer setting, durable state, retry, comment or installation step. Rollback
+reverts the adapter and documentation together; in-flight jobs keep their pinned
+Action version.
+
+Incremental test budget: **two distinct new cases** (large tracked diff accepted
+with stable digest and mutation detection; Git failure yields a closed diagnostic),
+plus retained branch/index-mode and untracked-limit regressions. Run the existing
+native protocol, source-dependency and runner tests, repository typecheck, build,
+Jest, lint, specification validation and final-head CI. Acceptance requires a
+large candidate to complete the ordinary verification path while a changed
+candidate still blocks publication. The operator verification page and branch
+synchronization recovery page explain the bound and the retained behavior.

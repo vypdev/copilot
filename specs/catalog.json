@@ -665,9 +665,9 @@
       "id": "bugbot-review-state-reconciliation",
       "title": "Bugbot review-state reconciliation",
       "status": "implemented",
-      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes",
+      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; prepare trusted-default writer installation with exact source/destination review and require native canary evidence before claiming it is installed.",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-11-20",
+      "lastVerified": "2026-12-09",
       "specs": [
         "specs/bugbot-review-state-reconciliation.md"
       ],
@@ -738,7 +738,9 @@
         "quality/bugbot/evidence/issue-950/ev07-shadow/corpus.cjs",
         "quality/bugbot/evidence/issue-950/ev07-shadow/review.cjs",
         "quality/bugbot/evidence/issue-950/ev07-shadow/full-review.cjs",
-        "quality/bugbot/evidence/issue-950/ev07-shadow/launch-full-review.cjs"
+        "quality/bugbot/evidence/issue-950/ev07-shadow/launch-full-review.cjs",
+        "quality/bugbot/evidence/issue-977/installation-state.cjs",
+        "quality/bugbot/evidence/issue-977/packaged-canary.cjs"
       ],
       "tests": [
         "src/domain/bugbot/__tests__/review_state.test.ts",
@@ -789,7 +791,8 @@
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/paths.test.cjs",
         "quality/bugbot/evidence/issue-950/ev07-shadow/review-runtime.test.cjs",
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/cancellation.test.cjs",
-        "quality/bugbot/evidence/issue-950/normal-flow-shadow/authenticated-fixture.cjs"
+        "quality/bugbot/evidence/issue-950/normal-flow-shadow/authenticated-fixture.cjs",
+        "quality/bugbot/evidence/issue-977/installation-state.test.cjs"
       ],
       "documentation": [
         "docs/bugbot/detection.mdx",
@@ -802,7 +805,8 @@
         "docs/pull-requests/workflow-setup.mdx",
         "docs/issues/comment-commands.mdx",
         "docs/development/testing.mdx",
-        "quality/bugbot/evidence/issue-972/README.md"
+        "quality/bugbot/evidence/issue-972/README.md",
+        "quality/bugbot/evidence/issue-977/README.md"
       ]
     },
     {
@@ -2811,9 +2815,9 @@
       "id": "branch-synchronization",
       "title": "Branch synchronization and conflict recovery",
       "status": "implemented",
-      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch",
+      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch; stream large tracked candidate diffs into bounded-memory verification identity while preserving change guards",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-11-08",
+      "lastVerified": "2026-12-09",
       "specs": [
         "specs/branch-synchronization-and-conflict-recovery.md",
         "specs/repository-verification-runtime-prerequisites.md",

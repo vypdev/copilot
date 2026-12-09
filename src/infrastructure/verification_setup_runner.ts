@@ -26,7 +26,7 @@ export async function prepareRepositoryVerification(setup: PreparedVerificationS
         writeNativeRecord(session, 'request-count.json', { count: requests + 1 });
         if (realpathSync(process.cwd()) !== setup.workspace) throw new VerificationSetupError('workspace-changed');
         registerNativeVerificationProfile(session, environment.HOME);
-        const identity = verificationCandidateIdentity(setup.workspace, environment);
+        const identity = await verificationCandidateIdentity(setup.workspace, environment);
         stageNativeVerificationAction(setup, session);
         const id = randomUUID();
         writeNativeRecord(session, 'request.json', { id, sourceSha: setup.sourceSha, digest: verificationSetupDigest(setup), environment });
@@ -40,7 +40,7 @@ export async function prepareRepositoryVerification(setup: PreparedVerificationS
             await nativePause(100);
         }
         if (response.id !== id || response.success !== true) throw new VerificationSetupError('process-failed');
-        if (verificationCandidateIdentity(setup.workspace, environment) !== identity) throw new VerificationSetupError('candidate-changed');
+        if (await verificationCandidateIdentity(setup.workspace, environment) !== identity) throw new VerificationSetupError('candidate-changed');
         if (typeof response.path !== 'string' || response.path.length > 16_384 || response.javaHome !== undefined && typeof response.javaHome !== 'string') throw new VerificationSetupError('result-invalid');
         const original = new Set((environment.PATH ?? '').split(delimiter));
         const previousProfiles = nativeVerificationProfilePaths(session).filter(profile => profile !== environment.HOME);

@@ -300,7 +300,9 @@ whether push was attempted, and one of these results:
 | Other head | Another current head exists; ancestry is not established | Inspect native branch history before retrying. |
 | Unavailable | Publication remains unknown | Establish the current remote state before retrying. |
 
-An unavailable candidate identity stops the push. Runner-local candidates are
+An unavailable candidate identity stops the push. Large tracked binary diffs are
+streamed into the identity digest; the 16-MiB Git metadata and 256-file/16-MiB
+untracked limits still fail closed. Runner-local candidates are
 temporary, not durable backups. Recovery does not abort/reset a committed
 workspace, force-push, create backup branches or modify credentials.
 

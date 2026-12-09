@@ -27,12 +27,21 @@ export function nativeVerificationFixture() {
         Object.freeze({ path: 'action.yml', base64: Buffer.from(COMPOSITE).toString('base64'), executable: false }),
         Object.freeze({ path: 'scripts/prepare.sh', base64: Buffer.from('echo reviewed').toString('base64'), executable: true }),
     ]) });
+    const whenPending = async (): Promise<NativeVerificationRequest> => {
+        const deadline = process.hrtime.bigint() + 5_000_000_000n;
+        for (;;) {
+            const request = readNativeRecord<NativeVerificationRequest>(session, 'request.json', 32_768);
+            if (request) return request;
+            if (process.hrtime.bigint() > deadline) throw new Error('No pending native setup');
+            await new Promise<void>(resolve => setImmediate(resolve));
+        }
+    };
     const respond = (edit?: (request: NativeVerificationRequest) => Record<string, unknown>) => {
         const request = readNativeRecord<NativeVerificationRequest>(session, 'request.json', 32_768)!;
         if (!request) throw new Error('No pending native setup');
         writeNativeRecord(session, `response-${request.id}.json`, { id: request.id, success: true, path: request.environment.PATH ?? '', ...edit?.(request) });
     };
-    return { root, runtime, session, git, setup, respond, action: join(root, VERIFICATION_SETUP_DIRECTORY), staged: join(root, '.git/copilot-verification-setup'),
+    return { root, runtime, session, git, setup, whenPending, respond, action: join(root, VERIFICATION_SETUP_DIRECTORY), staged: join(root, '.git/copilot-verification-setup'),
         id: randomUUID(), cleanup: () => {
             cwd.mockRestore();
             if (previous === undefined) delete process.env.COPILOT_NATIVE_WORKER_SESSION; else process.env.COPILOT_NATIVE_WORKER_SESSION = previous;
