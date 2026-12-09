@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "baseline": "a37cabf044e6d9371be3ca91bfd66b7f235d5c63",
+  "controls": {
+    "paths-paired26-receipt.json": {
+      "baseline": "a37cabf044e6d9371be3ca91bfd66b7f235d5c63",
+      "beforePassed": 12,
+      "beforeFailed": 14,
+      "afterPassed": 26,
+      "afterFailed": 0,
+      "testSha256": "7faa215d5c21e4aa94cd53cdbb0b1dd752b2756e93f38a83c3c5f7bf38b0b8db",
+      "sameFullTestBytes": true,
+      "readerSha256": "888e7a35ec8bd378b754c3aeaa705cea435ebb22242991e105a2443b4fc3ea45",
+      "policyStillPublishedA37": true,
+      "actualWindowsObservation": false,
+      "controlledReaderOnly": true,
+      "models": 0,
+      "providerWrites": 0
+    },
+    "human-pure-paired-receipt.json": {
+      "baselinePolicy": "a37",
+      "baselineReader": "case+JSONfixed888e",
+      "before": {
+        "name": "pure",
+        "exit": 1,
+        "passed": 1,
+        "failed": 7,
+        "testBytesUnchanged": true
+      },
+      "after": {
+        "name": "pure",
+        "exit": 0,
+        "passed": 8,
+        "failed": 0,
+        "testBytesUnchanged": true
+      },
+      "sameFullTestBytes": true,
+      "policyDataFixturesMigratedBeforeBaseline": true,
+      "physicalHumanOrInstallationClaim": false,
+      "models": 0,
+      "providerWrites": 0
+    },
+    "human-reader-paired-receipt.json": {
+      "baselinePolicy": "a37",
+      "baselineReader": "case+JSONfixed888e",
+      "before": {
+        "name": "reader",
+        "exit": 1,
+        "passed": 1,
+        "failed": 3,
+        "testBytesUnchanged": true
+      },
+      "after": {
+        "name": "reader",
+        "exit": 0,
+        "passed": 4,
+        "failed": 0,
+        "testBytesUnchanged": true
+      },
+      "sameFullTestBytes": true,
+      "policyDataFixturesMigratedBeforeBaseline": true,
+      "physicalHumanOrInstallationClaim": false,
+      "models": 0,
+      "providerWrites": 0
+    },
+    "recovery-fixture-paired3-receipt.json": {
+      "state": "DONE_FROZEN_RECOVERY_ORACLES_UNRELATED_SYNC_DEPENDENCY_PROVED",
+      "rows": [
+        {
+          "phase": "before",
+          "exit": 1,
+          "passed": 0,
+          "failed": 3
+        },
+        {
+          "phase": "after",
+          "exit": 0,
+          "passed": 3,
+          "failed": 0
+        }
+      ],
+      "sameControlledFault": true,
+      "sameRecoveryOracleSha256": {
+        "retains a %s branch and its journal instead of deleting an unowned commit": "d58ff9147a0c8e745d9f9ea67dfbb4edc208045b588dafdd0868b329f771e177",
+        "cleans a journaled ref only when its exact name and recorded commit match": "f3aa37472d07b78f659c0e5a6a057ddc1341e1f2c07f9a51a493e98367560b6e"
+      },
+      "realFilesystemRecoveryRetained": true,
+      "correctedTestRestored": true,
+      "productCodeChanged": false,
+      "timeoutOrLimitChanged": false,
+      "nativeFailingSyscallProved": false,
+      "models": 0,
+      "actualProviderEffects": 0
+    },
+    "durability-mutant-paired2-receipt.json": {
+      "state": "DONE_DURABILITY_BARRIERS_DETECT_REAL_ORDERING_REGRESSION",
+      "rows": [
+        {
+          "phase": "mutant",
+          "exit": 1,
+          "passed": 0,
+          "failed": 2
+        },
+        {
+          "phase": "restored",
+          "exit": 0,
+          "passed": 2,
+          "failed": 0
+        }
+      ],
+      "sourceRestoredByteExact": true,
+      "testBytesUnchanged": true,
+      "actualNativeFileSyncAfterControlledRelease": true,
+      "noSleepOrTimeoutIncrease": true,
+      "sameCreationAndReplacementTransactions": true,
+      "models": 0,
+      "actualProviderEffects": 0
+    },
+    "record-equivalence-receipt.json": {
+      "state": "DONE_EXACT_RECOVERY_RECORD_EQUIVALENCE",
+      "cases": [
+        {
+          "kind": "changed",
+          "bytes": 225,
+          "sha256": "2f799557cd9105d48796b75c951710d34523a5d11ea702f3674fb4efe359e887",
+          "recordBytesEqual": true,
+          "recordModesEqual": true,
+          "currentProcessOwnerEqual": true,
+          "filenames": "Both valid private 32hex journal names; the fixture name is deterministic, production remains random."
+        },
+        {
+          "kind": "legacy",
+          "bytes": 167,
+          "sha256": "6fda6a06425840032101ee3f78cde1108e6c814ae60ef66176b5f1a5cce586c5",
+          "recordBytesEqual": true,
+          "recordModesEqual": true,
+          "currentProcessOwnerEqual": true,
+          "filenames": "Both valid private 32hex journal names; the fixture name is deterministic, production remains random."
+        },
+        {
+          "kind": "exact",
+          "bytes": 225,
+          "sha256": "2f799557cd9105d48796b75c951710d34523a5d11ea702f3674fb4efe359e887",
+          "recordBytesEqual": true,
+          "recordModesEqual": true,
+          "currentProcessOwnerEqual": true,
+          "filenames": "Both valid private 32hex journal names; the fixture name is deterministic, production remains random."
+        }
+      ],
+      "usedActualProductionWriter": true,
+      "usedActualAuthoredCorrectedFixture": true,
+      "sameNodeProcessForBoth": true,
+      "providerEffects": 0,
+      "models": 0,
+      "fixtureDurabilityClaim": false,
+      "durabilityTestedSeparately": true
+    }
+  }
+}

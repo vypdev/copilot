@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "baselineReview": {
+    "run": 46209374736,
+    "job": 141179377866,
+    "head": "b0eadb41a7fbf10dad97b002a83b47c07f7b1539",
+    "base": "c64b7d63829a8c6b07049268e7e11d5066610796",
+    "outcome": "completed",
+    "frames": 1,
+    "partitions": 16,
+    "completedPartitions": 16,
+    "newFindings": 3,
+    "originalRawBytes": 36550,
+    "originalRawSha256": "ef7ac247f2c18a7c66ae6f1a88b878df7c8bb6699368dba1f7c507a06416a471"
+  },
+  "retainedIntermediateResults": {
+    "callee13": {
+      "beforePassed": 7,
+      "beforeFailed": 6,
+      "afterPassed": 13
+    },
+    "nativeUtility42": [
+      {
+        "passed": 21,
+        "failed": 21
+      },
+      {
+        "passed": 31,
+        "failed": 11
+      },
+      {
+        "passed": 42,
+        "failed": 0
+      }
+    ],
+    "runner16Initial": {
+      "passed": 9,
+      "failed": 7,
+      "limitation": "Two Variable fixtures rejected earlier on unavailable metadata; two input selectors replace them in corrected pair."
+    },
+    "nativeFindings34Initial": {
+      "passed": 19,
+      "failed": 15
+    },
+    "nativeFindings34After": {
+      "passed": 34,
+      "failed": 0
+    },
+    "collectionCapsRemoved": {
+      "oldTestPassed": 1,
+      "correctedFailed": 4,
+      "restoredPassed": 4
+    }
+  },
+  "ownedLocalObservations": {
+    "interpreterOperands": 5,
+    "absentNativeUtilityTarget": 1,
+    "untrustedLibraryExecuted": false,
+    "debuggerOrRemoteAttachmentExecuted": false,
+    "nativeWindowsObserved": false
+  },
+  "boundaries": {
+    "actualProducerRuntimeCompatibility": false,
+    "realIndependentHumanReview": false,
+    "defaultBranchInstallation": false,
+    "platformObservations": 0,
+    "qualificationChanged": false
+  }
+}

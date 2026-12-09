@@ -8,6 +8,9 @@ import * as setupFiles from '../../utils/setup_files';
 import type { SetupBatchOperation } from '../../domain/setup_batch';
 import type { Dirent } from 'node:fs';
 import { load } from 'js-yaml';
+// Preserve phase evidence if the unchanged CI test deadline expires.
+jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
+
 const id = 'a67c8e40-93be-43ed-a7ed-e07378c7e773';
 const operation: SetupBatchOperation = { schemaVersion: 1, operationId: id, organization: 'acme', targets: [{ repositoryId: 7,
   repository: 'repo', defaultBranch: 'master', baseSha: 'a'.repeat(40), planDigest: 'b'.repeat(64), status: 'ready', effects: [] }] };
@@ -39,7 +42,9 @@ describe('isolated setup rendering and private durable receipts', () => {
     } finally { stat.mockRestore(); }
   });
   it('removes an uncommitted temporary receipt after an atomic rename failure and retains the old receipt', async () => {
-    const journal = new SetupBatchJournalAdapter(root); await journal.save(operation);
+    // The previous receipt is input; real-file barriers separately verify save durability.
+    writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
+    const journal = new SetupBatchJournalAdapter(root);
     const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const rename = jest.spyOn(filesystem, 'rename').mockRejectedValueOnce(new Error('fixture rename failure'));
     try {
@@ -49,7 +54,8 @@ describe('isolated setup rendering and private durable receipts', () => {
     } finally { rename.mockRestore(); }
   });
   it('retains the previous receipt and the original failure if temporary-file cleanup also fails', async () => {
-    const journal = new SetupBatchJournalAdapter(root); await journal.save(operation);
+    writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
+    const journal = new SetupBatchJournalAdapter(root);
     const fs = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const failure = new Error('fixture atomic rename failure');
     const rename = jest.spyOn(fs, 'rename').mockRejectedValueOnce(failure);

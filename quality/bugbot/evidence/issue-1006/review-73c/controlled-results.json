@@ -1,0 +1,105 @@
+{
+  "baseline": "73c23180ad1233aca91ba2446783d2b9b46513fe",
+  "riskBudget": 663,
+  "semanticFloor": 62,
+  "newRiskRows": {
+    "checkoutCoordinates": 12,
+    "personalAttestationPure": 8,
+    "personalAttestationReader": 4,
+    "canonicalEncodingGoldenVectors": 8,
+    "canonicalDocumentOrder": 4
+  },
+  "checkout": {
+    "baseline": "73c23180ad1233aca91ba2446783d2b9b46513fe",
+    "beforePassed": 4,
+    "beforeFailed": 8,
+    "afterPassed": 12,
+    "afterFailed": 0,
+    "frozenTestBytesUnchanged": true,
+    "sourceSha256": "35cf5b41d24815a94671b0c6443467bfe578080c40ef134e745358596ee45493",
+    "policyStillPublished73c": true,
+    "models": 0,
+    "realProviderWrites": 0
+  },
+  "personalAttestationPure": {
+    "baselinePolicy": "73c23180ad1233aca91ba2446783d2b9b46513fe",
+    "beforePassed": 6,
+    "beforeFailed": 2,
+    "afterPassed": 8,
+    "afterFailed": 0,
+    "sameNewAssertions": true,
+    "defaultFactoryMigration": "Default positive fixture changed to v2 only to keep existing tests valid. Each new row explicitly reconstructs its complete tested statement, actor and authority independently of the default statement. Actual input equivalence will be retained separately.",
+    "policySha256": "803369574716590d8d24f4192f6fe759e9fb8de2e93c00011264ded8761b42c4",
+    "models": 0,
+    "realProviderWrites": 0
+  },
+  "personalAttestationReader": {
+    "baselineProduction": "73c23180ad1233aca91ba2446783d2b9b46513fe",
+    "rows": [
+      {
+        "phase": "attestation-reader-corrected-before4",
+        "exit": 1,
+        "passed": 2,
+        "failed": 2
+      },
+      {
+        "phase": "attestation-reader-corrected-after4",
+        "exit": 0,
+        "passed": 4,
+        "failed": 0
+      }
+    ],
+    "sameFullTestBytes": true,
+    "testSha256": "c06e749f0d0086566c088460b61ac26409df74aaac7c94538176c81e42ab79d7",
+    "actualAuthenticatedReader": true,
+    "matchingAuthenticatedPermissionDTOs": true,
+    "reviewsAndPermissionsReached": true,
+    "productionRestoredByteExact": true,
+    "initialWrongPermissionFixtureRetained": true,
+    "models": 0,
+    "realProviderWrites": 0
+  },
+  "canonicalConformance": {
+    "cases": 12,
+    "passed": 12,
+    "failed": 0,
+    "algorithmChanged": false,
+    "independentLanguageGoldenVectors": 8,
+    "documentOrderCases": 4
+  },
+  "existingControlRefinements": {
+    "C22": "Retains two separately actor-bound approvals; changing one attestation under the same review identity changes the decisions digest while the other approval remains; restoring the original restores the fact.",
+    "C30": "Under the same deliberate projection regression: original PASS; quote-only PASS; quoted path plus correct program edge FAIL; corrected test with restored production PASS. No additional semantic ID or risk-control row."
+  },
+  "focalRegression": {
+    "suites": 24,
+    "passed": 1787,
+    "failed": 0,
+    "skipped": 0,
+    "coverage": {
+      "src/application/policies/setup_publisher_inventory_review_policy.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/infrastructure/setup_publisher_git_reader.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/infrastructure/setup_publisher_inventory_review_adapter.ts": {
+        "lines": 99.73,
+        "functions": 100,
+        "statements": 96.43,
+        "branches": 96.03
+      }
+    },
+    "floorsUnchanged": true
+  },
+  "models": 0,
+  "actualProviderWrites": 0,
+  "qualificationEvidence": false,
+  "installationEvidence": false
+}

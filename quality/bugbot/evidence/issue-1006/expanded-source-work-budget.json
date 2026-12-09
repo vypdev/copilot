@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "state": "LOCAL_CANDIDATE_PACKAGE_AND_CAUSAL_CONTROLS_COMPLETE_NORMAL_COMMIT_GATES_PENDING",
+  "sourceParent": "d1310da866eb181b7c09d22f54559062d60578bd",
+  "review": {
+    "run": 46264949292,
+    "parts": 21,
+    "internalRetries": 1,
+    "publishedFindings": 2,
+    "overflow": 0,
+    "wholeOriginalSha256": "635fff4e7365593532035b0c633a6010210d17d691c4e742c63ff10e2f06fd4b"
+  },
+  "originalExpandedSource": {
+    "uniqueUnits": 8,
+    "uniqueEdges": 21,
+    "metadataInvocationTreeEntries": 3280,
+    "result": "accepted instead of unresolved",
+    "timeout": false
+  },
+  "completeOriginalProductionBaseline": {
+    "passed": 2,
+    "failed": 6,
+    "allFailuresAcceptedInsteadOfUnresolved": true,
+    "runtimeErrors": 0,
+    "timeouts": 0,
+    "frozenReaderTestsSha256": "2963a4a0d0411c52eeca9a06f9672ea2ab7b72d36c8e09039e245350b84dc0e4"
+  },
+  "fixedFocusedControls": {
+    "pure": 4,
+    "completeReader": 8,
+    "pass": 12,
+    "fail": 0
+  },
+  "wiringMutations": {
+    "count": 3,
+    "allDetectedAsAcceptedInsteadOfUnresolved": true,
+    "allRestored": true
+  },
+  "preloadControl": {
+    "originalTestPassesWithoutGuard": true,
+    "correctedTestPassesWithGuard": true,
+    "correctedTestDetectsGuardRemoval": true,
+    "sameEntryPositiveControl": true,
+    "ownedActualInterpreterOracle": true,
+    "sourceInspectionExecutesProducerCode": false
+  },
+  "fixedWorkEnvelope": {
+    "visits": 2048,
+    "inspectedUtf8Bytes": 100000000,
+    "perAuthenticatedTargetInspection": true,
+    "sharedAcrossNamespaceRewalk": true,
+    "independentInvocationStartsFresh": true,
+    "compatibilityVerdictsMemoized": false,
+    "newUserFlags": 0
+  },
+  "testBudget": {
+    "historicalRiskRows": 798,
+    "additionalPure": 4,
+    "additionalReader": 8,
+    "additionalPackageRequired": 1,
+    "cumulativeRiskRowFloor": 811,
+    "semanticCaseFloor": 64,
+    "prior63Preserved": true,
+    "separateJournalMaintenanceControls": 4,
+    "mutationRunsAreNotAdditionalRows": true
+  },
+  "currentPackage": {
+    "testedTarSha256": "f05dca91f39ba76ec1eb2d466ea232f4e3ae594d2551386545e32e024754dd2f",
+    "files": 104,
+    "controlledCliSuccesses": 312,
+    "controlledGETs": 16060,
+    "providerMutations": 0,
+    "unregisteredReads": 0,
+    "localEffects": 0,
+    "modelCalls": 0,
+    "standardCliSmokeSuccessesSeparate": 11,
+    "typedApiAndIsolatedWebSmokePassed": true,
+    "retainedStartupNegatives": 1,
+    "totalControlledCandidateProcessAttemptsIncludingStartupNegative": 313,
+    "sameCaseOldPackageComparativeInvocationsSeparate": 1,
+    "gitBinding": "PENDING_NEW_NORMAL_COMMIT"
+  },
+  "nativeCurrentCandidate": "NOT_PUBLISHED",
+  "canonicalHistory": {
+    "path": "quality/bugbot/evidence/issue-1006/canonical-history-through-207.md",
+    "throughUpdate": 207,
+    "bytes": 61934,
+    "sha256": "5895bb3c746c5cf4854915e51e7c0dc38a55014f31a0001268ee67e316893fe1",
+    "allPriorBodyBytesPreserved": true
+  },
+  "immutableCompanionSha256": "932adcae5f69d035f7fe49a614b62bd8a22f2a4f3d370b7ccac32d282b54bd99",
+  "qualification": {
+    "original174": "COMPLETE_NEGATIVE",
+    "paired42": "NOT_ADMITTED",
+    "newScientificOrTechnicalQueries": 0,
+    "qualifiedProfiles": []
+  },
+  "publisherInstallation": false,
+  "realPlatformObservations": 0,
+  "productionVerificationMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "fullChangedSuites": {
+    "suites": 2,
+    "passed": 1005,
+    "failed": 0,
+    "skipped": 0
+  },
+  "packagedC64CausalControl": {
+    "identicalProposalAndRoutes": true,
+    "oldProgramsMatchSourceParent": true,
+    "oldCliExit": 0,
+    "oldReviewAuthorityReached": true,
+    "newCliExit": 1,
+    "newReviewAuthorityReached": false,
+    "bothProviderAndLocalEffects": 0,
+    "oldGETs": 63,
+    "newGETs": 55
+  },
+  "staticChecks": {
+    "types": 0,
+    "lint": 0,
+    "specifications": 0,
+    "docsPage": 0,
+    "documentation": 0,
+    "build": 0,
+    "stagedBuildValidation": 0,
+    "npmPackage": 0
+  },
+  "registeredControls": {
+    "firstRunOnUncommittedSource": {
+      "passed": 637,
+      "failed": 23,
+      "skipped": 0,
+      "allFailuresRejectSourceIdentityMismatch": true
+    },
+    "cleanCommitRun": "PENDING",
+    "priorResultRetained": true,
+    "admissionWasNotWeakened": true
+  },
+  "normalFullCommitHooks": "PENDING"
+}
