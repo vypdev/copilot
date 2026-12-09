@@ -348,7 +348,8 @@ export function bindBranchSyncWorkspace(
 ): BoundBranchSyncWorkspacePort {
   return Object.freeze<BoundBranchSyncWorkspacePort>({
     prepare: (parentBranch, workingBranch) => port.prepare(parentBranch, workingBranch, binding.token),
-    validatePreparedMerge: (paths) => port.validatePreparedMerge(paths),
+    validatePreparedMerge: (paths, regenerateCanonicalBundles) => regenerateCanonicalBundles
+      ? port.validatePreparedMerge(paths, true) : port.validatePreparedMerge(paths),
     assertRemoteHeadsUnchanged: (parentBranch, parentSha, workingBranch, childSha) => port.assertRemoteHeadsUnchanged(
       parentBranch,
       parentSha,

@@ -99773,6 +99773,7 @@ function buildCodexExecutionPolicy(input) {
         }] : [];
     const argv = [
         'exec',
+        ...(input.runtimeToolEvidence ? ['--json'] : []),
         '--strict-config',
         '--ignore-user-config',
         '--ignore-rules',
@@ -99810,7 +99811,7 @@ function buildCodexExecutionPolicy(input) {
     return {
         argv,
         promptMode: 'stdin',
-        outputProtocol: 'plain-text',
+        outputProtocol: input.runtimeToolEvidence ? 'codex-json-events' : 'plain-text',
         workspaceMode,
         output: outputSchemaPath ? 'native-and-local-json-schema' : 'text',
         environment: { PSModuleAnalysisCachePath: moduleCache },
@@ -112594,6 +112595,93 @@ function generatedPullRequestTitle(sourceTitle, sanitizedSubject, issueNumber, l
 
 /***/ }),
 
+/***/ 79148:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.qualificationOperationIdentity = qualificationOperationIdentity;
+exports.sameQualificationOperation = sameQualificationOperation;
+exports.requireQualificationOperationStopped = requireQualificationOperationStopped;
+exports.requireCompleteQualificationOperations = requireCompleteQualificationOperations;
+const digest = /^[a-f0-9]{64}$/u;
+const revision = /^[a-f0-9]{40}$/u;
+const identifier = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const identityKeys = ['ownerId', 'operationId', 'planSha256', 'implementation', 'imageSha256', 'purpose'];
+/** Keep data validation separate from the live, process-local cancellation grant. */
+function qualificationOperationIdentity(value) {
+    if (!record(value) || Object.keys(value).length !== identityKeys.length
+        || !identityKeys.every(key => Object.prototype.hasOwnProperty.call(value, key))
+        || !matches(value.ownerId, digest) || !matches(value.operationId, identifier)
+        || !matches(value.planSha256, digest) || !matches(value.implementation, revision)
+        || !matches(value.imageSha256, digest)
+        || !['corpus-case', 'paired-review', 'native-control', 'runtime-admission'].includes(String(value.purpose)))
+        throw invalid();
+    return Object.freeze({
+        ownerId: value.ownerId, operationId: value.operationId, planSha256: value.planSha256,
+        implementation: value.implementation, imageSha256: value.imageSha256,
+        purpose: value.purpose,
+    });
+}
+function sameQualificationOperation(left, right) {
+    const a = qualificationOperationIdentity(left), b = qualificationOperationIdentity(right);
+    return identityKeys.every(key => a[key] === b[key]);
+}
+function requireQualificationOperationStopped(identity, scopeId, value) {
+    qualificationOperationIdentity(identity);
+    if (!matches(scopeId, digest) || !record(value) || Object.keys(value).length !== 3
+        || value.scopeId !== scopeId || value.namespaceInitStopped !== true
+        || !sameQualificationOperation(identity, value.identity))
+        throw invalid();
+}
+/** A complete fixed inventory, one start and one confirmed terminal per slot; no adoption or replay. */
+function requireCompleteQualificationOperations(slots, rows, tuple) {
+    if (!slots.length || slots.some(slot => !matches(slot.operationId, identifier)
+        || !['corpus-case', 'paired-review'].includes(slot.purpose))
+        || new Set(slots.map(slot => slot.operationId)).size !== slots.length)
+        throw invalid();
+    const expected = new Map(slots.map(slot => [slot.operationId, slot]));
+    const started = new Map();
+    const finished = new Set();
+    const scopes = new Set();
+    for (const row of rows) {
+        const identity = qualificationOperationIdentity(row.identity);
+        const slot = expected.get(identity.operationId);
+        if (!slot || slot.purpose !== identity.purpose || !matches(row.scopeId, digest)
+            || identity.planSha256 !== tuple.planSha256 || identity.implementation !== tuple.implementation
+            || identity.imageSha256 !== tuple.imageSha256)
+            throw invalid();
+        if (row.event === 'start') {
+            if (started.has(identity.operationId) || scopes.has(row.scopeId)
+                || row.outcome !== undefined || row.namespaceInitStopped !== undefined)
+                throw invalid();
+            started.set(identity.operationId, row);
+            scopes.add(row.scopeId);
+        }
+        else if (row.event === 'stopped') {
+            const start = started.get(identity.operationId);
+            if (!start || finished.has(identity.operationId) || start.scopeId !== row.scopeId
+                || !sameQualificationOperation(start.identity, identity) || row.outcome !== 'completed'
+                || row.namespaceInitStopped !== true)
+                throw invalid();
+            finished.add(identity.operationId);
+        }
+        else
+            throw invalid();
+    }
+    if (finished.size !== expected.size)
+        throw invalid();
+}
+function record(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+function matches(value, pattern) { return typeof value === 'string' && pattern.test(value); }
+function invalid() { return new Error('Qualification operation ownership or stopped-scope evidence is incomplete.'); }
+
+
+/***/ }),
+
 /***/ 39410:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -112646,7 +112734,11 @@ exports.renderRepositoryAgentArtifacts = renderRepositoryAgentArtifacts;
 exports.renderRepositoryAgentGuide = renderRepositoryAgentGuide;
 exports.renderRepositoryAgentSkill = renderRepositoryAgentSkill;
 exports.renderRepositoryAgentPointerBlock = renderRepositoryAgentPointerBlock;
+exports.parseRepositoryAgentGuidanceManifest = parseRepositoryAgentGuidanceManifest;
+exports.validRepositoryAgentProfile = validRepositoryAgentProfile;
+const setup_batch_policy_1 = __nccwpck_require__(52214);
 const issue_workflow_field_mapping_1 = __nccwpck_require__(14945);
+const issue_workflow_body_1 = __nccwpck_require__(99376);
 const issue_workflow_profile_1 = __nccwpck_require__(26744);
 const setup_issue_workflow_policy_1 = __nccwpck_require__(81182);
 const issue_start_policy_1 = __nccwpck_require__(90332);
@@ -112657,6 +112749,12 @@ exports.REPOSITORY_AGENT_MANIFEST_PATH = '.copilot/setup-manifest.json';
 exports.REPOSITORY_AGENT_POINTER_PATH = 'AGENTS.md';
 exports.REPOSITORY_AGENT_POINTER_START = '<!-- copilot:agent-guidance:start -->';
 exports.REPOSITORY_AGENT_POINTER_END = '<!-- copilot:agent-guidance:end -->';
+const MANAGED_ROLES = Object.freeze({
+    [exports.REPOSITORY_AGENT_PROFILE_PATH]: 'profile',
+    [exports.REPOSITORY_AGENT_GUIDE_PATH]: 'guide',
+    [exports.REPOSITORY_AGENT_SKILL_PATH]: 'skill',
+    [exports.REPOSITORY_AGENT_POINTER_PATH]: 'pointer',
+});
 function buildRepositoryAgentProfile(configuration) {
     const profile = (0, setup_issue_workflow_policy_1.effectiveIssueWorkflowProfile)(configuration);
     const labels = (0, setup_issue_workflow_policy_1.effectiveIssueWorkflowLabels)(configuration);
@@ -112816,6 +112914,149 @@ Contribute through the linked pull request as a human would. Deployment labels, 
 }
 function renderRepositoryAgentPointerBlock() {
     return `${exports.REPOSITORY_AGENT_POINTER_START}\nBefore repository work, use the \`copilot-repository-workflow\` skill and read \`.copilot/AGENT_GUIDE.md\`. Managed remote branches are owned by the GitHub Action.\n${exports.REPOSITORY_AGENT_POINTER_END}`;
+}
+function parseRepositoryAgentGuidanceManifest(content) {
+    try {
+        const parsed = JSON.parse(content);
+        if (Object.keys(parsed).some(key => !['schemaVersion', 'generator', 'profileDigest', 'artifacts', 'installation'].includes(key)))
+            return undefined;
+        if (parsed.installation !== undefined && !(0, setup_batch_policy_1.isSetupBatchInstallationReceipt)(parsed.installation))
+            return undefined;
+        if (parsed.schemaVersion !== 2 || !isSha256(parsed.profileDigest))
+            return undefined;
+        const generator = parsed.generator;
+        if (!generator || Object.keys(generator).some(key => !['name', 'contractVersion'].includes(key))
+            || generator.name !== '@vypdev/copilot' || generator.contractVersion !== 1)
+            return undefined;
+        const artifacts = parsed.artifacts;
+        if (!artifacts || typeof artifacts !== 'object' || Array.isArray(artifacts))
+            return undefined;
+        const records = {};
+        for (const [relativePath, value] of Object.entries(artifacts)) {
+            if (!isManagedPath(relativePath) || !value || typeof value !== 'object' || Array.isArray(value))
+                return undefined;
+            const record = value;
+            if (Object.keys(record).some(key => !['role', 'sha256'].includes(key)))
+                return undefined;
+            if (!['profile', 'guide', 'skill', 'pointer'].includes(String(record.role)) || !isSha256(record.sha256))
+                return undefined;
+            if (record.role !== expectedManagedRole(relativePath))
+                return undefined;
+            records[relativePath] = { role: record.role, sha256: record.sha256 };
+        }
+        if ([exports.REPOSITORY_AGENT_PROFILE_PATH, exports.REPOSITORY_AGENT_GUIDE_PATH, exports.REPOSITORY_AGENT_SKILL_PATH]
+            .some(relativePath => !Object.prototype.hasOwnProperty.call(records, relativePath)))
+            return undefined;
+        return {
+            schemaVersion: 2,
+            generator: { name: '@vypdev/copilot', contractVersion: 1 },
+            profileDigest: parsed.profileDigest,
+            artifacts: records,
+            ...((0, setup_batch_policy_1.isSetupBatchInstallationReceipt)(parsed.installation) ? { installation: parsed.installation } : {}),
+        };
+    }
+    catch {
+        return undefined;
+    }
+}
+function isManagedPath(value) {
+    return Object.prototype.hasOwnProperty.call(MANAGED_ROLES, value);
+}
+function expectedManagedRole(relativePath) {
+    return MANAGED_ROLES[relativePath];
+}
+function isSha256(value) {
+    return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
+}
+function validRepositoryAgentProfile(content) {
+    try {
+        const parsed = JSON.parse(content);
+        const profileKeys = ['schemaVersion', 'generator', 'issueWorkflows', 'branches', 'pullRequests', 'deployment'];
+        if (isRecord(parsed) && parsed.installation !== undefined)
+            profileKeys.push('installation');
+        if (!hasExactKeys(parsed, profileKeys)
+            || parsed.schemaVersion !== 2)
+            return false;
+        if (parsed.installation !== undefined && (!hasExactKeys(parsed.installation, ['lifecycleOwner', 'branchNamespace', 'requiresIssue', 'automaticMerge'])
+            || parsed.installation.lifecycleOwner !== 'setup-cli' || parsed.installation.branchNamespace !== 'setup/copilot/<operation-id>'
+            || parsed.installation.requiresIssue !== false || parsed.installation.automaticMerge !== false))
+            return false;
+        const { generator, issueWorkflows, branches, pullRequests, deployment } = parsed;
+        if (!hasExactKeys(generator, ['name', 'contractVersion'])
+            || generator.name !== '@vypdev/copilot' || generator.contractVersion !== 2)
+            return false;
+        if (!hasExactKeys(issueWorkflows, ['enabled', 'formsEnabled', 'forms']))
+            return false;
+        const { enabled: rawEnabled, formsEnabled, forms } = issueWorkflows;
+        if (typeof formsEnabled !== 'boolean'
+            || !isStringArray(rawEnabled)
+            || new Set(rawEnabled).size !== rawEnabled.length
+            || rawEnabled.some(kind => !issue_workflow_profile_1.ISSUE_WORKFLOW_KINDS.includes(kind))
+            || !isRecord(forms))
+            return false;
+        const enabled = rawEnabled;
+        if (Object.keys(forms).length !== enabled.length
+            || Object.keys(forms).some(kind => !enabled.includes(kind)))
+            return false;
+        if (enabled.some(kind => !validRepositoryAgentWorkflowFact(forms[kind], kind, formsEnabled, isRecord(branches) && branches.issueManagedBranches === true)))
+            return false;
+        if (!hasExactKeys(branches, ['remoteLifecycleOwner', 'issueManagedBranches', 'preBranchSdd', 'startLabel', 'readyLabel', 'helpCreatesBranch'])
+            || branches.remoteLifecycleOwner !== 'github-action'
+            || branches.helpCreatesBranch !== false
+            || typeof branches.issueManagedBranches !== 'boolean'
+            || typeof branches.preBranchSdd !== 'boolean'
+            || (branches.preBranchSdd && !branches.issueManagedBranches)
+            || branches.startLabel !== 'in-progress'
+            || branches.readyLabel !== 'branched')
+            return false;
+        if (!hasExactKeys(pullRequests, ['mustLinkIssue']) || pullRequests.mustLinkIssue !== true)
+            return false;
+        return hasExactKeys(deployment, ['agentMayInitiateWithoutExplicitAuthorization', 'launcherLabel'])
+            && deployment.agentMayInitiateWithoutExplicitAuthorization === false
+            && isNonEmptyString(deployment.launcherLabel);
+    }
+    catch {
+        return false;
+    }
+}
+function validRepositoryAgentWorkflowFact(value, kind, formsEnabled, issueManagedBranches) {
+    if (!hasExactKeys(value, [
+        'template', 'labels', 'formLabels', 'nativeIssueType', 'createsManagedBranch',
+        'branchPrefix', 'requiredFields', 'workflow',
+    ]))
+        return false;
+    const definition = issue_workflow_profile_1.ISSUE_WORKFLOW_CATALOG[kind];
+    return (formsEnabled ? value.template === definition.formFile : value.template === null)
+        && isStringArray(value.labels) && value.labels.length === definition.labels.length && value.labels.every(isNonEmptyString)
+        && isStringArray(value.formLabels) && value.formLabels.length === definition.labels.length + 1 && value.formLabels.every(isNonEmptyString)
+        && routingPrefixMatches(value.labels, value.formLabels)
+        && value.nativeIssueType === definition.nativeIssueType
+        && ((kind !== 'hotfix' && kind !== 'release') || issueManagedBranches)
+        && value.createsManagedBranch === (definition.branchManaged && issueManagedBranches)
+        && (definition.branchManaged ? isNonEmptyString(value.branchPrefix) : value.branchPrefix === null)
+        && isStringArray(value.requiredFields)
+        && value.requiredFields.length === definition.requiredHeadings.length
+        && value.requiredFields.every(issue_workflow_field_mapping_1.isIssueFieldHeading)
+        && (0, issue_workflow_body_1.distinctIssueWorkflowHeadings)(value.requiredFields)
+        && ((kind === 'hotfix' || kind === 'release') || value.workflow === null)
+        && (value.workflow === null || isNonEmptyString(value.workflow));
+}
+function routingPrefixMatches(labels, formLabels) {
+    return labels.every((label, index) => formLabels[index] === label);
+}
+function isRecord(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+function hasExactKeys(value, keys) {
+    return isRecord(value)
+        && Object.keys(value).length === keys.length
+        && Object.keys(value).every(key => keys.includes(key));
+}
+function isStringArray(value) {
+    return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+function isNonEmptyString(value) {
+    return typeof value === 'string' && value.trim().length > 0;
 }
 
 
@@ -116319,6 +116560,22 @@ function setupRunnerReadiness(route, inventory) {
     if (!authorized.length)
         return 'access-unknown';
     return authorized.some(candidate => candidate.status === 'online' && !candidate.busy) ? 'ready' : 'pending-capacity';
+}
+
+
+/***/ }),
+
+/***/ 51974:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isSetupTokenValueValid = isSetupTokenValueValid;
+/** Existing Setup admission only; actual authenticated authority is established separately. */
+function isSetupTokenValueValid(token) {
+    const value = token.trim();
+    return value.length >= 20 && value !== 'github_pat_11..';
 }
 
 
@@ -121878,6 +122135,8 @@ class SyncBranchUseCase {
         const failure = (0, branch_sync_execution_policy_1.branchSyncConflictEligibilityFailure)(preparation, useAgent, context.agentConfiguration);
         if (failure)
             return { agentUsed: false, failure };
+        const configuredBuild = (0, verify_command_policy_1.limitVerifyCommands)([...context.verifyCommands])
+            .some(command => command.trim() === 'pnpm run build');
         (0, logging_ports_1.logInfo)(`Invoking the fixer agent for ${preparation.conflictPaths.length} merge conflict(s).`);
         const response = await this.fixer.fix({
             configuration: context.agentConfiguration,
@@ -121887,12 +122146,14 @@ class SyncBranchUseCase {
                 parentBranch,
                 workingBranch: target.workingBranch,
                 conflictPaths: preparation.conflictPaths.map((path) => `- ${path}`).join("\n"),
-            }),
+            }, configuredBuild),
         });
         if (!response?.text?.trim()) {
             return { agentUsed: false, failure: { reason: "The conflict-resolution agent returned no usable response." } };
         }
-        const validation = await this.workspace.validatePreparedMerge(preparation.conflictPaths);
+        const validation = configuredBuild
+            ? await this.workspace.validatePreparedMerge(preparation.conflictPaths, true)
+            : await this.workspace.validatePreparedMerge(preparation.conflictPaths);
         if (!validation.valid && (0, branch_sync_catalog_diagnostic_1.isBranchSyncCatalogDiagnostic)(validation.catalogDiagnostic))
             throw new branch_sync_catalog_diagnostic_1.BranchSyncCatalogFailure(validation.catalogDiagnostic);
         return validation.valid
@@ -139774,6 +140035,7 @@ function authorizationForMemberOnlyAutomation(owner, actor, ownerType) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.codexChatGptSessionFile = codexChatGptSessionFile;
 exports.buildAgentCliEnvironment = buildAgentCliEnvironment;
 exports.checkAgentAuthentication = checkAgentAuthentication;
 const node_fs_1 = __nccwpck_require__(87561);
@@ -139801,9 +140063,14 @@ const DEFAULT_AUTHENTICATION_SYSTEM = {
     },
 };
 function hasCodexChatGptSession(environment) {
+    return codexChatGptSessionFile(environment) !== undefined;
+}
+/** Private transport may relocate exactly the session selected by this policy. Never log this path or its bytes. */
+function codexChatGptSessionFile(environment = process.env) {
     const codexHome = environment.CODEX_HOME?.trim()
         || (environment === process.env || environment.HOME ? (0, node_path_1.join)(environment.HOME || (0, node_os_1.homedir)(), '.codex') : undefined);
-    return isCodexChatGptAuth(readAuthFile(codexHome ? (0, node_path_1.join)(codexHome, 'auth.json') : undefined));
+    const file = codexHome ? (0, node_path_1.join)(codexHome, 'auth.json') : undefined;
+    return isCodexChatGptAuth(readAuthFile(file)) ? file : undefined;
 }
 function hasOpenCodeLocalSession(environment) {
     const dataDirectory = resolveOpenCodeDataDirectory(environment);
@@ -140068,6 +140335,8 @@ const agent_source_snapshot_integrity_1 = __nccwpck_require__(5206);
 const agent_private_install_root_1 = __nccwpck_require__(44640);
 const agent_source_snapshot_1 = __nccwpck_require__(59205);
 const agent_execution_plan_1 = __nccwpck_require__(12253);
+const qualification_investigation_admission_1 = __nccwpck_require__(42224);
+const qualification_operation_scope_1 = __nccwpck_require__(45927);
 const MAX_STDERR_BYTES = 8 * 1024;
 function runAgentCli(plan, prompt, signal, onToolDiagnostic) {
     return new Promise((resolve, reject) => {
@@ -140076,6 +140345,13 @@ function runAgentCli(plan, prompt, signal, onToolDiagnostic) {
         try {
             runtimeDirectory = verifyOwnedRuntimeDirectory(plan.runtimeDirectory);
             verifyAdmittedPlan(plan, runtimeDirectory);
+            if (plan.qualificationInvestigation && signal?.aborted) {
+                throw new agent_cli_contracts_1.AgentCliError('Agent CLI execution was cancelled.', 'cancelled');
+            }
+            if (plan.qualificationInvestigation !== undefined
+                && !(0, qualification_investigation_admission_1.isAdmittedQualificationInvestigation)(plan, signal)) {
+                throw new agent_cli_contracts_1.AgentCliError('Qualification investigation plan has no matching in-process admission.', 'configuration');
+            }
             if (plan.brokeredVerification && (plan.capability !== 'findings'
                 || plan.workspaceMode !== 'read-only' || plan.sourceSnapshot || plan.sourceDeadlineMs !== undefined)) {
                 throw new agent_cli_contracts_1.AgentCliError('Invalid brokered verification execution plan.', 'configuration');
@@ -140150,6 +140426,8 @@ function createAgentProcessLifecycle(child, plan, signal, resolve, reject, onToo
     let outputBytes = 0;
     let settled = false;
     let terminationError;
+    const contained = (0, qualification_investigation_admission_1.isAdmittedQualificationInvestigation)(plan, signal);
+    let scopeTermination;
     const timers = {};
     const finishResolve = (value) => {
         if (settled)
@@ -140179,6 +140457,14 @@ function createAgentProcessLifecycle(child, plan, signal, resolve, reject, onToo
         terminationError = error;
         if (timers.timeout)
             clearTimeout(timers.timeout);
+        if (contained) {
+            // No process-group fallback: escaped or reparented children belong
+            // to the complete operation's namespace. Its private owner must
+            // confirm stop before this execution can settle.
+            scopeTermination = (0, qualification_operation_scope_1.stopQualificationOperationPlan)(plan, signal, signal?.aborted || error instanceof agent_cli_contracts_1.AgentCliError && error.category === 'cancelled' ? 'cancelled' : 'failed');
+            void scopeTermination.then(() => finishReject(error), () => finishReject(new agent_cli_contracts_1.AgentCliError('Qualification operation stop is unconfirmed.', 'process')));
+            return;
+        }
         signalProcessTree(child, 'SIGTERM');
         timers.force = setTimeout(() => {
             if (child.exitCode === null)
@@ -140219,7 +140505,11 @@ function createAgentProcessLifecycle(child, plan, signal, resolve, reject, onToo
     const onStdinError = () => beginTermination(new agent_cli_contracts_1.AgentCliError('Unable to send the prompt to the agent CLI.', 'process'));
     const onError = () => finishReject(new agent_cli_contracts_1.AgentCliError('Unable to start agent CLI.', 'process'));
     const onClose = (code) => {
+        if (settled)
+            return;
         if (terminationError) {
+            if (scopeTermination)
+                return;
             finishReject(terminationError);
             return;
         }
@@ -140242,7 +140532,10 @@ function createAgentProcessLifecycle(child, plan, signal, resolve, reject, onToo
                 }
                 catch { /* Diagnostic observers cannot change execution semantics. */ }
             }
-            finishResolve(decodeAgentCliOutput(plan.outputProtocol, Buffer.concat(stdoutChunks).toString('utf8')));
+            const stdout = Buffer.concat(stdoutChunks).toString('utf8');
+            if (contained)
+                (0, qualification_operation_scope_1.recordQualificationRuntimeCliEvidence)(plan, signal, stdout);
+            finishResolve(decodeAgentCliOutput(plan.outputProtocol, stdout));
         }
         catch (error) {
             finishReject(error instanceof agent_cli_contracts_1.AgentCliError
@@ -140250,7 +140543,7 @@ function createAgentProcessLifecycle(child, plan, signal, resolve, reject, onToo
                 : outputFailure('Agent CLI returned invalid output.', 'unclassified'));
         }
     };
-    if (!plan.brokeredVerification) {
+    if (!plan.brokeredVerification && !(0, qualification_investigation_admission_1.isAdmittedQualificationInvestigation)(plan, signal)) {
         timers.timeout = setTimeout(() => {
             beginTermination(new agent_cli_contracts_1.AgentCliError(`Agent CLI timed out after ${plan.timeoutMs}ms.`, 'timeout'));
         }, plan.timeoutMs);
@@ -140271,7 +140564,34 @@ function decodeAgentCliOutput(protocol, raw) {
     }
     if (protocol === 'json-lines-text-events')
         return decodeJsonLinesTextEvents(raw);
+    if (protocol === 'codex-json-events')
+        return decodeCodexJsonEvents(raw);
     return assertNeverOutputProtocol(protocol);
+}
+function decodeCodexJsonEvents(raw) {
+    if (!raw.endsWith('\n'))
+        throw outputFailure('Agent CLI returned incomplete JSON event output.', 'malformed-json-event');
+    let output, completed = 0;
+    for (const line of raw.split(/\r?\n/u).filter(line => line.trim())) {
+        let event;
+        try {
+            event = JSON.parse(line);
+        }
+        catch {
+            throw outputFailure('Agent CLI returned malformed JSON event output.', 'malformed-json-event');
+        }
+        if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.type !== 'string'
+            || event.type === 'error' || event.type === 'turn.failed' || completed) {
+            throw outputFailure('Agent CLI returned an invalid JSON event.', 'invalid-json-event');
+        }
+        if (event.type === 'item.completed' && event.item?.type === 'agent_message' && typeof event.item.text === 'string')
+            output = event.item.text;
+        if (event.type === 'turn.completed')
+            completed++;
+    }
+    if (completed !== 1 || !output?.trim())
+        throw outputFailure('Agent CLI returned no text completion events.', 'missing-text-events');
+    return output.trim();
 }
 function decodeJsonLinesTextEvents(raw) {
     const lines = raw.split(/\r?\n/u).map(line => line.trim()).filter(Boolean);
@@ -151330,6 +151650,7 @@ exports.BRANCH_SYNC_VALIDATION_CODES = Object.freeze([
     'merge-state-mismatch', 'head-changed', 'merge-parent-changed',
     'unresolved-conflicts', 'unexpected-paths', 'unstaged-changes',
     'protected-index-changed', 'sdd-catalog-invalid', 'communication-budget-invalid', 'staging-failed',
+    'generated-bundle-preparation-failed',
     'whitespace-or-conflict-markers', 'parent-head-changed', 'working-head-changed',
     'unclassified',
 ]);
@@ -153806,16 +154127,25 @@ function branchIsReady(input) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.distinctIssueWorkflowHeadings = distinctIssueWorkflowHeadings;
 exports.readIssueWorkflowFields = readIssueWorkflowFields;
 const markdown_visibility_1 = __nccwpck_require__(43591);
+function headingPattern(heading) {
+    const escaped = heading.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    return new RegExp(`^#{1,6}[ \t]+${escaped}[ \t]*$`, 'iu');
+}
+/** A single structural heading must never satisfy two configured roles. */
+function distinctIssueWorkflowHeadings(headings) {
+    const patterns = headings.map(headingPattern);
+    return headings.every((heading, index) => headings.slice(0, index).every((other, otherIndex) => !patterns[otherIndex].test('## ' + heading) && !patterns[index].test('## ' + other)));
+}
 /** Examples and hidden comments cannot supply or duplicate structural form headings. */
 function readIssueWorkflowFields(body, headings) {
     const { structural, uncommented } = (0, markdown_visibility_1.projectMarkdownVisibility)(body);
     const sections = structural.map((line, index) => ({ line, index })).filter(({ line }) => /^#{1,6}[ \t]+/u.test(line));
     return Object.freeze(headings.map(heading => {
-        const escaped = heading.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-        const headingPattern = new RegExp(`^#{1,6}[ \t]+${escaped}[ \t]*$`, 'iu');
-        const matches = sections.filter(({ line }) => headingPattern.test(line));
+        const pattern = headingPattern(heading);
+        const matches = sections.filter(({ line }) => pattern.test(line));
         if (matches.length !== 1)
             return Object.freeze({ heading, count: matches.length, value: '' });
         const start = matches[0].index;
@@ -153887,7 +154217,7 @@ function issueWorkflowDiagnosticPresentation(facts) {
 /***/ }),
 
 /***/ 14945:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -153896,6 +154226,7 @@ exports.ISSUE_FIELD_HEADING_MAX_BYTES = void 0;
 exports.normalizeWorkflowFieldMappings = normalizeWorkflowFieldMappings;
 exports.isIssueFieldHeading = isIssueFieldHeading;
 exports.escapeIssueFieldHeadingMarkdown = escapeIssueFieldHeadingMarkdown;
+const issue_workflow_body_1 = __nccwpck_require__(99376);
 exports.ISSUE_FIELD_HEADING_MAX_BYTES = 128;
 /** One explicit replacement per canonical semantic field; never guesses an alias from an issue body. */
 function normalizeWorkflowFieldMappings(value, definitions, enabled) {
@@ -153921,8 +154252,8 @@ function normalizeWorkflowFieldMappings(value, definitions, enabled) {
             return [heading, target];
         });
         const mapped = Object.fromEntries(entries);
-        const effective = headings.map(heading => (mapped[heading] ?? heading).toLowerCase());
-        if (new Set(effective).size !== effective.length)
+        const effective = headings.map(heading => mapped[heading] ?? heading);
+        if (!(0, issue_workflow_body_1.distinctIssueWorkflowHeadings)(effective))
             throw new Error('Issue field mappings cannot make two semantic fields share a heading.');
         if (entries.length)
             mappings[kind] = Object.freeze(mapped);
@@ -158790,6 +159121,8 @@ const agent_source_snapshot_policy_1 = __nccwpck_require__(1667);
 const agent_source_snapshot_1 = __nccwpck_require__(59205);
 const agent_source_snapshot_workspace_1 = __nccwpck_require__(24092);
 const agent_private_install_root_1 = __nccwpck_require__(44640);
+const qualification_investigation_admission_1 = __nccwpck_require__(42224);
+const qualification_operation_scope_1 = __nccwpck_require__(45927);
 const DEFAULT_SYSTEM = {
     resolveExecutable(executable, environment) {
         try {
@@ -158827,6 +159160,32 @@ class AgentExecutionPlanner {
     prepare(request) {
         return this.preparePlan(request);
     }
+    /** Trusted qualification composition only; ordinary callers keep prepare(). */
+    prepareQualificationInvestigation(request) {
+        if (request.capability !== 'findings' || request.sourceSnapshot || !request.signal) {
+            throw new agent_cli_contracts_1.AgentCliError('Qualification investigation requires findings, no source snapshot, and explicit cancellation.', 'configuration');
+        }
+        if (request.signal.aborted)
+            throw new agent_cli_contracts_1.AgentCliError('Agent CLI execution was cancelled.', 'cancelled');
+        try {
+            (0, qualification_operation_scope_1.requireQualificationOperationScope)(request.signal);
+        }
+        catch {
+            throw new agent_cli_contracts_1.AgentCliError('Qualification investigation requires its exact live owned operation scope.', 'configuration');
+        }
+        const runtimeToolEvidence = (0, qualification_operation_scope_1.qualificationRuntimeCliEvidenceMode)(request.signal);
+        if (runtimeToolEvidence && request.configuration.provider !== 'codex') {
+            throw new agent_cli_contracts_1.AgentCliError('Runtime tool evidence requires the admitted Codex provider.', 'configuration');
+        }
+        const plan = this.preparePlan(request, undefined, runtimeToolEvidence);
+        try {
+            return (0, qualification_investigation_admission_1.admitQualificationInvestigationPlan)({ ...plan, qualificationInvestigation: true }, request.signal);
+        }
+        catch (error) {
+            (0, node_fs_1.rmSync)(plan.runtimeDirectory, { recursive: true, force: true });
+            throw error;
+        }
+    }
     prepareBrokeredVerification(request, emptyWorkspace) {
         const workspace = (0, node_fs_1.realpathSync)(emptyWorkspace);
         if (request.capability !== 'findings' || request.sourceSnapshot || (0, node_fs_1.readdirSync)(workspace).length !== 0) {
@@ -158834,7 +159193,7 @@ class AgentExecutionPlanner {
         }
         return this.preparePlan(request, workspace);
     }
-    preparePlan(request, brokeredWorkspace) {
+    preparePlan(request, brokeredWorkspace, runtimeToolEvidence = false) {
         const startedAt = performance.now();
         const limits = validateLimits(request);
         const sourceEnvironment = request.environment ?? process.env;
@@ -158890,6 +159249,7 @@ class AgentExecutionPlanner {
                 runtimeDirectory,
                 ...(request.outputSchema ? { outputSchema: request.outputSchema } : {}),
                 ...(brokeredWorkspace ? { brokeredVerification: true } : {}),
+                ...(runtimeToolEvidence ? { runtimeToolEvidence: true } : {}),
             });
             stage = 'artifacts';
             const artifacts = materializeArtifacts([
@@ -160075,6 +160435,226 @@ function trustedUnixShellPath(name) {
 
 /***/ }),
 
+/***/ 42224:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.admitQualificationInvestigationPlan = admitQualificationInvestigationPlan;
+exports.isAdmittedQualificationInvestigation = isAdmittedQualificationInvestigation;
+const agent_cli_contracts_1 = __nccwpck_require__(48254);
+const qualification_operation_scope_1 = __nccwpck_require__(45927);
+// In-process authority, never an environment/configuration/serialized receipt.
+// Only the ordinary planner registers plans, after its complete preflight.
+const admissions = new WeakMap();
+function admitQualificationInvestigationPlan(plan, signal) {
+    if (plan.capability !== 'findings' || plan.workspaceMode !== 'read-only'
+        || plan.sourceSnapshot || plan.sourceDeadlineMs !== undefined || plan.brokeredVerification
+        || plan.childNetwork !== 'deny' || plan.approval !== 'never' || plan.sessionPersistence !== false) {
+        throw new agent_cli_contracts_1.AgentCliError('Qualification investigation requires ordinary read-only findings authority.', 'configuration');
+    }
+    (0, qualification_operation_scope_1.bindQualificationOperationPlan)(plan, signal);
+    // A spread/copy loses admission. Freeze all plan-owned mutable collections
+    // so a registered object cannot later acquire different process authority.
+    Object.freeze(plan.argv);
+    if (plan.launcherArgv)
+        Object.freeze(plan.launcherArgv);
+    Object.freeze(plan.environment);
+    for (const artifact of plan.artifacts)
+        Object.freeze(artifact);
+    Object.freeze(plan.artifacts);
+    Object.freeze(plan.runtimeContract);
+    Object.freeze(plan);
+    admissions.set(plan, signal);
+    return plan;
+}
+function isAdmittedQualificationInvestigation(plan, signal) {
+    return plan.qualificationInvestigation === true && signal !== undefined && admissions.get(plan) === signal
+        && (0, qualification_operation_scope_1.hasQualificationOperationPlan)(plan, signal);
+}
+
+
+/***/ }),
+
+/***/ 45927:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.withQualificationOperationScope = withQualificationOperationScope;
+exports.requireQualificationOperationScope = requireQualificationOperationScope;
+exports.bindQualificationOperationPlan = bindQualificationOperationPlan;
+exports.withQualificationRuntimeCliEvidence = withQualificationRuntimeCliEvidence;
+exports.qualificationRuntimeCliEvidenceMode = qualificationRuntimeCliEvidenceMode;
+exports.recordQualificationRuntimeCliEvidence = recordQualificationRuntimeCliEvidence;
+exports.hasQualificationOperationPlan = hasQualificationOperationPlan;
+exports.qualificationOperationTermination = qualificationOperationTermination;
+exports.stopQualificationOperationPlan = stopQualificationOperationPlan;
+const node_async_hooks_1 = __nccwpck_require__(92761);
+const qualification_operation_scope_policy_1 = __nccwpck_require__(79148);
+const current = new node_async_hooks_1.AsyncLocalStorage();
+const plans = new WeakMap();
+const runtimeCliCapture = new node_async_hooks_1.AsyncLocalStorage();
+const capturedPlans = new WeakMap();
+// The bootstrap gives one complete operation its own namespace. Neither a new
+// async context nor a copied port can make that operation/namespace reusable.
+const consumedIdentities = new Set();
+const consumedNamespaces = new Set();
+/** Immutable bootstrap composition only; never read a grant from configuration or a receipt. */
+async function withQualificationOperationScope(port, execute) {
+    const identity = (0, qualification_operation_scope_policy_1.qualificationOperationIdentity)(port.identity);
+    if (current.getStore() || !(port.signal instanceof AbortSignal)
+        || !/^[a-f0-9]{64}$/u.test(port.scopeId) || typeof port.requestStop !== 'function'
+        || !(port.stopped instanceof Promise))
+        throw unavailable();
+    const source = port, scopeId = source.scopeId, stop = source.requestStop.bind(source);
+    const identityKey = JSON.stringify(identity);
+    if (consumedIdentities.has(identityKey) || consumedNamespaces.has(scopeId))
+        throw unavailable();
+    // Reserve synchronously before callbacks or awaits; terminal failures never
+    // release authority for an unregistered retry. Invalid ports above consume none.
+    consumedIdentities.add(identityKey);
+    consumedNamespaces.add(scopeId);
+    const bound = Object.freeze({ identity, scopeId, signal: source.signal,
+        requestStop: stop,
+        stopped: source.stopped.then(proof => {
+            (0, qualification_operation_scope_policy_1.requireQualificationOperationStopped)(identity, scopeId, proof);
+            return proof;
+        }),
+    });
+    const live = { port: bound, stopping: false, stopped: false };
+    // Attach rejection handling at admission. Unknown stop state still rejects the
+    // awaited terminal below, without producing an unhandled-rejection side path.
+    void bound.stopped.then(() => { live.stopped = true; }, () => undefined);
+    return current.run(live, async () => {
+        let reason = 'failed';
+        let outcome;
+        const abort = () => requestStop(live, 'cancelled');
+        bound.signal.addEventListener('abort', abort, { once: true });
+        try {
+            if (bound.signal.aborted) {
+                reason = 'cancelled';
+                throw unavailable();
+            }
+            const result = await Promise.race([execute(), bound.stopped.then(() => { throw unavailable(); })]);
+            reason = bound.signal.aborted ? 'cancelled' : 'completed';
+            if (reason === 'cancelled')
+                throw unavailable();
+            if (live.stopping || live.stopped)
+                throw unavailable();
+            outcome = { value: result };
+        }
+        catch (error) {
+            outcome = { error };
+        }
+        finally {
+            bound.signal.removeEventListener('abort', abort);
+        }
+        requestStop(live, bound.signal.aborted ? 'cancelled' : reason);
+        await bound.stopped;
+        if (bound.signal.aborted)
+            throw unavailable();
+        if ('error' in outcome)
+            throw outcome.error;
+        return outcome.value;
+    });
+}
+/** Must run before ordinary planner preparation, including CLI version probes. */
+function requireQualificationOperationScope(signal) {
+    const live = current.getStore();
+    if (!live || live.stopping || live.stopped || live.port.signal !== signal || signal.aborted)
+        throw unavailable();
+}
+function bindQualificationOperationPlan(plan, signal) {
+    requireQualificationOperationScope(signal);
+    if (plans.has(plan))
+        throw unavailable();
+    plans.set(plan, current.getStore());
+    const capture = runtimeCliCapture.getStore();
+    if (capture && capture.active && capture.live === current.getStore())
+        capturedPlans.set(plan, capture);
+}
+/** Private runtime-control evidence only: no request field, environment switch or JSON grants this capture. */
+async function withQualificationRuntimeCliEvidence(signal, record, execute) {
+    requireQualificationOperationScope(signal);
+    const live = current.getStore();
+    if (live.port.identity.purpose !== 'runtime-admission' || runtimeCliCapture.getStore()
+        || typeof record !== 'function')
+        throw unavailable();
+    const capture = { live, record, active: true };
+    try {
+        return await runtimeCliCapture.run(capture, execute);
+    }
+    finally {
+        capture.active = false;
+    }
+}
+/** Select framing before any version probe; ordinary purposes retain their existing protocol. */
+function qualificationRuntimeCliEvidenceMode(signal) {
+    requireQualificationOperationScope(signal);
+    const live = current.getStore();
+    if (live.port.identity.purpose !== 'runtime-admission')
+        return false;
+    const capture = runtimeCliCapture.getStore();
+    if (!capture?.active || capture.live !== live)
+        throw unavailable();
+    return true;
+}
+/** Called on actual successful child close, before decoding model text. Critical recording cannot be swallowed. */
+function recordQualificationRuntimeCliEvidence(plan, signal, stdout) {
+    const live = plans.get(plan);
+    if (!matchesPlan(live, signal) || live.stopping)
+        throw unavailable();
+    if (live.port.identity.purpose !== 'runtime-admission')
+        return;
+    const capture = capturedPlans.get(plan);
+    if (!capture?.active || capture.live !== live || plan.provider !== 'codex' || plan.outputProtocol !== 'codex-json-events')
+        throw unavailable();
+    if (capture.record({ provider: plan.provider, protocol: plan.outputProtocol, stdout }) !== undefined)
+        throw unavailable();
+}
+function hasQualificationOperationPlan(plan, signal) {
+    const live = plans.get(plan);
+    return matchesPlan(live, signal) && !live.stopping;
+}
+function matchesPlan(live, signal) {
+    return live !== undefined && !live.stopped && signal !== undefined && live.port.signal === signal;
+}
+/** Existing verifier transport also belongs to this same complete operation.
+ * Ordinary production calls receive no qualification termination capability. */
+function qualificationOperationTermination(signal) {
+    const live = current.getStore();
+    if (!live)
+        return undefined;
+    if (!signal)
+        throw unavailable();
+    requireQualificationOperationScope(signal);
+    return reason => requestStop(live, reason);
+}
+/** The executor requests termination of the entire operation, with no group-only fallback. */
+function stopQualificationOperationPlan(plan, signal, reason) {
+    const live = plans.get(plan);
+    // Cancellation may already have requested stop through the scope's signal
+    // listener. Existing executors must still await that same exact confirmation,
+    // while hasQualificationOperationPlan refuses any new execution.
+    if (!matchesPlan(live, signal))
+        return Promise.reject(unavailable());
+    requestStop(live, reason);
+    return live.port.stopped.then(() => undefined);
+}
+function requestStop(live, reason) {
+    if (live.stopping || live.stopped)
+        return;
+    live.stopping = true;
+    live.port.requestStop(reason);
+}
+function unavailable() { return new Error('Qualification requires its exact live owned operation scope.'); }
+
+
+/***/ }),
+
 /***/ 55362:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -160486,6 +161066,8 @@ exports.BranchSyncWorkspaceAdapter = void 0;
 const git_push_failure_1 = __nccwpck_require__(60353);
 const branch_sync_publication_1 = __nccwpck_require__(67857);
 const branch_sync_communication_budget_1 = __nccwpck_require__(99786);
+const node_fs_1 = __nccwpck_require__(87561);
+const node_path_1 = __nccwpck_require__(49411);
 const logging_ports_1 = __nccwpck_require__(6152);
 const workspace_changes_1 = __nccwpck_require__(93370);
 const branch_sync_sdd_catalog_1 = __nccwpck_require__(88632);
@@ -160493,6 +161075,7 @@ const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(15677);
 // ncc output includes vendor/webpack whitespace. Keep conflict-marker checks
 // on these exact artifacts; source and every other path retain strict checks.
 const GENERATED_BUNDLES = ['build/cli/index.js', 'build/api/index.js', 'build/github_action/index.js'];
+const CANONICAL_BUNDLE_OUTPUTS = [...GENERATED_BUNDLES, 'build/deployment_recovery/index.js'];
 /** Owns Git's merge state while keeping credentials confined to fetch/push subprocesses. */
 class BranchSyncWorkspaceAdapter {
     constructor(git, repositoryRoot = process.cwd()) {
@@ -160571,8 +161154,10 @@ class BranchSyncWorkspaceAdapter {
             ? { kind: "conflicted", parentSha, childSha, conflictPaths }
             : { kind: "clean", parentSha, childSha };
     }
-    async validatePreparedMerge(conflictPaths) {
+    async validatePreparedMerge(conflictPaths, regenerateCanonicalBundles = false) {
         const snapshot = this.snapshot;
+        const rebuildBeforeFreeze = !this.resolutionValidated && regenerateCanonicalBundles
+            && conflictPaths.some(path => CANONICAL_BUNDLE_OUTPUTS.includes(path));
         if (!snapshot || !sameSet(snapshot.conflictPaths, conflictPaths))
             return invalid("Merge state does not match the expected conflict set.", "merge-state-mismatch");
         if (await this.read("git", ["rev-parse", "HEAD"]) !== snapshot.childSha)
@@ -160597,6 +161182,8 @@ class BranchSyncWorkspaceAdapter {
             if (indexEntries.get(path) !== entry)
                 return invalid(`The agent changed non-conflicted path ${path}.`, "protected-index-changed");
         }
+        let builtPaths = currentPaths;
+        let unstagedAfterBuild = unstaged;
         try {
             if (!this.resolutionValidated && conflictPaths.includes(branch_sync_communication_budget_1.COMMUNICATION_BUDGET_PATH)
                 && !(0, branch_sync_communication_budget_1.refreshBranchSyncCommunicationBudget)(this.repositoryRoot))
@@ -160609,12 +161196,50 @@ class BranchSyncWorkspaceAdapter {
                     return { ...invalid('The resolved SDD catalog is invalid.', 'sdd-catalog-invalid'),
                         catalogDiagnostic: refreshed.diagnostic };
             }
+            if (rebuildBeforeFreeze) {
+                // The configured offline build runs with the same credential-free
+                // prerequisites as verification, but before trusted staging freezes
+                // the path set. Its only admitted new/changed paths are fixed outputs.
+                try {
+                    const buildExit = await this.git.execute('pnpm', ['run', 'build'], { untrusted: true, verifyRuntimePrerequisites: true });
+                    if (buildExit !== 0)
+                        return invalid('Canonical bundle preparation failed.', 'generated-bundle-preparation-failed');
+                }
+                catch {
+                    return invalid('Canonical bundle preparation failed.', 'generated-bundle-preparation-failed');
+                }
+                builtPaths = await this.listWorkspacePaths();
+                if (builtPaths.some(path => !snapshot.workspacePaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))
+                    || snapshot.workspacePaths.some(path => !builtPaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+                    reportWorkspacePathRejection(snapshot, builtPaths, 'trusted-staging');
+                    return invalid('The build changed paths outside canonical bundles.', 'unexpected-paths');
+                }
+                if (!sameMap(indexEntries, await this.readIndexEntries())) {
+                    return invalid('The build changed the Git index.', 'protected-index-changed');
+                }
+                for (const path of builtPaths.filter(path => CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+                    try {
+                        if (!(0, node_fs_1.lstatSync)((0, node_path_1.join)(this.repositoryRoot, path)).isFile())
+                            throw new Error('not a regular file');
+                    }
+                    catch {
+                        return invalid('A canonical bundle output is not a regular file.', 'generated-bundle-preparation-failed');
+                    }
+                }
+                unstagedAfterBuild = await this.readPaths(['diff', '--name-only', '-z']);
+                if (unstagedAfterBuild.some(path => !conflictPaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+                    return invalid('The build changed a non-bundle file.', 'unexpected-paths');
+                }
+            }
             await this.checkResolvedDiff(false);
             // The agent edits files without Git write authority. Only this trusted
             // adapter stages the verified original conflict set, once before checks.
-            if (unresolved.length > 0) {
+            const generatedToStage = rebuildBeforeFreeze
+                ? builtPaths.filter(path => CANONICAL_BUNDLE_OUTPUTS.includes(path)
+                    && (!snapshot.workspacePaths.includes(path) || unstagedAfterBuild.includes(path))) : [];
+            if (unresolved.length > 0 || generatedToStage.length > 0) {
                 try {
-                    await this.git.stagePaths([...new Set(unresolved)]);
+                    await this.git.stagePaths([...new Set([...unresolved, ...generatedToStage])]);
                 }
                 catch {
                     return invalid("Trusted staging of the conflict resolution failed.", "staging-failed");
@@ -160637,12 +161262,16 @@ class BranchSyncWorkspaceAdapter {
             // that resolved path set before checks; added paths and disappearance of
             // non-conflicted parent changes remain invalid.
             const resolvedPaths = await this.listWorkspacePaths();
-            if (resolvedPaths.some(path => !snapshot.workspacePaths.includes(path))
-                || snapshot.workspacePaths.some(path => !resolvedPaths.includes(path) && !snapshot.conflictPaths.includes(path))) {
+            if (resolvedPaths.some(path => !snapshot.workspacePaths.includes(path)
+                && !(rebuildBeforeFreeze && CANONICAL_BUNDLE_OUTPUTS.includes(path)))
+                || snapshot.workspacePaths.some(path => !resolvedPaths.includes(path)
+                    && !snapshot.conflictPaths.includes(path)
+                    && !(rebuildBeforeFreeze && CANONICAL_BUNDLE_OUTPUTS.includes(path)))) {
                 reportWorkspacePathRejection(snapshot, resolvedPaths, 'trusted-staging');
                 return invalid("The agent changed paths outside the prepared merge.", "unexpected-paths");
             }
-            this.snapshot = { ...snapshot, workspacePaths: resolvedPaths };
+            this.snapshot = { ...snapshot, workspacePaths: resolvedPaths,
+                protectedIndexEntries: rebuildBeforeFreeze ? await this.readIndexEntries() : snapshot.protectedIndexEntries };
         }
         this.resolutionValidated = true;
         return { valid: true };
@@ -160806,6 +161435,9 @@ function reportWorkspacePathRejection(snapshot, current, phase) {
 }
 function sameSet(left, right) {
     return left.length === right.length && left.every((value) => right.includes(value));
+}
+function sameMap(left, right) {
+    return left.size === right.size && [...left].every(([path, entry]) => right.get(path) === entry);
 }
 function invalid(reason, code) {
     return { valid: false, reason, code };
@@ -160998,6 +161630,7 @@ const node_os_1 = __nccwpck_require__(70612);
 const node_path_1 = __nccwpck_require__(49411);
 const sensitive_text_1 = __nccwpck_require__(47122);
 const agent_execution_planner_1 = __nccwpck_require__(11800);
+const qualification_operation_scope_1 = __nccwpck_require__(45927);
 const agent_cli_execution_1 = __nccwpck_require__(30248);
 const agent_cli_contracts_1 = __nccwpck_require__(48254);
 const agent_execution_plan_1 = __nccwpck_require__(12253);
@@ -161023,7 +161656,16 @@ function askManagedBugbotShadowTurn(request) {
         const environment = (0, agent_authentication_1.buildAgentCliEnvironment)(configuration.provider, process.env, configuration.modelProvider);
         const executable = (0, agent_executable_invocation_1.resolveAgentExecutablePath)(configuration.executable ?? (0, agent_runtime_manifest_1.getAgentRuntimeManifestEntry)(configuration.provider).executable, environment);
         const invocation = (0, agent_executable_invocation_1.validateResolvedAgentInvocation)(executable, configuration.provider, environment);
-        return ask({ ...request, runtime: { ...invocation, environment } });
+        const terminate = (0, qualification_operation_scope_1.qualificationOperationTermination)(request.signal);
+        request.onRuntimeAdmission?.(invocation);
+        return ask({ ...request, runtime: { ...invocation, environment, ...(terminate && { onTermination(failure) {
+                        try {
+                            request.onTermination?.(failure);
+                        }
+                        finally {
+                            terminate(failure === 'investigation-canceled' ? 'cancelled' : 'failed');
+                        }
+                    } }) } });
     }
     catch {
         return Promise.resolve({ fact: { failure: 'provider-runtime-unavailable' } });
@@ -163055,7 +163697,8 @@ function bindBranchComparison(port, binding) {
 function bindBranchSyncWorkspace(port, binding) {
     return Object.freeze({
         prepare: (parentBranch, workingBranch) => port.prepare(parentBranch, workingBranch, binding.token),
-        validatePreparedMerge: (paths) => port.validatePreparedMerge(paths),
+        validatePreparedMerge: (paths, regenerateCanonicalBundles) => regenerateCanonicalBundles
+            ? port.validatePreparedMerge(paths, true) : port.validatePreparedMerge(paths),
         assertRemoteHeadsUnchanged: (parentBranch, parentSha, workingBranch, childSha) => port.assertRemoteHeadsUnchanged(parentBranch, parentSha, workingBranch, childSha, binding.token),
         commitAndPush: (workingBranch, message, author) => port.commitAndPush(workingBranch, message, author, binding.token),
         abort: () => port.abort(),
@@ -165507,7 +166150,7 @@ const node_fs_1 = __nccwpck_require__(87561);
 const node_path_1 = __nccwpck_require__(49411);
 const verification_setup_policy_1 = __nccwpck_require__(65326);
 /** Bind setup to the exact HEAD, branch, index, tracked edits and publishable untracked files. */
-function verificationCandidateIdentity(workspace, environment) {
+async function verificationCandidateIdentity(workspace, environment) {
     const hash = (0, node_crypto_1.createHash)('sha256');
     const git = (...args) => {
         const result = (0, node_child_process_1.spawnSync)('git', ['--no-replace-objects', ...args], { cwd: workspace, env: environment, shell: false,
@@ -165517,10 +166160,41 @@ function verificationCandidateIdentity(workspace, environment) {
         hash.update(result.stdout).update('\0');
         return result.stdout;
     };
+    const diff = () => new Promise((resolve, reject) => {
+        let child;
+        try {
+            child = (0, node_child_process_1.spawn)('git', ['--no-replace-objects', 'diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--'], { cwd: workspace, env: environment, shell: false, windowsHide: true, timeout: 10000,
+                stdio: ['ignore', 'pipe', 'ignore'] });
+        }
+        catch {
+            reject(new verification_setup_policy_1.VerificationSetupError('candidate-changed'));
+            return;
+        }
+        const output = child.stdout;
+        if (!output) {
+            child.kill();
+            reject(new verification_setup_policy_1.VerificationSetupError('candidate-changed'));
+            return;
+        }
+        let failed = false;
+        output.on('data', (chunk) => { if (!failed)
+            hash.update(chunk); });
+        output.on('error', () => { failed = true; child.kill(); });
+        child.on('error', () => { failed = true; });
+        child.on('close', (code, signal) => {
+            if (failed || code !== 0 || signal) {
+                reject(new verification_setup_policy_1.VerificationSetupError('candidate-changed'));
+                return;
+            }
+            hash.update('\0');
+            resolve();
+        });
+    });
     git('rev-parse', '--verify', 'HEAD');
     git('rev-parse', '--symbolic-full-name', 'HEAD');
     git('ls-files', '--stage', '-z');
-    git('diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--');
+    // Stream the binary patch into the digest without a process output buffer.
+    await diff();
     const paths = git('ls-files', '--others', '--exclude-standard', '-z').toString('utf8').split('\0').filter(Boolean);
     let total = 0;
     if (paths.length > 256)
@@ -166981,7 +167655,7 @@ function captureSourceDependencyPreparation(metadata = process.env, workspace = 
         if ((0, node_fs_1.realpathSync)(process.cwd()) !== root)
             throw new source_verification_dependency_policy_1.SourceDependencyError('candidate-changed');
         validateGraph(root);
-        const identity = candidateIdentity(root, environment);
+        const identity = await candidateIdentity(root, environment);
         try {
             const flags = ['--config.manage-package-manager-versions=false', '--ignore-pnpmfile'];
             const version = await execute(process.execPath, [pnpm, ...flags, '--version'], (0, node_path_1.dirname)(pnpm), environment);
@@ -166993,7 +167667,7 @@ function captureSourceDependencyPreparation(metadata = process.env, workspace = 
         catch (error) {
             throw error instanceof source_verification_dependency_policy_1.SourceDependencyError ? error : new source_verification_dependency_policy_1.SourceDependencyError('install-failed');
         }
-        if (candidateIdentity(root, environment) !== identity)
+        if (await candidateIdentity(root, environment) !== identity)
             throw new source_verification_dependency_policy_1.SourceDependencyError('candidate-changed');
     };
 }
@@ -167051,9 +167725,9 @@ function validateGraph(root) {
         throw new source_verification_dependency_policy_1.SourceDependencyError('unsupported-graph');
     }
 }
-function candidateIdentity(root, environment) {
+async function candidateIdentity(root, environment) {
     try {
-        return (0, native_verification_candidate_1.verificationCandidateIdentity)(root, environment);
+        return await (0, native_verification_candidate_1.verificationCandidateIdentity)(root, environment);
     }
     catch {
         throw new source_verification_dependency_policy_1.SourceDependencyError('candidate-changed');
@@ -167641,7 +168315,7 @@ async function prepareRepositoryVerification(setup, environment) {
         if ((0, node_fs_1.realpathSync)(process.cwd()) !== setup.workspace)
             throw new verification_setup_policy_1.VerificationSetupError('workspace-changed');
         (0, native_verification_profiles_1.registerNativeVerificationProfile)(session, environment.HOME);
-        const identity = (0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment);
+        const identity = await (0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment);
         (0, native_verification_staging_1.stageNativeVerificationAction)(setup, session);
         const id = (0, node_crypto_1.randomUUID)();
         (0, native_verification_protocol_1.writeNativeRecord)(session, 'request.json', { id, sourceSha: setup.sourceSha, digest: (0, verification_setup_snapshot_1.verificationSetupDigest)(setup), environment });
@@ -167658,7 +168332,7 @@ async function prepareRepositoryVerification(setup, environment) {
         }
         if (response.id !== id || response.success !== true)
             throw new verification_setup_policy_1.VerificationSetupError('process-failed');
-        if ((0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment) !== identity)
+        if (await (0, native_verification_candidate_1.verificationCandidateIdentity)(setup.workspace, environment) !== identity)
             throw new verification_setup_policy_1.VerificationSetupError('candidate-changed');
         if (typeof response.path !== 'string' || response.path.length > 16384 || response.javaHome !== undefined && typeof response.javaHome !== 'string')
             throw new verification_setup_policy_1.VerificationSetupError('result-invalid');
@@ -168169,9 +168843,19 @@ Working branch: {{workingBranch}}
 Files with merge conflicts:
 {{conflictPaths}}
 
-Resolve every existing conflict conservatively, preserving the intent of both branches. You may inspect the repository and edit only the listed conflicted files. Do not run git commit, git push, git checkout, git reset, git rebase, or start another merge. Do not modify workflows, credentials, lockfiles, generated files, or any path outside the conflict list unless that path itself is listed. Remove all conflict markers, but do not stage files or modify the Git index. If specs/CATALOG.md is listed, it is a derived index: preserve the full owning metadata in specs/catalog.json; do not invent path counts or discard either branch's evidence. Trusted Action code regenerates the listed index with its bundled validator before checks and stages only the original conflicted files. If canonical generated bundles are in the conflict list, regenerate them with the existing offline repository build before returning; do not concatenate or hand-edit generated conflict hunks. Inspect the resulting changes and preserve the original conflict-path boundary: do not change or stage a non-listed file. The trusted Action stages your completed resolution before its verification commands; those commands must reproduce the same bundle bytes without any worktree changes. A build changing files outside the admitted conflict list means the resolution is incomplete and must be reported, not silently accepted. Before returning, run existing offline tests for the affected source modules and the repository typecheck when their toolchains are available. Preserve behavior for missing optional adapters and for both issue and pull-request entrypoints. A compilation or test failure means the resolution is incomplete: correct only the listed conflicted files. Do not claim checks passed when tools are unavailable. Then give a concise summary of the decisions and checks you made.`;
-function getBranchSyncConflictsPrompt(params) {
-    return (0, fill_1.fillTemplate)(TEMPLATE, params);
+Resolve every {{resolutionScope}} conflict conservatively, preserving the intent of both branches. You may inspect the repository and edit only the listed conflicted files. Do not run git commit, git push, git checkout, git reset, git rebase, or start another merge. Do not modify workflows, credentials, lockfiles, generated files, or any path outside the conflict list unless that path itself is listed. Remove all conflict markers from {{markerScope}} files, but do not stage files or modify the Git index. If specs/CATALOG.md is listed, it is a derived index: preserve the full owning metadata in specs/catalog.json; do not invent path counts or discard either branch's evidence. Trusted Action code regenerates the listed index with its bundled validator before checks. {{bundleInstruction}} {{actionInstruction}} Later verification commands must reproduce the same bundle bytes without any worktree changes. Report any {{resolutionScope}} conflict you could not resolve. Before returning, run existing offline tests for the affected source modules and the repository typecheck when their toolchains are available. Preserve behavior for missing optional adapters and for both issue and pull-request entrypoints. A compilation or test failure means the resolution is incomplete: correct only the listed {{resolutionScope}} conflicted files. Do not claim checks passed when tools are unavailable. Then give a concise summary of the decisions and checks you made.`;
+function getBranchSyncConflictsPrompt(params, actionRebuildsBundles) {
+    return (0, fill_1.fillTemplate)(TEMPLATE, {
+        ...params,
+        resolutionScope: actionRebuildsBundles ? "non-generated" : "existing",
+        markerScope: actionRebuildsBundles ? "non-generated" : "all listed",
+        bundleInstruction: actionRebuildsBundles
+            ? "If canonical generated bundles are in the conflict list, leave those files for the trusted Action's configured offline build; do not concatenate, hand-edit or rebuild generated conflict hunks."
+            : "If canonical generated bundles are in the conflict list, regenerate them with the existing offline repository build before returning; do not concatenate or hand-edit generated conflict hunks. Inspect the resulting changes and preserve the original conflict-path boundary: do not change or stage a non-listed file. A build changing files outside the admitted conflict list means the resolution is incomplete and must be reported.",
+        actionInstruction: actionRebuildsBundles
+            ? "The Action validates your non-generated resolution, rebuilds admitted canonical bundles before freezing the prepared path set, and stages the verified result."
+            : "The trusted Action stages your completed resolution before its verification commands.",
+    });
 }
 
 
@@ -169252,16 +169936,8 @@ exports.inspectRepositoryAgentGuidance = inspectRepositoryAgentGuidance;
 const fs = __importStar(__nccwpck_require__(87561));
 const path = __importStar(__nccwpck_require__(49411));
 const node_crypto_1 = __nccwpck_require__(6005);
-const issue_workflow_profile_1 = __nccwpck_require__(26744);
 const repository_agent_guidance_policy_1 = __nccwpck_require__(67402);
 const logger_1 = __nccwpck_require__(91151);
-const setup_batch_policy_1 = __nccwpck_require__(52214);
-const MANAGED_ROLES = Object.freeze({
-    [repository_agent_guidance_policy_1.REPOSITORY_AGENT_PROFILE_PATH]: 'profile',
-    [repository_agent_guidance_policy_1.REPOSITORY_AGENT_GUIDE_PATH]: 'guide',
-    [repository_agent_guidance_policy_1.REPOSITORY_AGENT_SKILL_PATH]: 'skill',
-    [repository_agent_guidance_policy_1.REPOSITORY_AGENT_POINTER_PATH]: 'pointer',
-});
 function reconcileRepositoryAgentGuidance(cwd, configuration) {
     const prior = readGuidanceManifest(cwd);
     const manifestDestination = path.join(cwd, repository_agent_guidance_policy_1.REPOSITORY_AGENT_MANIFEST_PATH);
@@ -169345,7 +170021,7 @@ function inspectRepositoryAgentGuidance(cwd, configuration) {
         const matchesManifest = actual !== undefined && sha256(actual) === record.sha256;
         const matchesDesired = record.role === 'pointer' || !desired
             || desired.get(relativePath) === canonicalGuidanceText(content);
-        const semantic = record.role !== 'profile' || validRepositoryAgentProfile(content);
+        const semantic = record.role !== 'profile' || (0, repository_agent_guidance_policy_1.validRepositoryAgentProfile)(content);
         checks.push(matchesManifest && matchesDesired && semantic
             ? { id: checkId(record.role), status: 'pass', summary: `${relativePath} matches the setup manifest.`, path: relativePath }
             : { id: checkId(record.role), status: 'fail', summary: `${relativePath} has drifted, is stale, or violates its generated contract.`, path: relativePath });
@@ -169475,50 +170151,11 @@ function readGuidanceManifest(cwd) {
     if (!fs.existsSync(manifestPath))
         return undefined;
     try {
-        const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-        if (Object.keys(parsed).some(key => !['schemaVersion', 'generator', 'profileDigest', 'artifacts', 'installation'].includes(key)))
-            return undefined;
-        if (parsed.installation !== undefined && !(0, setup_batch_policy_1.isSetupBatchInstallationReceipt)(parsed.installation))
-            return undefined;
-        if (parsed.schemaVersion !== 2 || !isSha256(parsed.profileDigest))
-            return undefined;
-        const generator = parsed.generator;
-        if (!generator || Object.keys(generator).some(key => !['name', 'contractVersion'].includes(key))
-            || generator.name !== '@vypdev/copilot' || generator.contractVersion !== 1)
-            return undefined;
-        const artifacts = parsed.artifacts;
-        if (!artifacts || typeof artifacts !== 'object' || Array.isArray(artifacts))
-            return undefined;
-        const records = {};
-        for (const [relativePath, value] of Object.entries(artifacts)) {
-            if (!isManagedPath(relativePath) || !value || typeof value !== 'object' || Array.isArray(value))
-                return undefined;
-            const record = value;
-            if (Object.keys(record).some(key => !['role', 'sha256'].includes(key)))
-                return undefined;
-            if (!['profile', 'guide', 'skill', 'pointer'].includes(String(record.role)) || !isSha256(record.sha256))
-                return undefined;
-            if (record.role !== expectedManagedRole(relativePath))
-                return undefined;
-            records[relativePath] = { role: record.role, sha256: record.sha256 };
-        }
-        return {
-            schemaVersion: 2,
-            generator: { name: '@vypdev/copilot', contractVersion: 1 },
-            profileDigest: parsed.profileDigest,
-            artifacts: records,
-            ...((0, setup_batch_policy_1.isSetupBatchInstallationReceipt)(parsed.installation) ? { installation: parsed.installation } : {}),
-        };
+        return (0, repository_agent_guidance_policy_1.parseRepositoryAgentGuidanceManifest)(fs.readFileSync(manifestPath, 'utf8'));
     }
     catch {
         return undefined;
     }
-}
-function isManagedPath(value) {
-    return Object.prototype.hasOwnProperty.call(MANAGED_ROLES, value);
-}
-function expectedManagedRole(relativePath) {
-    return MANAGED_ROLES[relativePath];
 }
 function pointerBlock(content) {
     const start = content.indexOf(repository_agent_guidance_policy_1.REPOSITORY_AGENT_POINTER_START);
@@ -169563,9 +170200,6 @@ function canonicalGuidanceText(content) {
 function containsSensitiveGuidance(content) {
     return /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\/(?:Users|home)\/[^/\s]+\/)/u.test(content);
 }
-function isSha256(value) {
-    return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
-}
 function checkId(role) {
     return ({
         profile: 'agent-profile-schema',
@@ -169573,87 +170207,6 @@ function checkId(role) {
         skill: 'agent-skill-contract',
         pointer: 'agent-guidance-discovery',
     })[role];
-}
-function validRepositoryAgentProfile(content) {
-    try {
-        const parsed = JSON.parse(content);
-        const profileKeys = ['schemaVersion', 'generator', 'issueWorkflows', 'branches', 'pullRequests', 'deployment'];
-        if (isRecord(parsed) && parsed.installation !== undefined)
-            profileKeys.push('installation');
-        if (!hasExactKeys(parsed, profileKeys)
-            || parsed.schemaVersion !== 2)
-            return false;
-        if (parsed.installation !== undefined && (!hasExactKeys(parsed.installation, ['lifecycleOwner', 'branchNamespace', 'requiresIssue', 'automaticMerge'])
-            || parsed.installation.lifecycleOwner !== 'setup-cli' || parsed.installation.branchNamespace !== 'setup/copilot/<operation-id>'
-            || parsed.installation.requiresIssue !== false || parsed.installation.automaticMerge !== false))
-            return false;
-        const { generator, issueWorkflows, branches, pullRequests, deployment } = parsed;
-        if (!hasExactKeys(generator, ['name', 'contractVersion'])
-            || generator.name !== '@vypdev/copilot' || generator.contractVersion !== 2)
-            return false;
-        if (!hasExactKeys(issueWorkflows, ['enabled', 'formsEnabled', 'forms']))
-            return false;
-        const { enabled: rawEnabled, formsEnabled, forms } = issueWorkflows;
-        if (typeof formsEnabled !== 'boolean'
-            || !isStringArray(rawEnabled)
-            || new Set(rawEnabled).size !== rawEnabled.length
-            || rawEnabled.some(kind => !issue_workflow_profile_1.ISSUE_WORKFLOW_KINDS.includes(kind))
-            || !isRecord(forms))
-            return false;
-        const enabled = rawEnabled;
-        if (Object.keys(forms).length !== enabled.length
-            || Object.keys(forms).some(kind => !enabled.includes(kind)))
-            return false;
-        if (enabled.some(kind => !validRepositoryAgentWorkflowFact(forms[kind], kind, formsEnabled, isRecord(branches) && branches.issueManagedBranches === true)))
-            return false;
-        if (!hasExactKeys(branches, ['remoteLifecycleOwner', 'issueManagedBranches', 'preBranchSdd', 'startLabel', 'readyLabel', 'helpCreatesBranch'])
-            || branches.remoteLifecycleOwner !== 'github-action'
-            || branches.helpCreatesBranch !== false
-            || typeof branches.issueManagedBranches !== 'boolean'
-            || typeof branches.preBranchSdd !== 'boolean'
-            || (branches.preBranchSdd && !branches.issueManagedBranches)
-            || branches.startLabel !== 'in-progress'
-            || branches.readyLabel !== 'branched')
-            return false;
-        if (!hasExactKeys(pullRequests, ['mustLinkIssue']) || pullRequests.mustLinkIssue !== true)
-            return false;
-        return hasExactKeys(deployment, ['agentMayInitiateWithoutExplicitAuthorization', 'launcherLabel'])
-            && deployment.agentMayInitiateWithoutExplicitAuthorization === false
-            && isNonEmptyString(deployment.launcherLabel);
-    }
-    catch {
-        return false;
-    }
-}
-function validRepositoryAgentWorkflowFact(value, kind, formsEnabled, issueManagedBranches) {
-    if (!hasExactKeys(value, [
-        'template', 'labels', 'formLabels', 'nativeIssueType', 'createsManagedBranch',
-        'branchPrefix', 'requiredFields', 'workflow',
-    ]))
-        return false;
-    const definition = issue_workflow_profile_1.ISSUE_WORKFLOW_CATALOG[kind];
-    return (formsEnabled ? isNonEmptyString(value.template) : value.template === null)
-        && isStringArray(value.labels) && value.labels.every(isNonEmptyString)
-        && isStringArray(value.formLabels) && value.formLabels.every(isNonEmptyString)
-        && value.nativeIssueType === definition.nativeIssueType
-        && value.createsManagedBranch === (definition.branchManaged && issueManagedBranches)
-        && (definition.branchManaged ? isNonEmptyString(value.branchPrefix) : value.branchPrefix === null)
-        && isStringArray(value.requiredFields) && value.requiredFields.every(isNonEmptyString)
-        && (value.workflow === null || isNonEmptyString(value.workflow));
-}
-function isRecord(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-function hasExactKeys(value, keys) {
-    return isRecord(value)
-        && Object.keys(value).length === keys.length
-        && Object.keys(value).every(key => keys.includes(key));
-}
-function isStringArray(value) {
-    return Array.isArray(value) && value.every(item => typeof item === 'string');
-}
-function isNonEmptyString(value) {
-    return typeof value === 'string' && value.trim().length > 0;
 }
 function inspectIssueWorkflowProjection(cwd, configuration) {
     const profile = (0, repository_agent_guidance_policy_1.renderRepositoryAgentArtifacts)(configuration)
@@ -169844,6 +170397,7 @@ exports.compareSetupWorkflows = compareSetupWorkflows;
 exports.getSetupToken = getSetupToken;
 exports.hasValidSetupToken = hasValidSetupToken;
 const issue_workflow_profile_1 = __nccwpck_require__(26744);
+const setup_token_value_policy_1 = __nccwpck_require__(51974);
 const fs = __importStar(__nccwpck_require__(57147));
 const path = __importStar(__nccwpck_require__(71017));
 const setup_file_copy_1 = __nccwpck_require__(90102);
@@ -170119,13 +170673,6 @@ function isLocalSourceApprovalObserver(cwd, destination) {
         && fs.readFileSync(destination, 'utf8') === fs.readFileSync(sourceObserver, 'utf8');
 }
 const ENV_TOKEN_KEY = 'PERSONAL_ACCESS_TOKEN';
-const ENV_PLACEHOLDER_VALUE = 'github_pat_11..';
-/** Minimum length for a token to be considered "defined" (not placeholder). */
-const MIN_VALID_TOKEN_LENGTH = 20;
-function isTokenValueValid(token) {
-    const t = token.trim();
-    return t.length >= MIN_VALID_TOKEN_LENGTH && t !== ENV_PLACEHOLDER_VALUE;
-}
 /**
  * Resolves the PERSONAL_ACCESS_TOKEN for setup from a single priority order:
  * 1. override (e.g. CLI --token) if provided and valid,
@@ -170134,10 +170681,10 @@ function isTokenValueValid(token) {
  */
 function getSetupToken(_cwd, override) {
     const overrideTrimmed = override?.trim();
-    if (overrideTrimmed && isTokenValueValid(overrideTrimmed))
+    if (overrideTrimmed && (0, setup_token_value_policy_1.isSetupTokenValueValid)(overrideTrimmed))
         return overrideTrimmed;
     const fromEnv = process.env[ENV_TOKEN_KEY]?.trim();
-    if (fromEnv && isTokenValueValid(fromEnv))
+    if (fromEnv && (0, setup_token_value_policy_1.isSetupTokenValueValid)(fromEnv))
         return fromEnv;
     return undefined;
 }
@@ -242515,7 +243062,12 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
         const child = spawn(runtime?.executable ?? (configuration.executable || 'codex'), [...(runtime?.prefixArgs ?? []), ...argv], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
         let tail = '', stderr = '', output = null, usage = null, actualThread = null, failure = null;
         let completions = 0, bytes = 0, grace, reportedModel, turnStarted = false;
-        const stop = code => { failure ??= code; child.kill('SIGKILL'); };
+        const stop = code => {
+            failure ??= code;
+            try { runtime?.onTermination?.(code); }
+            catch { failure = 'provider-evidence-unavailable'; }
+            finally { child.kill('SIGKILL'); }
+        };
         const cancel = () => stop('investigation-canceled');
         if (signal?.aborted) cancel();
         else signal?.addEventListener('abort', cancel, { once: true });
@@ -242536,7 +243088,7 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
                     reportedModel = event.model;
                 }
                 // The provider already completed this turn. Reap a process that fails to exit.
-                grace = setTimeout(() => child.kill('SIGKILL'), 1600);
+                grace = setTimeout(() => runtime?.onTermination ? stop('provider-cli-exit-unconfirmed') : child.kill('SIGKILL'), 1600);
             }
             if (!['item.started', 'item.updated', 'item.completed'].includes(event.type)) return;
             // The CLI emits this startup notice when the explicitly disabled host is unavailable.

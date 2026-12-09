@@ -27,6 +27,8 @@ Setup writes each generated artifact atomically and the manifest last. Approved 
 
 Older generated guides may link to `../docs/agents/` files that were never installed in the destination repository. Update Copilot and rerun setup with the same configuration to replace an unchanged, setup-owned guide with absolute links to the shared documentation. The previous guide is backed up. If the guide was edited or is not setup-owned, preserve those edits and follow the normal conflict recovery above.
 
+Publisher preview also requires each enabled workflow to retain the catalog count of required issue fields. An empty, shortened or excess list is unsupported even if manifest hashes match. Custom heading labels remain supported at that count. Regenerate guidance with the intended setup configuration before reviewing a new preview.
+
 Do not repair drift by editing `.copilot/repository-profile.json` or its hashes. Change the setup configuration and rerun setup so forms, Variables, workflows, guide, skill, and manifest converge from one plan.
 
 ## AGENTS.md pointer hash scope
@@ -94,3 +96,107 @@ larger than 64 KiB and forms with more than 100 elements require local repair.
 For an already submitted issue, inspect the blocked run's Job Summary, correct the
 exact visible heading/value, and rerun. Rejected admission leaves the issue's
 configuration and branches unchanged; it does not create a diagnostic comment.
+
+
+Required issue headings must be distinct ignoring case. A repeated label cannot
+stand in for another required field, even when the profile and manifest hashes
+match. Regenerate guidance from the intended setup configuration and preserve
+existing changes; updating hashes alone does not make a malformed profile valid.
+
+
+Installed required issue headings follow the same constraints as field mappings: trimmed single-line text, no line/control separators and at most128UTF-8 bytes per heading. A label containing a newline cannot be satisfied by an issue. Regenerate unsupported guidance using the intended setup configuration while preserving existing changes; changing manifest hashes alone cannot repair it.
+
+
+### A manifest is present but core guidance is missing
+
+A supported schema 2 setup manifest must declare the repository profile, agent
+guide and workflow skill. An empty or partial inventory is unsupported, even if
+its profile digest matches. Doctor reports a missing/unsupported manifest rather
+than healthy schema/parity. Reconcile guidance from the intended setup
+configuration while preserving existing changes; editing hashes cannot restore
+missing ownership or semantic evidence. The optional AGENTS.md navigation block
+is separate from those three required records. Publisher preview also blocks
+when declared guidance cannot be read; unavailable access is not an empty file.
+
+
+Installed workflow facts must preserve the generator's routing-label count and
+one additional priority form label. Values may be customized. Only hotfix and
+release may name a workflow; the other kinds use null. If profile compatibility
+is rejected, regenerate the profile and managed guidance through the reviewed
+setup route. Editing hashes to bless an unsupported shape does not repair it.
+
+
+Form labels must start with exactly the workflow's routing labels in the same
+order, followed by the priority label. Custom values and configured duplicates
+remain supported. A matching digest does not make a different or reordered
+routing prefix compatible; regenerate and review the installed guidance/profile
+through the supported setup route before retrying.
+
+
+Enabled hotfix and release workflows require managed branches, including when
+Issue Forms are disabled. If branches are managed manually, select only the
+supported manual workflow kinds and disable the hotfix/release selection; keep
+pre-branch SDD disabled as required. These are existing configuration choices.
+An installed profile must satisfy the same compatibility rule before setup or
+publisher planning proceeds.
+
+## Publisher inventory review is blocked
+
+Resolve the displayed prerequisite before approving a new installation preview:
+
+| Current reason | Required action |
+|---|---|
+| Invalid document | Correct its closed schema, canonical bytes and fixed bounds. |
+| Source or digest mismatch | Rebuild evidence against the actual target, code and inputs; obtain review of the new head. |
+| Review unavailable | Restore complete source/review/permission reads and ask the responsible maintainer to verify the trusted reviewer policy on the selected default revision; an incomplete result grants no authority. |
+| Independent review required | Obtain a genuine personal v2 attestation from a distinct permitted human on the trusted reviewer list, on the exact evidence head and bound to their own immutable account ID. |
+| Changes requested | Resolve the current independent objection and obtain a new qualifying decision. |
+| Incompatible producer | Prepare a separate reviewed migration; preserve intended regression workflows. |
+| Unresolved execution | Supply enforceable source/input closure or leave the workflow blocked. |
+
+For local programs, check the checkout order and actual file location: a later
+checkout may replace earlier Action metadata, entrypoints or imported data.
+Local post cleanup must retain its files after every later checkout, including
+imports: it may run after a later failure. Literal paths, immutable refs and enabled cleanup are required. For symbolic
+Node credentials, binding an environment name alone is insufficient: consumed
+values, selectors, outputs and unmodeled calls remain unresolved. An independent
+approval cannot bypass missing closure; real authentication consumers need
+separately reviewed support. Do not fetch Secret values to resolve these cases.
+
+The selected evidence link identifies what Setup tried to inspect; it does not
+prove that review succeeded. A retained installation PR link identifies an
+already known result and is displayed separately. Read the current reason first,
+inspect the retained operation and PR, then follow
+[publisher provisioning](/security-operations/operations/provisioning#independent-producer-inventory-review).
+
+A missing or revoked review during resume does not erase earlier effects. A
+verified ref/PR followed by cancellation is retained before reporting the stop;
+an unavailable readback remains uncertain. If saving a newly known PR failed,
+the CLI result can contain its number while the older local record does not.
+Preserve that distinction and verify live ownership before another operation.
+Installation never adds the evidence document or producer changes to its two
+approved files. A source merge, exact installed bytes or a queued run does not
+prove native publication or qualification.
+
+
+A GitHub User account can be an automation account. Its type and permission are
+not a substitute for the required real human review. Current review statements
+use v2 markers and explicitly bind the personal-human assertion and reviewer ID;
+a copied statement, an older v1 statement or a service assertion remains blocked.
+Preparers/agents may prepare evidence and templates but cannot manufacture that
+human decision. Verify the fixed `.copilot/bugbot-publisher-human-reviewers.json`
+on the independently controlled selected default commit. An absent, malformed or
+unreadable list is unavailable authority; an unlisted account cannot approve or
+veto. A list placed only in the inventory PR or review body grants no authority.
+Have the responsible maintainer curate it through an independent trusted change,
+then obtain a fresh exact preview and approval. Follow the current provisioning
+format and its authority amendment, not a historical v1 example.
+Changed purpose/attestation bytes with changed meaning invalidate the exact
+operation approval; previously known PRs and older readable journals are retained.
+
+For canonical-document failures, compare exact UTF-8 bytes with the owning SDD's
+profile and golden vectors: no Unicode repair/normalization, two-space/LF layout,
+required JSON escapes, safe integers and unsigned UTF-16 array identities.
+A locale or code-point sort may disagree on valid non-ASCII paths. Repository
+coordinate case aliases still perform checkout transitions; they do not make Git
+paths or immutable refs case-insensitive.

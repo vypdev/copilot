@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "state": "LOCAL_TEST_FIXTURE_CORRECTION_PASSED_NEW_SOURCE_AND_NATIVE_GATES_PENDING",
+  "sourceParent": "50268a20dbceed0b4414bc03644691508965eccc",
+  "nativeNegative": {
+    "ciRun": 46279544427,
+    "sdkJob": 141398359491,
+    "wholeOriginalBytes": 3430069,
+    "wholeOriginalSha256": "1a3c22d37bbd320d3c2fa71b7aee4852368e49adee5fc40a3356c81d5e2b52c0",
+    "passedSuites": 973,
+    "failedSuites": 1,
+    "passed": 21075,
+    "failed": 9,
+    "historicalSkipped": 35,
+    "firstTestDeadlineMs": 5000,
+    "suiteWasUnchangedFromD131": true,
+    "initialNativeDelayCause": "UNPROVED",
+    "priorAttemptRetained": true
+  },
+  "causalControl": {
+    "realAdapterAndProcessLocalOwnerGate": true,
+    "ownedJournalBarrier": true,
+    "originalRetirementOrdering": {
+      "passed": 0,
+      "failed": 1,
+      "expectedFalseReceivedTrue": true,
+      "runtimeErrors": 0,
+      "timeouts": 0
+    },
+    "fixedCompleteSuite": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    "frozenControlBodySha256": "e4390cb0362f697639b1bcdf64c4430840af4b1455c1262e390e62192a3ed5e6",
+    "historicalDefinitions": 5,
+    "historicalParameterizedCases": 9,
+    "allHistoricalArgumentsAndAssertionsPreserved": true,
+    "normalizedHistoricalBodySha256": "87423207cb28fc3a4e4c2ffbbb10bec67ed26d39a946c3983f63bb2508ce6a31"
+  },
+  "fixtureContract": {
+    "inspectionPromisesOwned": true,
+    "settlementBeforeRetirement": true,
+    "folderCapturedBeforeAwait": true,
+    "suiteCaseAndHookDeadlineMs": 30000,
+    "productionTimeoutChanges": 0,
+    "runnerPrivilegeChanges": 0
+  },
+  "preparationNegative": {
+    "typescriptError": "TS2554",
+    "executedTests": 0,
+    "twoControlConstructorsCorrected": true,
+    "originalRetained": true
+  },
+  "testedPublisherPackageFromSource50268": {
+    "all44GuardedSourceInputsUnchanged": true,
+    "allFourGeneratedProgramsUnchanged": true,
+    "controlledSuccessfulCLI": 312,
+    "GETs": 16060,
+    "effects": 0,
+    "modelCalls": 0,
+    "newPackageReplay": false,
+    "newGitBinding": "PENDING_NORMAL_COMMIT"
+  },
+  "productFloorUnchanged": {
+    "riskRows": 811,
+    "semanticCases": 64,
+    "previousFourJournalMaintenanceControlsPreserved": true,
+    "additionalFixtureMaintenanceControls": 1,
+    "additionalScientificCases": 0
+  },
+  "normalFullHooks": "PENDING",
+  "newNativeValidation": "NOT_PUBLISHED",
+  "qualifiedProfiles": [],
+  "qualification174": "COMPLETE_NEGATIVE",
+  "paired42": "NOT_ADMITTED",
+  "publisherInstalled": false,
+  "realPlatformObservations": 0,
+  "productionVerificationMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "scientificOrTechnicalQualificationQueries": 0
+}

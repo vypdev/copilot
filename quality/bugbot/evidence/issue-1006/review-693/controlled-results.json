@@ -1,0 +1,65 @@
+{
+  "baseline": "693880cf10fbb141ee308889f14bb31380fa18a2",
+  "cases": 42,
+  "before": {
+    "passed": 25,
+    "failed": 17
+  },
+  "after": {
+    "passed": 42,
+    "failed": 0
+  },
+  "frozenAssertionsUnchanged": true,
+  "fixedSourceRestored": true,
+  "sourceSha256": "d89c1d70a5dae27cd450893ed218bd85abb7af1567c1eb759acf6e56f1aaf15d",
+  "testSha256": "03a11712ad092c91313fd26779aafda1ab722787b2aee0fbaffc9e2f06744383",
+  "riskBudget": 627,
+  "semanticFloor": 62,
+  "focalRegression": {
+    "suites": 24,
+    "passed": 1751,
+    "failed": 0,
+    "skipped": 0,
+    "coverage": {
+      "src/application/policies/setup_publisher_inventory_review_policy.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/infrastructure/setup_publisher_git_reader.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/infrastructure/setup_publisher_inventory_review_adapter.ts": {
+        "lines": 99.73,
+        "functions": 100,
+        "statements": 96.43,
+        "branches": 96.03
+      }
+    },
+    "floorsUnchanged": true
+  },
+  "models": 0,
+  "actualProviderWrites": 0,
+  "qualificationEvidence": false,
+  "installationEvidence": false,
+  "areas": {
+    "startupConfiguration": {
+      "cases": 22,
+      "beforePassed": 12,
+      "beforeFailed": 10,
+      "afterPassed": 22,
+      "afterFailed": 0
+    },
+    "workflowExecutionControls": {
+      "cases": 20,
+      "beforePassed": 13,
+      "beforeFailed": 7,
+      "afterPassed": 20,
+      "afterFailed": 0
+    }
+  }
+}

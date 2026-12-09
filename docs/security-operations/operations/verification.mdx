@@ -371,9 +371,11 @@ pinned trusted SHA, never copied raw setup output.
 Setup must install dependencies without changing publishable code or lockfiles.
 Copilot compares HEAD, branch, index, tracked edits and publishable untracked file
 contents, types and executable modes before allowing the verifier to continue. Executable lookup uses that verifier's
-validated PATH, so its private Python/pnpm takes precedence over the worker tools. Observations are bounded to
-16 MiB, 256 untracked files and 16 MiB aggregate untracked contents. Ignore dependency
-caches and keep source changes within these bounds. Failure, changed candidate,
+validated PATH, so its private Python/pnpm takes precedence over the worker tools. Git metadata
+observations remain bounded to 16 MiB. Tracked binary diffs stream into the identity digest,
+so a large changed tree need not fit in that buffer. There may be at most 256 publishable
+untracked files and 16 MiB aggregate untracked contents. Ignore dependency caches.
+A failed or timed-out Git observation, changed candidate,
 invalid runtime output, timeout or cancellation withholds verification and push;
 branch synchronization follows its existing abort/recovery.
 

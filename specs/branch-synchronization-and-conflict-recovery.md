@@ -1309,3 +1309,104 @@ coverage and actual Git mutation guards remain required and are not recounted.
 Update branch-sync/operator/error guides, catalog evidence and the semantic
 publication ledger together. No new configuration or permission is introduced;
 rollback removes the new presentation while retaining the safety refusal.
+
+### Freeze canonical build outputs after trusted preparation — #1014 (2026-12-09)
+
+Native PR #1011 synchronization [run 48362949792](https://github.com/vypdev/copilot/actions/runs/48362949792)
+resolved the original conflicts and then stopped before push with the closed
+`unexpected-paths` diagnostic at verification: two added paths, both canonical
+bundles. The earlier fixer instruction asked the agent to build while preserving
+the original conflict-path set. A build may legitimately change another
+checked-in canonical bundle after the merge resolution; freezing the original
+porcelain set before that build makes the later guard reject the verified merge.
+The exceptional recovery of #1011 is incident evidence, not the normal workflow.
+
+When a prepared merge has an original conflict in one of the four checked-in
+bundle entrypoints and the bounded configured verification list includes the
+exact `pnpm run build` command, the trusted Action MUST run that same offline
+build once in the credential-free verification environment after checking the
+agent's original path/index boundary and resolving any owned catalog metadata,
+but before trusted staging and the final resolved path-set freeze. The fixer
+MUST leave generated conflicts to this build. The build MAY change only
+`build/cli/index.js`, `build/api/index.js`, `build/github_action/index.js` and
+`build/deployment_recovery/index.js`; each changed output MUST be a regular file.
+The build MUST NOT stage an index entry. Trusted infrastructure stages the
+original conflict set plus only actual canonical output changes, checks both
+working and staged marker/whitespace rules, and freezes the resulting paths and
+protected index identities. The later configured build MUST reproduce those
+bytes; any later added path, unstaged edit or staged bundle mutation blocks
+publication. The three older ncc whitespace exceptions remain exactly three;
+this change does not exempt `deployment_recovery` or source whitespace.
+
+```mermaid
+flowchart LR
+  M[Prepared exact-head merge] --> A[Agent resolves source conflicts]
+  A --> G[Action checks original paths and index]
+  G --> B[Credential-free configured build]
+  B --> S[Validate fixed outputs and trusted staging]
+  S --> F[Freeze resolved paths and index]
+  F --> V[Full verification and remote-head fences]
+  V --> P[Normal push]
+  B -->|invalid output or failure| X[Abort without push]
+  V -->|later mutation| X
+```
+
+Text equivalent: prepare the exact merge, resolve only non-generated conflicts,
+check that the agent stayed within its original authority, build canonical
+outputs in isolation, validate and stage only fixed outputs, freeze the
+resolved state, run every configured verification and final remote-head check,
+then push normally. A failed build, unexpected output or later mutation stops
+before publication and retains the original remote heads.
+
+No new user setting, permission, runner privilege, migration or persistent
+state is introduced. If the exact build command is absent, the fixer retains
+the previous instruction to regenerate listed bundle conflicts with its existing
+offline build and keep every output inside the original conflict list; the
+Action does not run an additional preparatory build. If no canonical bundle is
+conflicted, the existing path and verification behavior applies. The fixer
+instruction and Action preparation MUST select the same configured-build branch.
+The application use case selects the configured command; the workspace adapter
+owns Git identity, path, mode and index checks; the Git adapter runs the build
+without inherited credentials or caller-supplied environment. The Action's
+existing correlated result card remains the user surface. For example:
+
+> **Branch synchronization stopped during bundle preparation.** The configured
+> build failed, so no synchronization commit or push was attempted. Inspect the
+> build on this exact merge and retry `/copilot sync-branch` after correcting it.
+> The original remote branch heads are retained. Technical code:
+> `generated-bundle-preparation-failed`.
+
+The card's existing English/Spanish recovery and link behavior remains; no
+new notification, command or label is added. Only fixed diagnostic codes,
+phases and counts may enter logs. Paths, build output, provider data and
+credentials stay private. A failed local abort is reported as unverified, not
+as restored. Dry-run, `--no-agent`, moved heads, protected paths, ordinary
+non-bundle merges and existing in-flight operations keep their current rules.
+Rollback is an ordinary source commit; it does not rewrite a published merge.
+
+The incremental budget is **ten distinct real-Git cases** plus **two prompt
+branch controls** for configured and absent build commands:
+
+| Area | Cases | Required behavior |
+|---|---:|---|
+| Normal use case | 1 | Configured build, second verifier build, exact-head normal push and two-parent merge |
+| Preparation and output boundaries | 5 | Canonical addition succeeds; thrown and returned build failures, foreign added path and changed tracked non-bundle path stop before stage |
+| Index and post-freeze fences | 2 | Build index mutation and later staged bundle mutation fail |
+| Compatibility and later path guard | 2 | No configured build retains refusal; later foreign path addition fails |
+| **Total** | **10** | No case is counted twice |
+
+The foreign-path test also checks that the diagnostic omits its private name.
+The prompt controls assert that only the configured-build route defers bundles
+to the Action; the absent-build route retains the original fixer build and
+conflict-path boundary.
+The real-Git fixture uses a 30-second test timeout for shared-runner scheduling;
+no production verification deadline, retry count or acceptance threshold changes.
+Retain all existing branch-sync real-Git, moved-head, no-force, catalog,
+communication-budget, marker/whitespace, verification, workflow, coverage and
+platform gates. Changed-module and repository coverage floors remain in force;
+the new branch condition must be covered by positive and negative tests. Update
+the [branch synchronization operator guide](../docs/issues/branch-synchronization.mdx)
+and catalog test evidence. Acceptance requires the ten cases, full local
+verification, exact-head CI and native review with zero unresolved findings;
+the Action must reproduce the original generated-output shape without a force
+push, while every later unexpected path and remote-head change still refuses.

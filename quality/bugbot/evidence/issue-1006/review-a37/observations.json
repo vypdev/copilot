@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "state": "LOCAL_CORRECTION_COMPLETE_FINAL_PACKAGE_NATIVE_PENDING",
+  "nativeBaseline": {
+    "head": "a37cabf044e6d9371be3ca91bfd66b7f235d5c63",
+    "sdkPassed": 20925,
+    "sdkFailed": 1,
+    "sdkHistoricalSkipped": 35,
+    "sdkSuitesPassed": 971,
+    "sdkSuitesFailed": 1,
+    "timeoutMs": 5000,
+    "exactNativeFailingSyscallProved": false,
+    "reviewFrames": "1/1",
+    "reviewParts": "18/18",
+    "candidateFindings": 4,
+    "publishedFindings": 4,
+    "overflow": 0,
+    "mergeEligible": false
+  },
+  "focal26": {
+    "exit": 0,
+    "bytes": 13590,
+    "sha256": "02585c358083ae0c4c8223bec77512e22c98ddea1876d801d1d949085acf5416",
+    "at": "2026-11-29T07:42:50.392915+00:00",
+    "numPassedTests": 1902,
+    "numFailedTests": 0,
+    "numPendingTests": 0,
+    "numPassedTestSuites": 26,
+    "numFailedTestSuites": 0
+  },
+  "coverage": {
+    "setup_publisher_inventory_review_policy.ts": {
+      "statements": {
+        "covered": 441,
+        "total": 441
+      },
+      "branches": {
+        "covered": 448,
+        "total": 448
+      },
+      "functions": {
+        "covered": 84,
+        "total": 84
+      }
+    },
+    "setup_publisher_git_reader.ts": {
+      "statements": {
+        "covered": 69,
+        "total": 69
+      },
+      "branches": {
+        "covered": 83,
+        "total": 83
+      },
+      "functions": {
+        "covered": 11,
+        "total": 11
+      }
+    },
+    "setup_publisher_inventory_review_adapter.ts": {
+      "statements": {
+        "covered": 1102,
+        "total": 1142
+      },
+      "branches": {
+        "covered": 1162,
+        "total": 1210
+      },
+      "functions": {
+        "covered": 120,
+        "total": 120
+      }
+    }
+  },
+  "budgets": {
+    "priorRiskRows": 663,
+    "newCheckout": 14,
+    "newJSON": 12,
+    "humanFormat": 21,
+    "humanShape": 6,
+    "humanEligibility": 9,
+    "humanReader": 13,
+    "cumulativeRiskRows": 738,
+    "semanticCases": 63,
+    "separateSDKDurability": 2
+  },
+  "limits": {
+    "actualWindowsObservation": false,
+    "actualHumanPolicyCurated": false,
+    "actualPersonalReview": false,
+    "nativeInstallation": false,
+    "newModelQueries": 0,
+    "mutatingProviderAttempts": 0,
+    "production": "disabled",
+    "pilotWriteAttempts": 0
+  },
+  "retainedOriginalReceipts": [
+    {
+      "name": "paths-paired26-receipt.json",
+      "sha256": "6aece5731d24ea79ed7f023f427aac0b7f7355e6ec6b54635260b8c959d9fd3f"
+    },
+    {
+      "name": "human-pure-paired-receipt.json",
+      "sha256": "63ee32b761d776ee3d38c55d81fbcc25942487705d98be1e7dd83f6da6bea93c"
+    },
+    {
+      "name": "human-reader-paired-receipt.json",
+      "sha256": "ab31f8a10112587b16e550de404bd519a239e414c509fc4c415d554a4524ee4d"
+    },
+    {
+      "name": "recovery-fixture-paired3-receipt.json",
+      "sha256": "4f25d061ff6a070620743260b4f4af832ccc0fc33fcffad18bd45990bb218104"
+    },
+    {
+      "name": "durability-mutant-paired2-receipt.json",
+      "sha256": "cd8f7316b6d7abb3bfd717a2cdc325585ab0f5d9d1e8827455892eaaf7901f1a"
+    },
+    {
+      "name": "record-equivalence-receipt.json",
+      "sha256": "c55e1513ff8c005d761892383ce8e20e5f45d21fc7104360e413ec58b4f29587"
+    }
+  ],
+  "firstFullLocalValidation": {
+    "outcome": "NEGATIVE_NATIVE_INTERPRETER_CRASH_PRESERVED",
+    "node": "24.20.0",
+    "suitesPassed": 972,
+    "suitesFailedToRun": 1,
+    "testsPassed": 20973,
+    "historicalSkipped": 35,
+    "applicationAssertionFailures": 0,
+    "workerSignal": "SIGSEGV",
+    "nativeException": "EXC_BAD_ACCESS / KERN_INVALID_ADDRESS 0xe",
+    "topNativeFrame": "v8::internal::ClearStaleLeftTrimmedPointerVisitor::VisitRootPointers",
+    "nativeStackIncludes": "Builtins_BaselineOutOfLinePrologue",
+    "nativeReportSha256": "d1a906e428791efbb949f08a8d1efcb4085fb1cb78cbb5e82285456b56852400",
+    "fullLogSha256": "637db35835b865143feb956256890e93e8acb674f6d5361d2031e02559be1bf2",
+    "exactApplicationTriggerProved": false,
+    "nextValidation": "Temporary official Node24.22 with upstream V8 fix; full unchanged hooks remain required",
+    "upstreamFix": "https://github.com/v8/v8/commit/0b94a9fd23ba5f59b3f675fb04d60a9b0102e27d",
+    "releaseNotes": "https://nodejs.org/en/blog/release/v24.22.0"
+  }
+}

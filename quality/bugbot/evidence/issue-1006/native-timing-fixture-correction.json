@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "kind": "native-ci-test-fixture-causal-correction",
+  "sourceBefore": "87e6b068358441f09c1b29ec899f5c8d3aaeaeb9",
+  "sourceState": "local correction; native Review still pending, not merge admitted",
+  "nativeNegative": {
+    "run": 46258687100,
+    "job": 141333133119,
+    "suitesPassed": 971,
+    "suitesFailed": 2,
+    "testsPassed": 21061,
+    "testsFailed": 2,
+    "historicalSkipped": 35,
+    "logBytes": 3412486,
+    "logSha256": "24b75ae091bdd69542c806e04fda5d3b0fe1b115c6a077f1350415622930b41d",
+    "unchangedDeadlineMs": 5000,
+    "journalObservation": {
+      "observationOnly": true,
+      "testOrdinal": 4,
+      "retained": 15,
+      "omitted": 0,
+      "pending": 1,
+      "phases": [
+        {
+          "method": "handle.sync",
+          "testOrdinal": 4,
+          "ms": 887,
+          "state": "completed"
+        },
+        {
+          "method": "handle.sync",
+          "testOrdinal": 4,
+          "ms": 4108,
+          "state": "pending"
+        }
+      ]
+    },
+    "benchmarkExactPendingPhase": "not present in native log; no specific syscall cause claimed"
+  },
+  "preservedInputContracts": {
+    "priorReceiptBytesAnd0600ModeEquivalent": true,
+    "previousReceiptSha256": "80ea212084cc4a34aee4ece910ef2058bbd2f712494020df9c335755e7b90398",
+    "benchmarkIndependentInputs": 8,
+    "allSerializedBytesReaderAndErrorOraclesIdentical": true,
+    "rows": [
+      {
+        "reader": "corpus",
+        "error": "Invalid Bugbot benchmark corpus",
+        "serializedSha256": "6371cc9596538c0d83474d220701514f016fa6d63cb3984a6114327368848d8e"
+      },
+      {
+        "reader": "corpus",
+        "error": "between 1 and 200 cases",
+        "serializedSha256": "c03ec715db1fc35b2e36239e8ff04f5bb03cb18bea2324555bdcea7a920c6a51"
+      },
+      {
+        "reader": "corpus",
+        "error": "ids must be unique",
+        "serializedSha256": "6c4416b36b85250de48a199db9ee273fc86f951895120a1a4f089bb00afff09f"
+      },
+      {
+        "reader": "corpus",
+        "error": "Invalid Bugbot benchmark case",
+        "serializedSha256": "73357ab4b80790d7df3f9f18e99f53524812a0edfaf96765b3d6820030d81c59"
+      },
+      {
+        "reader": "predictions",
+        "error": "Invalid Bugbot benchmark predictions",
+        "serializedSha256": "2532cab2fda7d6484c47c5c8427552676bb38adf53ded808698fee50f99dadf9"
+      },
+      {
+        "reader": "predictions",
+        "error": "predictions for case",
+        "serializedSha256": "ea3a607912df0df0dad224fefeb9405f1197bfbbe7321fb2b98dc4973e72c12e"
+      },
+      {
+        "reader": "predictions",
+        "error": "Invalid line",
+        "serializedSha256": "b508cf3061086404ab73ff0ea1b177b4fe6be261c6418a1b891d614974dbd427"
+      },
+      {
+        "reader": "predictions",
+        "error": "Invalid confidence",
+        "serializedSha256": "7bb40d15fa5e86bf1252b9cacf7ec8f4995de2e53f2a42aaf08e79cd0443cc36"
+      }
+    ]
+  },
+  "controlledRealFileComposition": {
+    "nativeExactTimingReproductionClaim": false,
+    "delaysMs": {
+      "preparationFlush": 1100,
+      "testedFlush": 4100,
+      "benchmarkFixtureWrite": 650
+    },
+    "unchangedDeadlineMs": 5000,
+    "previousJournalBodies": 2,
+    "previousCombinedBenchmarkBodies": 1,
+    "previousBodiesExceedingDeadline": 3,
+    "correctedJournalBodies": 2,
+    "correctedIndependentBenchmarkBodies": 8,
+    "correctedBodiesWithinDeadline": 10,
+    "everyOriginalOracleEventuallyPassed": true,
+    "allPendingWorkQuiescentBeforeCleanup": true,
+    "observations": [
+      {
+        "kind": "journal-before",
+        "case": 0,
+        "withinDeadline": false,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "syncs": 2,
+        "elapsedMs": 5224
+      },
+      {
+        "kind": "journal-after",
+        "case": 0,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "syncs": 1,
+        "elapsedMs": 4110
+      },
+      {
+        "kind": "journal-before",
+        "case": 1,
+        "withinDeadline": false,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "syncs": 2,
+        "elapsedMs": 5219
+      },
+      {
+        "kind": "journal-after",
+        "case": 1,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "syncs": 1,
+        "elapsedMs": 4109
+      },
+      {
+        "kind": "benchmark-before",
+        "case": 0,
+        "withinDeadline": false,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 5243
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 0,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 657
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 1,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 657
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 2,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 658
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 3,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 657
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 4,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 655
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 5,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 657
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 6,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 655
+      },
+      {
+        "kind": "benchmark-after",
+        "case": 7,
+        "withinDeadline": true,
+        "allOriginalAssertionsEventuallyPassed": true,
+        "quiescentBeforeCleanup": true,
+        "elapsedMs": 656
+      }
+    ]
+  },
+  "durabilityControls": {
+    "actualFilesAndHandles": true,
+    "positiveOriginalControls": 2,
+    "deliberatelyUnawaitedFlushFailures": 2,
+    "originalProductionRestored": true,
+    "productionStoreSha256": "d29814b920e1143d74db2fc47df69b0bb485763abb6f9befb9ef371d604c2d96",
+    "failureOracle": "close attempted while the actual controlled flush was still held",
+    "postprocessorNegativePreserved": "Original decoder expected source-code text in Jest failureMessages. Structured matcherResult and the unchanged source location confirm both failures; decoded without another test run or oracle change."
+  },
+  "localRegression": {
+    "suites": 5,
+    "passed": 272,
+    "failed": 0,
+    "skipped": 0,
+    "typesPassed": true
+  },
+  "budget": {
+    "inventoryRiskRows": 798,
+    "inventorySemanticCases": 63,
+    "separateJournalMaintenanceControls": 4,
+    "newSeparateJournalMaintenanceControls": 2,
+    "existingBenchmarkOraclesSplitIntoIndividualCases": 8,
+    "additionalJestRowsFromSplit": 7,
+    "newScientificCases": 0
+  },
+  "unchanged": {
+    "productionImplementation": true,
+    "compilerBundles": true,
+    "testDeadlineMs": 5000,
+    "nativeRunnersAndPrivileges": true,
+    "qualificationThresholds": true,
+    "174Decision": "COMPLETE_NEGATIVE",
+    "42Admission": "NOT_ADMITTED",
+    "publisherInstallation": "NOT_INSTALLED",
+    "productionVerificationMode": "disabled",
+    "qualifiedProfiles": [],
+    "pilotWriteAttempts": 0,
+    "newScientificOrTechnicalSDKQueries": 0
+  },
+  "at": "2026-11-29T12:12:45.059456+00:00"
+}

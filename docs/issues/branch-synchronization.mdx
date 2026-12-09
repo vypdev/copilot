@@ -193,8 +193,10 @@ distinct recovery states; neither response claims that a remote branch changed.
 
 In the Copilot SDK repository, checked-in ncc bundles and API declarations use
 `merge=binary` to expose two-sided generated changes as explicit conflicts. The
-fixer resolves source intent and regenerates only the admitted artifacts with
-the existing offline build before the Action stages them. Ordinary source merges
+fixer resolves source intent. When the configured verification commands include
+`pnpm run build`, the Action regenerates admitted bundles before staging;
+otherwise the fixer runs the existing offline build and keeps every resulting
+change within the original conflict list. Ordinary source merges
 and one-sided generated updates retain their normal Git behavior. Consumer
 repositories choose their own generated-artifact policy; setup does not install
 this repository-specific attribute.
@@ -300,7 +302,9 @@ whether push was attempted, and one of these results:
 | Other head | Another current head exists; ancestry is not established | Inspect native branch history before retrying. |
 | Unavailable | Publication remains unknown | Establish the current remote state before retrying. |
 
-An unavailable candidate identity stops the push. Runner-local candidates are
+An unavailable candidate identity stops the push. Large tracked binary diffs are
+streamed into the identity digest; the 16-MiB Git metadata and 256-file/16-MiB
+untracked limits still fail closed. Runner-local candidates are
 temporary, not durable backups. Recovery does not abort/reset a committed
 workspace, force-push, create backup branches or modify credentials.
 
@@ -415,10 +419,19 @@ The observer checks that an issue is still open before requesting locale copy.
 If it closes while that copy is being resolved, the observer retires its existing
 card and skips the branch comparison and new advice.
 
-When generated bundles conflict, the fixer must regenerate the admitted bundles
-before returning its resolution. The Action stages that result and verifies it
-again. A rebuild that changes the staged resolution during verification stops
-the synchronization with `unstaged-changes`; no synchronization commit is pushed.
+When a checked-in bundle entrypoint conflicts and `pnpm run build` is one of
+the configured verification commands, the fixer resolves the source conflicts
+and leaves generated bundles to the Action. The Action checks the original
+conflict and index boundaries, runs that build without credentials, admits
+changes only to the four fixed bundle entrypoints, and stages the verified
+outputs before freezing the resolved path set. Full verification runs afterward.
+A build failure, any other changed path or index entry, or a later change to
+the frozen output stops synchronization before the normal push. The result card
+reports the closed cause; `generated-bundle-preparation-failed` means the
+configured build itself did not complete. Inspect the exact merge and build,
+then retry `/copilot sync-branch` after correcting the cause. Without the
+configured build, the fixer retains its existing offline build instruction and
+strict original conflict-path rule.
 
 
 ### Candidate dependencies and blocked verification
