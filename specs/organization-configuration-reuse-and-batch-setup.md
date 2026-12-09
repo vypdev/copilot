@@ -2045,7 +2045,8 @@ Preparing identities MUST include the evidence-PR author, all associated commit
 authors/committers and every provider-recorded branch creator/publisher. Git
 commit declarations are not authenticated pusher evidence. Read the complete PR
 commit list (maximum250,100/page) and the same-repository/ref activity with at
-most ten100-event pages, requiring creation and exact-head publication. Extract
+most ten100-event pages, requiring creation, exact-head publication and a
+continuous newest-to-oldest before/after chain across page boundaries. Extract
 only a validated next cursor; never follow a supplied URL. Denied, inconsistent,
 unassociated or incomplete facts leave review authority unverified. Exclude all
 these accounts even when a service account has provider type `User`; bind their
@@ -2473,6 +2474,10 @@ review collections under both variants. Reviews use an empty second page rather
 than repeat an overfull page indefinitely. No provider limit or product behavior
 changes; this corrects evidence and adds three risk controls, not new semantic
 case identities.
+
+The activity control uses 99 distinct connected pushes followed by the matching
+branch creation. A contradictory second transition is rejected before review;
+repeating one head transition cannot establish a complete branch history.
 
 **Effective interpreter (IR977-R03/C27/C30):** every admitted run step MUST
 explicitly select supported `bash` or `sh`. Runner labels alone, missing shells,

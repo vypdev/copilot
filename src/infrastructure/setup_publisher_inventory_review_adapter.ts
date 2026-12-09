@@ -618,14 +618,16 @@ export class SetupPublisherInventoryReviewAdapter {
     // published the bytes. Authenticate the complete provider activity too.
     const ref = `refs/heads/${branch}`, events = new Set<number>(), cursors = new Set<string>();
     let cursor: { name: 'after' | 'before'; value: string } | undefined, created = false, published = false;
+    let expectedAfter = head;
     for (let page = 0; page < 10; page++) {
       const response = await this.transport.activityPage(token, coordinate, ref, cursor);
       if (!Array.isArray(response.entries) || response.entries.length > 100) return unavailable();
       for (const value of response.entries) {
         const event = batchObject(value);
         if (!batchPositive(event?.id) || events.has(event.id) || event.ref !== ref || !batchSha(event.before) || !batchSha(event.after)
+          || event.after !== expectedAfter
           || !['push', 'force_push', 'branch_creation', 'branch_deletion', 'pr_merge', 'merge_queue_merge'].includes(String(event.activity_type))) return unavailable();
-        events.add(event.id); account(event.actor);
+        events.add(event.id); account(event.actor); expectedAfter = event.before;
         if (event.activity_type === 'branch_creation' && event.before === '0'.repeat(40) && event.after !== '0'.repeat(40)) created = true;
         if (event.after === head && event.activity_type !== 'branch_deletion') published = true;
       }
@@ -704,7 +706,10 @@ export class SetupPublisherInventoryReviewAdapter {
       if (unit.kind === 'action' || unit.kind === 'composite-action') {
         if (!/(?:^|\/)action\.ya?ml$/u.test(unit.path)) return unresolved();
         const alternative = unit.path.endsWith('.yml') ? unit.path.slice(0, -4) + '.yaml' : unit.path.slice(0, -5) + '.yml';
-        if (await reader.findSource(tree, alternative)) return unresolved();
+        // The checkout may resolve an alternate spelling even when Git's
+        // byte-exact lookup does not. Reject that ambiguity on every platform.
+        try { if (await reader.find(tree, alternative)) return unresolved(); }
+        catch { return unresolved(); }
       }
       result.set(unit.id, { unit, content, reader, coordinate, checkoutSafe });
     }
@@ -1197,12 +1202,24 @@ export class SetupPublisherInventoryReviewAdapter {
       }
       const content = [...reached].map(id => sources.get(id)!.content).join('\n');
       const literalMarker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u.test(content);
-      const directWriter = literalMarker && /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(content);
-      const writerReference = directWriter ? 'known' : this.statusWriterReference(reached, sources, document, consumeWork, literalMarker);
-      if (writerReference === 'possible' && workflow.disposition === 'non-producer') throw new SetupPublisherInventoryError('unresolved-closure');
-      const knownWriter = writerReference === 'known';
+      const directWriter = literalMarker && [...reached].some(id => /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(sources.get(id)!.content));
+      const writerReference = this.statusWriterReference(reached, sources, document, consumeWork, literalMarker);
+      const writerKind = directWriter ? 'known' : writerReference.kind;
+      if (writerKind === 'possible' && workflow.disposition === 'non-producer') throw new SetupPublisherInventoryError('unresolved-closure');
+      const knownWriter = writerKind === 'known';
       if (workflow.disposition === 'incompatible' || knownWriter && workflow.disposition !== 'serialized-producer') return incompatible();
       if (workflow.disposition !== 'serialized-producer') continue;
+      // A shared lane cannot authorize a second implementation of the status
+      // writer. The reviewed publisher bundle is the only supported writer.
+      const trustedWriter = (id: string): boolean => {
+        const unit = sources.get(id)?.unit;
+        return unit?.kind === 'node-entrypoint' && unit.repositoryId === document.publisher.repositoryId
+          && unit.commit === document.publisher.commit && unit.path === 'build/github_action/index.js'
+          && unit.contentSha256 === document.publisher.actionBundleSha256;
+      };
+      if (writerKind !== 'none' && writerReference.writerUnits.some(id => !trustedWriter(id))) return incompatible();
+      if (directWriter && [...reached].some(id => /\bissues\s*\.\s*(?:createComment|updateComment)\s*\(/u.test(sources.get(id)!.content)
+        && !trustedWriter(id))) return incompatible();
       // The independent review identifies semantic writer paths. Observable
       // serialization must also hold; a claimed compatible label cannot waive
       // missing queue preservation or cancel an older publication.
@@ -1212,7 +1229,7 @@ export class SetupPublisherInventoryReviewAdapter {
 
   private statusWriterReference(reached: ReadonlySet<string>, sources: ReadonlyMap<string, UnitSource>,
     document: SetupPublisherInventoryDocument, consumeWork: ConsumeInventoryWork,
-    literalMarker: boolean): 'none' | 'known' | 'possible' {
+    literalMarker: boolean): { kind: 'none' | 'known' | 'possible'; writerUnits: readonly string[] } {
     const imported = new Set(document.edges.filter((edge) => edge.role.startsWith('import:')).map((edge) => edge.to));
     const writerName = (value: unknown): boolean => value === 'createComment' || value === 'updateComment';
     const marker = /copilot:bugbot[-:]|bugbot-status-card|COPILOT_BUGBOT_STATUS_CARD/u;
@@ -1232,6 +1249,7 @@ export class SetupPublisherInventoryReviewAdapter {
       return undefined;
     };
     let possible = false, known = false, constructedMarker = false, ambiguousBody = false;
+    const writerUnits = new Set<string>();
     for (const id of reached) {
       const source = sources.get(id);
       if (!source) throw new SetupPublisherInventoryError('unresolved-closure');
@@ -1284,10 +1302,12 @@ export class SetupPublisherInventoryReviewAdapter {
           } else if (value && typeof value === 'object') pending.push({ value, parentType: node.type, childKey: key });
         }
       }
+      if (localWriter) writerUnits.add(id);
       if (localWriter && (!bodySeen || unknownBody)) ambiguousBody = true;
     }
-    if (literalMarker || constructedMarker) return known ? 'known' : possible ? 'possible' : 'none';
-    return possible && ambiguousBody ? 'possible' : 'none';
+    const kind = literalMarker || constructedMarker ? known ? 'known' : possible ? 'possible' : 'none'
+      : possible && ambiguousBody ? 'possible' : 'none';
+    return { kind, writerUnits: [...writerUnits] };
   }
 
 

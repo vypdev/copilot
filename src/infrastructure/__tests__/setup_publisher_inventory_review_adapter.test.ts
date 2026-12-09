@@ -62,9 +62,9 @@ function fixturePosixShells(source: string): string {
 /** Real Git-object fixtures through the actual transport/reader; no ready verdict is injected. */
 function fixture(options: { workflow?: string; workflowPath?: string; programs?: { id: string; path: string; kind: SetupPublisherInventoryUnitKind; content: string }[];
   edges?: { from: string; to: string; role: string }[]; bindPosixShells?: boolean;
-  humanPolicy?: string | null; humanPolicyMode?: '100644' | '100755' } = {}) {
+  humanPolicy?: string | null; humanPolicyMode?: '100644' | '100755'; sourceBundle?: string } = {}) {
   const baseline = setupPublisherFixture(), { target, source } = baseline.inspection;
-  const sdk = setupPublisherGithubSourceFixture();
+  const sdk = setupPublisherGithubSourceFixture(options.sourceBundle);
   source.actionManifestSha256 = baseline.proposal.source.actionManifestSha256 = hash(sdk.files['action.yml']);
   source.actionBundleSha256 = baseline.proposal.source.actionBundleSha256 = hash(sdk.files['build/github_action/index.js']);
   const rawWorkflow = options.workflow ?? 'name: CI\non: push\njobs:\n  inspect:\n    steps:\n      - run: printf ok\n';
@@ -289,6 +289,23 @@ function nodeAction(main: string, helper?: string, concurrency = '') {
       ...(helper === undefined ? [] : [{ id: 'helper', path: 'action/helper.js', kind: 'node-entrypoint' as const, content: helper }])],
     edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }, { from: 'action', to: 'main', role: 'main' },
       ...(helper === undefined ? [] : [{ from: 'main', to: 'helper', role: 'import:1' }])] });
+}
+
+function trustedPublisherWriter(concurrency: string) {
+  const bundle = 'client.issues.updateComment({body: "<!-- copilot:bugbot-status -->"});\n';
+  const commit = setupPublisherFixture().proposal.source.commit;
+  const f = fixture({ workflow: `on: push\n${concurrency}jobs:\n  inspect:\n    steps:\n      - uses: vypdev/copilot@${commit}\n`, sourceBundle: bundle, programs: [],
+    edges: [{ from: 'workflow-ci', to: 'publisher-action', role: 'uses:inspect:1' },
+      { from: 'publisher-action', to: 'publisher-main', role: 'main' }] });
+  for (const [id, path, kind] of [['publisher-action', 'action.yml', 'action'],
+    ['publisher-main', 'build/github_action/index.js', 'node-entrypoint']] as const) {
+    const content = f.sourceFiles[path];
+    f.document.units.push({ id, path, kind, repositoryId: f.document.publisher.repositoryId, repository: 'vypdev/copilot',
+      commit, tree: '5'.repeat(40), mode: '100644', blob: blob(content), contentSha256: hash(content),
+      behavior: 'Exact reviewed publisher source fixture.' });
+  }
+  f.document.workflows[0].disposition = 'serialized-producer'; f.seal();
+  return f;
 }
 
 function nodeModuleFixture(specifier: string, helperPath: string, form: 'import' | 'dynamic' | 'export' | 'require' = 'import',
@@ -1440,7 +1457,7 @@ it.each(['IFS', 'BASHOPTS'])('publisher-inventory-C27: review-ae3 edge parser ru
 
 it.each([
   { name: 'workflow producer with unguarded sibling', producer: true, root: false, allowed: false },
-  { name: 'workflow producer with shared root lane', producer: true, root: true, allowed: true },
+  { name: 'foreign writer with shared root lane', producer: true, root: true, allowed: false },
   { name: 'wholly non-producing workflow without lanes', producer: false, root: false, allowed: true },
 ])('publisher-inventory-C34: review-ae3 workflow-scoped producer contract: $name', async row => {
   const lane = { group: 'copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}', queue: 'max', 'cancel-in-progress': false };
@@ -2058,7 +2075,9 @@ it.each(['repeated cursor', 'pagination exhausted', 'empty continuing page'])(
       if (!route.endsWith('/activity')) return original(route, parameters);
       calls++;
       return { data: fault === 'empty continuing page' ? [] : [{ id: 300 + calls, ref: 'refs/heads/feature/inventory-review',
-        before: evidenceBase, after: head, activity_type: 'push', actor: { id: 9, login: 'preparer', type: 'User' } }],
+        before: calls.toString(16).padStart(40, '0'),
+        after: calls === 1 ? head : (calls - 1).toString(16).padStart(40, '0'),
+        activity_type: 'push', actor: { id: 9, login: 'preparer', type: 'User' } }],
       headers: { link: publicationLink(fault === 'repeated cursor' ? 'same' : String(calls)) } };
     });
     await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'review-unavailable' });
@@ -2097,7 +2116,8 @@ it.each(['commits', 'activity', 'reviews'] as const)(
       })));
     } else if (collection === 'activity') f.setActivity([
       ...Array.from({ length: 99 }, (_, index) => ({ id: 301 + index, ref: 'refs/heads/feature/inventory-review',
-        before: evidenceBase, after: head, activity_type: 'push', actor })),
+        before: index === 98 ? evidenceBase : (index + 1).toString(16).padStart(40, '0'),
+        after: index === 0 ? head : index.toString(16).padStart(40, '0'), activity_type: 'push', actor })),
       { id: 201, ref: 'refs/heads/feature/inventory-review', before: '0'.repeat(40), after: evidenceBase,
         activity_type: 'branch_creation', actor },
     ]);
@@ -2108,6 +2128,18 @@ it.each(['commits', 'activity', 'reviews'] as const)(
     const suffix = collection === 'commits' ? '/pulls/{pull_number}/commits' : collection === 'activity' ? '/activity' : '/reviews';
     expect(f.request.mock.calls.filter(([route]) => route.endsWith(suffix)).length).toBe(collection === 'reviews' ? 2 : 1);
   });
+
+it('publisher-inventory-C50: contradictory activity transitions cannot prove complete preparation', async () => {
+  const f = fixture(), actor = { id: 9, login: 'preparer', type: 'User' };
+  f.setActivity([
+    { id: 203, ref: 'refs/heads/feature/inventory-review', before: 'a'.repeat(40), after: head, activity_type: 'push', actor },
+    { id: 202, ref: 'refs/heads/feature/inventory-review', before: evidenceBase, after: head, activity_type: 'push', actor },
+    { id: 201, ref: 'refs/heads/feature/inventory-review', before: '0'.repeat(40), after: evidenceBase,
+      activity_type: 'branch_creation', actor },
+  ]);
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'review-unavailable' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
+});
 
 it.each(['repository ID', 'unit tree', 'missing unit', 'unit mode', 'source digest', 'aggregate source bytes'] as const)(
   'publisher-inventory-C25: independently authenticated executable source rejects changed %s', async fault => {
@@ -2920,12 +2952,10 @@ it('publisher-inventory-C33: a reachable direct status-card writer outside the l
 });
 it('publisher-inventory-C34: source-complete reviewed writing code requires the shared preserved publication lane', async () => {
   const lane = 'concurrency:\n  group: copilot-bugbot-status-${{ github.repository_id }}-${{ inputs.pull_number }}\n  queue: max\n  cancel-in-progress: false\n';
-  const f = nodeAction('client.issues.updateComment({body: "<!-- copilot:bugbot-status -->"});\n', undefined, lane);
-  f.document.workflows[0].disposition = 'serialized-producer'; f.seal();
+  const f = trustedPublisherWriter(lane);
   await expect(f.inspect()).resolves.toMatchObject({ workflows: [{ path: workflowPath, disposition: 'serialized-producer' }] });
   for (const broken of [lane.replace('max', 'single'), lane.replace('false', 'true'), lane.replace('copilot-bugbot-status-', 'another-lane-')]) {
-    const invalid = nodeAction('client.issues.updateComment({body: "<!-- copilot:bugbot-status -->"});\n', undefined, broken);
-    invalid.document.workflows[0].disposition = 'serialized-producer'; invalid.seal();
+    const invalid = trustedPublisherWriter(broken);
     await expect(invalid.inspect()).rejects.toMatchObject({ reason: 'incompatible-producer' });
   }
 });
@@ -3289,6 +3319,17 @@ it('does not accept an unresolved matrix, a dynamic shell command or ambiguous a
       { id: 'alternate', path: 'action/action.yaml', kind: 'data-file', content: 'runs: {using: composite, steps: []}\n' }],
     edges: [{ from: 'workflow-ci', to: 'action', role: 'uses:inspect:1' }] });
   await expect(f.inspect()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+});
+it('rejects a case-folded alternate Action manifest before trusting checkout execution', async () => {
+  const f = nodeAction('console.log("bound action");\n');
+  f.files.set('action/ACTION.YAML', 'runs: {using: composite, steps: []}\n');
+  const tree = f.retain(f.files);
+  f.commits.set(f.proposal.destination.head, tree);
+  f.observed.tree = f.document.destination.tree = tree;
+  for (const unit of f.document.units) unit.tree = tree;
+  f.seal();
+  await expect(f.inspectComplete()).rejects.toMatchObject({ reason: 'unresolved-closure' });
+  expect(f.request.mock.calls.some(([route]) => route.endsWith('/reviews'))).toBe(false);
 });
 it('binds separate workflow, job and step environment provenance without merging their precedence origins', async () => {
   const f = fixture({ workflow: 'on: push\nenv:\n  LEVEL: root\njobs:\n  inspect:\n    env:\n      LEVEL: job\n    steps:\n      - run: printf "$LEVEL"\n        env:\n          LEVEL: step\n' });
@@ -4402,7 +4443,8 @@ const c65StatusWriterAliasCases = [
     "main": "const api = require('./helper.js'); const send = api.issues.createComment; send({ body: 'COPILOT_BUGBOT_STATUS_CARD' });",
     "serialized": true,
     "lane": true,
-    "reject": false
+    "reject": true,
+    "reason": "incompatible-producer"
   },
   {
     "name": "unresolved-computed-destructured-writer",
