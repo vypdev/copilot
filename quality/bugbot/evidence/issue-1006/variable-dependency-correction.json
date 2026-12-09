@@ -1,0 +1,139 @@
+{
+  "status": "controlled-source-correction",
+  "publishedBaseline": "d2c381c825220049a4a2724fd61b69b9509ac1af",
+  "finding": "https://github.com/vypdev/copilot/pull/1007#discussion_r4730769427",
+  "semanticCase": "publisher-inventory-C30",
+  "distinctRows": 25,
+  "cumulativeInventoryRiskRows": 763,
+  "semanticCases": 63,
+  "before": {
+    "passed": 8,
+    "failed": 17
+  },
+  "after": {
+    "passed": 25,
+    "failed": 0
+  },
+  "sameFrozenTestBytesSha256": "d19cfe94382819423c8914d25fab5db5e2007b97abdb8aea3e8970e0def37a56",
+  "areas": {
+    "inertUnavailable": 15,
+    "inertAvailable": 2,
+    "realUnavailableAndCompletePairs": 8
+  },
+  "preserved": [
+    "complete namespace and pagination",
+    "repository precedence",
+    "empty namespace bindings",
+    "current human reviewer policy",
+    "source and input binding",
+    "all prior negative evidence",
+    "producer serialization policy"
+  ],
+  "notEstablished": [
+    "real producer compatibility",
+    "actual personal review",
+    "installation",
+    "qualification"
+  ],
+  "inventoriedProgramExecutions": 0,
+  "modelQueries": 0,
+  "providerMethods": [
+    "GET"
+  ],
+  "productionMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "compatibilityAssertionCorrection": {
+    "semanticCase": "publisher-inventory-C49",
+    "priorFocal": {
+      "passed": 1926,
+      "failed": 1,
+      "suites": 26,
+      "logSha256": "1bb65532dcce6d1fa4184a428555175574d3f6a51823a8b4d3afb184f321b5bf"
+    },
+    "reason": "Malformed env interpolation now rejects before Variables access. Preserve existing unresolved-closure and no-review assertions; require no Variables reads for malformed interpolation and retain complete reads for the complete missing selector. No new row counted. Original negative receipt and frozen before/after25 retained."
+  },
+  "focusedFinal": {
+    "suites": 26,
+    "passed": 1927,
+    "failed": 0,
+    "skipped": 0,
+    "reader": {
+      "lines": {
+        "total": 804,
+        "covered": 802,
+        "skipped": 0,
+        "pct": 99.75
+      },
+      "functions": {
+        "total": 122,
+        "covered": 122,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 1198,
+        "covered": 1154,
+        "skipped": 0,
+        "pct": 96.32
+      },
+      "branches": {
+        "total": 1238,
+        "covered": 1187,
+        "skipped": 0,
+        "pct": 95.88
+      }
+    },
+    "purePolicy": {
+      "lines": {
+        "total": 267,
+        "covered": 267,
+        "skipped": 0,
+        "pct": 100
+      },
+      "functions": {
+        "total": 84,
+        "covered": 84,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 441,
+        "covered": 441,
+        "skipped": 0,
+        "pct": 100
+      },
+      "branches": {
+        "total": 448,
+        "covered": 448,
+        "skipped": 0,
+        "pct": 100
+      }
+    },
+    "gitReader": {
+      "lines": {
+        "total": 53,
+        "covered": 53,
+        "skipped": 0,
+        "pct": 100
+      },
+      "functions": {
+        "total": 11,
+        "covered": 11,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 69,
+        "covered": 69,
+        "skipped": 0,
+        "pct": 100
+      },
+      "branches": {
+        "total": 83,
+        "covered": 83,
+        "skipped": 0,
+        "pct": 100
+      }
+    }
+  }
+}

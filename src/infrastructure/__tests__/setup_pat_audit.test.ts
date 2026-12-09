@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SetupCredentialValidationAdapter } from '../setup_credential_validation_adapter';
@@ -179,11 +179,19 @@ describe('PAT write cleanup regressions', () => {
     beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'copilot-pat-audit-')); });
     afterEach(async () => { await rm(folder, { recursive: true, force: true }); });
 
+    // Recovery starts from an existing persisted record. Creation/update flush
+    // ordering has separate real-file sync-barrier regressions.
+    async function recordedReference(name: string, referenceSha?: string) {
+        await writeFile(join(folder, `${'a'.repeat(32)}.json`), JSON.stringify({
+            owner: 'owner', repository: 'repo', scope: 'repository', probe: 'contents', name,
+            version: 2, pid: process.pid, ...(referenceSha === undefined ? {} : { referenceSha }),
+        }), { mode: 0o600 });
+        return new SetupPermissionProbeJournal(folder);
+    }
+
     it.each(['changed', 'legacy'] as const)('retains a %s branch and its journal instead of deleting an unowned commit', async kind => {
         const name = `copilot-permission-test-${'a'.repeat(32)}`;
-        const journal = new SetupPermissionProbeJournal(folder);
-        const handle = await journal.begin({ owner: 'owner', repository: 'repo', scope: 'repository', probe: 'contents', name });
-        if (kind === 'changed') await handle.setReferenceSha('a'.repeat(40));
+        const journal = await recordedReference(name, kind === 'changed' ? 'a'.repeat(40) : undefined);
         const fetcher = jest.fn().mockResolvedValue(json({ ref: `refs/heads/${name}`, object: { sha: 'b'.repeat(40) } }));
         await expect(journal.recover('owner', 'repo', new SetupPermissionProbeHttp(fetcher, 'fixture', 1000)))
             .rejects.toThrow('Temporary reference changed');
@@ -193,9 +201,7 @@ describe('PAT write cleanup regressions', () => {
 
     it('cleans a journaled ref only when its exact name and recorded commit match', async () => {
         const name = `copilot-permission-test-${'a'.repeat(32)}`;
-        const journal = new SetupPermissionProbeJournal(folder);
-        const handle = await journal.begin({ owner: 'owner', repository: 'repo', scope: 'repository', probe: 'contents', name });
-        await handle.setReferenceSha('a'.repeat(40));
+        const journal = await recordedReference(name, 'a'.repeat(40));
         const fetcher = jest.fn().mockResolvedValueOnce(json({ ref: `refs/heads/${name}`, object: { sha: 'a'.repeat(40) } }))
             .mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(new Response(null, { status: 404 }));
         await journal.recover('owner', 'repo', new SetupPermissionProbeHttp(fetcher, 'fixture', 1000));

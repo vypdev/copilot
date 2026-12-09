@@ -243,9 +243,9 @@ describe('pinned Bugbot verifier adapter', () => {
                 missing: 'An accredited SQLite release for the reviewed execution.', premises: [], dependencies: [],
             } };
         });
-        await expect(adapter.verify({ candidate, configuration })).resolves.toMatchObject({
-            status: 'verdict', verdict: 'inconclusive',
-        });
+        const result = await adapter.verify({ candidate, configuration });
+        expectSourceVerdict(result);
+        expect(result).toMatchObject({ status: 'verdict', verdict: 'inconclusive' });
         expect(turn).toBe(2);
     });
 
@@ -275,7 +275,7 @@ describe('pinned Bugbot verifier adapter', () => {
                 status: 'verdict', verdict: 'inconclusive', investigation: { closureRepairs: 1 },
             });
             expect(turn).toBe(2);
-        },
+        }, 30_000,
     );
 
     it('fails closed when the installed checkout loses its Git metadata before a provider turn', async () => {

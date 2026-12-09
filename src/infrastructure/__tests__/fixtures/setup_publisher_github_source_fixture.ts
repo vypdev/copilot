@@ -7,7 +7,7 @@ import type { GithubSetupBatchClient } from '../../github/ports/github_setup_bat
 
 export const sourceId = 891781467, ownerId = 63705403, head = '4'.repeat(40), tree = '5'.repeat(40);
 export const digest = (text: string) => createHash('sha256').update(text).digest('hex');
-export function setupPublisherGithubSourceFixture() {
+export function setupPublisherGithubSourceFixture(bundle = 'module.exports = Object.freeze({ reviewed: true });\n') {
   const { proposal, inspection } = setupPublisherFixture();
   const repository: Record<string, unknown> = { id: sourceId, full_name: 'vypdev/copilot', owner: { id: ownerId }, archived: false, disabled: false };
   const pull: Record<string, unknown> = { number: proposal.source.pullRequest, state: 'closed', merged: true,
@@ -16,7 +16,7 @@ export function setupPublisherGithubSourceFixture() {
   const permission: Record<string, unknown> = { permission: 'write', user: { id: 7, login: 'maintainer' } };
   const files: Record<string, string> = { '.github/workflows/copilot_bugbot_status_card.yml': inspection.source.workflow,
     'action.yml': 'name: Copilot\nruns:\n  using: node24\n  main: build/github_action/index.js\n',
-    'build/github_action/index.js': 'module.exports = Object.freeze({ reviewed: true });\n' };
+    'build/github_action/index.js': bundle };
   const trees: Record<string, { sha: string; truncated: boolean; tree: Record<string, unknown>[] }> = {};
   const blobs: Record<string, { sha: string; size: number; encoding: string; content: string }> = {};
   const treeSha = (path: string) => path ? createHash('sha1').update(path).digest('hex') : tree;

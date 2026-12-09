@@ -15,6 +15,16 @@ it('composes actual private credentials, source proof, destination Git objects a
   expect(f.request.mock.calls.some(([route]) => /\/orgs\/|\/secrets|\/variables|\/labels|\/issue-types/u.test(route))).toBe(false);
   expect(JSON.stringify(snapshot)).not.toContain('private-source-fixture');
 });
+it('blocks a legacy proposal when the authenticated workflow has an uninspected service image', async () => {
+  const f = fixture();
+  f.replace('ci.yml', 'on: push\njobs:\n  ci:\n    services: {helper: {image: alpine:3}}\n    steps: []\n');
+  const snapshot = await f.reader.inspect(f.proposal);
+  expect(snapshot.inspection.installation.publisher).toEqual({ kind: 'unknown', paths: ['.github/workflows/ci.yml'] });
+  f.proposal.source.actionManifestSha256 = snapshot.inspection.source.actionManifestSha256;
+  f.proposal.source.actionBundleSha256 = snapshot.inspection.source.actionBundleSha256;
+  expect(() => planSetupPublisherInstallation(f.proposal, snapshot.inspection, operation)).toThrow('installation-unsupported');
+  expect(f.request.mock.calls.every(([route]) => route.startsWith('GET '))).toBe(true);
+});
 it('rejects an invalid local proposal before creating a credential or GitHub observation', async () => {
   const f = fixture(); f.proposal.path = 'other' as typeof f.proposal.path;
   await expect(f.reader.inspect(f.proposal)).rejects.toThrow(); expect(f.request).not.toHaveBeenCalled();

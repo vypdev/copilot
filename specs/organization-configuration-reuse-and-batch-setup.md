@@ -1966,3 +1966,1610 @@ qualification, installation, activation or permission change follows.
 
 Traceability: C125 -> G04/G07 -> shared store release -> real publisher finalizer
 and retained-state handling -> provisioning/orphan-lock recovery documentation.
+
+## Independent producer review and retained observations (#1006)
+
+This owner incorporates IR977-R01 through IR977-R10 from the officially selected
+publisher companion, including its complete retained baseline and recovery
+amendment. The version2 proposal is optional; version1 and ordinary batch retain
+their conservative inventory, resource and durable-schema contracts. Source
+implementation, reviewed producer compatibility, installation and native
+qualification remain separate acceptance claims.
+
+```text
+Authenticated source/input closure -> current independent inventory decision
+ -> exact installation preview -> separate approval -> shared delivery
+ -> retain verified effects -> stop on authority loss -> fresh recovery review
+```
+
+The existing publisher reader MUST authenticate the same-repository evidence PR,
+complete document-only difference against its own immutable base, separately
+bound live destination/workflow set, exact executable/input graph and complete
+current independent review/permission facts. The fixed canonical consumer
+document and version2 locator, supported finite source profile and numeric bounds
+are defined by the companion's inventory sections6.1-6.4. There is no arbitrary
+trust URL, skip-inventory flag, self-issued approval, Secret read or new installer.
+Known foreign/direct writers win over compatible claims. Missing facts remain
+unresolved and producer migrations require their own reviewed delivery.
+GitHub Cloud `$/` self references bind to the repository and immutable commit of
+the containing workflow or action, including root actions and when that source is external to the
+destination. They do not depend on a workspace checkout and cannot specify an
+`@ref` suffix. Ordinary `./` Action references retain their immutable-workspace
+requirement. Neither form permits substituting another repository or commit.
+Workspace resolution MUST follow checkout execution order for each actual file,
+including Action metadata, Node entrypoints/imported data and shell callees. The
+latest checkout covering that file supplies its repository, commit and relative
+path; a later parent checkout supersedes an earlier nested checkout. A bound
+metadata file does not accredit an entrypoint or dependency replaced by a nested
+checkout. Require a literal path, an immutable ref and enabled cleanup (omitted
+default or the provider's true forms); false, invalid and expression-valued
+cleanup/path inputs remain unresolved. Preserve unrelated nested checkouts and
+keep the owning Action's `github.action_path` distinct from the workspace source
+of a recursively called shell program. External immutable and `$/` Action code
+retain their own source origin. These checks do not execute a checkout. See the
+pinned [checkout inputs](https://github.com/actions/checkout/blob/fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/action.yml)
+and [existing-directory preparation](https://github.com/actions/checkout/blob/fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09/src/git-directory-helper.ts).
+Shell inspection MUST resolve only actual named expansions from the bound
+non-Secret environment or the owning Action path. Positional/special parameters
+have no propagated argv witness and MUST remain unresolved, including a prefixed
+or suffixed parameter that would otherwise collapse onto a decoy filename.
+Respect single/double quotes, escapes and word-start comments; inert dollar
+names and quoted literal filenames remain supported. Use the pinned parser's
+explicit unquoted field splitting, including removal of empty unquoted words;
+its default concatenation is not runtime argv. Unquoted wildcard expansion,
+brace/tilde forms, unterminated quotes, embedded unquoted hash/parser ambiguity
+and unmodeled ANSI-C/locale forms remain unresolved rather than inspect another
+program. Bound wildcard bytes are allowed inside quotes but not unquoted.
+Explicit IFS/BASHOPTS overrides cannot reuse the default parsing context. The
+inspector never executes the inspected shell or propagates guessed positional
+values.
+Action-path authority MUST originate in the actual provider expression or bound
+environment expansion, never a matching literal prefix. Compare two independent
+physical directories and carry typed source provenance for each parsed word.
+Literal and concatenated marker-named paths retain workspace origin and MUST
+have their actual checkout/file binding; those filenames are not reserved.
+Include a directory with whitespace so unquoted Action paths remain unresolved
+without a separately reviewed actual runtime-path witness. Quoted Action paths
+and literal marker-named workspace files with correct bindings remain supported. See [Bash expansion order](https://www.gnu.org/software/bash/manual/bash.html#Shell-Expansions)
+and [special parameters](https://www.gnu.org/software/bash/manual/html_node/Special-Parameters.html).
+
+Registered local Node post actions MUST retain their metadata, post entrypoint
+and transitive file bindings after every later checkout in the same job. A post
+may run after a subsequent step fails, so a later restoration does not accredit
+an intervening replacement. Unrelated mounts and immutable external/`$/` post
+sources remain supported. Per-job binding state is shared with composite
+children and never another job. See the runner's
+[post registration](https://github.com/actions/runner/blob/main/src/Runner.Worker/ActionRunner.cs)
+and [stage-specific script loading](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/NodeScriptActionHandler.cs).
+Preparing identities MUST include the evidence-PR author, all associated commit
+authors/committers and every provider-recorded branch creator/publisher. Git
+commit declarations are not authenticated pusher evidence. Read the complete PR
+commit list (maximum250,100/page) and the same-repository/ref activity with at
+most ten100-event pages, requiring creation, exact-head publication and a
+continuous newest-to-oldest before/after chain across page boundaries. Extract
+only a validated next cursor; never follow a supplied URL. Denied, inconsistent,
+unassociated or incomplete facts leave review authority unverified. Exclude all
+these accounts even when a service account has provider type `User`; bind their
+sorted IDs into the decision digest so changed preparation invalidates approval.
+Actual independent human review remains the companion's operational prerequisite;
+account type/permission does not prove personhood. No new human registry or
+approval automation is introduced, and preparing automation never reviews itself.
+
+The finite Node profile MUST use syntax and lexical scope, retain literal import
+source order and reject indirect code construction, prototype/reflection escapes,
+opaque dynamic properties and unsupported native execution/loading facilities.
+Closed local bindings, literal data and supported utility imports remain valid.
+Acorn8.18.0 and eslint-scope9.1.2 are runtime dependencies pinned in the root
+package manifest/lockfile; syntax traversal has fixed10,000-node/depth64 bounds.
+Exhaustion remains unresolved, without clipping or claiming arbitrary program
+verification. Shell callee edges MUST retain command order too. Actual workflow
+job IDs allow a leading underscore; input bindings preserve valid job identity
+and source-route prefixes without relaxing other document IDs.
+
+Node dependency edges MUST preserve loader kind. Static imports, re-exports and
+dynamic imports use Node's file-URL resolution, with query/fragment metadata
+separate from the actual Git file and percent decoding before matching that
+file. Literal `require` retains CommonJS filesystem spelling. Bind the canonical
+in-repository file rather than an authenticated decoy named like the raw URL.
+Reject invalid file URLs, encoded separators and traversal outside the source
+repository, including escape/re-entry through a virtual root. Valid canonical
+URL imports and literal CommonJS names remain supported; this is not a blanket
+query/fragment refusal. Source text retains URL/cache distinctions for semantic
+review; the graph binds executed file bytes without evaluating any program.
+The resolver uses two distinct virtual POSIX file roots and Node's URL-to-path
+conversion so an untrusted specifier cannot spell a synthetic root back into
+an escaped path. It does not read a local repository checkout or follow links.
+See [Node24 ESM URLs](https://github.com/nodejs/node/blob/v24.20.0/doc/api/esm.md#urls)
+and [file URL conversion](https://github.com/nodejs/node/blob/v24.20.0/doc/api/url.md#urlfileurltopathurl-options).
+
+Version2 publisher inspection enumerates repository Variables and the complete
+organization Variables shared with that exact repository, using
+`GET /repos/{owner}/{repo}/actions/organization-variables`. The authenticated
+provider response attests target availability after organization visibility and
+membership policy; this reader MUST NOT require global organization enumeration
+or other repositories' grant lists. Repository Variables retain precedence;
+complete shared/local pagination, values and provenance resolve effective inputs
+and aggregate `INPUT_VARS_JSON`. Both collections retain30-item pages and the
+1,000-resource bound. Denied, malformed or incomplete reads remain unresolved,
+never absence. Only fingerprints/provenance enter evidence; raw values MUST NOT
+be logged or persisted, and Secret values are never fetched. Version1 and the
+ordinary batch provisioning/grant routes retain their separate read contracts.
+See the [repository-shared Variables API](https://docs.github.com/en/rest/actions/variables#list-repository-organization-variables):
+repository Variables-read permission suffices; no organization Variables/admin
+permission or new configurable bypass is introduced.
+
+When the authenticated closure reads the Variable namespace, each destination
+workflow MUST have a workflow-scoped `vars-context` input record, even when the
+namespace is empty or no `env`/`with` entry exists. Its anchor is the workflow
+path, empty job, step0, input `vars-context` and literal origin. Its source
+fingerprint binds kind `publisher-inventory-variable-context`, the immutable
+root workflow repository/commit/path/content SHA256 and the complete effective
+Variable fingerprint, including each value's repository/organization provenance.
+The literal origin identifies this fixed context record, not the provenance of
+the Variables it binds. The independently reviewed document MUST contain the
+exact record. Missing or substituted records fail with `binding-mismatch` before
+review authority can qualify; changed configuration needs refreshed evidence and
+a new independent decision and exact operation approval. This includes creation
+of a Variable after an independently reviewed empty namespace. Inspect all
+source branches without evaluating conditions: immutable source binds the
+condition/metadata text, and this separate record binds its mutable configuration.
+Existing per-`env`/`with` bindings remain required. No expression execution,
+additional provider scope or bypass configuration is introduced.
+
+Global Node `process.env` access MUST name one literal key bound to the effective
+source context. Reject whole-environment aliases/enumeration, computed nonliteral
+keys and unbound ambient inputs. Preserve lexical shadowing and inert strings.
+Node Actions project manifest defaults and provided inputs to `INPUT_*`, with
+case-insensitive supplied-input precedence; a declared input without a default
+projects the empty string. That absence is bound by the immutable manifest and
+complete caller input map. Composite shell children do not receive this implicit
+projection. Provider/runtime/state channels (`GITHUB_*`, `RUNNER_*`, `ACTIONS_*`,
+`STATE_*`) and removed `NODE_ICU_DATA` cannot be accredited by a same-named YAML
+claim; explicitly passed `GITHUB_TOKEN` remains a symbolic credential.
+Bound names alone MUST NOT accredit consumption of a symbolic credential. The
+current finite Node profile permits a discarded/void read or a simple private
+binding with no read references, preserving lexical shadowing. Consumed aliases,
+branches, exports, outputs, calls and unmodeled flows remain unresolved. An
+unread destructuring sibling cannot accredit a consumed sibling sharing the same
+declaration. No arbitrary authentication callee is trusted by its name, and no
+Secret value is fetched to resolve behavior. Actual authentication consumers
+need separately reviewed source/runtime support; unused-credential controls do
+not establish compatibility of the real producers. Independent semantic review
+does not replace this required source/input closure.
+
+Job/step and Node pre/post conditions MUST have a closed input profile. A pure
+parser extracts dependencies without evaluation, with fixed10,000-token/depth64
+bounds. Supported literals, comparisons/logical operators, pure string/JSON
+functions and status functions preserve all dependencies. Only source-bound
+`env`/`inputs`, the complete witnessed `vars` namespace and fixed destination
+`github.repository`/`github.repository_id` facts can qualify. Missing, dynamic,
+unknown or Secret-derived selectors remain unresolved; inert Secret-like text
+does not imply a Secret read. This includes the provider-supported pattern of a
+job env credential selecting a step. Direct `secrets` in `if` is unsupported by
+GitHub and is not claimed as a successful runtime reproduction. Symbolic
+credentials remain supported for independently reviewed value-independent use.
+
+A serialized producer MUST retain a shared lane along every reachable job and
+reusable-workflow writer path. Validate every explicit root/job concurrency
+policy even under an inherited valid shared lane: cancellation must be false or
+omitted (the provider's false default), and queue must be max. True and unresolved
+dynamic values remain incompatible. A separate preserving auxiliary group does not remove the
+inherited barrier. A shared job or callee lane can supply the barrier when its
+caller has none. Workflow-scoped producer claims conservatively treat each job
+as a potential writer. Legal single/default queues can discard older pending
+work; `queue: max` with cancellation true is invalid provider syntax, not a
+claimed live cancellation reproduction. The reader executes no workflow.
+
+Provider references: [Node input projection](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/Handler.cs),
+[default input loading](https://github.com/actions/runner/blob/main/src/Runner.Worker/ActionRunner.cs),
+[Node runtime environment](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/NodeScriptActionHandler.cs),
+[concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+and [Secret conditions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+
+Node and shell inspection MUST reject runtime environment overrides that can
+load code outside the bound graph. Inventory read failures expose closed current
+review-unavailable or unresolved-source causes instead of losing their stage.
+
+The review/application path MUST bind stable evidence, source, decisions and
+permission facts into the existing exact operation digest. It rechecks mutable
+facts before each effect and recovery. Current-session cancellation is checked
+at dispatch and after awaited final confirmation. GitHub reads and writes are
+separate requests; no atomic revocation guarantee is asserted.
+
+The shared Git adapter MAY return a closed verified historical observation when
+complete owned ref/PR readback succeeded but later freshness/cancellation stops
+delivery. The common coordinator MUST validate the exact effect phase and
+prepared commit, safe PR number and absence of a conflicting known identity;
+retain the fact before reporting the stop; and start no subsequent effect.
+An uncertain POST or incomplete/foreign readback cannot manufacture confirmation.
+Failed persistence preserves newly known facts separately from the last durable
+record. No object is erased or uncertain mutation blindly retried. The same
+boundary protects ordinary batch without adding publisher-review authority to
+its v1 journal. Existing terminal blocked records remain terminal; freshly
+reviewed cancelled recovery preserves prior resource effects.
+
+The CLI MUST show the current blocked reason, retained operation and known
+installation PR separately from the selected evidence link. Its closed blocked
+view contains no ready plan, file bytes or approval capability. It offers the
+review action without an installation prompt. Pending, eligible, unchanged,
+partial and cancelled states use four bundled locales and English fallback,
+safe links and readable narrow-terminal prose. An exact supported installation
+with current compatible inventory remains unchanged without an empty PR.
+Initial planning rejection MUST retain any previously known operation and PR.
+Typed rejection preserves its concrete cause; an unexpected planning fault
+exposes a closed unavailable state without disclosing private internal detail.
+
+Testing retains the cumulative125-case baseline without reclassifying its
+historical package/native evidence. The inventory feature adds its **58 distinct
+cases plus four distinct recovery cases, minimum62**, with the distribution and
+reciprocal mapping in the companion. Pure inventory policy requires100% in all
+four coverage metrics; existing global/module/changed-path floors remain. Actual
+reader/planner/coordinator/Git/journal controls, complete pagination, producer
+conflicts, per-phase revocation, known-versus-durable failures, ordinary batch
+parity and actual packed CLI dry-run/decline are required. Typed fakes and case
+labels alone do not prove acceptance. All full/package/native source gates and
+final findings remain required before source acceptance.
+
+Traceability: IR977-R01/R02/R03/R04 -> inventory domain/policy/authenticated
+adapter -> C01-C34 and C49-C55; IR977-R05/R06 -> review/apply/shared delivery ->
+C35-C42/C53/C56-C58 and recovery-C01-C03; IR977-R07/R10 -> CLI/presenter ->
+C43-C48/C57 and recovery-C04; IR977-R08 -> composition/package/docs/catalog
+checks. The companion's per-requirement tables are authoritative for overlapping
+obligations and do not double-count these cases.
+
+Update the usage guide, provisioning, repository-guidance troubleshooting and
+architecture together. Catalog evidence includes the real new domain, pure
+policy, authenticated adapter and tests. Run catalog generation, specification
+and documentation validation, actual build/package checks and Graphify AST
+update. Rollback is a reviewed source change retaining old readable journals and
+already known effects; no source rollback removes a destination PR or installs
+the publisher. Actual independent producer review, an eligible separately
+authorized installation preview and verified default/native execution remain
+operational work under #977. Production verification remains disabled and
+evaluated-pilot write attempts remain zero.
+
+### Completed source-review corrections (#1007)
+
+The62 semantic inventory/recovery cases remain the acceptance floor; parameter
+variants do not create new semantic case identities. The following paragraphs
+record successive historical stages, not additions after a407-control baseline.
+The subtotal at the end of the Action-path provenance stage is407: the earlier
+295, then54 from the710 review (349), then44 ae3 shell controls (393), then14
+Action-path controls (407). Later sections extend that subtotal. The earlier295 comprise33 indirect Node escape programs,11 unsafe native modules,14 valid
+closed programs, one inert download/code-construction oracle, four syntax bounds,
+one two-import source-order case, two actual job-input bindings,11 pure job-scope
+boundaries, one preparation-digest ordering case,57 preparation/commit/activity/
+pagination variants, one bracket-suffixed Bot preparation identity, one Bot-review
+compatibility case, six account-type/login policy boundaries and two shell
+command-order variants; plus14 complete-context controls: missing job/step
+condition witnesses2, bound job/step conditions with changed values2, an empty
+namespace followed by Variable creation1, substituted digest/commit/content3,
+changed exact operation approval1, concurrency-only metadata1, preview drift1
+and post-tree/commit/branch drift3. A further101 input/serialization controls cover
+60 pure closed-condition grammar/dependency boundaries, seven ambient Node escape
+shapes, five provider/runtime collisions, three bound environment freshness paths,
+one lexical/inert distinction, one absent declared input, one composite projection
+negative, two pre/post condition cases, eleven condition source/Secret/literal
+variants, five job-policy variants, four authenticated external reusable paths
+and one case-insensitive provided-input precedence case. The original three
+positive fixtures now explicitly bind their previously ambient MODE instead of
+weakening the input guard. The budget also includes12 repository-shared Variable controls: three complete-reader
+cases that succeed with global organization access denied (empty/shared/later
+pages with override), eight denied/malformed/incomplete shared-page boundaries,
+and same-valued override provenance drift. The former client-side global
+visibility/grant fixtures become authenticated shared-namespace pagination,
+addition/removal/value drift and shared-variable shape controls; they do not
+pretend to reimplement GitHub's access policy. Global403 and the successful
+repository-scoped real read are retained separately without raw values. No
+actual workflow classification or installation is inferred. Another23 module/default controls cover: five ESM decoy negatives across static,
+dynamic and re-export forms; seven valid canonical URL/encoded/parent-path
+bindings; two literal CommonJS cases with owned Node execution; four invalid URL
+or repository escape/re-entry cases; and five cancellation-default boundaries
+across workflow/job/auxiliary/callee policies, retaining dynamic refusal. The
+original immutable reader admits three decoys while owned Node24 loads the real
+unreviewed files, and rejects the default-only lane; retain these causal
+observations. Native module observations are owned POSIX controls, not Windows
+platform acceptance or real workflow execution. All controls MUST
+traverse the complete reader where provider/source behavior is asserted. The
+source-order cases retain original failures before correction and preserve
+swapped-dependency rejection. Existing pure100% and reader95%lines/statements,
+90%functions/branches floors remain unchanged. Complete-source and actual packed
+CLI gates still apply; no profile, native compatibility or installation is
+qualified by deterministic controls.
+
+At the710 stage,54 additional complete-reader controls extend the preceding295
+to349; they are already included in the later407 subtotal:
+
+| Area | Controls | Risk and acceptance |
+|---|---:|---|
+| Workspace source and recursive ownership | 11 | Eight ordered/repeated/nested checkout cases retain decoy rejection and actual replacement acceptance; three recursive shell cases preserve workspace/external/self Action ownership. |
+| Checkout prerequisites | 12 | Six false/invalid cleanup forms and one dynamic path reject; five true cleanup forms remain supported. |
+| Symbolic Node credential consumption | 25 | Fourteen consumed/exported/unmodeled shapes and two destructuring-sibling cases reject; nine discarded/unread/lexical/literal cases preserve supported behavior. |
+| Deferred local post execution | 6 | Later root and transitive-import replacements reject, including a later restoration; unrelated, external and self-source post bindings remain supported. |
+| **Additional total** | **54** | All use the actual authenticated reader with complete source/input fixtures, no injected eligible verdict and no real workflow/model execution. |
+
+Retain before/after results against frozen assertions, including the original
+two destructuring failures found during correction. Two existing C49 malformed/
+missing-selector tests MUST reach both complete Variable collections before
+their target validation; correcting their missing shared-Variable response does
+not add two new acceptance identities. Positive foreign-writer C32/C55 controls
+intentionally exercise conflict precedence before closure and remain unchanged;
+the separate source-complete Node writer control covers closure. This budget
+does not claim real producer compatibility, human review or installation.
+
+Traceability: preparation and human operating boundary -> IR977-R02/C10-C21;
+Node/shell source closure -> IR977-R03/C27/C29; valid job scopes and actual Variable
+read disclosure, Node environment and condition bindings -> IR977-R03/C30;
+pre/post conditions -> C28; inherited/job/reusable lane preservation -> C34;
+package manifest/lockfile and generated CLI ->
+IR977-R08. Provisioning and architecture describe the same actual read/trust
+boundary. The selected Action-published companion remains byte-identical.
+Ordered workspace and shell-owner controls map to IR977-R03/C27/C29; symbolic
+credential consumption maps to IR977-R03/C30; Variable target reachability maps
+to IR977-R03/C49; deferred post bindings map to IR977-R03/C28. Preserve the exact prior canonical history as an immutable
+evidence artifact before linking it from the existing bounded progress comment.
+
+### Completed ae3 shell selection review
+
+The additional44 complete-reader controls keep the62 semantic identities and
+raise the cumulative risk-control count from349 to393:
+
+| Area | Controls | Risk and acceptance |
+|---|---:|---|
+| Positional/special selections | 12 | Preserve rejection of the exact reported literal-dollar decoy and reject ten special-parameter variants plus the suffix-only variant. |
+| Word selection and metacharacters | 9 | Reject split-word decoys, accept the actual split first argument, reject three expansion globs and literal bracket/brace/hash ambiguities, and reject unterminated quoting. |
+| Literal/input/default context | 20 | Keep quoted/escaped inert names, quoted spaces/wildcards/brackets/braces/hash, bound literals, empty-word removal and non-recursive values; reject missing actual names and IFS/BASHOPTS context overrides. |
+| Workflow-scoped lane boundary | 3 | A serialized workflow claim keeps an unguarded sibling blocking; the same complete graph with a shared root lane passes, and a wholly non-producing workflow needs no lane. Freeform unit behavior does not grant per-job authority. |
+| **Additional total** | **44** | Actual complete reader, authenticated source/input fixtures and no injected eligibility. |
+
+The initial40 reader assertions retain16PASS/24FAIL; four additional frozen
+boundary assertions retain2PASS/2FAIL against the same original production
+source. The exact reported literal-$1 mechanism is refuted: the installed
+parser expands an absent parameter to an empty string. The prefixed/suffixed
+variants confirm the underlying omission. Four owned Bash/Node executions
+separately demonstrate positional, split-word, bracket-glob and embedded-hash
+runtime selection. Keep those original diagnostics outside the portable SDK
+suite; they are local POSIX observations, not #982 platform acceptance or an
+actual producer execution. Preserve the initial type-annotation failure as a
+non-executed attempt, and retain all paired source/assertion identities.
+
+The lane observation confirms the declared coarse profile, not proof that a
+mixed real producer is compatible. The closed document has a workflow-level
+disposition, not typed per-job semantic grants. Supporting mixed real jobs and
+other unmodeled producer/runtime contexts remains required #977 work through a
+reviewed producer-support contract; do not infer job authority from prose or
+silently waive the shared lane. No real independent inventory review,
+installation, native acceptance, qualification or activation follows here.
+Traceability: shell selection -> IR977-R03/C27/C29/C49; coarse producer authority
+-> IR977-R04/C34. The provisioning guide describes the same supported boundary.
+
+### Action-path provenance correction
+
+Another14 distinct complete-reader controls supplement the preceding393,
+yielding407 risk controls with the62 semantic floor unchanged. Three literal,
+concatenated and bound-literal marker forgeries reject; two independent-domain
+literal names reject without workspace binding; four genuine quoted Action
+contexts pass, including a marker-named callee directory and a checkout present;
+two unquoted Action contexts remain unresolved; three correctly bound literal
+workspace forms pass. The frozen14-case pair retains6PASS/8FAIL to14PASS.
+Four separate owned native constant-program observations demonstrate the actual
+workspace/spaced-path selections, not real producer or platform acceptance.
+The initial draft's numeric checkout ref is retained as fixture debt, then
+corrected and frozen before the production correction. Do not use its early
+refusal as callee-origin evidence. Retain the complete58-control final reader
+result and all unchanged coverage owners. Traceability: IR977-R03/C27/C29/C49.
+
+### Native C58 journal fixture allowance
+
+The ae3 native SDK run retained two C58 branch-case failures at Jest's default
+5,000ms guard. Its existing observation-only journal recorder reports a completed
+`handle.sync` at4,977ms, an earlier case still pending at5,152ms and the next case
+pending at4,996ms. This establishes a real durable-I/O wait; its underlying
+filesystem/resource cause remains unknown. Co-located runners alone do not prove
+contention. No functional assertion mismatch was reported by those two cases.
+
+The four existing C58 retained-effect/recovery cases MUST preserve their exact
+case inputs, callback assertions, real v1 journal, provider-effect counts and
+cleanup. Give only their shared parameterized invocation the existing20-second
+integration allowance, covering both durable traversals and cleanup. Global Jest
+defaults, production deadlines, model investigations, qualification latency and
+all coverage floors remain unchanged. This adds no case identity or risk control:
+the62 semantic floor,407 added controls and82-case adapter file remain intact.
+The observation-only recorder and every mutation/cancellation fence remain in
+force. A local pass does not establish a native pass: retain the failed native
+original, local pre/post observations and current-source native CI/review before
+source acceptance. This adjustment does not qualify a model or install a publisher.
+
+Traceability: IR977-R06/R09/R10 -> C58 ordinary-batch parity -> actual shared
+delivery and durable v1 journal -> source-bound native-I/O evidence and unchanged
+callback/data identities. No product UI or operator configuration changes.
+
+### Shell builtin state and effective environment
+
+IR977-R03/C27/C30/C49 MUST bind a callee to its effective interpreter input,
+not a YAML value that an earlier command can replace. The preceding source
+accepted `printf -v TARGET ...` and the assignment conversion `%n` while checking
+the later Node file against the original TARGET. Owned local Bash/Node programs
+confirm both omitted-file selections and the safe `%%n` distinction. The reader
+never executes inspected programs to establish this fact.
+
+The finite shell profile MUST accept only output-only printf forms: fixed
+literal/source-bound formats, optional `--`, supported ordinary conversions,
+width/precision/length modifiers, escaped `%%`, and `%(datefmt)T`. Assignment
+options and `%n` stay unresolved, including a format supplied by a bound input.
+The inner strftime `%n` is a newline, not variable assignment. A runtime Action
+directory is permitted as data under a fixed `%s` format; its unknown physical
+bytes MUST NOT become format authority. Prefer `printf '%s\n' "$VALUE"`.
+Malformed and unmodeled formats stay unresolved rather than being executed.
+
+`test`/`[` supports empty/single-argument forms, one negation, pure unary
+file/string predicates, file/string comparisons, and numeric comparisons with
+literal integer operands. Variable/nameref introspection and unmodeled compound
+forms require a separately reviewed profile; use the supported shell `&&`/`||`
+control operators for composition. This checks complete reachable source,
+without claiming to predict a filesystem predicate's runtime result.
+
+Shell-managed inputs such as `_`, RANDOM and UID MUST NOT gain authority from a
+same-named YAML claim. Their handling varies across interpreter versions: the
+owned Mac Bash3 observation changes `_` and RANDOM but retains the supplied UID.
+Do not report that UID was overridden in that observation. Reads remain unresolved
+without an effective runtime witness. A shell child cannot export an assumed
+original value as a bound Node input; direct Node inputs retain their own rules.
+Ordinary custom names and explicitly supplied GITHUB_TOKEN remain supported;
+symbolic credential-consumption restrictions remain unchanged. Provider/runtime
+channels use the same read fence in Shell and Node. An enabled or unresolved
+`ACTIONS_ALLOW_UNSECURE_COMMANDS` stays blocked in both; explicit false preserves
+ordinary operation. The installed runner and production settings are unchanged.
+
+The64 added complete-reader risk controls raise407 to471; the62 semantic floor
+and every coverage threshold remain unchanged. The first33 frozen controls
+retain13PASS/20FAIL before the correction and33PASS after; they include one
+pre-existing over-refusal of a genuine Action directory as output data. The
+expanded identical64-assertion pair retains31PASS/33FAIL to64PASS. A first
+corrected attempt retained32PASS/1FAIL before correcting that directory-only
+origin, without changing assertions. Preserve all originals and the separate
+native evidence. These controls cover19 unsafe state/runtime forms and14 safe
+forms initially,25 formatting/test/context boundaries, three shell-child Node
+bindings, one direct Node distinction and two Node legacy-output settings.
+
+User outcome remains the existing unresolved-inventory blocked view, with no
+installation capability; there is no new option, locale, provider write or
+workflow. Update provisioning and catalog evidence with source/tests, validate
+the actual package and obtain final-source native CI/review before acceptance.
+The three observations from the completed2eb review remain separately pending;
+this correction does not discharge their requirements, actual producer support,
+human review, installation, qualification or the six real platform observations.
+
+Primary contracts: [Bash builtin formats](https://www.gnu.org/software/bash/manual/bash.html#Bash-Builtins)
+and [interpreter-managed variables](https://www.gnu.org/software/bash/manual/html_node/Bash-Variables.html).
+
+### Final2eb review corrections
+
+The completed2eb native review covered15/15 partitions with complete context.
+Its three observations require distinct causal adjudication, source validation
+and final-head acceptance; a successful review job does not mean no findings.
+
+**Exact source identity (IR977-R02/R03/C08/C25):** canonical workflow paths MUST
+retain exact Git spelling and strict ordering. Case-distinct paths remain
+distinct; exact duplicates, reordered arrays and changed observed spellings
+remain invalid. Exact source collection and checkout execution are separate
+facts. The Git reader's existing protected installation lookup MUST retain its
+case-alias refusal. The exact source lookup may collect both immutable workflow
+files; Action metadata, Node programs and called scripts MUST still satisfy the
+checkout spelling fence before execution can qualify. GitHub-provided inline
+workflow bodies do not acquire checkout authority by sharing those bytes.
+Seven controls cover four pure ordering/binding cases, one actual complete Git
+reader and two ambiguous checkout refusals. Preserve the initial five-control
+2PASS/3FAIL result, intermediate4PASS/1FAIL, subsequent5PASS, and the two
+checkout controls that rejected the overly broad source-only implementation
+(0PASS/2FAIL) before the effective execution fence made both pass.
+
+**Page-guard evidence (IR977-R02/C50):** the three existing overfull-page cases
+MUST use distinct otherwise-valid identities, complete publication history and
+terminal continuation. Repeating invalid/duplicate records does not isolate the
+page bound. Preserve the mutation that removes only the three per-page guards:
+old fixtures still3PASS, corrected fixtures3FAIL, restored production3PASS.
+Three additional full100-record controls MUST remain valid for commit/activity/
+review collections under both variants. Reviews use an empty second page rather
+than repeat an overfull page indefinitely. No provider limit or product behavior
+changes; this corrects evidence and adds three risk controls, not new semantic
+case identities.
+
+The activity control uses 99 distinct connected pushes followed by the matching
+branch creation. A contradictory second transition is rejected before review;
+repeating one head transition cannot establish a complete branch history.
+
+**Effective interpreter (IR977-R03/C27/C30):** every admitted run step MUST
+explicitly select supported `bash` or `sh`. Runner labels alone, missing shells,
+unsupported default/custom templates and unbound selectors do not bind POSIX
+semantics; existing defaults/matrix/container restrictions remain. A declared
+interpreter does not prove it is installed or establish a native observation.
+The exact reported Secret example already fails the earlier runtime override
+fence; do not claim its acceptance or a reproduced Windows disclosure. A
+separately frozen escaped-literal variant demonstrates the source-reader gap,
+with platform behavior inferred from the primary interpreter documentation.
+There is no local PowerShell/Windows runtime observation in this evidence.
+Eleven controls retain6PASS/5FAIL before the guard and11PASS after, preserving
+the original rejected report, supported explicit interpreters and unsupported
+selectors. The initial10-case draft retained an invalid positive fixture and
+its9PASS/1FAIL result; keep it separately from the corrected pair.
+
+Owned POSIX metadata fixtures MUST now declare their interpreter. The common
+factory adds that declaration without changing run bodies, and raw controls opt
+out explicitly. Reusable-workflow Git objects, units and content fingerprints
+MUST all use the same resulting bytes; retain the initial seven mismatches as
+fixture failures and do not weaken binding assertions to hide them.
+
+The85 controls added after the preceding407 yield492 risk controls:64 builtin/
+effective-input controls, seven exact-source/checkout controls, three legal-page
+controls and11 interpreter controls. The62 semantic floor and all coverage
+budgets remain unchanged. User-visible output remains the existing unresolved
+inventory view, with guidance to declare a supported interpreter or obtain a
+reviewed runtime profile. No option, locale or installation authority is added.
+Actual producer/runtime support, migration preserving regression coverage,
+independent human review and exact authorized installation remain required.
+
+Primary contracts: [GitHub interpreter selection](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell)
+and [PowerShell quoting](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules).
+
+### Interpreter invocation and file operands
+
+IR977-R03/C27/C29 MUST bind the actual file operand selected by the supported
+interpreter. A word that the interpreter consumes as an option or subcommand
+cannot be accredited by a same-named reviewed Git file. This includes option
+forms supported by Bash/sh and Node's documented inspector invocation. The
+closed profile does not model those modes; they remain unresolved without
+executing any program. Do not treat quoting alone as an option terminator.
+
+The check MUST retain word origin. A genuine quoted Action directory or explicit
+relative file prefix disambiguates a legitimate filename, including names that
+resemble options or subcommands. Classify the operand for its actual interpreter:
+an ordinary plus-prefixed Node filename remains a file. Do not add a blanket
+filename ban or require a workspace for an independently bound Action file.
+
+Thirteen additional complete-reader controls retain 7 PASS / 6 FAIL before the
+correction and 13 PASS after, with identical assertions. Four unsafe admissions
+and two pre-existing over-refusals are covered. Five separate owned constant
+program observations establish local operand selection and preserve legitimate
+file forms. Node inspector mode is supported by primary documentation; no
+debugger session or remote attachment was executed. These observations do not
+execute the collected real producers or count toward the six platform cases.
+
+The cumulative risk-control budget becomes 505 (492 + 13); the 62 semantic
+identities and every existing coverage floor remain unchanged. For the current
+source-b0 adjudication, retain its full native review before publishing the
+combined correction. Retain all original negatives and require the final
+committed-source, package, native CI and full review gates before merge. Existing source gates on the preceding revision
+cannot discharge this newly confirmed omission. The blocked inventory view,
+configuration, locales, qualification and installation boundaries are unchanged.
+
+Traceability: file-operand selection -> IR977-R03/C27/C29 -> complete source/Git
+reader and owned local observations -> provisioning guidance. Primary contracts:
+[Bash invocation](https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html)
+and [Node24 command-line modes](https://nodejs.org/download/release/v24.20.0/docs/api/cli.html).
+
+
+### Native utility capability binding
+
+IR977-R03/C27/C29 MUST close capabilities exposed by a permitted built-in, not
+infer closure from its module name. The supported Node crypto subset consists
+of hash/HMAC, random data, timing comparison, digest/cipher/curve names, FIPS
+status, password/key derivation, prime operations and secret-key construction.
+This is a fixed source profile, not configurable installation approval. Other
+crypto exports, including native engine loading and opaque namespace escape,
+remain unresolved until separately modeled; arbitrary crypto programs are not
+accredited by this increment.
+
+The parser MUST resolve actual lexical bindings for CommonJS require and ESM
+imports, including named/default/namespace imports, static named reexports,
+awaited imports, literal member selection, simple namespace aliases and safe
+object destructuring. Every namespace alias must terminate only in a supported
+export selection. Enumeration, rest capture, export of the whole namespace,
+assignment replacement and deferred opaque consumption remain unresolved.
+Literal strings, locally shadowed objects and legitimate supported utility
+functions MUST remain admitted. No property-name blacklist may substitute for
+binding the imported capability. Existing reflective and constructor fences
+remain in force, and the parser never executes reviewed programs.
+
+The complete-reader gate precedes independent decisions:
+
+```mermaid
+flowchart LR
+  A[Committed program] --> B[Resolve imported capability and lexical aliases]
+  B --> C{Every namespace use is supported?}
+  C -->|Yes| D[Continue source bindings and independent review]
+  C -->|No| E[Inventory remains unresolved]
+```
+
+Text equivalent: inspect exact committed program bytes, resolve the utility
+import and every alias, then continue only when all uses select modeled exports.
+An unresolved use reaches the existing blocked inventory view before independent
+reviews are requested. No new UI state, setting or locale is introduced.
+
+The risk-derived increment contains 50 complete-reader controls: 24 refusals
+cover loading, import forms, namespace escape/aliasing and replacement; 26
+positive controls preserve legitimate utilities and equivalent syntax,
+lexical shadowing and inert text. Preserve the identical 50-case before/after
+assertions on the published source and correction, plus the initial 42-case
+intermediate results; do not discard failed implementations or change an
+assertion to obtain admission. This raises the cumulative risk budget to 555
+(505 + 50), with the 62 semantic identities and every coverage floor unchanged.
+Provisioning guidance, catalog evidence, actual packaged route controls and final
+native validation must match the correction before merge.
+
+A separate owned local observation used an absent private test library and
+received the native loader error. No external library or reviewed producer was
+loaded or executed. The ability to select a shared library is supported by the
+[Node24 crypto contract](https://nodejs.org/download/release/v24.20.0/docs/api/crypto.html#cryptosetengineengine-flags).
+This does not establish real producer support, runtime/dependency closure,
+Windows/Linux desktop observations, successful installation or qualification.
+Those existing acceptance obligations and the disabled production setting remain.
+
+
+### Source-b0 native review closure
+
+The complete current review covers all 16 source-bound partitions and retains
+three additional findings. IR977-R03/C29 MUST reject every unmodeled dynamic
+`runs-on` selector rather than infer an execution domain from unchanged workflow
+bytes. Literal labels, label arrays and the closed group/labels object remain
+source-bound. No expressions or unknown object fields acquire authority from an
+input declaration alone. Literal labels identify requested placement, not actual
+availability, installed interpreters, privileges or a trusted runner attestation.
+An absent selector in a source-only fixture supplies no runtime evidence; valid
+reusable-workflow callers may omit it. Actual producer/runtime acceptance remains
+separate and MUST still establish the concrete runner domain.
+
+Sixteen complete-reader controls cover seven literal/source-only positives and
+nine dynamic/malformed refusals. Retain the initial 9PASS/7FAIL result: two
+Variable-based fixtures lacked authenticated metadata and were rejected before
+the selector check. Replace only their selectors with input-based expressions to
+isolate this omission; the corrected identical pair is 7PASS/9FAIL before and
+16PASS after. Do not claim that the initial Variable fixtures demonstrated the
+new guard. Primary syntax: [GitHub runner selection](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idruns-on).
+
+IR977-R02/C06 MUST isolate each of the four independent collection caps using
+otherwise-valid, unique records. Each one-over-limit canonical document MUST
+fit within the unchanged 1MiB byte limit, and its exact-cap counterpart MUST
+parse successfully. Preserve the old C06 test passing with all four collection
+caps removed, the four corrected controls failing under that same mutation and
+all four passing after byte-exact restoration. This changes evidence, not
+resource limits or parser behavior; four controls are added to the risk budget.
+
+IR977-R02/C58 shared file delivery MUST preserve verified historical branch/PR
+effects independently of the reason a later read stops. The semantic observation
+port has three closed reasons: cancelled, drift and provider. Only a positively
+observed snapshot mismatch is drift. A failed provider read must retain the
+confirmed effect and report provider failure. Cancellation remains dominant when
+observed by the adapter. The common coordinator validates the effect and reason,
+retains them before stopping and never starts the next phase on that receipt.
+
+Ordinary batch setup keeps its existing provider/partial recovery route;
+transient read failure must not become terminal blocked drift. Completed
+publisher recovery keeps its exact durable receipt and reports the existing
+delivery failure, without rewriting the receipt or inventing a new effect.
+Ten added controls span actual shared delivery (four), actual batch/journal
+recovery (two), semantic coordinator retention (two) and completed publisher
+recovery (two). Keep the original eight failed provider assertions and both
+cancellation controls, then require all ten to pass. Existing drift, ownership,
+unknown-result, cancellation and no-replay controls remain mandatory. Controlled
+provider effects are test observations, not an installation or pilot write.
+
+The cumulative risk budget is 585 (555 + 16 + 4 + 10), retaining the 62 semantic
+identities and all coverage floors. Existing blocked/partial/provider UX and four
+locales are reused. The only contract extension is the typed historical-effect
+stop reason; no serialized journal schema, configuration, retry limit, permission
+or installation scope changes. Update provisioning/recovery guidance and catalog
+evidence together, then require final-source hooks, package, CI and full review.
+
+
+### Native startup configuration dependencies
+
+IR977-R03/C27/C28 MUST account for native dependencies selected before a Node
+entrypoint runs. A declared environment key can be consumed by runtime startup
+even if JavaScript never reads it. The finite Node profile therefore leaves
+OPENSSL_CONF, OPENSSL_CONF_INCLUDE, OPENSSL_MODULES and OPENSSL_ENGINES unresolved,
+including effective aliases under case-insensitive environments. These fixed
+configuration/include/module/engine selectors may introduce source or native
+library dependencies outside the reviewed closure. This is a fixed internal
+source profile, not an option or a change to runner privileges.
+
+Apply this fence at the actual Node boundary, including Node actions and Node
+children of supported shell steps. Preserve pure POSIX-only steps that merely
+carry these literal values; they do not start Node. Ordinary modeled hashing,
+inert strings, INPUT_ projections, distinct suffixes/custom names and unrelated
+command-only configuration names MUST remain eligible. Do not blacklist every
+OPENSSL-prefixed value or infer native use from text alone. Actual producer
+runtime closure and approved system-runtime assumptions remain separate.
+
+A complete source-reader probe on source693 admits the unbound startup selector.
+A separate owned local Node24 observation keeps ordinary and empty-file hash
+results identical, while an owned engine configuration referencing an absent
+library fails at startup with a native loader error. No untrusted library or
+collected real producer was executed. An alternative owned provider configuration
+aborted; its complete output is retained without claiming its unproved cause or
+using it as positive engine evidence. There is no native Windows observation.
+The other three selector paths are grounded in the primary OpenSSL contract,
+not claimed as separately executed native witnesses.
+
+Twenty-two identical complete-reader controls yield 12 PASS / 10 FAIL on source693
+and 22 PASS after correction. Ten refusals cover direct Node configuration,
+case aliases and inherited Node-child paths; twelve controls preserve supported
+Node uses, distinct names and POSIX-only literal data. Retain the original
+12-case 8PASS/4FAIL ->12PASS pair and its single-key intermediate implementation,
+then the expanded 22-case pair; no assertion is weakened. This increases the
+cumulative risk budget to 607 (585 + 22), preserving the 62 semantic identities
+and every coverage floor.
+
+User-visible behavior remains the existing unresolved inventory view; no locale,
+setting, journal schema, retry bound, activation or installation authority changes.
+Update provisioning guidance and catalog evidence and require final committed
+source, actual package, native CI and complete review before merge. All earlier
+source693 results remain historical evidence for that revision only. Preserve its
+entire current native review before publishing the combined next correction.
+
+Primary contracts: [Node24 startup configuration](https://nodejs.org/download/release/v24.20.0/docs/api/cli.html#openssl_conffile)
+and [OpenSSL configuration and loader paths](https://docs.openssl.org/3.0/man7/openssl-env/).
+
+
+### Closed continuation and timeout controls
+
+IR977-R03/C30 MUST bind dependencies of every supported job/step execution
+control, including if, continue-on-error and timeout-minutes. A symbolic
+credential may be carried without revealing its value, but cannot select whether
+a failing validation is ignored or an execution is cut off. Bare runtime inputs
+without an effective caller witness remain unresolved. Reuse the same pure
+finite dependency parser; do not evaluate expressions, fetch secrets, invent a
+caller value or treat a source hash of the literal reference as its value.
+Supported literal and closed environment/GitHub-repository controls MUST remain
+eligible. Existing source-bound Variable and reusable-caller evidence still
+applies; no provider coercion or numeric limit is relaxed by this increment.
+
+The complete source693 review (17/17 parts, 1/1 frame) supplies one valid new
+finding: step continuation was not inspected. Complete-reader controls isolate
+that omission and the same dependency class at job continuation and job/step
+timeouts. The runtime-input job cases declare actual workflow_dispatch inputs;
+there is no secret-context-at-job claim where the provider disallows it.
+Environment-bridged symbolic secrets are exercised in valid step contexts.
+
+The source profile models serial step execution. The provider now documents
+background steps, with failure and post-cleanup effects deferred to waits. An
+active background step cannot inherit serial source/workspace/post reasoning and
+MUST remain unresolved; explicit literal background:false retains serial behavior.
+Existing parallel/wait-only forms already fail the required uses/run structure;
+this increment does not add a new execution mode or claim a native GitHub run.
+
+Twenty complete-reader controls cover existing if behavior, job/step continuation
+and timeout dependencies, and active/neutral background modes. The identical pair
+retains 13PASS/7FAIL on source693 and20PASS after correction; the old secret-if
+refusal is a preserved control, not a newly found unsafe admission. Primary
+provider contracts establish the field semantics/context support; fixture
+observations prove actual reader admission and refusal, not execution of a real
+workflow. These are twenty additional risk controls: cumulative627 (607 + 20),
+with62 semantic identities and every coverage floor unchanged.
+
+Combined with the22 native-startup cases, preserve exactly42 current correction
+assertions against the published source and final correction. Retain all negative
+and intermediate results, the full source693 native original, and its one valid
+review thread. Require final-source local/package/native validation before merge. Tie the public
+reply and thread resolution to the published correction and executed causal
+controls. Reuse the existing unresolved view, locales, configuration,
+journal and installer scope; no release, installation or qualification is added.
+
+Primary contracts: [GitHub execution controls](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepscontinue-on-error)
+and [context availability](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability).
+
+
+### Canonical review document and fingerprint bytes
+
+IR977-R01/C04 uses one fixed publisher JSON profile. This precisely defines the
+existing byte format; it does not change document schema 1, proposal schema 2,
+limits or previously canonical bytes. The original Action-selected companion and
+all historical case ledgers remain unchanged. This owning contract and the
+current provisioning guidance provide the normative precision for its general
+canonical-serialization requirement.
+
+- Encode valid Unicode scalar values as UTF-8 without a BOM. Reject invalid UTF-8
+  before parsing and reject unpaired UTF-16 surrogates; never repair either.
+  Preserve case, composed/decomposed spellings and every scalar value without
+  Unicode normalization.
+  Semantic inventory text rejects control characters but preserves valid format
+  scalars. Exact Git workflow paths admit the U+200C/U+200D joiners while
+  excluding other format scalars that could obscure displayed path identity.
+  The destination branch validator retains its separate format-character guard.
+- String quoting follows the JSON string rules of
+  [ECMA-262, edition 16](https://262.ecma-international.org/16.0/#sec-json.stringify):
+  quote and reverse-solidus are escaped; the five short control escapes are
+  used; remaining U+0000–U+001F use lowercase four-digit hexadecimal escapes.
+  Other scalar values, including U+2028/U+2029 and solidus, remain literal UTF-8.
+- Numbers are safe integers only, from -9007199254740991 through 9007199254740991.
+  Render decimal digits without an exponent, fractional suffix or leading zero;
+  negative zero renders as 0. The schema separately narrows IDs and step values.
+  Incoming alternative numeric/string escapes still fail exact reserialization
+  when they differ from the required raw document bytes.
+- Closed document member names are non-index ASCII schema names, sorted by their
+  unsigned UTF-16 code units (therefore ASCII order). The generic fingerprint
+  routine also follows ECMAScript property enumeration: canonical decimal index
+  names 0 through 4294967294 appear first in numeric order; all remaining names
+  follow unsigned UTF-16 lexicographic order. A leading-zero spelling and
+  4294967295 are not index names. No locale or Unicode-code-point comparator is
+  used. Prefixes sort before longer strings with the same prefix.
+- Arrays preserve their supplied order in the formatter. The document validator
+  separately requires strict unique order: workflows by path, units and inputs
+  by id, each entryUnits list by id, and edges lexicographically by the
+  (from,to,role) string tuple. Each string comparison uses unsigned UTF-16 code
+  units. The existing NUL-separated edge key has the same ordering because NUL
+  is forbidden in those components. Workflow-set fingerprints sort file paths
+  with that same comparator before formatting their fixed file records.
+- Use two ASCII spaces per nesting level, one space after each member colon,
+  comma/newline separators, no final comma, and compact empty objects/arrays.
+  Nonempty objects and arrays put each member/element on its own indented line.
+  Line endings are LF only and exactly one LF follows the final top-level value.
+  There is no other leading/trailing whitespace. Hash those exact UTF-8 bytes
+  with SHA-256. Duplicate/unknown members and noncanonical source bytes reject.
+
+Eight frozen vectors produced by an independent retained Python reference bind
+literal UTF-8, required escapes, safe integers/negative zero, UTF-16 member order,
+index-key boundaries, normalization preservation and supplied array order to
+exact output bytes and SHA-256. Four structural document cases distinguish the
+correct UTF-16 path/edge order from code-point order. They do not claim executable
+closure or a real inventory review. This custom indented/trailing-LF profile is
+not RFC8785 serialization.
+
+### Explicit personal inventory-review attestation
+
+IR977-R02/C11 requires an authenticated, purpose-bound personal-review
+attestation. GitHub permits automation accounts in its User account class;
+[account type alone cannot establish human deliberation](https://docs.github.com/en/get-started/learning-about-github/types-of-github-accounts).
+The reader authenticates the current account, permission, review authorship and
+source bindings. A genuine independent human maintainer remains responsible for
+personally reviewing and truthfully attesting the actual code and context; the
+API and a successful fixture cannot prove that physical event. Preparers and
+agents may prepare evidence or a template, but MUST NOT manufacture that decisive
+attestation. A known service/automation identity or uncertain real human review
+cannot satisfy the operational requirement through a technical success label.
+This is an explicit trusted-maintainer attestation boundary, not a new personhood
+verification service or an inference from User type.
+
+The unreleased review-statement protocol advances to v2. Require exactly one
+closed flat JSON object between copilot:publisher-inventory-review:v2 and its
+matching closing HTML-comment marker. Its eight fields are kind, decision,
+documentSha256, destinationRepositoryId, destinationHead,
+publisherContractSha256, reviewerActorId and reviewerAttestation. Existing six
+binding fields retain their exact meanings. reviewerActorId MUST equal the
+immutable authenticated author ID of that actual review; reviewerAttestation
+MUST equal independent-human-personal-review. That value asserts personal human
+review as an independent maintainer, not a service or automated review. Missing,
+unknown, service-account, copied-other-actor and old v1 statements grant no
+approval. Do not infer a human merely because an account supplies a matching
+string: its truth is the trusted attester's operating responsibility, just as
+its compatibility judgment is. If genuine human review is unknown, obtain it.
+
+All existing complete-history/current-head and current write/admin checks,
+preparer/author/Bot exclusions, latest-decision ordering, changes-requested stops
+and generic-comment rules remain. The canonical digest of each matching personal
+statement (or null when absent) enters decisionsSha256, so purpose/attestation
+changes invalidate exact operation approval even if review ID/state are unchanged.
+No proposal or journal may supply those authenticated facts. Fresh review remains
+mandatory before every effect; old readable journals retain known-versus-durable
+facts and existing recovery stops. Document schema 1 and proposal schema 2 are
+unchanged; an old v1 review requires a new genuine personal v2 attestation.
+
+| Current observation | Result | Primary next action |
+|---|---|---|
+| User type/permission with generic or v1 approval | Review required | Obtain a genuine independent personal v2 review. |
+| A personal statement copied under a different author ID | Review required | The actual independent reviewer must attest under their own identity. |
+| Complete source and current valid independent personal attestation | Review fact available | Inspect the exact preview and obtain separate installation authorization. |
+| Latest decision/permission/source revoked or changed | Stop with retained effects | Refresh review and exact approval before continuing. |
+
+The source73c attestation step reuses the user flow, four locales, English
+fallback and primary review action without adding a setting, permission, retry
+bound, journal schema or installer file scope. The current authority amendment
+below separately adds its fixed maintainer-owned human-reviewer policy. Real independent review and installation remain #977 work;
+none is established by controlled provider DTOs.
+
+### Source73c correction evidence and risk-control chronology
+
+IR977-R03/C29 MUST recognize the actions/checkout repository coordinate with the
+same case-insensitive matching as source-reference binding. Preserve the exact
+lowercase immutable SHA grammar; do not fold refs, paths or source bytes. Twelve
+complete-reader controls cover case variants, initial/replacement workspace
+binding, stale roots, deferred posts, unrelated paths and unpinned refusal. The
+same twelve assertions retain 4 PASS / 8 FAIL on published source73c and 12 PASS after
+the coordinate correction, before the separate attestation-fixture migration.
+
+The existing C30 composite-child INPUT control must reach its Node child. Its
+quoted Action path and program:1 edge replace two independently masking fixture
+errors. Under the same deliberately wrong composite-input projection, the old
+test passes, quoting alone still passes, and the corrected test fails; restored
+production with the corrected test passes. Retain all four results and the
+intermediate fixture. This refines an existing control and adds no semantic ID
+or risk-control count. The existing C22 two-reviewer positive must likewise use
+each reviewer's own bound personal statement, retaining the two-approval oracle.
+
+Eight pure personal-attestation controls retain 6 PASS / 2 FAIL on the original
+policy and 8 PASS after correction. Their actual tested argument tuples remain
+byte-identical across default-fixture protocol migration. Four complete-reader
+controls retain 2 PASS / 2 FAIL on published production and 4 PASS after correction,
+reaching both authenticated review and matching permission reads. Retain the
+initial permission-identity fixture error (0 PASS / 4 FAIL then 1 PASS / 3 FAIL); it is not
+purpose-predicate evidence. Correct its DTO identity without relaxing the guard.
+The twelve canonical conformance controls above exercise the already deterministic
+encoder and ordering, rather than inventing a production serialization failure.
+
+The numeric budget adds 36 authored risk-control rows: 12 checkout-coordinate,
+12 personal-attestation (8 pure plus 4 actual-reader) and 12 canonical conformance
+(8 external-language vectors plus 4 structural ordering). They carry the existing
+semantic IDs and do not create 36 additional semantic cases. Retain the 62 semantic
+floor and every earlier row; C22/C30 fixture corrections are not counted again.
+The following ledger makes historical subtotals explicit; the 64-control subtotal
+within the 85 stage is included there, not added a second time.
+
+| Stage | Added risk controls | Cumulative |
+|---|---:|---:|
+| Initial Node, preparation and authority controls | 145 | 145 |
+| Complete execution context | 14 | 159 |
+| Input and serialization boundaries | 101 | 260 |
+| Repository-shared Variables | 12 | 272 |
+| Module resolution and cancellation defaults | 23 | 295 |
+| Source710 reader corrections | 54 | 349 |
+| ae3 shell selection | 44 | 393 |
+| Action-path provenance | 14 | 407 |
+| Later builtin/context/output/legacy/collection controls | 85 | 492 |
+| Interpreter file operands | 13 | 505 |
+| Finite crypto capabilities | 50 | 555 |
+| Literal runner selectors | 16 | 571 |
+| Valid collection-cap fixtures | 4 | 575 |
+| Provider stops and retained effects | 10 | 585 |
+| Native startup dependencies | 22 | 607 |
+| Workflow continuation/timeout modes | 20 | 627 |
+| Checkout-coordinate case handling | 12 | 639 |
+| Personal review attestations | 12 | 651 |
+| Canonical conformance | 12 | 663 |
+
+All stronger pure 100%, adapter/Git/coordinator and global coverage floors remain.
+Update current provisioning, architecture, troubleshooting and catalog evidence,
+then require final-source tests, actual package, registered controls and complete
+native review before source merge. Preserve the immutable Action companion,
+all prior negative/intermediate results and source identities. This source work
+performs no real producer execution, operational human review, installation,
+qualification, activation or evaluated-pilot write.
+
+
+### Current inventory authority amendment and portable source resolution
+
+The current normative authority contract is
+[publisher inventory authority v2](./publisher-inventory-review-authority-v2.md).
+For human eligibility and review-statement interpretation, it supersedes the
+original Action-selected companion's historical v1/six-field paragraph. Preserve
+that immutable baseline and all other requirements, original C01-C62 identities,
+source closure, permissions, freshness and installation gates. Production already
+rejects v1; this amendment removes the documentation ambiguity and adds an
+independent eligibility root rather than another self-assertion.
+
+IR977-R02/C63 requires the fixed canonical regular 100644 Git file
+.copilot/bugbot-publisher-human-reviewers.json from the selected independently
+controlled destination default revision. The exact closed schema, 100,000-byte
+and 1,000-ID bounds, maintenance ownership and canonical example are specified
+in the amendment. A responsible maintainer must independently classify known
+personal actor IDs; an inventory author, proposal or review body cannot enroll
+itself. Missing, malformed or unverifiable policy grants no authority. No new
+GitHub permission, configurable policy path, installer-managed file, bypass or
+personhood-service claim is introduced. Actual policy curation and genuine
+personal review are operational prerequisites, not inferred from controlled tests.
+
+The adapter authenticates the policy's immutable Git origin. Pure policy requires
+membership together with all existing User type, current write/admin permission,
+author/preparer exclusions and personal eight-field v2 purpose rules. Qualified
+vetoes use the same human eligibility boundary. Repository ID, default commit,
+policy bytes/digest and normalized document enter decisionsSha256; a changed
+policy invalidates exact approval. Before every effect, current authority must
+still pass. Retain previously known resources and older readable journals.
+
+| Case | Area | Requirements | Assertion |
+|---|---|---|---|
+| publisher-inventory-C63 | Independent human authority | IR977-R02, IR977-R06 | Only an independently listed current personal reviewer can approve or veto; policy origin, format and changes are authenticated and exact approval binds the policy. |
+
+IR977-R03/C29 resolves both exact and case-folded checkout prefixes, allowing
+execution only when both select the same immutable repository/commit/relative
+path. Case variants selecting stale or replaced bytes remain unresolved; no
+runner label asserts a physical OS. C27 requires checkout-safe spelling for
+JSON imports, including pre/post dependencies, just as for executable imports.
+Fourteen checkout and twelve JSON controls retain 12 PASS / 14 FAIL against
+published a37 and 26 PASS after correction, with unchanged frozen assertions.
+These controlled source observations do not substitute for real Windows gates.
+
+| Added stage after the preserved 663 subtotal | Risk rows | Cumulative |
+|---|---:|---:|
+| Exact and case-folded checkout resolution | 14 | 677 |
+| JSON imported-data spelling and pre/post closure | 12 | 689 |
+| Closed human-policy format and bounds | 21 | 710 |
+| Authenticated human-policy fact shapes | 6 | 716 |
+| Pure eligibility, veto and freshness | 9 | 725 |
+| Complete-reader human-policy origin and identity | 13 | 738 |
+
+The semantic floor becomes 63. Preserve all prior risk rows and coverage floors;
+parameter rows do not each create a semantic ID. Eight frozen pure authority
+controls retain 1 PASS / 7 FAIL before the correction and 8 PASS after; four
+complete-reader controls retain 1 PASS / 3 FAIL and 4 PASS, reaching matching
+reviewer and permission reads for the service-account cases. Additional closed
+format, source and identity negatives cover the remaining risks. All are
+controlled DTO/Git observations, not an actual personal approval or installation.
+
+The native a37 SDK run's original 5-second recovery-test timeout remains retained
+and its exact failing syscall is unknown. Three existing recovery assertions now
+start from byte-equivalent actual persisted fixtures, separating recovery from
+unrelated preparation flushes without increasing a timeout. Their three paired
+oracles detect an injected preparation failure only in the old fixture. Two new
+real-file manual-barrier controls prove creation/replacement wait for durable
+flush and detect a deliberately unawaited-flush mutation. These are separate SDK
+maintenance cases, excluded from the inventory budget. Production journal bytes
+and recovery assertions remain unchanged.
+
+Require all final-source local, package and native CI/Commit/full Review gates;
+retain all negative and intermediate originals. Source a37 is not merge eligible.
+Publish only safe counts, identities and limitations. Source completion does not
+curate an actual policy, perform real human review, install a publisher, qualify
+Bugbot, activate production or write to evaluated pilots.
+
+
+### Variables dependencies follow effective execution metadata
+
+IR977-R03/C30 MUST require the complete Variables witness only when a supported
+execution dependency uses the root `vars` context. Parse metadata first and follow
+the effective workflow/reusable/composite/Node execution path, including env/with,
+non-overridden Action defaults, conditions, continuation/timeout controls, Node
+pre/post controls and workflow/job concurrency interpolation. Do not evaluate an
+expression or execute an inventoried program to discover this dependency.
+Comments, display names, input/file names, literal shell text, literal concurrency
+groups and quoted expression literals MUST NOT introduce a Variables permission
+or namespace-record requirement. A supplied Action input overrides its default;
+an unused default MUST NOT create a dependency. An `env.vars` property is not the
+root `vars` context. Existing unsupported execution remains unresolved.
+
+When a real dependency exists, preserve the complete authenticated namespace,
+repository precedence, empty-namespace binding, provenance and fingerprint
+requirements for every inventoried workflow. An unavailable or incomplete read
+MUST still stop before review or effects. Discovering the dependency may restart
+the local structural walk once with the complete witness; it MUST NOT recollect
+source, execute a program, query a model, retry a failed provider call or weaken
+any collection/closure bound. Existing producer serialization policy retains
+its authority over concurrency; dependency discovery does not grant compatibility.
+
+| Added stage after preserved 738 rows | Risk rows | Cumulative |
+|---|---:|---:|
+| Inert names/comments/literals and overridden defaults without Variables access | 15 | 753 |
+| Inert metadata with an available namespace remains independent | 2 | 755 |
+| Real condition, aggregate env, concurrency and pre-condition dependencies: unavailable/complete pairs | 8 | 763 |
+
+The semantic floor remains 63. The 25 frozen complete-reader assertions retain
+8 PASS / 17 FAIL against source d2c and 25 PASS after the causal correction.
+All prior risk rows, original semantic identities and coverage floors remain.
+These are controlled GET-only source checks, not actual producer execution,
+personal review, installation or qualification. Operator instructions live in
+[provisioning](../docs/security-operations/operations/provisioning.mdx).
+
+The existing C49 malformed-interpolation control retains its unresolved/no-review
+assertions and now verifies rejection before Variables reads. Its complete missing-
+selector partner still requires both collections. Preserve the first 26-suite
+result (1,926 PASS / 1 FAIL) exposing the old unnecessary-read expectation; this
+assertion correction creates no new risk row and changes no admission oracle.
+
+
+### Materialized source: LFS and Git attribute boundaries
+
+IR977-R03/C27/C29 MUST NOT authorize a filesystem file merely because its Git
+blob and spelling match. LFS can materialize an object where Git stores a pointer;
+working-tree encoding and other attribute policies can also change prepared bytes.
+The current finite profile MUST reject enabled, dynamic or unrecognized LFS input.
+Omitted LFS remains disabled; literal false and empty/trimmed case-insensitive
+false strings remain supported. Normalize checkout input names using the runner's
+case-insensitive INPUT projection before all existing ref/repository/path/clean/
+sparse guards. Case-colliding names remain unresolved; preserve the original
+source names and values in input fingerprints. No reviewer assertion waives a guard.
+
+For materialized Action metadata, Node/data files and external shell callees,
+check every .gitattributes ancestor in the same immutable source. Exact and folded
+spelling must agree. This finite profile models only comments and ASCII whitespace;
+active policies, symlinks, denied/malformed reads or metadata beyond100,000 bytes
+remain unresolved. Cache the immutable result, including failed observations, and
+include actually read metadata in the unchanged100,000,000-byte aggregate budget.
+Never clip a policy or execute its filters. Unrelated sibling policies do not
+apply. Inline workflow/run bodies remain direct Git source rather than filesystem
+programs. LFS-pointer-like JSON data is unresolved even without an attribute file;
+it is not the materialized object, including when considering remote Action inputs.
+A future materializing profile must authenticate the actual object/transform and
+runtime boundary separately; this amendment adds no fetcher or permissive override.
+
+Two controlled compositions use real local tools with no configured remote.
+Git LFS3.7.1 retains a127-byte Git pointer when disabled and materializes a different
+18-byte cached object when enabled, while the Git blob stays unchanged. A separate
+Git encoding composition retains a15-byte UTF-8 blob, prepares14 different bytes,
+and a real Node JSON parse returns a different value. The sole parser probe is
+owned inert test code; no collected producer program is executed. These observations
+are not an actual actions/checkout run, platform observation, human review or install.
+
+| Added risk area after preserved763 rows | Rows | Cumulative |
+|---|---:|---:|
+| LFS/default/phase/ordering/data boundaries | 14 | 777 |
+| Case-insensitive checkout options and collision rejection | 6 | 783 |
+| Attribute scope, spelling, inert metadata, pointer data and bounds | 15 | 798 |
+
+The semantic floor remains63; preserve every earlier control and negative result.
+The frozen20 checkout controls retain7 PASS/13 FAIL on published ed189 and20 PASS
+after the LFS/name correction. The additional15 controls expose the incomplete
+LFS-only correction (5 PASS/10 FAIL), then all35 pass with materialization fences.
+The first20-case preparation failed TypeScript inference before any assertion ran;
+its original file/log/receipt remain preserved. Only a helper's static optional-key
+type changed before the admitted frozen before/after; runtime rows and assertions
+were unchanged. Separate real-tool compositions are not counted as extra SDK rows.
+All existing stronger coverage, package, native/full-review and operating gates remain.
+
+Primary behavior: [Git attributes](https://git-scm.com/docs/gitattributes),
+[Git LFS pointers](https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md),
+[checkout LFS control](https://github.com/actions/checkout/blob/main/src/git-command-manager.ts),
+[runner input projection](https://github.com/actions/runner/blob/main/src/Runner.Worker/Handlers/Handler.cs).
+
+
+### Native timing fixture correction after source87e6
+
+The original native CI result on87e6 remains negative:971 suites passed,2 failed;
+21,061 tests passed,2 failed and35 historical skips. No workflow is retried to
+turn that result into approval. Its journal observation records an887ms completed
+flush followed by a second flush still pending at4108ms when the unchanged5s
+case expires. The benchmark log does not identify which of its file operations
+was pending; do not attribute that timeout to a particular syscall.
+
+The previous receipt in the two rename/cleanup tests is an input. Create it with
+exactly the bytes and0600 permissions produced by the real schema-v1 store;
+retain the real failing replacement, original error identity, previous receipt
+and temporary-file assertions. Two separate real-file barriers cover creation
+and replacement: neither close nor destination publication may precede the
+actual held flush. Both detect a deliberately unawaited-flush mutation, whose
+production bytes are restored exactly after the controlled check.
+
+```mermaid
+flowchart LR
+  A[Byte-equivalent prior receipt input] --> B[Real failing replacement]
+  B --> C[Original error and retained receipt oracles]
+  D[Actual file with held flush] --> E[No early close or publication]
+  E --> F[Release and await actual flush before completion]
+```
+
+Eight malformed benchmark payloads retain byte-identical serialized inputs,
+reader selection and error oracles as independent file-boundary cases. No case,
+threshold or default deadline is removed or raised. The test-only observer
+records methods, durations and pending states for their fixture I/O; it records
+no path, body, credential or environment value and changes no completion or retry.
+
+A controlled real-file composition, distinct from the native measurement, holds
+preparatory/tested flushes for1100/4100ms and each benchmark fixture write for650ms.
+The original two journal bodies and one combined benchmark body cross5s; the two
+corrected journal bodies and eight separate benchmark bodies remain within the
+same deadline. Every original semantic assertion completes, and all pending work
+settles before cleanup. The first decoder's source-text assumption is retained as
+a negative; the existing structured matcher results identify both mutation
+failures without another execution or a changed oracle.
+
+The inventory budget remains798 risk rows/63 semantic cases. The two additional
+batch-store barriers bring the separate journal maintenance count to4; the eight
+existing benchmark inputs add7 reported Jest rows after splitting, not scientific
+cases. The initial relevant regression is5 suites with no failure or omission;
+final normal hooks, package-byte binding and the new source's complete native
+CI/Commit/Review remain required. Existing311 packaged CLI and660 registered
+control results may only be reused when their complete executed bytes and inputs
+are unchanged and this reuse is stated explicitly. A new source/runtime/input
+invalidates that reuse. Keep the immutable Action companion, all prior negative
+results, disabled production and operating/qualification boundaries.
+
+[Safe causal evidence](../quality/bugbot/evidence/issue-1006/native-timing-fixture-correction.json).
+
+
+### Shared inspection work after source d131
+
+The complete source-d131 review finished21/21 parts with two confirmed findings.
+A small acyclic reusable source graph has8 unique units and21 edges but expands
+to3280 metadata invocations. The original complete reader admits that source;
+the preserved test fails because it expected unresolved closure, not because of
+a timeout. The broader frozen reader controls retain2 PASS/6 FAIL on the exact
+original three production files. All six failures are accepted-versus-unresolved
+mismatches, with no runtime error or timeout. The corrected four pure controls
+and eight complete-reader controls pass without changing their inputs.
+
+IR977-R01/R03/R04 and new `publisher-inventory-C64` MUST apply one work envelope
+to each authenticated target inspection. The fixed maxima are2048 source/phase
+visits and100,000,000 UTF-8 bytes inspected across those visits. These are
+independent of the unchanged unique-unit/edge, collection-byte, depth, syntax and
+input limits. Usage starts at zero inside the invocation and is never supplied
+by the proposal or inventory. Repeated calls retain their distinct execution
+contexts and each consumes work; a unit hash cannot memoize a compatibility
+verdict across callers, environment or phase.
+
+The same envelope MUST cover every workflow root, reusable/composite invocation,
+Node entry/import and pre/main/post phase, shell program/callee, optional complete
+Variable-witness rewalk, distinct per-workflow producer-graph reach and serialized
+producer-path analysis. Count actual metadata/program inspection bytes; graph
+reach with no parsing consumes a visit and zero bytes. Already reached graph IDs
+within that root are deduplicated under the existing finite edge bound. A
+separate target inspection receives a fresh envelope. The pure policy owns the
+fixed admissibility decision; the adapter owns measured costs and one invocation
+closure shared through all these paths. Pure policy has no provider/process I/O.
+
+```mermaid
+flowchart LR
+  A[Authenticated finite source] --> B[Consume shared inspection work]
+  B --> C{Within fixed envelope?}
+  C -->|yes| D[Verify this exact execution context]
+  D --> B
+  C -->|no| E[Retain unresolved inventory and stop before review or effects]
+```
+
+Text equivalent: collect the finite authenticated source, charge each context's
+work, verify it while the envelope remains admissible, and retain unresolved
+inventory on exhaustion before review authority or installation effects.
+
+Exhaustion MUST preserve the existing closed `unresolved-closure` outcome. The
+primary operator action remains resolving the named source/profile requirement;
+no new flag, automatic approval, source clipping, account privilege or runner
+change is introduced. It cannot authorize an otherwise unknown producer. The
+existing four-locale pending/blocked/partial presentation and recovery apply;
+this correction does not add a distinct localized failure reason or claim new
+human UX evidence. Source, permissions, personal review and operation freshness
+remain required after a successful bounded walk.
+
+C30's preload control MUST use an otherwise accepted entrypoint and positively
+exercise those same bytes without the runtime override. The owned real interpreter
+oracle is retained. The original test passes with only the relevant protection
+removed, establishing the mask. The corrected test passes with the guard and
+fails when that same guard is removed. Temporary mutations are restored exactly;
+no producer code is executed by source inspection.
+
+| Additional distinct risk controls | Cases | Required result |
+|---|---:|---|
+| Pure work accounting, exact boundaries and independent excess dimensions | 4 | Immutable usage and closed exhaustion |
+| Small acyclic expansion, bounded positive and all-root sharing | 3 | Oversized work unresolved; supported source still reviews |
+| Independent invocation and complete Variable-witness rewalk | 2 | Fresh invocation; no reset within one inspection |
+| Node phases, shell execution and producer analysis | 3 | All share the same work envelope |
+| Actual extracted-package CLI through the complete reader | 1 | Same bounded outcome and zero effects |
+| **Additional floor** | **13** | Existing rows are not counted again |
+
+The cumulative floor is811 authored risk rows (798+13) and64 semantic cases
+(C01–C63 preserved, C64 added). The strengthened C30 remains its original slot;
+mutation executions are differential evidence rather than additional rows. Four
+journal maintenance controls remain separate. Before publication, retain the
+actual package control, full source/package validations, unchanged stronger
+coverage thresholds and new source's complete native gates. Until executed,
+packaged/current-source native acceptance remains pending. The byte-equivalent
+old311 CLI/660 registered results are historical evidence; changed production
+programs require new execution and cannot use the test-only reuse from d131.
+
+Definition of Done includes the13-case floor, full existing regression and
+coverage gates, exact-source package and workflow validation, independent review
+adjudication and normal merge. No detector campaign, platform observation,
+personal inventory review, installation or activation is implied. Keep174
+COMPLETE_NEGATIVE,42 NOT_ADMITTED, verification disabled and pilot writes0.
+The immutable Action companion and all earlier negatives remain unchanged.
+
+| Path | Change |
+|---|---|
+| src/domain/setup_publisher_inventory_review.ts | update |
+| src/application/policies/setup_publisher_inventory_review_policy.ts | update |
+| src/application/policies/__tests__/setup_publisher_inventory_review_policy.test.ts | update |
+| src/infrastructure/setup_publisher_inventory_review_adapter.ts | update |
+| src/infrastructure/__tests__/setup_publisher_inventory_review_adapter.test.ts | update |
+| docs/security-operations/operations/provisioning.mdx | update |
+| specs/organization-configuration-reuse-and-batch-setup.md | update |
+| specs/catalog.json | update |
+| specs/CATALOG.md | update |
+| quality/bugbot/evidence/issue-1006/expanded-source-work-budget.json | create |
+| quality/bugbot/evidence/issue-1006/canonical-history-through-207.md | create |
+
+[Safe causal work evidence](../quality/bugbot/evidence/issue-1006/expanded-source-work-budget.json)
+records stage-specific executed facts and pending gates. The complete canonical
+history through207 is retained byte-for-byte in the named archive; after its
+actual source publication, the live canonical comment may use a concise current
+view with that immutable source link, preserving later updates separately.
+
+
+### Bound status-writer references after source50268 (C65)
+
+IR977-R03/C65 preserves the immutable companion's distinction between source
+binding and semantic review. A non-producer claim cannot hide a status-card
+writer by moving its method into an alias, a destructured binding, a literal
+computed property, a bound/indirect invocation or an imported source unit.
+Inspect the complete already-bound Node entry/import units with the existing
+pinned parser. Parser-normalized property names also cover escaped spelling.
+Known direct calls remain conflicts; a writer reference whose invocation is not
+independently established remains unresolved for a non-producer claim. Neither
+outcome becomes absent through an approval. Declarations of methods and inert
+endpoint-name labels alone are not proof of a writer.
+
+This is a finite conservative reference check, not general static verification of
+arbitrary JavaScript. Existing unsupported computed selectors and reflective or
+opaque source flows remain unresolved. Independent current personal review of
+the exact source/input graph still supplies semantic assurance, and all original
+source, policy, permission, preparation-independence and freshness rules remain.
+A serialized-producer claim still requires the reviewed publisher contract and a
+preserving shared lane across every potential writer job and reusable path.
+For a recognized status-card writer, the reader MUST also bind its source to
+the selected publisher repository ID, immutable commit, exact
+`build/github_action/index.js` path and bundle digest. A foreign direct or
+aliased writer remains incompatible even inside the shared lane. A case-folded
+alternate Action manifest remains unresolved before review because checkout
+could select different code. These are source gates; the independent personal
+review still supplies the semantic producer claim.
+Changing the report's disposition alone cannot repair an actual uncoordinated
+producer; its migration remains separately reviewed.
+
+```mermaid
+flowchart LR
+  S[Bound non-producer source] --> M{Status marker present?}
+  M -->|No| R[Continue existing source and review checks]
+  M -->|Yes| A[Inspect bound Node references]
+  A --> D{Known direct writer call?}
+  D -->|Yes| C[Producer conflict]
+  D -->|No| P{Unresolved writer reference?}
+  P -->|Yes| U[Keep source unresolved]
+  P -->|No| R
+```
+
+Text equivalent: for a proposed non-producer, a known direct status writer stays
+incompatible, an unresolved writer reference stays unknown, and a lack of those
+conflicts does not replace the other source/review requirements. Serialized
+producer claims continue through the existing all-path lane checks.
+
+Keep this analysis in the infrastructure reader, using the existing parser and
+internal authenticated units; pure authority policy and public document/proposal
+schemas do not change. Charge each additional parsed source through the same
+inspection work callback before parsing. The fixed 2,048 visits and 100,000,000
+inspected UTF-8 bytes remain shared across roots, Node/shell phases, Variable
+rewalk and producer analysis. There is no reset, new flag, dependency, permission,
+runner change, source execution or model query.
+
+The cumulative minimum is **829 inventory risk rows and 65 semantic cases**:
+preserve all 811 prior C01-C64 rows and add **17 complete-reader C65 controls plus
+one actual packaged CLI control**. The 17 rows cover member aliases, renamed
+bindings, literal and unsupported computed selectors, bind/call forms, imported
+aliases, reflective selection, escaped spelling, missing/preserving lanes,
+ordinary comments and inert marker/endpoint data. Preserve the four real-file
+journal maintenance controls and the separately recorded transaction-fixture
+lifecycle control; neither those controls nor interpreter/mutation executions
+inflate the inventory risk ledger.
+
+Acceptance requires the frozen original-production negative, all 17 unchanged
+reader controls passing after correction, the unchanged historical/pure suites,
+and the actual package's full **313 controlled CLI invocations**, including C65.
+Run the same new C65 input once against the original packaged programs to expose
+transport/preparation confounding. Bind all tested files/modes and program bytes
+to the final normal commit, retain every preparation/compiler negative, and
+require that source's native CI/Commit/full Review before merge. An owned Node
+fixture-port oracle is separate from the inspector: it proves fixture invocation
+semantics, makes no provider request and proves no actual human review,
+qualification, installation or platform observation.
+
+Current provisioning documents the blocked-source action; catalog evidence is
+in `quality/bugbot/evidence/issue-1006/status-writer-alias-correction.json`.
+The actual target producer profile, protected human policy, genuine independent
+review and native installation remain separate operational prerequisites.
+
+### Constructed status markers and bounded writer bodies (C66)
+
+The native review of source `5a7648c` found that a writer could construct the
+status marker from string fragments. The previous raw-text marker gate then
+skipped writer analysis. Three complete-reader controls on that source admit
+such programs as non-producers. The same source's CI timed out two tests with a
+5-second Jest deadline on shared runners. These are separate implementation and
+test-scheduling defects.
+
+For every reached, source-bound Node entry or import, the infrastructure reader
+MUST inspect writer references and bounded static string values. A direct writer
+with a proven status marker conflicts with a non-producer disposition. An
+indirect writer reference or a writer body whose status cannot be proved stays
+unresolved. A writer whose body is demonstrably an ordinary static string may
+continue through the other source and review checks. Marker text in an inert
+label remains insufficient to establish a writer. Each parsed source uses the
+existing shared work budget. Inspection never executes the repository program.
+
+```mermaid
+flowchart LR
+  S[Bound Node source] --> A[Inspect writer references and static strings]
+  A --> K{Direct status writer?}
+  K -->|Yes| C[Producer conflict]
+  K -->|No| U{Writer or body unresolved?}
+  U -->|Yes| R[Keep inventory unresolved]
+  U -->|No| E[Continue source and review checks]
+```
+
+Text equivalent: inspect the bound source, reject a proven direct status writer,
+keep uncertain writers unresolved, and continue the other checks only when the
+status writer concern is excluded. No new public setting, schema, permission or
+bypass is introduced. Existing inventory observations remain historical. An
+operation requires a fresh preview and personal review of its actual source.
+Operator guidance must explain how to handle an unresolved writer body.
+
+The new minimum is **835 inventory risk rows and 66 semantic cases**. Preserve
+the existing 829 rows, add three constructed-marker forms, one unresolved
+dynamic body, one ordinary direct writer body, and one extracted-package CLI
+case. The three forms cover concatenated literals, escaped Unicode and escaped
+hex spelling. Keep the four real-file journal controls and one transaction
+fixture lifecycle control separate. The unchanged 17 C65 rows and prior package
+controls must still pass. Validate the original-production negative, the new
+reader controls, related complete suites, a current extracted package, the
+full repository hooks, and native CI, Commit and complete Review on the final
+source. Compare the same constructed-marker input against the old package once.
+The two initial CI timeout tests and four later C36 timeouts retain their
+existing assertions, with 30-second deadlines scoped to those six tests rather
+than any production time or work limit. The later native CI run was canceled
+while Ubuntu runners were being updated; its four completed C36 failures each
+reached the prior 5-second Jest deadline. Its separate production dependency
+audit found `cross-spawn@7.0.6` below the newly patched `7.1.1`. The root
+override and frozen lockfile select `7.1.1`; `pnpm audit --prod
+--audit-level=high` and the package checks must pass on the final source.
+
+### Bounded Git collection before source inspection
+
+The source/phase work envelope above begins when authenticated source is available.
+It does not bound Git tree traversal while collecting declared units. A valid
+document can name many deep source paths and exhaust provider requests before
+the source/phase envelope starts. For each target inspection, all Git readers
+MUST share a separate fixed limit of 256 uncached tree GETs and 8,192 aggregate
+entries in their successful tree responses. Charge a read before issuing its
+GET and entries before traversing them. Cache hits do not consume either limit;
+the limits cannot reset for another repository or another phase within the same
+inspection. Exhaustion retains `unresolved-closure` before review or effects,
+including when it occurs during review-only tree comparison or human-policy
+lookup. Those catches MUST NOT turn collection exhaustion into a reviewer or
+permission availability diagnosis.
+
+Before fetching declared source units, the reader MUST reject a document with
+any unit unreachable from its workflow entry units through declared graph
+edges. This syntactic preflight does not certify edge roles or executable
+behavior; the complete closure reader still verifies both. It prevents unused
+units from consuming the collection budget. Action metadata rejection tests
+MUST bind an otherwise valid entrypoint and edge so a missing entrypoint cannot
+mask a malformed default or noncanonical manifest path.
+
+The incremental test budget is six complete-reader controls: one valid Action
+baseline, one unused-unit rejection before blob reads, one deep reachable graph
+that stops at the tree-read limit, one aggregate-entry exhaustion case, and
+two later-phase exhaustion cases at review-only comparison and human-policy
+lookup. The latter must prove the real shared budget reaches each catch and
+the original `unresolved-closure` reason survives.
+Preserve the existing malformed-default and alternate-manifest controls and the
+835-risk-row/66-semantic-case floor. Type, lint, focused and global suites,
+specification validation, packaged controls and final native checks remain
+required. No new public setting, schema, permission, runner change, source
+execution or model call is introduced.
+
+### Reserved-lane conflicts and correlated comment bodies
+
+The final native review found two further source-bound classification gaps.
+Every inventoried workflow and reachable reusable workflow/job MUST preserve
+the reserved publisher lane whenever it declares that lane, regardless of its
+producer disposition. A declaration using that lane with cancellation enabled
+or without the preserving maximum queue is incompatible before personal review;
+an unrelated lane remains subject to its existing disposition-specific rules.
+This closes the case where a nominal non-producer could cancel a publisher run.
+
+For a direct `issues.createComment` or `issues.updateComment` call, the reader
+MUST classify the actual call body's bounded static value. A proven status body
+is a writer conflict; an unknown body remains unresolved; a proven ordinary
+static body may continue even if an inert status marker occurs elsewhere in the
+same source. Indirect references retain the existing conservative C65 rule.
+Inspection neither executes the source nor grants authority from a label.
+
+Add four complete-reader reserved-lane controls covering workflow and job
+cancellation, an insufficient workflow queue, and a preserving job lane, plus
+one inert-marker/ordinary-body control. The cumulative inventory minimum is
+**846 risk rows and 66 semantic cases**. The six bounded-Git controls above
+remain additive to the prior 835-row floor. Preserve all prior controls, the
+extracted-package run and the final-source native gates. No new setting,
+schema, permission or operational installation is introduced.
+
+### Review follow-up: equivalent lanes and shell expansion
+
+GitHub [compares concurrency groups without case](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
+and evaluates supported expressions before comparison. The inventory reader MUST treat a case variant
+or the closed `format()` expression for the publisher repository and pull
+number as the same reserved lane. A non-preserving policy on that lane is
+incompatible even when the workflow claims to be a non-producer. When an
+expression can overlap the reserved lane but its value is not proved, a
+non-preserving policy remains `unresolved-closure`; a proved distinct literal
+prefix may continue. A repository Variable used as the entire group may prove
+a distinct value from the authenticated effective Variable witness. Those
+values remain local to inspection and never enter the review document or
+receipt. Producer jobs still require a proved preserving shared lane.
+
+Before building the two independent synthetic Action-path shell views, the
+reader MUST charge their projected UTF-8 bytes to the existing shared work
+budget. It MUST reject a command with more than 2,048 lines before allocating
+the split line arrays. Exhaustion stays `unresolved-closure` before review or
+effects. The source-bound invocation is never executed by this inspection.
+
+The destination-local reusable-workflow fixture MUST align its direct-adapter
+observation with the actual tree-scanning reader. The duplicate-activity and
+overfull-page negative fixtures MUST retain a coherent publication chain so
+their named rejection is the first failing guard. The previous cumulative
+floor is 846 rows, including the six bounded-Git controls. Add four rejecting
+or distinct-lane expression controls, one preserving formatted-lane positive
+control and one shell-expansion control for a new minimum of **852 inventory
+risk rows and 66 semantic cases**. Preserve all
+prior cases, the package controls, full hooks and final-head native gates. No
+public setting, schema, permission or installation authority changes.
+
+Two additional complete-reader C05 controls prove that valid Unicode joiners
+survive both canonical inventory text and exact Git workflow-path lookup. The
+cumulative minimum is **854 inventory risk rows and 66 semantic cases**; the
+destination branch guard and all previous negative controls remain.
+
+The bound Node writer check now follows JavaScript object property order: a
+later spread or unresolved computed key cannot inherit an earlier static
+`body`, while a final explicit static `body` can settle an earlier spread or
+duplicate. The legacy workflow classifier treats service and job container
+images as unknown executable sources. The authenticated v1 read-to-plan route
+must reject that unknown inventory before installation approval. Five C66
+object-order controls, two legacy image controls and one composed v1 control
+raise the cumulative minimum to **862 inventory risk rows and 66 semantic
+cases**. The earlier totals remain historical floors.
+
+The fixed Git collection budget starts with the authenticated publisher source
+read, then follows the destination snapshot, review-only comparison, declared
+units and human-policy lookup in the same inspection. Source and destination
+readers cannot reset it before inventory review. At the exact entry ceiling,
+prior source entries make a destination read fail as `unresolved-closure`
+before the inventory pull request is read. The C34 unguarded-sibling control
+must have no foreign status writer, so it actually reaches the per-job lane
+check; a matching guarded-sibling control proves that the same workflow is
+accepted when every job has a preserving lane. These two added complete-reader
+controls raise the current minimum to **864 inventory risk rows and 66 semantic
+cases**. The previously added review-only comparison and human-policy controls
+continue to require the same `unresolved-closure` result when that budget is
+exhausted in their respective phases.
+
+### Indirect writers and sibling-job serialization
+
+An extracted Node comment method with an indirect invocation MUST retain its
+own body uncertainty. A static `body` property elsewhere in the source MUST
+NOT settle an opaque argument to that method. A simple alias invoked only with
+proved ordinary static bodies may remain non-producing; opaque calls or alias
+escapes remain possible writers. A serialized-producer claim cannot authorize
+such a possible writer outside the exact reviewed publisher bundle.
+
+Workflow-level concurrency orders workflow runs, not sibling jobs within one
+run. For a serialized-producer workflow or reachable reusable workflow with
+more than one job, every job MUST declare its own proved preserving reserved
+publisher lane. A single-job workflow may inherit its preserving workflow or
+caller lane. An unprotected sibling cannot inherit authority from a root lane,
+including when both jobs reach the same trusted publisher unit in the review
+graph. This deliberately rejects multi-job producer workflows with an
+unprotected non-writer sibling rather than assuming it cannot invoke a writer
+through an unmodeled path.
+
+Add two complete-reader alias controls for an opaque indirect call with an
+unrelated static body under non-producer and serialized-producer claims. Add
+three complete-reader two-job controls: root-only lane rejection, rejection
+when only one job has a lane, and acceptance when both writer jobs have the
+same preserving job lane. The cumulative minimum becomes **869 inventory risk
+rows and 66 semantic cases**. Preserve all earlier controls, package/native
+checks, fixed limits and separate installation authorization. The existing
+C64 source-plus-producer budget control must give every branching reusable job
+a preserving lane so it still proves work exhaustion, not an earlier lane
+rejection.
+
+### Final review clarification: proved alias body and job policy
+
+A complete source-only inventory MAY omit a runner selector; this does not
+assert that a native runner is available. The retained C29 literal-selector
+control proves this case. An explicit job concurrency policy MUST be checked
+for queue and cancellation preservation before any workflow lane is inherited.
+The retained C34 negative rows reject dropping or cancelling auxiliary job
+policies, including when a single-job workflow has a preserving root lane.
+
+An inert status marker elsewhere in a reached source MUST NOT turn an
+extracted comment-method alias with a proved ordinary static call body into a
+status writer. An alias call with a status marker in its own effective body
+remains a possible writer, as do opaque arguments and escapes. One additional
+complete-reader positive C65 control combines a proved ordinary alias body
+with an unrelated inert marker. The cumulative minimum becomes **870 inventory
+risk rows and 66 semantic cases**. The multi-job operator guidance now directs
+maintainers to configure the preserving publisher lane on every job. All
+previous controls and separate package/native acceptance remain required.

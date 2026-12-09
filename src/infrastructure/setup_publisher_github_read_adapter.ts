@@ -7,19 +7,23 @@ import { SETUP_INSTALLATION_MANIFEST_PATH } from '../application/policies/setup_
 import { validateSetupBatchTargets } from '../application/policies/setup_batch_policy';
 import { batchObject, batchPositive, batchSha, SetupBatchGithubTransport, SetupBatchProviderError } from './setup_batch_github_read_adapter';
 import { SetupPublisherCredentials } from './setup_publisher_credentials';
-import { SetupPublisherGitReader, type SetupPublisherGitEntry } from './setup_publisher_git_reader';
+import { createSetupPublisherGitTreeBudget, SetupPublisherGitReader, type SetupPublisherGitEntry } from './setup_publisher_git_reader';
 import { SetupPublisherGithubSourceAdapter } from './setup_publisher_github_source_adapter';
 import { inspectSetupPublisherWorkflows } from './setup_publisher_workflow_inventory';
+import { SetupPublisherInventoryReviewAdapter } from './setup_publisher_inventory_review_adapter';
 
 /** One relevant authenticated snapshot, paired to a private credential generation. */
 export class SetupPublisherGithubReadAdapter {
   private readonly source: SetupPublisherGithubSourceAdapter;
+  private readonly inventory: SetupPublisherInventoryReviewAdapter;
   constructor(private readonly transport: SetupBatchGithubTransport, private readonly credentials: SetupPublisherCredentials) {
     this.source = new SetupPublisherGithubSourceAdapter(transport);
+    this.inventory = new SetupPublisherInventoryReviewAdapter(transport);
   }
 
   async inspect(input: SetupPublisherProposal): Promise<SetupPublisherReadSnapshot> {
     const proposal = parseSetupPublisherProposal(input);
+    const treeBudget = proposal.schemaVersion === 2 ? createSetupPublisherGitTreeBudget() : undefined;
     return this.credentials.read(async (token, session) => {
       const identity = await this.transport.identity(token), actor = batchObject(identity.user);
       if (!batchPositive(actor?.id)) throw new SetupBatchProviderError('malformed');
@@ -47,9 +51,9 @@ export class SetupPublisherGithubReadAdapter {
         contents: scopes === null ? 'unknown' as const : repositoryGrant ? 'write' as const : 'denied' as const,
         pullRequests: scopes === null ? 'unknown' as const : repositoryGrant ? 'write' as const : 'denied' as const,
         workflows: scopes === null ? 'unknown' as const : repositoryGrant && scopes.includes('workflow') ? 'write' as const : 'denied' as const };
-      const source = await this.source.read(proposal, token, session);
+      const source = await this.source.read(proposal, token, session, treeBudget);
       const expected = setupPublisherWorkflow(source.workflow, source.commit);
-      const reader = new SetupPublisherGitReader(this.transport, token, coordinate), root = await reader.commitTree(target.baseSha);
+      const reader = new SetupPublisherGitReader(this.transport, token, coordinate, treeBudget), root = await reader.commitTree(target.baseSha);
       let bytes = 0, count = 0;
       const load = async (path: string, entry: SetupPublisherGitEntry): Promise<SetupPublisherObservedFile> => {
         bytes += entry.size ?? 0;
@@ -74,8 +78,11 @@ export class SetupPublisherGithubReadAdapter {
         if ((entry.type === 'tree' || entry.type === 'commit') && path !== SETUP_PUBLISHER_WORKFLOW_PATH || !/\.ya?ml$/iu.test(entry.path)) continue;
         workflows.push(await load(path, entry));
       }
+      const inventoryReview = proposal.schemaVersion === 2 ? await this.inventory.inspect(proposal, { target, source, tree: root, workflows }, token,
+        treeBudget) : undefined;
       return { session, inspection: { target, authority, source, installation: { complete: true, manifest,
-        guidance, workflows, publisher: inspectSetupPublisherWorkflows(workflows, expected) } } };
+        guidance, workflows, publisher: inspectSetupPublisherWorkflows(workflows, expected, inventoryReview),
+        ...(inventoryReview ? { inventoryReview } : {}) } } };
     });
   }
 }

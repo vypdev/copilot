@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { SetupPublisherInspection, SetupPublisherProposal } from '../domain/setup_publisher_installation';
 import { SETUP_PUBLISHER_WORKFLOW_PATH } from '../domain/setup_publisher_installation';
 import { batchObject, batchPositive, batchSha, SetupBatchGithubTransport, SetupBatchProviderError } from './setup_batch_github_read_adapter';
-import { SetupPublisherGitReader } from './setup_publisher_git_reader';
+import { SetupPublisherGitReader, type SetupPublisherGitTreeBudget } from './setup_publisher_git_reader';
 
 const source = Object.freeze({ owner: 'vypdev', repo: 'copilot' });
 const sourceId = 891781467, ownerId = 63705403;
@@ -14,7 +14,8 @@ export class SetupPublisherGithubSourceAdapter {
   #cache: { readonly session: object; readonly tree: string; readonly files: SourceFiles } | undefined;
   constructor(private readonly transport: SetupBatchGithubTransport) {}
 
-  async read(proposal: SetupPublisherProposal, token: string, session: object): Promise<SetupPublisherInspection['source']> {
+  async read(proposal: SetupPublisherProposal, token: string, session: object,
+    treeBudget?: SetupPublisherGitTreeBudget): Promise<SetupPublisherInspection['source']> {
     if (proposal.source.repository !== 'vypdev/copilot' || !batchSha(proposal.source.commit)
       || !batchPositive(proposal.source.pullRequest)) throw new SetupBatchProviderError('malformed');
     const repository = batchObject(await this.transport.call(token, 'GET /repos/{owner}/{repo}', source));
@@ -40,7 +41,7 @@ export class SetupPublisherGithubSourceAdapter {
     // An authenticated maintainer merge is the source review decision. Prove
     // its complete tree equals the selected PR head, including generated code.
     // This is not independent producer-code attestation or a human UX observation.
-    const reader = new SetupPublisherGitReader(this.transport, token, source);
+    const reader = new SetupPublisherGitReader(this.transport, token, source, treeBudget);
     const tree = await reader.commitTree(proposal.source.commit), reviewedTree = await reader.commitTree(head.sha);
     if (tree !== reviewedTree) throw new SetupBatchProviderError('malformed');
     let files = this.#cache?.session === session && this.#cache.tree === tree ? this.#cache.files : undefined;
