@@ -85,10 +85,12 @@ describe('push and single-action capability binding', () => {
 
     await bound.prepare('develop', 'feature/42');
     await bound.validatePreparedMerge(['src/index.ts']);
+    await bound.validatePreparedMerge(['build/cli/index.js'], true);
     await bound.abort();
 
     expect(prepare).toHaveBeenCalledWith('develop', 'feature/42', 'secret-token');
     expect(validatePreparedMerge).toHaveBeenCalledWith(['src/index.ts']);
+    expect(validatePreparedMerge).toHaveBeenCalledWith(['build/cli/index.js'], true);
     expect(abort).toHaveBeenCalledWith();
   });
 

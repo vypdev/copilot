@@ -1,6 +1,8 @@
 import { admittedGitPushDenial } from '../domain/git_push_failure';
 import { admittedBranchSyncObjectId, isBranchSyncObjectId, BranchSyncPublicationFailure, type BranchSyncPublicationDiagnostic } from '../domain/branch_sync_publication';
 import { COMMUNICATION_BUDGET_PATH, refreshBranchSyncCommunicationBudget } from './branch_sync_communication_budget';
+import { lstatSync } from 'node:fs';
+import { join } from 'node:path';
 import type {
   BranchMergePreparation,
   BranchSyncResolutionValidation,
@@ -26,6 +28,7 @@ interface MergeWorkspaceSnapshot {
 // ncc output includes vendor/webpack whitespace. Keep conflict-marker checks
 // on these exact artifacts; source and every other path retain strict checks.
 const GENERATED_BUNDLES = ['build/cli/index.js', 'build/api/index.js', 'build/github_action/index.js'];
+const CANONICAL_BUNDLE_OUTPUTS = [...GENERATED_BUNDLES, 'build/deployment_recovery/index.js'];
 
 /** Owns Git's merge state while keeping credentials confined to fetch/push subprocesses. */
 export class BranchSyncWorkspaceAdapter implements BranchSyncWorkspacePort {
@@ -102,8 +105,10 @@ export class BranchSyncWorkspaceAdapter implements BranchSyncWorkspacePort {
       : { kind: "clean", parentSha, childSha };
   }
 
-  async validatePreparedMerge(conflictPaths: readonly string[]): Promise<BranchSyncResolutionValidation> {
+  async validatePreparedMerge(conflictPaths: readonly string[], regenerateCanonicalBundles = false): Promise<BranchSyncResolutionValidation> {
     const snapshot = this.snapshot;
+    const rebuildBeforeFreeze = !this.resolutionValidated && regenerateCanonicalBundles
+      && conflictPaths.some(path => CANONICAL_BUNDLE_OUTPUTS.includes(path));
     if (!snapshot || !sameSet(snapshot.conflictPaths, conflictPaths)) return invalid("Merge state does not match the expected conflict set.", "merge-state-mismatch");
     if (await this.read("git", ["rev-parse", "HEAD"]) !== snapshot.childSha) return invalid("The agent changed HEAD.", "head-changed");
     if (await this.read("git", ["rev-parse", "MERGE_HEAD"]) !== snapshot.parentSha) return invalid("The agent changed the merge parent.", "merge-parent-changed");
@@ -125,6 +130,8 @@ export class BranchSyncWorkspaceAdapter implements BranchSyncWorkspacePort {
     for (const [path, entry] of snapshot.protectedIndexEntries) {
       if (indexEntries.get(path) !== entry) return invalid(`The agent changed non-conflicted path ${path}.`, "protected-index-changed");
     }
+    let builtPaths: readonly string[] = currentPaths;
+    let unstagedAfterBuild: readonly string[] = unstaged;
     try {
       if (!this.resolutionValidated && conflictPaths.includes(COMMUNICATION_BUDGET_PATH)
         && !refreshBranchSyncCommunicationBudget(this.repositoryRoot)) return invalid('The resolved communication budget is invalid.', 'communication-budget-invalid');
@@ -135,11 +142,41 @@ export class BranchSyncWorkspaceAdapter implements BranchSyncWorkspacePort {
         if (!refreshed.valid) return { ...invalid('The resolved SDD catalog is invalid.', 'sdd-catalog-invalid'),
           catalogDiagnostic: refreshed.diagnostic };
       }
+      if (rebuildBeforeFreeze) {
+        // The configured offline build runs with the same credential-free
+        // prerequisites as verification, but before trusted staging freezes
+        // the path set. Its only admitted new/changed paths are fixed outputs.
+        try {
+          const buildExit = await this.git.execute('pnpm', ['run', 'build'], { untrusted: true, verifyRuntimePrerequisites: true });
+          if (buildExit !== 0) return invalid('Canonical bundle preparation failed.', 'generated-bundle-preparation-failed');
+        }
+        catch { return invalid('Canonical bundle preparation failed.', 'generated-bundle-preparation-failed'); }
+        builtPaths = await this.listWorkspacePaths();
+        if (builtPaths.some(path => !snapshot.workspacePaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))
+          || snapshot.workspacePaths.some(path => !builtPaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+          reportWorkspacePathRejection(snapshot, builtPaths, 'trusted-staging');
+          return invalid('The build changed paths outside canonical bundles.', 'unexpected-paths');
+        }
+        if (!sameMap(indexEntries, await this.readIndexEntries())) {
+          return invalid('The build changed the Git index.', 'protected-index-changed');
+        }
+        for (const path of builtPaths.filter(path => CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+          try { if (!lstatSync(join(this.repositoryRoot, path)).isFile()) throw new Error('not a regular file'); }
+          catch { return invalid('A canonical bundle output is not a regular file.', 'generated-bundle-preparation-failed'); }
+        }
+        unstagedAfterBuild = await this.readPaths(['diff', '--name-only', '-z']);
+        if (unstagedAfterBuild.some(path => !conflictPaths.includes(path) && !CANONICAL_BUNDLE_OUTPUTS.includes(path))) {
+          return invalid('The build changed a non-bundle file.', 'unexpected-paths');
+        }
+      }
       await this.checkResolvedDiff(false);
       // The agent edits files without Git write authority. Only this trusted
       // adapter stages the verified original conflict set, once before checks.
-      if (unresolved.length > 0) {
-        try { await this.git.stagePaths([...new Set(unresolved)]); }
+      const generatedToStage = rebuildBeforeFreeze
+        ? builtPaths.filter(path => CANONICAL_BUNDLE_OUTPUTS.includes(path)
+          && (!snapshot.workspacePaths.includes(path) || unstagedAfterBuild.includes(path))) : [];
+      if (unresolved.length > 0 || generatedToStage.length > 0) {
+        try { await this.git.stagePaths([...new Set([...unresolved, ...generatedToStage])]); }
         catch { return invalid("Trusted staging of the conflict resolution failed.", "staging-failed"); }
       }
       if ((await this.readPaths(["diff", "--name-only", "--diff-filter=U", "-z"])).length > 0) {
@@ -158,12 +195,16 @@ export class BranchSyncWorkspaceAdapter implements BranchSyncWorkspacePort {
       // that resolved path set before checks; added paths and disappearance of
       // non-conflicted parent changes remain invalid.
       const resolvedPaths = await this.listWorkspacePaths();
-      if (resolvedPaths.some(path => !snapshot.workspacePaths.includes(path))
-        || snapshot.workspacePaths.some(path => !resolvedPaths.includes(path) && !snapshot.conflictPaths.includes(path))) {
+      if (resolvedPaths.some(path => !snapshot.workspacePaths.includes(path)
+          && !(rebuildBeforeFreeze && CANONICAL_BUNDLE_OUTPUTS.includes(path)))
+        || snapshot.workspacePaths.some(path => !resolvedPaths.includes(path)
+          && !snapshot.conflictPaths.includes(path)
+          && !(rebuildBeforeFreeze && CANONICAL_BUNDLE_OUTPUTS.includes(path)))) {
         reportWorkspacePathRejection(snapshot, resolvedPaths, 'trusted-staging');
         return invalid("The agent changed paths outside the prepared merge.", "unexpected-paths");
       }
-      this.snapshot = { ...snapshot, workspacePaths: resolvedPaths };
+      this.snapshot = { ...snapshot, workspacePaths: resolvedPaths,
+        protectedIndexEntries: rebuildBeforeFreeze ? await this.readIndexEntries() : snapshot.protectedIndexEntries };
     }
     this.resolutionValidated = true;
     return { valid: true };
@@ -335,6 +376,10 @@ function reportWorkspacePathRejection(snapshot: MergeWorkspaceSnapshot, current:
 
 function sameSet(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value) => right.includes(value));
+}
+
+function sameMap(left: ReadonlyMap<string, string>, right: ReadonlyMap<string, string>): boolean {
+  return left.size === right.size && [...left].every(([path, entry]) => right.get(path) === entry);
 }
 
 function invalid(reason: string, code: BranchSyncValidationCode): BranchSyncResolutionValidation {
