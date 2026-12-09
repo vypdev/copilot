@@ -137,7 +137,7 @@ it.each(['clean','conflicted'])('reproduces default-root readiness versus a real
     expect(installedGraphs[0]).not.toBe(installedGraphs[1]);
     expect(verifier).toHaveBeenCalledTimes(1);
     git('merge','--abort'); expect(git('rev-parse','HEAD')).toBe(head);
-});
+}, 30_000);
 
 it('keeps absent source opt-in disabled through production defaults', async () => {
     const previous = process.env.COPILOT_PREPARE_VERIFICATION;

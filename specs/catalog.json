@@ -2815,9 +2815,9 @@
       "id": "branch-synchronization",
       "title": "Branch synchronization and conflict recovery",
       "status": "implemented",
-      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch",
+      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch; stream large tracked candidate diffs into bounded-memory verification identity while preserving change guards",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-11-08",
+      "lastVerified": "2026-12-09",
       "specs": [
         "specs/branch-synchronization-and-conflict-recovery.md",
         "specs/repository-verification-runtime-prerequisites.md",

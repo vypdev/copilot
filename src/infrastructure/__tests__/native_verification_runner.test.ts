@@ -53,6 +53,7 @@ describe('native verification boundary', () => {
     it('stages only pinned YAML and assets, then restores the candidate byte for byte', async () => {
         fs.mkdirSync(f.action, { recursive: true }); fs.writeFileSync(join(f.action, 'action.yml'), 'candidate');
         const running = prepareRepositoryVerification(f.setup, f.runtime.environment);
+        await f.whenPending();
         expect(fs.readFileSync(join(f.staged, 'action.yml'), 'utf8')).toBe(COMPOSITE);
         expect(fs.readFileSync(join(f.action, 'action.yml'), 'utf8')).toBe('candidate');
         expect(fs.readFileSync(join(f.staged, 'scripts/prepare.sh'), 'utf8')).toBe('echo reviewed');
@@ -62,7 +63,7 @@ describe('native verification boundary', () => {
         expect(fs.existsSync(join(f.session, 'request.json'))).toBe(false);
     });
     it('retains native metadata outside the publishable candidate for deferred post steps', async () => {
-        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); f.respond(); await running;
+        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); await f.whenPending(); f.respond(); await running;
         expect(fs.existsSync(f.action)).toBe(false); expect(fs.existsSync(f.staged)).toBe(true); expect(f.git('status', '--porcelain')).toBe('');
     });
     it('prepares each changed candidate with a fresh HOME before preflight and verification', async () => {
@@ -71,6 +72,7 @@ describe('native verification boundary', () => {
         for (const version of ['first', 'changed']) {
             fs.writeFileSync(join(f.root, 'manifest'), version);
             const running = adapter.execute('node', ['test'], { untrusted: true, verifyRuntimePrerequisites: true });
+            await f.whenPending();
             f.respond(request => {
                 expect(fs.readFileSync(join(f.root, 'manifest'), 'utf8')).toBe(version);
                 for (const key of ['PAT', 'GITHUB_TOKEN', 'OPENAI_API_KEY', 'CODEX_HOME', 'NODE_OPTIONS']) expect(request.environment).not.toHaveProperty(key);
@@ -83,6 +85,7 @@ describe('native verification boundary', () => {
     });
     it('accepts only validated runtime directory additions and JAVA_HOME', async () => {
         const bin = join(f.root, 'tools'); fs.mkdirSync(bin); const running = prepareRepositoryVerification(f.setup, f.runtime.environment);
+        await f.whenPending();
         f.respond(request => ({ path: `${bin}${delimiter}${request.environment.PATH}`, javaHome: bin })); await running;
         expect(f.runtime.environment.PATH.split(delimiter)[0]).toBe(bin); expect(f.runtime.environment.JAVA_HOME).toBe(bin);
     });
@@ -90,13 +93,16 @@ describe('native verification boundary', () => {
         const adapter = new GitCommitAdapter(async (_p, _a, options) => { expect(options!.env!.PATH).not.toContain('stale-tools'); return 0; }, () => {}, f.setup);
         let firstHome = '';
         const first = adapter.execute('node', ['test'], { untrusted: true, verifyRuntimePrerequisites: true });
+        await f.whenPending();
         f.respond(request => { firstHome = request.environment.HOME; fs.mkdirSync(join(firstHome, 'stale-tools')); return {}; }); await first;
         const second = adapter.execute('node', ['test'], { untrusted: true, verifyRuntimePrerequisites: true });
+        await f.whenPending();
         f.respond(request => ({ path: `${join(firstHome, 'stale-tools')}${delimiter}${request.environment.PATH}` })); await second;
     });
     it.each(['tracked', 'untracked', 'index', 'head'])('withholds verification when setup changes the %s candidate', async kind => {
         if (kind === 'untracked') fs.writeFileSync(join(f.root, 'new-file'), 'candidate');
         const running = prepareRepositoryVerification(f.setup, f.runtime.environment);
+        await f.whenPending();
         if (kind === 'tracked') fs.writeFileSync(join(f.root, 'manifest'), 'modified');
         if (kind === 'untracked') fs.writeFileSync(join(f.root, 'new-file'), 'modified');
         if (kind === 'index') { fs.writeFileSync(join(f.root, 'manifest'), 'modified'); f.git('add', '.'); }
@@ -108,28 +114,29 @@ describe('native verification boundary', () => {
         const file = join(f.root, 'new-script');
         fs.writeFileSync(file, 'same'); fs.chmodSync(file, 0o644);
         const running = prepareRepositoryVerification(f.setup, f.runtime.environment);
+        await f.whenPending();
         if (kind === 'executable mode') fs.chmodSync(file, 0o755);
         else { fs.rmSync(file); fs.symlinkSync('same', file); }
         f.respond(); await expect(running).rejects.toMatchObject({ reason: 'candidate-changed' });
     });
     it.each([{success: false}, {id: 'wrong'}, {path: 1}, {javaHome: 1}, {path: '/outside/invalid'}])('rejects failed or malformed native outcomes %j', async response => {
-        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); f.respond(() => response);
+        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); await f.whenPending(); f.respond(() => response);
         await expect(running).rejects.toThrow('Verification, commit and push are withheld');
         expect(fs.existsSync(f.action)).toBe(false);
         expect(fs.existsSync(join(f.session, 'request.json'))).toBe(false);
     });
     it('withholds the command and probes after a setup failure', async () => {
         const execute = jest.fn(); const preflight = jest.fn(); const adapter = new GitCommitAdapter(execute, preflight, f.setup);
-        const running = adapter.execute('node', ['test'], { untrusted: true, verifyRuntimePrerequisites: true }); f.respond(() => ({ success: false }));
+        const running = adapter.execute('node', ['test'], { untrusted: true, verifyRuntimePrerequisites: true }); await f.whenPending(); f.respond(() => ({ success: false }));
         await expect(running).rejects.toMatchObject({ reason: 'process-failed' }); expect(execute).not.toHaveBeenCalled(); expect(preflight).not.toHaveBeenCalled();
     });
     it('cancels a pending setup and restores the candidate', async () => {
-        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); writeNativeRecord(f.session, 'cancel.json', { cancelled: true });
+        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); await f.whenPending(); writeNativeRecord(f.session, 'cancel.json', { cancelled: true });
         await expect(running).rejects.toMatchObject({ reason: 'cancelled' }); expect(fs.existsSync(f.action)).toBe(false);
     });
     it('times out without retrying or publishing', async () => {
         let now = 0; jest.spyOn(Date, 'now').mockImplementation(() => now);
-        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); now = 300_001;
+        const running = prepareRepositoryVerification(f.setup, f.runtime.environment); await f.whenPending(); now = 300_001;
         await expect(running).rejects.toMatchObject({ reason: 'timeout' }); expect(fs.existsSync(f.action)).toBe(false);
     });
     it('enforces the fixed native invocation ceiling', async () => {
