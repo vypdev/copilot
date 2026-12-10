@@ -53,6 +53,15 @@ describe('setup configuration policy', () => {
         expect(variables.AGENT_ALLOWED_MODELS.split(',')).toEqual(expect.arrayContaining(['openai/gpt-6-luna', 'openai/gpt-6-astra']));
     });
 
+    it('normalizes a case-only verifier backend override before resolving inherited model', () => {
+        const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { ai: { bugbotVerifierModelProvider: 'OPENAI' } });
+        expect(validateSetupConfiguration(configuration)).toEqual([]);
+        expect(buildSetupRepositoryVariables(configuration)).toEqual(expect.arrayContaining([
+            { name: 'BUGBOT_VERIFIER_MODEL_PROVIDER', value: 'openai' },
+            { name: 'BUGBOT_VERIFIER_MODEL', value: 'gpt-6-luna' },
+        ]));
+    });
+
     it('plans a cross-backend B with matching allowlists and provider credential alternatives', () => {
         const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { ai: {
             bugbotVerificationMode: 'shadow', bugbotVerifierProvider: 'opencode',

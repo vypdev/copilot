@@ -45,6 +45,17 @@ function dependencies(configuration: SetupConfiguration, overrides: Record<strin
 }
 
 describe('SetupDoctorUseCase', () => {
+  it.each(['valid', 'invalid'] as const)('reports an invalid B profile without crashing when PAT is %s', async patStatus => {
+    const installed = createDefaultSetupConfiguration();
+    const configuration = createDefaultSetupConfiguration();
+    Object.assign(configuration.ai, { bugbotVerifierProvider: 'unsupported', bugbotVerifierModel: 'candidate-model' });
+    const deps = dependencies(installed);
+    const validation = { validateSetupPat: jest.fn().mockResolvedValue({ name: 'SETUP_PAT', status: patStatus, message: 'Checked.' }) };
+    const { report } = await new SetupDoctorUseCase({ ...deps, validation }).execute(request(configuration));
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: 'configuration.valid', status: 'fail' }));
+    expect(JSON.stringify(report)).not.toContain('candidate-model');
+  });
+
   it('reports verifier variable, allowlist and credential drift without exposing values', async () => {
     const configuration = createDefaultSetupConfiguration();
     Object.assign(configuration.ai, { bugbotVerificationMode: 'shadow', bugbotVerifierProvider: 'opencode',

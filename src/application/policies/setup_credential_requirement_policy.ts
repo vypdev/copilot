@@ -25,7 +25,12 @@ export function buildSetupCredentialRequirements(configuration: SetupConfigurati
     for (const task of setupAgentTasksForFeatures(configuration)) {
         addAgentCredentialRequirements(requirements, configuration.agents[task]);
     }
-    const verifier = resolveSetupBugbotVerifier(configuration);
+    let verifier;
+    try { verifier = resolveSetupBugbotVerifier(configuration); }
+    catch {
+        // Configuration validation owns this error; Doctor still reports base credentials.
+        return requirements.values();
+    }
     if (configuration.ai.bugbotVerificationMode === 'shadow' || verifier.explicit) {
         addAgentCredentialRequirements(requirements, {
             provider: verifier.provider,

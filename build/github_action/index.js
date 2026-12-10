@@ -115655,7 +115655,7 @@ const setup_runner_policy_1 = __nccwpck_require__(91027);
 function resolveSetupBugbotVerifier(configuration) {
     const ai = configuration.ai;
     const provider = ai.bugbotVerifierProvider?.trim();
-    const modelProvider = ai.bugbotVerifierModelProvider?.trim();
+    const modelProvider = ai.bugbotVerifierModelProvider?.trim().toLowerCase();
     const model = ai.bugbotVerifierModel?.trim();
     const effort = ai.bugbotVerifierEffort?.trim();
     const explicit = Boolean(provider || modelProvider || model || effort);
@@ -115899,7 +115899,14 @@ function buildSetupCredentialRequirements(configuration) {
     for (const task of (0, setup_configuration_defaults_1.setupAgentTasksForFeatures)(configuration)) {
         addAgentCredentialRequirements(requirements, configuration.agents[task]);
     }
-    const verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
+    let verifier;
+    try {
+        verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
+    }
+    catch {
+        // Configuration validation owns this error; Doctor still reports base credentials.
+        return requirements.values();
+    }
     if (configuration.ai.bugbotVerificationMode === 'shadow' || verifier.explicit) {
         addAgentCredentialRequirements(requirements, {
             provider: verifier.provider,

@@ -70647,7 +70647,7 @@ const setup_runner_policy_1 = __nccwpck_require__(91027);
 function resolveSetupBugbotVerifier(configuration) {
     const ai = configuration.ai;
     const provider = ai.bugbotVerifierProvider?.trim();
-    const modelProvider = ai.bugbotVerifierModelProvider?.trim();
+    const modelProvider = ai.bugbotVerifierModelProvider?.trim().toLowerCase();
     const model = ai.bugbotVerifierModel?.trim();
     const effort = ai.bugbotVerifierEffort?.trim();
     const explicit = Boolean(provider || modelProvider || model || effort);
@@ -70944,7 +70944,14 @@ function buildSetupCredentialRequirements(configuration) {
     for (const task of (0, setup_configuration_defaults_1.setupAgentTasksForFeatures)(configuration)) {
         addAgentCredentialRequirements(requirements, configuration.agents[task]);
     }
-    const verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
+    let verifier;
+    try {
+        verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
+    }
+    catch {
+        // Configuration validation owns this error; Doctor still reports base credentials.
+        return requirements.values();
+    }
     if (configuration.ai.bugbotVerificationMode === 'shadow' || verifier.explicit) {
         addAgentCredentialRequirements(requirements, {
             provider: verifier.provider,
@@ -103751,7 +103758,8 @@ function renderSetupPlan(plan) {
         `  Coverage: ${approval.coverage.mode} / ${approval.coverage.checkName || '(not selected)'}`,
         ...(approval.coverage.mode === 'numeric' ? [`  Numeric reporter: ${approval.coverage.artifactWorkflowName || '(not selected)'}; threshold ${approval.coverage.minDiffPercent}%; ${approval.coverage.reporterAttested ? 'installed (operator-attested)' : 'not attested'}`] : []),
         `  Bugbot: ${plan.configuration.ai.bugbotSeverity} floor, telemetry ${plan.configuration.ai.bugbotTelemetry ? 'on' : 'off'}, dry-run ${plan.configuration.ai.bugbotDryRun ? 'on' : 'off'}`,
-        `  Verification: ${variables.get('BUGBOT_VERIFICATION_MODE') ?? 'disabled'}; debug ${variables.get('DEBUG') ?? 'false'}; verifier B ${variables.get('BUGBOT_VERIFIER_PROVIDER')}/${variables.get('BUGBOT_VERIFIER_MODEL_PROVIDER')}/${variables.get('BUGBOT_VERIFIER_MODEL')}; effort ${variables.get('BUGBOT_VERIFIER_EFFORT') ?? '(inherited)'}`,
+        `  Verification: ${variables.get('BUGBOT_VERIFICATION_MODE') ?? 'disabled'}; debug ${variables.get('DEBUG') ?? 'false'}; verifier B ${variables.get('BUGBOT_VERIFIER_PROVIDER')}/${variables.get('BUGBOT_VERIFIER_MODEL_PROVIDER')}/${variables.get('BUGBOT_VERIFIER_MODEL')}`,
+        `  Verifier effort: ${variables.get('BUGBOT_VERIFIER_EFFORT') ?? '(not set; inherits only for matching backend)'}`,
         `  Observer: ${approval.mode === 'off' ? 'not installed' : 'copilot_pull_request_approval.yml (active only after default-branch installation)'}`,
         '  Runtime PAT: Secret PAT; bot identity and Pull requests write need verification.',
         `  Outcome: ${approval.mode === 'off' ? 'disabled' : approval.mode === 'recommend' ? 'recommendation only' : 'eligible PRs may be approved after default-branch installation and live evidence'}`,

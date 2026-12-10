@@ -22,7 +22,7 @@ export interface SetupBugbotVerifier extends AgentConfiguration {
 export function resolveSetupBugbotVerifier(configuration: SetupConfiguration): SetupBugbotVerifier {
     const ai = configuration.ai;
     const provider = ai.bugbotVerifierProvider?.trim();
-    const modelProvider = ai.bugbotVerifierModelProvider?.trim();
+    const modelProvider = ai.bugbotVerifierModelProvider?.trim().toLowerCase();
     const model = ai.bugbotVerifierModel?.trim();
     const effort = ai.bugbotVerifierEffort?.trim();
     const explicit = Boolean(provider || modelProvider || model || effort);
