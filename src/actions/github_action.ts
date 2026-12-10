@@ -198,7 +198,8 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         if (results.some(result => !result.success)) {
             throw new Error('Bot-authored pull-request analysis did not complete.');
         }
-        const shadowSummary = emitBugbotShadowSummary(results);
+        const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,
+            execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
             shadowSummary].filter(Boolean).join('\n\n')).write();
         return;
@@ -281,6 +282,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             repositoryBinding,
             createNativeStatusReadPort(repositoryBinding),
         ),
+        verificationAuthority,
     );
 }
 
