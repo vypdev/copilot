@@ -2839,3 +2839,189 @@ pilot artifacts and all qualification gates unchanged. Primary API behavior is
 specified by [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
 [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)
 and [native run names](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#run-name).
+
+## Proposed change: Pin current-head Bugbot findings on replacement lines with both diff sides
+
+- Status: Draft
+- Catalog capability: bugbot-review-state-reconciliation
+
+### 1. Executive summary
+
+This delta changes candidate pinning for ordinary findings on the current pull request head. When an exact changed-line location has both LEFT and RIGHT sides at the same line number, pin the RIGHT location as one immutable candidate and pass it to the verification port. Keep LEFT for an exact deleted-only location. Missing or stale location identity remains inconclusive, and historical resolutions retain their separate base-comparison semantics. The retained contract is in `specs/bugbot-review-state-reconciliation.md`.
+
+### 2. Problem, current behavior, and evidence
+
+Issue #1018 reports that the frozen #975 paired campaign’s five positive replacement-line controls were each invalidated across three repetitions before verification: the ordinary detector found the exact changed line, but pinning treated its same-number LEFT and RIGHT locations as ambiguous. The reported result was inconclusive and the verification port was not called. The requested correction is limited to pinning: choose the exact RIGHT current-head location for an ordinary replacement finding while preserving fail-closed behavior for absent or stale locations and the distinct historical-resolution comparison. The issue reports zero evaluated-PR write attempts and that production verification remains disabled. Its campaign measurements and source revision are issue-provided claims; this selected tree does not independently establish them. The owner currently records the opposite same-line ambiguity behavior in `specs/bugbot-review-state-reconciliation.md`.
+
+### 3. Actors, surfaces, and terminology
+
+The affected actors are maintainers and operators reviewing Bugbot findings on pull requests, and the application path that pins a candidate before verification. A location consists of the changed file, line, and diff side (`LEFT` or `RIGHT`). For ordinary current-head findings, RIGHT identifies the current-head line; LEFT identifies the prior-side line. A candidate is the frozen location supplied to verification. Historical resolution means a finding resolved against prior content and continues to use its base-comparison semantics. The existing observation entrypoint is declared in `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts`; the verification port contract is declared in `src/application/ports/bugbot_shadow_verification_ports.ts`.
+
+### 4. Goals, non-goals, and fixed invariants
+
+**Goals**
+
+- For an ordinary current-head finding on an in-place replacement, select the exact RIGHT location when LEFT and RIGHT locations share line number N; freeze that candidate and pass it to verification.
+- For an ordinary finding on a deleted-only changed line, retain the exact LEFT location.
+- Return inconclusive when no exact changed location is available or source/head identity is stale.
+- Preserve historical resolutions’ separate base-comparison semantics.
+
+**Non-goals and fixed invariants**
+
+This delta addresses only candidate location selection. It does not change source integrity, citation validation, write-blocking, production-verification status, or qualification thresholds. The reported independent baseline and latency failures remain outside this issue’s scope. The candidate stays immutable through investigation; a location-selection failure must not be presented as a verified result.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1018-U1-R1 | For an ordinary finding on the current head where an in-place replacement has exact LEFT and RIGHT locations with the same line number, pin the exact RIGHT location as one immutable candidate and pass it to the verification port. |
+| SDD-I1018-U1-R2 | For an ordinary finding on a deleted-only changed line with an exact LEFT location, pin the LEFT location. |
+| SDD-I1018-U1-R3 | Return an inconclusive result when an ordinary finding has no exact changed location or its source/head identity is stale. |
+| SDD-I1018-U1-R4 | Preserve historical resolutions’ separate base-comparison semantics. |
+
+### 5. Current versus proposed product journey
+
+The retained owner describes the current review and reconciliation journey. This delta changes only how an ordinary finding is pinned for shadow verification on a pull request’s current head.
+
+| Stage | Current behavior described by this delta | Proposed behavior | User/operator effect |
+|---|---|---|---|
+| Ordinary finding on a current-head replacement | Exact LEFT and RIGHT diff locations at the finding’s line are treated as ambiguous; no candidate reaches verification. | Pin the exact RIGHT location as one immutable candidate and pass it to the verification port. | The finding can be investigated against the current head instead of becoming inconclusive solely because both diff sides share a line number. |
+| Ordinary finding on a deleted-only line | An exact LEFT location identifies the changed line. | Pin the LEFT location. | The investigation retains the deleted-side anchor. |
+| Missing or stale location identity | No exact changed location, or a mismatch between the pull request head and the pinned source identity, prevents a candidate from being pinned. | Return inconclusive without calling the verification port. | The system fails closed and does not present an ungrounded verification result. |
+| Historical resolution | Uses separate base-comparison semantics. | Preserve those semantics; the RIGHT preference applies only to ordinary current-head findings. | Historical comparisons are not silently reinterpreted as current-head checks. |
+
+These outcomes refine the existing immutable candidate flow in `specs/bugbot-review-state-reconciliation.md`. The observable cases are defined by `inventory1-C01: Given an ordinary current-head finding for a replacement with exact LEFT and RIGHT locations at line N, the verification port receives one immutable RIGHT candidate.`, `inventory1-C02: Given an ordinary finding for a deleted-only changed line with an exact LEFT location, the pinned candidate retains the LEFT side.`, `inventory1-C03: Given an ordinary finding with no exact changed location or a stale source/head identity, verification returns inconclusive.`, and `inventory1-C04: Given a historical resolution, pinning retains its separate base-comparison semantics.`
+
+### 6. Functional behavior and state model
+
+For ordinary findings on a pull request, candidate pinning MUST first establish a canonical source head, a matching current pull-request head, a nonempty file and hypothesis, and a positive safe-integer line. It MUST then inspect the exact diff locations for that file and line. If that changed line has an exact RIGHT location, pin RIGHT even when an exact LEFT location also exists at the same numeric line. If it has an exact LEFT location and no RIGHT location, pin LEFT. Do not manufacture an anchor from a nearby line or from a location on another file.
+
+The candidate passed to the verification port remains a single immutable value containing the finding identity and hypothesis, repository and pull-request identity where applicable, canonical head SHA, and exact path, line, end line, and side. An end line is retained only when it is a safe integer at or after the start line and has a matching location on the selected side; otherwise pin the start line alone. A missing exact changed location or a stale source/head identity yields an inconclusive observation and the verification port is not called. Preserve the existing historical-resolution path, including its base-comparison eligibility and LEFT-side comparison behavior.
+
+The current implementation of `pinCandidate` in `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts` rejects a line when its matching locations contain both sides, then builds an immutable anchor and candidate. `BugbotShadowCandidate` and `BugbotShadowVerificationPort` are declared in `src/application/ports/bugbot_shadow_verification_ports.ts`. The delta replaces the ordinary-finding ambiguity rule with deterministic RIGHT preference while retaining fail-closed identity and location checks. Verification outcomes and downstream publication remain governed by the retained owner; this change does not convert an inconclusive verification into a confirmed finding or relax source integrity, citation validation, write-blocking, or qualification thresholds.
+
+### 7. User-facing configuration
+
+No new user-facing configuration is introduced. Side selection is a correctness rule: it MUST NOT be configurable. The existing shadow-verification settings, dry-run behavior, historical comparison controls, and fixed safety limits remain as defined in the immutable owner. Invalid or incomplete ordinary current-head locations continue to fail closed as inconclusive; callers cannot override the selected side or supply an arbitrary source/head identity.
+
+### 8. Clean Architecture design
+
+Keep the change within the existing application candidate-pinning boundary. `observeBugbotShadowVerification` in `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts` coordinates candidate creation and calls the semantic `BugbotShadowVerificationPort`; the port contract and immutable candidate value are declared in `src/application/ports/bugbot_shadow_verification_ports.ts`. Diff-side selection remains provider-neutral policy over the already-loaded review context. Do not move lifecycle or publication policy into the provider adapter, widen the port to provider DTOs, or change verifier responsibilities.
+
+The pinning policy must remain deterministic and mutation-free. Its acceptance evidence must cover both-side same-line replacement selection and LEFT-only deletion selection, plus missing-location and stale-head fail-closed behavior and historical-resolution semantics. Existing baseline coverage includes base-purpose cases in `src/application/usecases/steps/commit/bugbot/__tests__/observe_bugbot_base.test.ts` and ordinary missing-anchor and side-bound end-line behavior in `src/application/usecases/steps/commit/__tests__/bugbot_review_lifecycle.e2e.test.ts`; these do not by themselves establish the new replacement-line behavior. The concrete project validation invocation and its full specification/catalog verification scope are not established here; require the applicable checks and recorded outcomes without treating a declaration or structural check as executed acceptance.
+
+### 9. UI/UX and content contract
+
+This delta changes candidate selection for ordinary current-head findings; it does not change the existing Bugbot review-state surfaces or their rendering contract in `specs/bugbot-review-state-reconciliation.md`.
+
+When a finding has exact changed locations on both LEFT and RIGHT at the same line number, pin the exact RIGHT location as the single immutable candidate. A deleted-only exact LEFT location remains LEFT. No exact changed location or stale source/head identity remains inconclusive. The selected candidate is frozen before verification and is passed unchanged to the verification port; later evidence cannot retarget it. Historical resolutions continue to use their separate base-comparison semantics.
+
+Operator-facing results must distinguish a candidate that was pinned and sent for verification from one that remained inconclusive. They must not imply that a finding was resolved merely because pinning succeeded. Keep the existing information hierarchy, accessibility, localization, and sanitized technical-detail rules.
+
+### 10. Failure, recovery, and cleanup
+
+| Condition | Impact and retained facts | Recovery |
+|---|---|---|
+| Exact same-line LEFT and RIGHT replacement locations | Pin the RIGHT location once and pass that immutable candidate to the verification port. | Verification proceeds against the frozen candidate; it cannot be changed during investigation. |
+| Exact LEFT location on a deleted-only changed line | The candidate retains the LEFT side. | Continue verification using that candidate. |
+| No exact changed location, or stale source/head identity | Return inconclusive; do not call verification with a guessed or stale candidate. | Preserve the inconclusive outcome for a later valid observation; no automatic retargeting. |
+| Historical resolution | Current-head replacement selection does not redefine historical base-comparison evidence. | Apply the existing historical semantics. |
+
+A failure or inconclusive result must not claim verification occurred when the port was not called. Preserve the existing cleanup and recovery behavior for already durable Bugbot state; candidate pinning itself introduces no provider mutation.
+
+### 11. Security, permissions, and privacy
+
+Candidate selection must use validated exact diff locations and the established source/head identity checks. Prefer RIGHT only for an ordinary current-head finding with exact same-number LEFT and RIGHT locations. Keep LEFT for an exact deleted-only location. Missing, malformed, or stale location evidence fails closed as inconclusive; do not synthesize a location, weaken source integrity, or allow candidate content to direct provider operations.
+
+The frozen candidate is immutable through investigation. Preserve existing permission boundaries, write-blocking, citation validation, secret redaction, and untrusted-input handling in `specs/bugbot-review-state-reconciliation.md`. This delta grants no additional write authority.
+
+### 12. Observability and operational UX
+
+The verification result must make the disposition observable: a pinned candidate was passed to the verification port, or the observation was inconclusive and verification did not proceed. Retain the source/head identity and selected side needed to audit that disposition, subject to existing privacy and redaction rules. Do not report a positive verification outcome from pinning alone.
+
+Keep existing correlation, bounded diagnostics, and operational reporting behavior. The five positive subjects and three repetitions described in issue #1018 are campaign context, not a new operational threshold or proof of acceptance.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This is a bounded change to ordinary current-head candidate pinning. Existing historical resolutions retain their separate base-comparison semantics, and existing open PR state continues through the owning reconciliation contract in `specs/bugbot-review-state-reconciliation.md`.
+
+The issue reports that the frozen #975 campaign did not qualify and that independent baseline and latency failures remain outside this delta. Do not interpret this pinning change as qualification of that campaign or as authorization to run a replacement campaign. Before a corrected 42-slot campaign, require a fresh preregistration and a new 174-case PASS, while retaining the official 174/42 qualification thresholds and all existing integrity and write-blocking constraints. No data migration or compatibility mode is specified by this delta.
+
+### 14. Testing strategy and numeric budget
+
+Add a minimum of **four distinct contract cases** for this delta; these are the four approved controls in the new inventory. They cover current-head replacement anchoring, deleted-only anchoring, fail-closed location and identity handling, and historical resolution semantics. Keep these cases separate from the existing owner budget and do not count them as evidence that the full qualification campaign passed.
+
+The controls use deterministic findings, comparison sides, source/head identities, and an instrumented verification port. For a current-head replacement with exact LEFT and RIGHT locations at the same line number, assert that exactly one immutable RIGHT candidate reaches the port. For a deleted-only changed line with an exact LEFT location, assert that the pinned candidate retains LEFT. For a missing exact changed location or stale source/head identity, assert an inconclusive outcome and no verification call. For historical resolution, assert the existing separate base-comparison semantics. The retained owner contract is `specs/bugbot-review-state-reconciliation.md`; its historic verification rule must not be generalized to ordinary current-head findings.
+
+No project test or validation invocation was inspected for this delta, so its concrete command, execution directory, and prerequisites remain unverified. Validation must establish the four observable controls, preserve the existing coverage and safety gates, and check the specification format and consistency. Do not treat command declaration, structural counts, or the issue’s measured campaign report as executed acceptance evidence.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| current-head replacement | 1 | Observable scenarios in the case inventory. |
+| deleted-only line | 1 | Observable scenarios in the case inventory. |
+| fail-closed locations | 1 | Observable scenarios in the case inventory. |
+| historical resolution | 1 | Observable scenarios in the case inventory. |
+| Total | 4 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory1-C01 | current-head replacement | SDD-I1018-U1-R1 | Given an ordinary current-head finding for a replacement with exact LEFT and RIGHT locations at line N, the verification port receives one immutable RIGHT candidate. |
+| inventory1-C02 | deleted-only line | SDD-I1018-U1-R2 | Given an ordinary finding for a deleted-only changed line with an exact LEFT location, the pinned candidate retains the LEFT side. |
+| inventory1-C03 | fail-closed locations | SDD-I1018-U1-R3 | Given an ordinary finding with no exact changed location or a stale source/head identity, verification returns inconclusive. |
+| inventory1-C04 | historical resolution | SDD-I1018-U1-R4 | Given a historical resolution, pinning retains its separate base-comparison semantics. |
+
+### 15. Documentation and discoverability
+
+Update the relevant Bugbot operator guidance alongside the contract so maintainers can distinguish an exact current-head replacement anchor from a deleted-only base anchor and understand why missing or stale identity evidence remains inconclusive. Explain that the selected candidate is frozen through investigation and that this change does not alter source-integrity checks, citation validation, write-blocking, or the official 174/42 qualification thresholds. The existing user-facing Bugbot documentation includes `docs/bugbot/verification-commands.mdx`, `docs/bugbot/failure-scenarios.mdx`, and `docs/bugbot/how-it-works.mdx`; determine the appropriate page during implementation and keep its description aligned with the retained owner and catalog evidence. No operator-page update is declared in this bounded delta’s supplied path inventory.
+
+| Path | Change |
+| --- | --- |
+| specs/bugbot-review-state-reconciliation.md | update |
+
+[specs/bugbot-review-state-reconciliation.md](bugbot-review-state-reconciliation.md)
+
+### 16. Acceptance scenarios
+
+1. Given an ordinary finding for the current head and an in-place replacement whose exact LEFT and RIGHT locations share line N, pin one immutable RIGHT candidate and pass it to the verification port (`inventory1-C01`).
+2. Given an ordinary finding on a deleted-only changed line with an exact LEFT location, pin the LEFT candidate (`inventory1-C02`).
+3. Given an ordinary finding with no exact changed location, or with stale source/head identity, return inconclusive without starting verification (`inventory1-C03`).
+4. Given a historical resolution, preserve its separate base-comparison semantics while pinning (`inventory1-C04`).
+
+These controls qualify only the candidate-pinning behavior. They do not establish campaign qualification, authorize production verification, or change the stated requirement for a fresh preregistration and a new 174-case PASS before a corrected 42-slot campaign.
+
+### 17. Requirements traceability
+
+The four approved requirements map one-to-one to the four concrete controls: current-head replacement selection to `inventory1-C01`; deleted-only LEFT selection to `inventory1-C02`; inconclusive handling for missing exact locations or stale identity to `inventory1-C03`; and historical base-comparison preservation to `inventory1-C04`. Each control asserts the observable behavior named by its mapped requirement; no requirement is supported solely by a broad journey or a documentation check.
+
+Retain the existing owner and its cases as references; do not redefine or rename them. Keep publication constraints in the existing invariant and validation evidence. Before publication, verify that the specification satisfies the required format, that internal and cross-document consistency is checked, and that reciprocal catalog ownership, paths, and evidence agree with the generated view. The catalog is evidence of registered ownership, not proof that every repository file is listed. No validation invocation or execution result for these publication outcomes was inspected, so the concrete invocation and prerequisites remain unverified.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1018-U1-R1 | inventory1-C01 |
+| SDD-I1018-U1-R2 | inventory1-C02 |
+| SDD-I1018-U1-R3 | inventory1-C03 |
+| SDD-I1018-U1-R4 | inventory1-C04 |
+
+### 18. Implementation sequence
+
+1. Update the retained candidate-pinning rule so an ordinary current-head finding with exact LEFT and RIGHT diff locations at the same line pins one immutable RIGHT anchor and passes that candidate to the verification port.
+2. Preserve exact LEFT anchoring for deleted-only changed lines, fail closed with an inconclusive result when the changed location is not exact or source/head identity is stale, and retain historical resolutions’ separate base-comparison semantics.
+3. Add focused controls for the replacement, deletion, fail-closed and historical behaviors. The instrumented verification port must show that a replacement produces exactly one RIGHT candidate; exercise immutable candidate retention and stale-identity rejection without weakening source integrity, citation validation, write-blocking or qualification thresholds.
+4. Review the effective SDD, its reciprocal catalog ownership/evidence, and operator-facing guidance together. Resolve any mismatch before publication; do not infer acceptance from inventory counts alone.
+
+### 19. Definition of Done
+
+The delta is complete when all of the following observable outcomes hold:
+
+- Ordinary current-head findings on same-number LEFT/RIGHT replacement lines pin one immutable RIGHT candidate and deliver it to the verification port.
+- Deleted-only changed lines retain their exact LEFT anchor. Missing or inexact changed locations and stale source/head identity return inconclusive without verification. Historical resolutions retain their separate base-comparison semantics.
+- Focused acceptance evidence covers each behavior above, including the port input and candidate immutability. Existing source-integrity, citation-validation and write-blocking protections remain intact; official 174/42 qualification thresholds are unchanged. A passing count or structural inventory check alone is not semantic acceptance.
+- The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths and evidence agree with the generated view.
+- Operator documentation and catalog evidence reflect the accepted contract, with reviewable evidence for their consistency with this owner. The supplied target names only the existing owning SDD; any additional changed-file declaration must be supported by the applicable inventory and source evidence.
+- No corrected 42-slot campaign is treated as qualified without fresh preregistration and a new 174-case PASS. The reported #975 failures also included independent baseline and latency failures; this delta addresses only the demonstrated pinning defect.
+
+### 20. References and decisions
+
+This is a bounded update to the immutable retained owner, `specs/bugbot-review-state-reconciliation.md`; its existing contract and case inventory remain in force except for the ordinary current-head replacement-line pinning rule described here. The concrete implementation context in the selected source includes `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts` (`pinCandidate`) and the invocation path in that file (`observeBugbotShadowVerification`). The existing base-purpose controls are in `src/application/usecases/steps/commit/bugbot/__tests__/observe_bugbot_base.test.ts`. These citations describe the selected tree, not proof that the proposed delta has been implemented or accepted.
+
+Decision: when an ordinary current-head finding has exact same-number locations on both diff sides, choose RIGHT as the current-head anchor. Keep LEFT for an exact deleted-only location. Missing/inexact locations and stale source/head identity remain inconclusive, and historical resolutions retain their distinct base-comparison semantics. The frozen candidate remains immutable through investigation.
+
+The selected tree declares the SDK maintenance scripts `pnpm run validate:specifications` and `pnpm run generate:specifications` in `specs/README.md`; those declarations do not establish an installed consumer invocation or execution for this task. A concrete consumer-side verification invocation and its prerequisites remain unverified. Publication still requires the three explicit outcomes in section 19, with evidence of the resulting checks rather than treating command declarations as checks. Issue context: https://github.com/vypdev/copilot/issues/1018.
