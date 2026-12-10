@@ -142,14 +142,15 @@ describe("buildBugbotPrompt", () => {
         expect(prompt).toContain("build/*");
     });
 
-    it("truncates ignore block when total length exceeds limit", () => {
+    it("bounds the ignore block independently of the fixed prompt instructions", () => {
         const longPatterns = Array.from({ length: 100 }, (_, i) => `pattern-${i}-${"x".repeat(50)}`);
         const prompt = buildBugbotPrompt(
             mockExecution({ ignorePatterns: longPatterns }),
             mockContext()
         );
+        const promptWithoutIgnores = buildBugbotPrompt(mockExecution({ ignorePatterns: [] }), mockContext());
         expect(prompt).toContain("Files to ignore");
-        expect(prompt.length).toBeLessThan(15000);
+        expect(prompt.length - promptWithoutIgnores.length).toBeLessThan(2100);
         expect(prompt).toContain("...");
     });
 
