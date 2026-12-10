@@ -45,6 +45,25 @@ function dependencies(configuration: SetupConfiguration, overrides: Record<strin
 }
 
 describe('SetupDoctorUseCase', () => {
+  it('reports verifier variable, allowlist and credential drift without exposing values', async () => {
+    const configuration = createDefaultSetupConfiguration();
+    Object.assign(configuration.ai, { bugbotVerificationMode: 'shadow', bugbotVerifierProvider: 'opencode',
+      bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'claude-3-7-sonnet' });
+    const installed = completeRemote(configuration);
+    const remote = { ...installed,
+      repositoryVariables: installed.repositoryVariables.filter(variable => variable.name !== 'BUGBOT_VERIFIER_MODEL')
+        .map(variable => variable.name === 'AGENT_ALLOWED_MODELS' ? { ...variable, value: 'openai/gpt-6-luna' } : variable),
+      repositorySecrets: installed.repositorySecrets.filter(name => !['OPENCODE_API_KEY', 'ANTHROPIC_API_KEY'].includes(name)),
+    };
+    const deps = dependencies(configuration, { remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } });
+    const { report } = await new SetupDoctorUseCase(deps).execute(request(configuration));
+    expect(report.checks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'github.variables.bugbot-verifier-model', status: 'fail' }),
+      expect.objectContaining({ id: 'github.variables.agent-allowed-models', status: 'fail' }),
+      expect.objectContaining({ id: 'credential.agent-opencode-anthropic', status: 'fail' }),
+    ]));
+    expect(JSON.stringify(report)).not.toContain('claude-3-7-sonnet');
+  });
   it.each(['pass', 'blocked', 'unavailable', 'absent', 'throws'] as const)('reports local SDD prerequisites as %s without claiming framework support', async state => {
     const configuration = createDefaultSetupConfiguration();
     configuration.repository.preBranchSdd = true;

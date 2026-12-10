@@ -184,6 +184,7 @@ describe('setup presenters and prompt-specific adapters', () => {
     expect(rendered).toContain('Setup Plan');
     expect(rendered).toContain('Capabilities');
     expect(rendered).toContain('Strictly required Secrets');
+    expect(rendered).toContain('Verification: disabled; debug false; verifier B codex/openai/gpt-6-luna');
     expect(rendered).toContain('Merge queue readiness');
     expect(rendered).not.toContain('workflow-token-value');
     const log = jest.spyOn(console, 'log').mockImplementation();

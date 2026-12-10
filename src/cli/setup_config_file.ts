@@ -52,9 +52,9 @@ const REPOSITORY_STRING_KEYS = new Set([
 const REPOSITORY_BOOLEAN_KEYS = new Set(['issueManagedBranches', 'preBranchSdd', 'verificationSetup', 'reopenIssueOnPush', 'orchestrationDiagrams']);
 const REPOSITORY_NUMBER_KEYS = new Set(['desiredAssigneesCount', 'desiredReviewersCount', 'inactivityThresholdHours']);
 const REPOSITORY_STRUCTURED_KEYS = new Set(['mergeQueueCheckAttestations']);
-const AI_STRING_KEYS = new Set(['ignoreFiles', 'pullRequestDescriptionMode', 'bugbotSeverity', 'bugbotFixVerifyCommands', 'bugbotEffort', 'bugbotOrganizationRules', 'provisioningMode']);
+const AI_STRING_KEYS = new Set(['ignoreFiles', 'pullRequestDescriptionMode', 'bugbotSeverity', 'bugbotFixVerifyCommands', 'bugbotEffort', 'bugbotOrganizationRules', 'provisioningMode', 'bugbotVerificationMode', 'bugbotVerifierProvider', 'bugbotVerifierModelProvider', 'bugbotVerifierModel', 'bugbotVerifierEffort']);
 const AI_NUMBER_KEYS = new Set(['bugbotCommentLimit']);
-const AI_BOOLEAN_KEYS = new Set(['membersOnly', 'includeReasoning', 'bugbotDryRun', 'bugbotReviewDrafts', 'bugbotTraceRules', 'bugbotSuggestedChanges', 'bugbotTelemetry', 'bugbotFailOnUnresolved']);
+const AI_BOOLEAN_KEYS = new Set(['membersOnly', 'includeReasoning', 'actionDebug', 'bugbotDryRun', 'bugbotReviewDrafts', 'bugbotTraceRules', 'bugbotSuggestedChanges', 'bugbotTelemetry', 'bugbotFailOnUnresolved']);
 const PROJECT_KEYS = new Set([
     'ids',
     'issueCreatedColumn',

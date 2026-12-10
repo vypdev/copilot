@@ -1,6 +1,9 @@
+import type { AgentConfiguration } from '../../domain/agent';
 import type { SetupConfiguration } from '../../domain/setup';
 import { SETUP_AGENT_TASKS } from './setup_configuration_defaults';
-import { SUPPORTED_AGENT_PROVIDERS } from './agent_configuration_validation_policy';
+import { resolveAgentProvider, SUPPORTED_AGENT_PROVIDERS } from './agent_configuration_validation_policy';
+import { buildAgentConfiguration } from './agent_configuration_input_policy';
+import { resolveBugbotShadowConfiguration } from './bugbot_shadow_configuration_policy';
 import { validateStorageConfiguration } from './setup_configuration_storage_policy';
 import { MAX_INACTIVITY_THRESHOLD_HOURS } from '../../domain/issue_inactivity';
 import { validateDeploymentConfiguration } from '../../domain/deployment_configuration';
@@ -9,6 +12,32 @@ import { createIssueWorkflowProfile, serializeIssueWorkflowProfile, parseIssueWo
 import { validatePullRequestApprovalPolicy } from '../../domain/pull_request_approval_policy';
 import { parseSetupProjectSelection } from './setup_project_selection_policy';
 import { validateSetupRunners } from './setup_runner_policy';
+
+export interface SetupBugbotVerifier extends AgentConfiguration {
+    /** Distinguishes an operator selection from the safe default projection. */
+    readonly explicit: boolean;
+}
+
+/** Use the runtime compatibility contract before a setup plan can be written. */
+export function resolveSetupBugbotVerifier(configuration: SetupConfiguration): SetupBugbotVerifier {
+    const ai = configuration.ai;
+    const provider = ai.bugbotVerifierProvider?.trim();
+    const modelProvider = ai.bugbotVerifierModelProvider?.trim();
+    const model = ai.bugbotVerifierModel?.trim();
+    const effort = ai.bugbotVerifierEffort?.trim();
+    const explicit = Boolean(provider || modelProvider || model || effort);
+    // Keep an incomplete legacy A profile inspectable while verification stays off.
+    // Runtime compatibility is checked when B is selected or shadow is enabled.
+    if (!explicit) return Object.freeze({ ...configuration.agents.findings, explicit: false });
+    const detector = buildAgentConfiguration(configuration.agents.findings, {});
+    const verifier = resolveBugbotShadowConfiguration(detector, {
+        ...(provider ? { provider: resolveAgentProvider(provider.toLowerCase()) } : {}),
+        ...(modelProvider ? { modelProvider } : {}),
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+    });
+    return Object.freeze({ ...verifier, explicit: true });
+}
 
 export function validateSetupConfiguration(configuration: SetupConfiguration, options: { allowIncompleteApproval?: boolean } = {}): string[] {
     const errors: string[] = [];
@@ -27,6 +56,9 @@ export function validateSetupConfiguration(configuration: SetupConfiguration, op
     errors.push(...validatePullRequestApprovalPolicy(configuration.pullRequestApproval, options.allowIncompleteApproval === true));
     if (configuration.actionInputs['pr-approval-policy'] !== undefined) {
         errors.push('pr-approval-policy cannot be overridden through actionInputs.');
+    }
+    for (const key of ['debug', 'bugbot-verification-mode', 'bugbot-verifier-provider', 'bugbot-verifier-model-provider', 'bugbot-verifier-model', 'bugbot-verifier-effort']) {
+        if (configuration.actionInputs[key] !== undefined) errors.push(`${key} must be configured through setup fields, not actionInputs.`);
     }
     if (configuration.pullRequestApproval.mode !== 'off') {
         if (!configuration.manageRepositoryVariables && !options.allowIncompleteApproval) {
@@ -129,6 +161,19 @@ export function validateSetupConfiguration(configuration: SetupConfiguration, op
     if (!['low', 'default', 'high', 'smart'].includes(configuration.ai.bugbotEffort)) {
         errors.push('Bugbot review effort must be low, default, high, or smart.');
     }
+    if (configuration.ai.actionDebug !== undefined && typeof configuration.ai.actionDebug !== 'boolean') {
+        errors.push('Action debug mode must be true or false.');
+    }
+    if (!['disabled', 'shadow'].includes(configuration.ai.bugbotVerificationMode ?? 'disabled')) {
+        errors.push('Bugbot verification mode in setup must be disabled or shadow; enforced requires separate trusted admission.');
+    }
+    try {
+        const verifier = resolveSetupBugbotVerifier(configuration);
+        if (configuration.ai.bugbotVerificationMode === 'shadow' && !verifier.explicit) {
+            buildAgentConfiguration(configuration.agents.findings, {});
+        }
+    }
+    catch (cause) { errors.push((cause as Error).message); }
     if (configuration.ai.bugbotOrganizationRules.length > 30_000) {
         errors.push('Bugbot organization rules must be at most 30000 characters.');
     }

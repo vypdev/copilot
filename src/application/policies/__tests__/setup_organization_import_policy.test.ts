@@ -16,6 +16,33 @@ function run(values: Record<string, string>, options: { configuration?: SetupCon
 }
 
 describe('organization configuration import', () => {
+  it('imports a cross-backend verifier tuple atomically with debug and shadow mode', () => {
+    const result = run({ DEBUG: 'false', BUGBOT_VERIFICATION_MODE: 'shadow',
+      BUGBOT_VERIFIER_PROVIDER: 'opencode', BUGBOT_VERIFIER_MODEL_PROVIDER: 'anthropic',
+      BUGBOT_VERIFIER_MODEL: 'claude-3-7-sonnet' });
+    expect(result.configuration.ai).toMatchObject({ actionDebug: false, bugbotVerificationMode: 'shadow',
+      bugbotVerifierProvider: 'opencode', bugbotVerifierModelProvider: 'anthropic',
+      bugbotVerifierModel: 'claude-3-7-sonnet' });
+    expect(result.settings.filter(setting => setting.variable.startsWith('BUGBOT_VERIFIER_')).map(setting => setting.status))
+      .toEqual(['imported', 'imported', 'imported']);
+    expect(buildSetupRepositoryVariables(result.configuration)).toContainEqual({ name: 'AGENT_ALLOWED_MODELS',
+      value: 'openai/gpt-6-luna,anthropic/claude-3-7-sonnet' });
+  });
+
+  it('preserves an explicit verifier model and rejects an invalid imported tuple without partial changes', () => {
+    const configuration = createDefaultSetupConfiguration();
+    configuration.ai.bugbotVerifierModel = 'reviewed-model';
+    const preserved = run({ BUGBOT_VERIFIER_PROVIDER: 'opencode', BUGBOT_VERIFIER_MODEL_PROVIDER: 'anthropic',
+      BUGBOT_VERIFIER_MODEL: 'foreign-model' }, { configuration, explicitQuestionIds: ['ai.bugbotVerifierModel'] });
+    expect(preserved.configuration.ai).toMatchObject({ bugbotVerifierProvider: 'opencode',
+      bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'reviewed-model' });
+    expect(preserved.settings.find(setting => setting.variable === 'BUGBOT_VERIFIER_MODEL')).toMatchObject({ status: 'preserved' });
+    const invalid = run({ BUGBOT_VERIFIER_PROVIDER: 'cursor', BUGBOT_VERIFIER_MODEL_PROVIDER: 'openai',
+      BUGBOT_VERIFIER_MODEL: 'some-model' });
+    expect(invalid.configuration.ai.bugbotVerifierProvider).toBe('');
+    expect(invalid.settings.filter(setting => setting.variable.startsWith('BUGBOT_VERIFIER_'))
+      .every(setting => setting.status === 'needs-review')).toBe(true);
+  });
   it('imports recognized settings from a complete serialized configuration without mutating either input', () => {
     const source = createDefaultSetupConfiguration();
     source.features.inactiveIssueClosure = true;
@@ -31,7 +58,17 @@ describe('organization configuration import', () => {
     const result = importSetupOrganizationConfiguration({ configuration, remote: inventory, observedDevelopmentBranch: 'develop' });
     expect(result.inventory).toBe('available');
     expect(result.configuration.repository).toEqual(source.repository);
-    expect(result.configuration.ai).toEqual(source.ai);
+    expect(result.configuration.ai).toMatchObject({
+      ...source.ai,
+      bugbotVerifierProvider: 'codex',
+      bugbotVerifierModelProvider: 'openai',
+      bugbotVerifierModel: 'gpt-6-luna',
+    });
+    const { bugbotVerifierProvider: _provider, bugbotVerifierModelProvider: _backend,
+      bugbotVerifierModel: _model, ...importedAi } = result.configuration.ai;
+    const { bugbotVerifierProvider: _sourceProvider, bugbotVerifierModelProvider: _sourceBackend,
+      bugbotVerifierModel: _sourceModel, ...sourceAi } = source.ai;
+    expect(importedAi).toEqual(sourceAi);
     expect(result.configuration.agents).toEqual(source.agents);
     expect(result.configuration.projects).toEqual(source.projects);
     expect(result.settings.filter(setting => setting.reason === 'invalid-value')).toEqual([]);

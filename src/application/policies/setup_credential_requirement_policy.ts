@@ -4,6 +4,7 @@ import type {
     SetupCredentialRequirement,
 } from '../../domain/setup';
 import { setupAgentTasksForFeatures } from './setup_configuration_defaults';
+import { resolveSetupBugbotVerifier } from './setup_configuration_validation';
 
 const SECRET_BY_MODEL_PROVIDER: Readonly<Record<string, string>> = {
     openai: 'OPENAI_API_KEY',
@@ -23,6 +24,15 @@ export function buildSetupCredentialRequirements(configuration: SetupConfigurati
     });
     for (const task of setupAgentTasksForFeatures(configuration)) {
         addAgentCredentialRequirements(requirements, configuration.agents[task]);
+    }
+    const verifier = resolveSetupBugbotVerifier(configuration);
+    if (configuration.ai.bugbotVerificationMode === 'shadow' || verifier.explicit) {
+        addAgentCredentialRequirements(requirements, {
+            provider: verifier.provider,
+            modelProvider: verifier.modelProvider ?? '',
+            model: verifier.model,
+            effort: verifier.effort,
+        });
     }
     return requirements.values();
 }

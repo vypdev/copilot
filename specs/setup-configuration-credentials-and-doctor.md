@@ -945,7 +945,7 @@ The retained setup journey remains selection, configuration and remote inspectio
 
 ### 6. Functional behavior and state model
 
-Extend the retained configuration-to-plan flow so verifier values are resolved, validated, and included in the proposed GitHub Variable set before any remote write. With no verifier override, resolve provider, backend, and model from a compatible effective agent profile; do not silently alter the agent role to make an incompatible verifier fit. When the verifier stays on the same backend, an explicit model may use that backend; when it crosses backends, require a matching provider/model combination accepted by the existing compatibility rules. Preserve inherited effort when it is expressible, and leave the verifier effort unset unless configured. Add the effective verifier backend and model to the generated model and provider allowlists.
+Extend the retained configuration-to-plan flow so verifier values are resolved, validated, and included in the proposed GitHub Variable set before any remote write. With no verifier override, resolve provider, backend, and model from the shared A profile (`AGENT_*`, sourced from findings in setup). A PR review may use a different `REVIEWER_*` detector without changing this concrete B default or the configured A role. When the verifier stays on the same backend, an explicit model may use that backend; when it crosses backends, require a matching provider/model combination accepted by the existing compatibility rules. Preserve inherited effort when it is expressible, and leave the verifier effort unset unless configured. Add the effective verifier backend and model to the generated model and provider allowlists.
 
 Reject invalid provider, backend, model, and effort combinations during plan validation, before remote provisioning. Credential planning includes the verifier credential when shadow verification is selected or a verifier is explicitly configured, according to its provider; never put credential values in configuration, plans, doctor output, or logs. Setup and doctor compare the same effective names and values. Doctor reports missing variables, allowlist drift, or missing required credentials without revealing values and does not repair them. Missing optional inputs retain the documented safe fallbacks. A repository variable alone cannot enable enforced verification; that mode remains subject to the separate trusted-admission contract.
 
@@ -999,7 +999,7 @@ For this update, validate the delta against the immutable retained owner at `spe
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
 | setup-verifier-variables-C01 | setup | SV1026-G01 | Default plan emits DEBUG=false, BUGBOT_VERIFICATION_MODE=disabled, and BUGBOT_DRY_RUN=false. |
-| setup-verifier-variables-C02 | setup | SV1026-G02 | Inherited verifier resolves compatibly for PR and Commit routes without silently fixing the wrong A role. |
+| setup-verifier-variables-C02 | setup | SV1026-G02 | Default B follows the shared A profile on PR and Commit routes while their configured detector A roles remain distinct. |
 | setup-verifier-variables-C03 | setup | SV1026-G02, SV1026-G03 | Explicit same-backend verifier model appears in emitted variables and allowed models. |
 | setup-verifier-variables-C04 | setup | SV1026-G02, SV1026-G04 | Explicit cross-backend verifier has matching provider/model variables, allowlists, and credential requirements. |
 | setup-verifier-variables-C05 | setup | SV1026-G03 | Invalid provider, backend, model, or effort blocks before remote writes. |
@@ -1016,7 +1016,7 @@ Keep the setup configuration file, wizard, organization reuse, explicit override
 | Path | Change |
 | --- | --- |
 | specs/setup-configuration-credentials-and-doctor.md | update |
-| specs/bugbot-analysis-publication-and-autofix.md | update |
+| specs/bugbot-analysis-publication-and-autofix.md | reference |
 | specs/catalog.json | update |
 
 [specs/setup-configuration-credentials-and-doctor.md](setup-configuration-credentials-and-doctor.md) · [specs/bugbot-analysis-publication-and-autofix.md](bugbot-analysis-publication-and-autofix.md) · [specs/catalog.json](catalog.json)
@@ -1025,7 +1025,7 @@ Keep the setup configuration file, wizard, organization reuse, explicit override
 
 Define exactly these eight new cases in the inventory; preserve each identity and its concrete assertion. `setup-verifier-variables-C01` verifies that the default plan emits `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false` (SV1026-G01).
 
-`setup-verifier-variables-C02` verifies that inherited verifier selection resolves compatibly for PR and Commit routes without silently fixing the wrong A role (SV1026-G02). `setup-verifier-variables-C03` verifies that an explicit same-backend verifier model appears in emitted variables and allowed models (SV1026-G02, SV1026-G03). `setup-verifier-variables-C04` verifies that an explicit cross-backend verifier has matching provider/model variables, allowlists, and credential requirements (SV1026-G02, SV1026-G04).
+`setup-verifier-variables-C02` verifies that default B follows the shared A profile on PR and Commit routes while their configured detector A roles remain distinct (SV1026-G02). `setup-verifier-variables-C03` verifies that an explicit same-backend verifier model appears in emitted variables and allowed models (SV1026-G02, SV1026-G03). `setup-verifier-variables-C04` verifies that an explicit cross-backend verifier has matching provider/model variables, allowlists, and credential requirements (SV1026-G02, SV1026-G04).
 
 `setup-verifier-variables-C05` verifies that an invalid provider, backend, model, or effort is rejected before remote writes (SV1026-G03). `setup-verifier-variables-C06` verifies that the configuration file, wizard, organization reuse, and explicit override yield the same effective verifier tuple (SV1026-G05). `setup-verifier-variables-C07` verifies that doctor reports missing variables, allowlist drift, or credential drift without printing secret values (SV1026-G04, SV1026-G05). `setup-verifier-variables-C08` verifies that workflow inputs match setup names, optional fallbacks remain safe, and variable-only enforced verification fails closed (SV1026-G05, SV1026-G06). These are deterministic setup, doctor, and workflow controls; they do not authorize trusted enforcement or production activation.
 

@@ -31,10 +31,16 @@ const repositoryFields = [
 ] as const;
 
 const aiFields = [
+  ['DEBUG', 'actionDebug'],
   ['AI_PULL_REQUEST_DESCRIPTION_MODE', 'pullRequestDescriptionMode'], ['AI_IGNORE_FILES', 'ignoreFiles'],
   ['AI_MEMBERS_ONLY', 'membersOnly'], ['AI_INCLUDE_REASONING', 'includeReasoning'],
   ['BUGBOT_SEVERITY', 'bugbotSeverity'], ['BUGBOT_COMMENT_LIMIT', 'bugbotCommentLimit'],
   ['BUGBOT_DRY_RUN', 'bugbotDryRun'], ['BUGBOT_EFFORT', 'bugbotEffort'],
+  ['BUGBOT_VERIFICATION_MODE', 'bugbotVerificationMode'],
+  ['BUGBOT_VERIFIER_PROVIDER', 'bugbotVerifierProvider'],
+  ['BUGBOT_VERIFIER_MODEL_PROVIDER', 'bugbotVerifierModelProvider'],
+  ['BUGBOT_VERIFIER_MODEL', 'bugbotVerifierModel'],
+  ['BUGBOT_VERIFIER_EFFORT', 'bugbotVerifierEffort'],
   ['BUGBOT_REVIEW_DRAFTS', 'bugbotReviewDrafts'], ['BUGBOT_TRACE_RULES', 'bugbotTraceRules'],
   ['BUGBOT_SUGGESTED_CHANGES', 'bugbotSuggestedChanges'], ['BUGBOT_TELEMETRY', 'bugbotTelemetry'],
   ['BUGBOT_FAIL_ON_UNRESOLVED', 'bugbotFailOnUnresolved'], ['BUGBOT_ORGANIZATION_RULES', 'bugbotOrganizationRules'],
