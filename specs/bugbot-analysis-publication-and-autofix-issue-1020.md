@@ -122,7 +122,7 @@ Treat provider messages, source content, and receipts as untrusted. Validate rec
 
 Report safe aggregate investigation progress, evidence-range and receipt counts, elapsed latency, outcome, and the actual blocked reason. Separate supported completion from provider failure, cancellation, and inconclusive evidence. Counts and timings describe observed work; they do not establish completeness or authorize a verdict. Do not expose raw source, model messages, secrets, or personal data. Preserve existing review-status and run navigation, without adding per-turn comments or notifications.
 
-The supplied #975 campaign narrative reports 42 verifier turns across 42 measured slots, an added p95 of 486,697 ms against the unchanged 90,000 ms criterion, and zero evaluated-PR write attempts. It also reports high turn and evidence-request counts in S2. Treat these as aggregate retained-campaign claims, not a new measurement or evidence that this delta has been implemented. Any diagnostic comparison must retain both outcomes and use independently pinned, same-fixture inputs so the proposed reduction mechanism can be evaluated causally.
+The supplied #975 campaign narrative reports 109 verifier turns across 42 measured slots, an added p95 of 486,697 ms against the unchanged 90,000 ms criterion, and zero evaluated-PR write attempts. It also reports high turn and evidence-request counts in S2. Treat these as aggregate retained-campaign claims, not a new measurement or evidence that this delta has been implemented. Any diagnostic comparison must retain both outcomes and use independently pinned, same-fixture inputs so the proposed reduction mechanism can be evaluated causally.
 
 ## 13. Compatibility, migration, rollout, and rollback
 
@@ -191,7 +191,7 @@ Update the Bugbot user guidance in `docs/bugbot/detection.mdx` and operator guid
 
 LAT1020-01 is exercised by latency1020-C01, latency1020-C04, and latency1020-C06: continuation has no truncating limits, missing decisive evidence stays inconclusive, and explicit cancellation is terminal interruption.
 
-LAT1020-02 is exercised by latency1020-C02, latency1020-C03, latency1020-C04, and latency1020-C05: exact evidence and receipts survive context transitions, foreign bindings are rejected, missing evidence is not promoted, and recovery preserves available receipts.
+LAT1020-02 is exercised by latency1020-C02, latency1020-C03, and latency1020-C04: exact evidence and receipts survive context transitions, foreign bindings are rejected, and missing evidence is not promoted.
 
 LAT1020-03 is exercised by latency1020-C02, latency1020-C05, and latency1020-C09: continuation demonstrates receipt recall, recovery preserves candidate context, and the pinned native diagnostic measures the proposed cost mechanism while retaining both outcomes and Luna→Sol/xhigh.
 
