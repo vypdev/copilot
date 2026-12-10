@@ -1,5 +1,26 @@
 import { getBugbotPrompt } from '../bugbot';
 
+it.each([false, true])('delivers one source-grounded category rule with partitioned=%s', partitioned => {
+    const prompt = getBugbotPrompt({
+        projectContextInstruction: '', owner: 'org', repo: 'repo', headBranch: 'bugfix/category',
+        baseBranch: 'develop', issueNumber: '1010', changeScopeInstruction: 'Review the change.',
+        ignoreBlock: '', previousBlock: '', coverageBlock: '', targetLocale: 'en-US',
+        ...(partitioned ? { partitionBlock: 'Review partition 1/2.', outputContractBlock: 'Return partition attestation.' } : {}),
+    });
+    const rule = 'Choose one primary defect category from the closest demonstrated effect';
+    expect(prompt.split(rule)).toHaveLength(2);
+    expect(prompt.indexOf(rule)).toBeGreaterThan(prompt.indexOf('**Task 1:**'));
+    expect(prompt.indexOf(rule)).toBeLessThan(prompt.indexOf('Try to disprove each finding'));
+    expect(prompt).toContain('a test failure caused by that wrong result does not by itself make the defect reliability');
+    expect(prompt).toContain('blocking work on a request dispatcher');
+    expect(prompt).toContain('privacy-themed context or a defensive-header mismatch alone does not prove that impact');
+    expect(prompt).toContain('keep severity independent of category');
+    expect(prompt).toContain('preserve the existing abstention rule');
+    for (const id of ['kotlin-blocking-coroutine', 'py-short-circuit-unsafe-order', 'request-transform-write']) {
+        expect(prompt).not.toContain(id);
+    }
+});
+
 it.each([false, true])('grounds self-repository Action syntax in the host contract with partitioned=%s', partitioned => {
     const prompt = getBugbotPrompt({
         projectContextInstruction: '', owner: 'org', repo: 'repo', headBranch: 'bugfix/770',

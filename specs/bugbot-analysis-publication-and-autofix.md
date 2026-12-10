@@ -6114,3 +6114,78 @@ Normal source/package checks and exact-head native CI remain required before
 merge. Rollback is an ordinary source commit; no campaign or installation is
 automatically repeated. No new public UI, Action input, release or activation is
 introduced.
+
+## Primary demonstrated defect category — #1010 (2026-12-09)
+
+### Problem and evidence
+
+The completed EV-07 revision-2 campaign remains a negative result: 174 of 174
+cases completed, with precision 74/84 (88.0952%) below the unchanged 90% gate.
+Six exact-location candidate/reference pairs disagree only on primary category;
+four other false positives retain unresolved causal premises. The earlier #971
+audit found nearby disagreements. These audits motivate a general category rule;
+their counterfactual pairings do not alter any frozen result, reference label or
+qualification decision. The measured request supplied category names but no
+general decision rule for choosing among them.
+
+### Contract and review journey
+
+The detector MUST choose one primary category from the closest effect
+demonstrated by the reviewed change and applicable contract. It MUST NOT infer
+the category from file type, requirement wording, a suggested fix, an incidental
+test failure or an unproved downstream effect. Correctness covers wrong values,
+paths, state, assertions, UI, required protocol values and validation decisions.
+Reliability covers inability to build, start, complete, recover or remain
+available when no more specific wrong-result contract is demonstrated.
+Performance covers demonstrated latency, throughput or contention while the
+operation otherwise behaves correctly. Security requires demonstrated
+unauthorized disclosure, tampering, access or trust-boundary bypass.
+Maintainability requires a concrete maintenance hazard without a present effect
+in the other categories. Severity remains independent. If multiple direct
+effects are established, the finding states which is primary under the supplied
+contract; if a defect or its effect is unproved, existing abstention wins.
+
+Textual flow: source and contract evidence -> disprove candidate -> identify
+closest demonstrated effect -> choose one category and independent severity ->
+validate exact changed location and publish only an eligible finding. For
+example, a wrong response value that later fails a test remains a correctness
+finding. A parser that prevents the program from starting is reliability; a
+request dispatcher blocked while still returning correct results is
+performance. A header mismatch alone does not establish a security boundary
+violation. These are decision examples, not corpus-specific overrides.
+
+The existing issue/PR finding surface continues to display its category and
+evidence. The request prompt and response-schema description carry the rule;
+the category enum, scorer, corpus, thresholds, publishing format and
+configuration remain unchanged. No new setting, fallback, permission or Action
+input is added. Rollback is an ordinary source commit; it does not erase the
+completed campaign or authorize a new phase.
+
+### Verification and admission
+
+The incremental deterministic budget is **five** controls: rule presence in
+standard and partitioned prompts, correct ordering before the grounding rule in
+both, and exact enum/schema consistency. Existing category-specific controls
+remain regression gates. Review the six disagreements, four unresolved false
+positives and previously correct categories without rewriting their frozen
+evidence. Update `docs/bugbot/detection.mdx` and
+`docs/bugbot/quality-observability.mdx` with the operator-facing rule and
+negative-result status.
+The existing ignore-pattern test measures the bounded variable block, not the
+length of all fixed review instructions, so an added fixed rule cannot mask
+unbounded user-supplied pattern content.
+
+A new measured 174-case campaign requires a separate commit-based
+preregistration of exact implementation, evaluator and full-review drivers,
+runtime, corpus, prompt and schema identities, dispatch order, concurrency and
+retry policy before any measured call. Preserve every first attempt and
+generated-literal follow-up. Apply all unchanged gates; precision must reach at
+least 90%, and any other failed or incomplete gate blocks the 42 paired reviews.
+No old result is relabelled, and zero pilot writes, disabled production
+verification and no default installation remain in force.
+
+Acceptance is executable when the prompt/schema controls and existing suite
+pass, the source-bound preregistration is independently admitted, all 174 new
+cases are accounted for, unchanged gates pass, and the original negative
+campaign remains byte-identical. Until then this section describes a proposed
+category correction, not a qualified profile or permission to publish it.
