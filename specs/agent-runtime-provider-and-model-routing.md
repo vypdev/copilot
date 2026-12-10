@@ -1245,8 +1245,10 @@ from 145 to **146** logical cases. It proves that recurring data cannot defer
 the deadline and that both streams close. The existing private-child test keeps
 its explicit Linux platform override and now encloses adapter construction and
 release in cleanup that always restores the test-only environment variable,
-including on macOS and on a construction failure. Neither component test is an
-actual Linux Engine or model-tool acceptance observation.
+including on macOS and on a construction failure. The separate credential-free
+fixture test now applies the same guard to both temporary environment values,
+including when fixture construction or release fails. Neither component test is
+an actual Linux Engine or model-tool acceptance observation.
 
 Risk-derived minimum12new deterministic cases: four outcome/exit/signal/missing
 metadata; three exact-version/provenance/fixed-command/credential boundaries;

@@ -655,28 +655,33 @@ posixDescribe('native adapter with modeled release/process ports and real privat
   });
 
   it('binds exact observed bytes, uses a credential-free HOME and removes its owned fixture', async () => {
-    const previous = process.env.CONTROL_DIAGNOSTIC_SECRET; process.env.CONTROL_DIAGNOSTIC_SECRET = 'not-a-real-credential';
-    const source = process.env.GITHUB_SHA; process.env.GITHUB_SHA = 'a'.repeat(40);
-    const f = fixture();
+    const previous = process.env.CONTROL_DIAGNOSTIC_SECRET;
+    const source = process.env.GITHUB_SHA;
+    let f: ReturnType<typeof fixture> | undefined;
     try {
-      const runtime = await f.ports.prepare();
-      expect(f.ports.identity.sourceCommit).toBe('a'.repeat(40));
+      process.env.CONTROL_DIAGNOSTIC_SECRET = 'not-a-real-credential';
+      process.env.GITHUB_SHA = 'a'.repeat(40);
+      const active = fixture(); f = active;
+      const runtime = await active.ports.prepare();
+      expect(active.ports.identity.sourceCommit).toBe('a'.repeat(40));
       expect(runtime.identity.executableSha256).toBe(digest('controlled non-executable model'));
       expect(runtime.identity.nodeSha256).toBe(digest(readFileSync(process.execPath)));
       expect(runtime.identity.fixtureSha256).toBe(digest(readFileSync(runtime.fixture)));
-      expect(lstatSync(f.events.root).mode & 0o777).toBe(0o700);
-      expect(f.events.environment.CONTROL_DIAGNOSTIC_SECRET).toBeUndefined();
-      expect(f.events.environment.HOME).toBe(path.join(f.events.root, 'home'));
-      expect(f.events.environment.CODEX_HOME).toBe(path.join(f.events.root, 'home', '.codex'));
-      expect(lstatSync(f.events.environment.CODEX_HOME).isDirectory()).toBe(true);
-      expect(lstatSync(f.events.environment.CODEX_HOME).mode & 0o777).toBe(0o700);
-      expect(await f.ports.writeAbsent()).toBe(true); writeFileSync(runtime.writeTarget, 'owned');
-      expect(await f.ports.writeAbsent()).toBe(false);
-      expect(f.ports.project(f.events.root)).toBe('<diagnostic-root>');
+      expect(lstatSync(active.events.root).mode & 0o777).toBe(0o700);
+      expect(active.events.environment.CONTROL_DIAGNOSTIC_SECRET).toBeUndefined();
+      expect(active.events.environment.HOME).toBe(path.join(active.events.root, 'home'));
+      expect(active.events.environment.CODEX_HOME).toBe(path.join(active.events.root, 'home', '.codex'));
+      expect(lstatSync(active.events.environment.CODEX_HOME).isDirectory()).toBe(true);
+      expect(lstatSync(active.events.environment.CODEX_HOME).mode & 0o777).toBe(0o700);
+      expect(await active.ports.writeAbsent()).toBe(true); writeFileSync(runtime.writeTarget, 'owned');
+      expect(await active.ports.writeAbsent()).toBe(false);
+      expect(active.ports.project(active.events.root)).toBe('<diagnostic-root>');
     } finally {
-      await f.ports.release(); expect(existsSync(f.events.root)).toBe(false);
-      if (previous === undefined) delete process.env.CONTROL_DIAGNOSTIC_SECRET; else process.env.CONTROL_DIAGNOSTIC_SECRET = previous;
-      if (source === undefined) delete process.env.GITHUB_SHA; else process.env.GITHUB_SHA = source;
+      try { if (f) { await f.ports.release(); expect(existsSync(f.events.root)).toBe(false); } }
+      finally {
+        if (previous === undefined) delete process.env.CONTROL_DIAGNOSTIC_SECRET; else process.env.CONTROL_DIAGNOSTIC_SECRET = previous;
+        if (source === undefined) delete process.env.GITHUB_SHA; else process.env.GITHUB_SHA = source;
+      }
     }
   });
 
