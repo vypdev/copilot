@@ -93436,9 +93436,11 @@ function pinCandidate(operation, context, finding, historicalResolution = false)
         return undefined;
     const locations = context.prContext?.pathToDiffLocations?.[file] ?? [];
     const sides = new Set(locations.filter(location => location.line === line).map(location => location.side));
-    if (sides.size > 1 || (pr && !historicalResolution && sides.size === 0))
+    if ((historicalResolution && sides.size > 1) || (pr && !historicalResolution && sides.size === 0))
         return undefined;
-    const side = sides.values().next().value;
+    // An ordinary finding describes the current head. An in-place replacement
+    // can have the same number on both diff sides, but RIGHT names that head line.
+    const side = !historicalResolution && sides.has('RIGHT') ? 'RIGHT' : sides.values().next().value;
     const validEnd = endLine && Number.isSafeInteger(endLine) && endLine >= line
         && (!pr || historicalResolution || locations.some(location => location.line === endLine && location.side === side));
     const anchor = Object.freeze({ path: file, line,
