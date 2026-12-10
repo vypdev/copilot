@@ -96467,7 +96467,7 @@ async function runGitHubAction(verificationAuthority) {
         if (results.some(result => !result.success)) {
             throw new Error('Bot-authored pull-request analysis did not complete.');
         }
-        const shadowSummary = (0, github_action_completion_1.emitBugbotShadowSummary)(results);
+        const shadowSummary = (0, github_action_completion_1.emitBugbotShadowSummary)(results, verificationAuthority?.mode, execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
             shadowSummary].filter(Boolean).join('\n\n')).write();
         return;
@@ -96516,7 +96516,7 @@ async function runGitHubAction(verificationAuthority) {
             ...repositoryBinding,
             issueNumber: context.issueNumber,
         }, context),
-    }, evidence, summary, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(languageRuntimeAvailable ? (0, agent_capability_composition_root_1.createLanguageQueryPort)() : undefined), (0, shared_capability_port_binding_1.bindPublicationSourceQuery)(new github_publication_source_repository_1.GithubPublicationSourceRepository((0, github_branch_client_factory_1.createBranchClient)()), repositoryBinding, (0, issue_completion_composition_root_1.createNativeStatusReadPort)(repositoryBinding)));
+    }, evidence, summary, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(languageRuntimeAvailable ? (0, agent_capability_composition_root_1.createLanguageQueryPort)() : undefined), (0, shared_capability_port_binding_1.bindPublicationSourceQuery)(new github_publication_source_repository_1.GithubPublicationSourceRepository((0, github_branch_client_factory_1.createBranchClient)()), repositoryBinding, (0, issue_completion_composition_root_1.createNativeStatusReadPort)(repositoryBinding)), verificationAuthority);
 }
 /**
  * Runs the action entrypoint without forcing a successful process exit.
@@ -96707,15 +96707,15 @@ const deployment_message_catalog_1 = __nccwpck_require__(79364);
 const bugbot_result_finding_state_projection_policy_1 = __nccwpck_require__(98117);
 const review_state_1 = __nccwpck_require__(79200);
 const deployment_operation_1 = __nccwpck_require__(92730);
-async function finishGithubAction(execution, results, issueNotificationPort, configurationStorePort, evidencePort, summaryPort, catalogResolver, publicationSourceQuery) {
+async function finishGithubAction(execution, results, issueNotificationPort, configurationStorePort, evidencePort, summaryPort, catalogResolver, publicationSourceQuery, verificationAuthority) {
     const stepCount = results.reduce((acc, result) => acc + (result.steps?.length ?? 0), 0);
     const errorCount = results.reduce((acc, result) => acc + (result.errors?.length ?? 0), 0);
     (0, logger_1.logInfo)(`Publishing result: ${results.length} result(s), ${stepCount} step(s), ${errorCount} error(s).`);
     execution.currentConfiguration.results = results;
     core.setOutput('bugbot-telemetry', JSON.stringify(extractBugbotTelemetry(results)));
-    const shadowSummary = emitBugbotShadowSummary(results);
     const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
         || results.some(result => (0, result_1.getResultPayload)(result.payload)?.dryRun === true);
+    const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode, dryRun);
     const verificationBlocked = results.some(result => (0, result_1.getResultPayload)(result.payload)?.bugbotPublicationBlocked === true);
     const admissionStopped = execution.issueWorkflowRuntimeMode === 'block' || execution.issueWorkflowRuntimeMode === 'noop';
     const ownsDeploymentPresentation = execution.singleAction.isDeploymentOrchestrationAction;
@@ -96791,8 +96791,9 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
     if (completionError)
         core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(completionError, summary.errorMessage));
 }
-/** Shadow is diagnostic only. Do not export candidate text, receipts, or provider payloads. */
-function emitBugbotShadowSummary(results) {
+/** Content-free counts only; an enforced projection is not a shadow approval receipt. */
+function emitBugbotShadowSummary(results, mode = 'shadow', dryRun = false) {
+    const enforced = mode === 'enforced' && !dryRun;
     const reports = results.flatMap(result => {
         const report = (0, result_1.getResultPayload)(result.payload)?.bugbotShadowVerification;
         if (!report || !Array.isArray(report.candidates))
@@ -96802,8 +96803,10 @@ function emitBugbotShadowSummary(results) {
                 detectorModelProvider: report.detectorModelProvider, detectorEffort: report.detectorEffort,
                 verifier: report.verifier, head: report.review?.headSha, detectionUnavailable: report.detectionUnavailable === true,
                 superseded: report.superseded === true, timing: report.timing,
-                simulatedVerification: report.publicationSimulation?.status,
-                ...(report.publicationSimulation ? { approvalReceipt: {
+                verificationMode: enforced ? 'enforced' : 'shadow',
+                verifiedProjection: enforced ? report.publicationSimulation?.status : undefined,
+                ...(!enforced ? { simulatedVerification: report.publicationSimulation?.status } : {}),
+                ...(!enforced && report.publicationSimulation ? { approvalReceipt: {
                         mode: 'shadow', publication: 'simulated', approvalEligible: false,
                         headSha: report.review?.headSha, baseSha: report.review?.baseSha, pullNumber: report.review?.pullRequest,
                         verification: report.publicationSimulation.status,
@@ -96817,12 +96820,22 @@ function emitBugbotShadowSummary(results) {
     });
     if (!reports.length)
         return undefined;
-    core.setOutput('bugbot-shadow-summary', JSON.stringify(reports));
-    return ['### Bugbot shadow verification', '', ...reports.map(report => {
+    core.setOutput('bugbot-verification-summary', JSON.stringify(reports));
+    if (!enforced)
+        core.setOutput('bugbot-shadow-summary', JSON.stringify(reports));
+    return [enforced ? '### Bugbot verification' : '### Bugbot shadow verification', '', ...reports.map(report => {
             if (report.detectionUnavailable)
                 return '- Detection did not produce a complete review.';
             const prefix = report.superseded ? 'Superseded: ' : '';
-            return `- ${prefix}${report.candidates} candidate(s): ${report.confirmed} confirmed, ${report.refuted} refuted, ${report.inconclusive} inconclusive, ${report.technicalFailures} technical failure(s). This observation does not control publication or approval.`;
+            const counts = `${prefix}${report.candidates} candidate(s): ${report.confirmed} confirmed, ${report.refuted} refuted, ${report.inconclusive} inconclusive, ${report.technicalFailures} technical failure(s).`;
+            if (!enforced)
+                return `- ${counts} This observation does not control publication or approval.`;
+            const consequence = report.verifiedProjection === 'complete'
+                ? 'The verified projection controls finding eligibility; final publication and approval still require their own checks.'
+                : report.verifiedProjection === 'incomplete'
+                    ? 'Only confirmed findings may proceed; the review remains incomplete and cannot authorize approval.'
+                    : 'Verification did not authorize finding publication or approval.';
+            return `- ${counts} ${consequence}`;
         }), ''].join('\n');
 }
 function actionSummaryContext(execution, catalogResolutions) {

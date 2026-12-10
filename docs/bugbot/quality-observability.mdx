@@ -883,7 +883,11 @@ the same number. A deleted-only changed line retains its exact LEFT anchor.
 Missing exact locations or stale head identity remain inconclusive without a
 verifier call. Historical resolutions keep their separate base comparison.
 The selected candidate is frozen before investigation; source integrity,
-citations, write blocking and the 174/42 qualification gates still apply.
+citations and write blocking still apply. The earlier detector corpus pass and
+full-review qualification failure remain separate frozen results. Implementation
+of the generic A→B mechanism does not require that profile to improve recall or
+latency. A future rollout of a project-specific model pair needs its own
+prospective evidence.
 
 The collector records why each read was requested, its status and the exact
 ranges delivered. A verifier uses a short evidence alias. The diagnostic
@@ -934,8 +938,12 @@ The setup workflow templates carry the same bindings.
 
 For a no-write pilot, also set `BUGBOT_DRY_RUN=true` in an isolated
 evaluation workflow. The Action reports counts and profile identities in
-`bugbot-shadow-summary` and counts in the Job Summary. The verifier can
-request official sources and read the full pinned repository tree. An initial
+`bugbot-shadow-summary` and the general `bugbot-verification-summary` output,
+and counts in the Job Summary. Both outputs omit candidate text and raw model
+responses; the shadow output is never approval evidence. A future trusted
+`enforced` operation uses only the general output and labels its projection as
+verified, without claiming that the output itself is an approval receipt. The
+verifier can request official sources and read the full pinned repository tree. An initial
 excerpt shows the anchored code with a citable receipt when available.
 The installed source/CI profile does not launch a host interpreter to measure
 SQLite. A Python version pin alone cannot establish the linked SQLite release.

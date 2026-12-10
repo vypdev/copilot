@@ -1133,11 +1133,33 @@ describe('installed Bugbot shadow diagnostics', () => {
                 { status: 'technical-failure', reason: 'private failure' }],
         } };
         expect(emitBugbotShadowSummary([report])).toContain('1 confirmed, 0 refuted, 0 inconclusive, 1 technical failure(s)');
-        const [, value] = jest.mocked(core.setOutput).mock.calls[0];
+        const value = jest.mocked(core.setOutput).mock.calls.find(([key]) => key === 'bugbot-shadow-summary')?.[1] as string;
+        expect(core.setOutput).toHaveBeenCalledWith('bugbot-verification-summary', value);
         expect(core.setOutput).toHaveBeenCalledWith('bugbot-shadow-summary', expect.any(String));
         expect(JSON.parse(value)).toEqual([expect.objectContaining({ confirmed: 1, technicalFailures: 1,
             approvalReceipt: { mode: 'shadow', publication: 'simulated', approvalEligible: false, verification: 'invalid' },
             verifier: { model: 'gpt-6.1-sol', provider: 'codex', effort: 'xhigh' } })]);
+        expect(value).not.toContain('private');
+    });
+    it('reports an enforced projection without labeling it shadow or inventing a simulated approval receipt', () => {
+        jest.mocked(core.setOutput).mockClear();
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true });
+        result.payload = { bugbotShadowVerification: {
+            resolvedModel: 'detector', provider: 'codex', verifier: { model: 'verifier', provider: 'opencode' },
+            publicationSimulation: { status: 'incomplete' },
+            candidates: [{ status: 'verdict', verdict: 'refuted', reason: 'private claim' },
+                { status: 'verdict', verdict: 'inconclusive', missing: 'private source' }],
+        } };
+        const summary = emitBugbotShadowSummary([result], 'enforced');
+        expect(summary).toContain('### Bugbot verification');
+        expect(summary).toContain('1 refuted, 1 inconclusive');
+        expect(summary).toContain('review remains incomplete');
+        expect(summary).not.toContain('shadow');
+        expect(core.setOutput).not.toHaveBeenCalledWith('bugbot-shadow-summary', expect.anything());
+        const value = jest.mocked(core.setOutput).mock.calls.find(([key]) => key === 'bugbot-verification-summary')?.[1] as string;
+        expect(JSON.parse(value)).toEqual([expect.objectContaining({ verificationMode: 'enforced',
+            verifiedProjection: 'incomplete', refuted: 1, inconclusive: 1 })]);
+        expect(value).not.toContain('approvalReceipt');
         expect(value).not.toContain('private');
     });
 });

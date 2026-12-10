@@ -587,6 +587,8 @@ inputs:
     description: "Semicolon- or newline-separated organization rules applied before repository and path-scoped rules."
     default: ""
 outputs:
+  bugbot-verification-summary:
+    description: "Content-free verifier counts, effective profiles, mode and projection state. This output alone does not authorize approval."
   bugbot-shadow-summary:
     description: "Diagnostic counts, effective profiles and simulated publication receipts from Bugbot shadow verification. Does not authorize approval."
   bugbot-telemetry:
