@@ -1939,12 +1939,12 @@ The proposed #950 verification gate covers retained identities before fixed, obs
 The analysis SDD owns candidate anchors and successive typed evidence reads.
 An explicit historical transition uses the retained finding ID and frozen
 candidate version. Evidence recovered after the freeze may support a verdict
-while preserving the anchor and durable ID. When the same file and line
-match both comparison sides, leave the candidate inconclusive before
-starting an evidence session. An unambiguous deletion can use the pinned
-base. A candidate missing decisive
-evidence remains inconclusive and preserves its native thread, even when
-other confirmed candidates publish. Token telemetry has no effect on this
+while preserving the anchor and durable ID. For an ordinary current-head
+finding, an exact RIGHT location selects the head even when the same numeric
+line has a LEFT location. A deleted-only finding can use the pinned base;
+a historical resolution with both sides stays inconclusive. A candidate
+missing decisive evidence remains inconclusive and preserves its native
+thread, even when other confirmed candidates publish. Token telemetry has no effect on this
 decision or the approval receipt. Invalid receipt provenance fails the
 whole pre-publication batch with zero finding, resolution or approval writes.
 The prior verified projection remains readable.
@@ -2951,7 +2951,13 @@ Add a minimum of **four distinct contract cases** for this delta; these are the 
 
 The controls use deterministic findings, comparison sides, source/head identities, and an instrumented verification port. For a current-head replacement with exact LEFT and RIGHT locations at the same line number, assert that exactly one immutable RIGHT candidate reaches the port. For a deleted-only changed line with an exact LEFT location, assert that the pinned candidate retains LEFT. For a missing exact changed location or stale source/head identity, assert an inconclusive outcome and no verification call. For historical resolution, assert the existing separate base-comparison semantics. The retained owner contract is `specs/bugbot-review-state-reconciliation.md`; its historic verification rule must not be generalized to ordinary current-head findings.
 
-No project test or validation invocation was inspected for this delta, so its concrete command, execution directory, and prerequisites remain unverified. Validation must establish the four observable controls, preserve the existing coverage and safety gates, and check the specification format and consistency. Do not treat command declaration, structural counts, or the issue’s measured campaign report as executed acceptance evidence.
+In this SDK repository, run the focused Jest controls in
+`src/application/usecases/steps/commit/bugbot/__tests__/observe_bugbot_base.test.ts`,
+the related shadow suite, `pnpm run typecheck`, `pnpm run lint`,
+`pnpm run generate:specifications`, and `pnpm run validate:specifications`.
+The repository-wide coverage floors and changed-module gates remain in force.
+Record executed outcomes; neither a command declaration nor the previous failed
+campaign establishes acceptance of this change.
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
@@ -2991,7 +2997,7 @@ These controls qualify only the candidate-pinning behavior. They do not establis
 
 The four approved requirements map one-to-one to the four concrete controls: current-head replacement selection to `inventory1-C01`; deleted-only LEFT selection to `inventory1-C02`; inconclusive handling for missing exact locations or stale identity to `inventory1-C03`; and historical base-comparison preservation to `inventory1-C04`. Each control asserts the observable behavior named by its mapped requirement; no requirement is supported solely by a broad journey or a documentation check.
 
-Retain the existing owner and its cases as references; do not redefine or rename them. Keep publication constraints in the existing invariant and validation evidence. Before publication, verify that the specification satisfies the required format, that internal and cross-document consistency is checked, and that reciprocal catalog ownership, paths, and evidence agree with the generated view. The catalog is evidence of registered ownership, not proof that every repository file is listed. No validation invocation or execution result for these publication outcomes was inspected, so the concrete invocation and prerequisites remain unverified.
+Retain the existing owner and its cases as references; do not redefine or rename them. Keep publication constraints in the existing invariant and validation evidence. Before publication, run `pnpm run generate:specifications` after catalog metadata changes and `pnpm run validate:specifications` after the SDD/catalog change. Verify internal and cross-document consistency and reciprocal catalog ownership, paths, and evidence against the generated view. The catalog is evidence of registered ownership, not proof that every repository file is listed.
 
 | Requirement | Cases |
 |---|---|
@@ -3024,4 +3030,4 @@ This is a bounded update to the immutable retained owner, `specs/bugbot-review-s
 
 Decision: when an ordinary current-head finding has exact same-number locations on both diff sides, choose RIGHT as the current-head anchor. Keep LEFT for an exact deleted-only location. Missing/inexact locations and stale source/head identity remain inconclusive, and historical resolutions retain their distinct base-comparison semantics. The frozen candidate remains immutable through investigation.
 
-The selected tree declares the SDK maintenance scripts `pnpm run validate:specifications` and `pnpm run generate:specifications` in `specs/README.md`; those declarations do not establish an installed consumer invocation or execution for this task. A concrete consumer-side verification invocation and its prerequisites remain unverified. Publication still requires the three explicit outcomes in section 19, with evidence of the resulting checks rather than treating command declarations as checks. Issue context: https://github.com/vypdev/copilot/issues/1018.
+This SDK repository declares and executes its own maintenance commands: `pnpm run generate:specifications` after catalog edits and `pnpm run validate:specifications` after specification edits. Focused Jest controls and related shadow, type, lint, and coverage checks supply implementation evidence. Record their outcomes for the final source revision; command declarations alone do not prove acceptance. Issue context: https://github.com/vypdev/copilot/issues/1018.

@@ -539,18 +539,20 @@ describe("DetectPotentialProblemsUseCase", () => {
       expect(mockUpdatePullRequestReview).not.toHaveBeenCalled();
     });
 
-    it('keeps a replacement with ambiguous diff sides inconclusive before starting verification', async () => {
+    it('verifies a current-head replacement with exact locations on both diff sides', async () => {
       mockGetFilesWithDiffLocations.mockResolvedValue([{ path: candidate.file, locations: [
         { line: 5, side: 'LEFT' }, { line: 5, side: 'RIGHT' },
       ] }]);
-      const verify = jest.fn();
+      const verify = jest.fn().mockResolvedValue(refuted);
       const [result] = await dryRun(createUseCase({ verify }, undefined, authority), pr());
-      const missing = 'A pinned repository location with an unambiguous review anchor is required.';
       expect(result.payload).toMatchObject({ bugbotShadowVerification: {
-        candidates: [{ id: candidate.id, verdict: 'inconclusive', missing }],
-        publicationSimulation: { status: 'incomplete', individual: [], inconclusive: [{ id: candidate.id, missing }] },
+        candidates: [{ id: candidate.id, verdict: 'refuted', candidate: {
+          anchor: { path: candidate.file, line: 5, end: 5, side: 'RIGHT' },
+        } }],
+        publicationSimulation: { status: 'complete', individual: [], inconclusive: [] },
       } });
-      expect(verify).not.toHaveBeenCalled();
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(Object.isFrozen(verify.mock.calls[0][0].candidate)).toBe(true);
       expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
     });
 

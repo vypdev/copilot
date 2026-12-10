@@ -877,6 +877,13 @@ partition and position, explains its disposition and links to the prepared
 identity when one was retained. Follow that ID into the candidate's anchor,
 ordinary publication decision, verification verdict or technical failure.
 A finding can be verified even when it would only appear in the summary.
+For an ordinary finding on an in-place replacement, the exact RIGHT diff
+location identifies the current-head line even when the deleted LEFT line has
+the same number. A deleted-only changed line retains its exact LEFT anchor.
+Missing exact locations or stale head identity remain inconclusive without a
+verifier call. Historical resolutions keep their separate base comparison.
+The selected candidate is frozen before investigation; source integrity,
+citations, write blocking and the 174/42 qualification gates still apply.
 
 The collector records why each read was requested, its status and the exact
 ranges delivered. A verifier uses a short evidence alias. The diagnostic
