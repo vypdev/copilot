@@ -1232,6 +1232,22 @@ Fresh final-head CI, Commit, Verification, Review and all valid finding decision
 remain required before the next changed model-free observation. Production
 verification stays disabled, actual 174/42 unstarted and evaluated-pilot writes 0.
 
+The review of merged head `109c4a4e` exposed one additional Engine response
+boundary: the socket inactivity timeout alone does not bound a peer that keeps
+sending small chunks. The native observer MUST also start an absolute three-second
+deadline before its fixed GET and settle `transport-timeout` if the complete
+response has not ended by then. It MUST destroy request and response, wait for
+their close events before returning, and clear the deadline on every earlier
+terminal outcome. The existing inactivity timeout remains an independent guard;
+no receipt schema, permission, endpoint, configuration or job budget changes.
+One deterministic trickle-response case extends the current diagnostic suite
+from 145 to **146** logical cases. It proves that recurring data cannot defer
+the deadline and that both streams close. The existing private-child test keeps
+its explicit Linux platform override and now encloses adapter construction and
+release in cleanup that always restores the test-only environment variable,
+including on macOS and on a construction failure. Neither component test is an
+actual Linux Engine or model-tool acceptance observation.
+
 Risk-derived minimum12new deterministic cases: four outcome/exit/signal/missing
 metadata; three exact-version/provenance/fixed-command/credential boundaries;
 two owned cleanup/cancellation; three workflow/summary/routing. Parameterized

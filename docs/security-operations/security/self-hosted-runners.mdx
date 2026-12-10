@@ -182,7 +182,10 @@ guarantee against stalled host I/O. No model or research limit changes.
 The report also observes the bounded fixed system bwrap
 file's hash, format, ownership and mode; metadata alone never proves execution.
 An optional local Engine version observation is separate and creates no
-image/container/workload.
+image/container/workload. Its three-second limit covers the complete fixed
+request and response even if the Engine keeps sending small chunks; a separate
+socket inactivity timeout also applies. A timed-out observation remains
+unavailable, and owned cleanup waits for confirmed transport close.
 
 The Engine row distinguishes a missing socket, denied socket access and a
 refused connection when the job's actual request provides one of those known

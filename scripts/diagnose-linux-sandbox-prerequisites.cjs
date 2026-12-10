@@ -189,13 +189,15 @@ function engineObservation(signal) {
     const connectionFailure = policy.engineConnectionFailure(error?.code);
     return { state: 'unavailable', cause: 'local-engine-unavailable', ...(connectionFailure ? { connectionFailure } : {}) };
   };
-  let request, response, responseClosed, resolveClosed, complete = false;
+  let request, response, responseClosed, resolveClosed, deadline, complete = false;
   const closed = new Promise(resolve => { resolveClosed = resolve; });
   const pending = new Promise(resolve => {
     const socket = '/var/run/docker.sock';
-    const finish = value => { if (!complete) { complete = true; request?.destroy(); response?.destroy(); resolve(value); } };
+    const finish = value => { if (!complete) { complete = true; clearTimeout(deadline); request?.destroy(); response?.destroy(); resolve(value); } };
     const abort = () => finish({ state: 'unavailable', cause: 'cancelled' });
     try {
+    // The request timeout detects inactivity; this deadline also bounds a peer that trickles data.
+    deadline = setTimeout(() => finish({ state: 'unavailable', cause: 'transport-timeout' }), policy.TECHNICAL_TIMEOUTS.engineMs);
     request = http.request({ socketPath: socket, path: '/version', method: 'GET', agent: false, timeout: policy.TECHNICAL_TIMEOUTS.engineMs }, incoming => {
       response = incoming; responseClosed = new Promise(done => incoming.once('close', done));
       if (complete) { incoming.destroy(); return; }

@@ -702,17 +702,22 @@ posixDescribe('native adapter with modeled release/process ports and real privat
   });
 
   it('uses the actual private child environment and closes an aborted optional Engine observation', async () => {
-    const previous = process.env.CONTROL_DIAGNOSTIC_SECRET; process.env.CONTROL_DIAGNOSTIC_SECRET = 'component-only';
-    const controller = new AbortController(); const ports = diagnostic.nativePorts(controller.signal, { platform: 'linux' });
-    let home: string | undefined;
+    const previous = process.env.CONTROL_DIAGNOSTIC_SECRET;
+    let ports: Ports | undefined; let home: string | undefined;
     try {
-      const result = await ports.execute(process.execPath, ['-e', 'process.stdout.write(JSON.stringify({secret:process.env.CONTROL_DIAGNOSTIC_SECRET||null,home:process.env.HOME}))']);
+      process.env.CONTROL_DIAGNOSTIC_SECRET = 'component-only';
+      const controller = new AbortController();
+      const active = diagnostic.nativePorts(controller.signal, { platform: 'linux' });
+      ports = active;
+      const result = await active.execute(process.execPath, ['-e', 'process.stdout.write(JSON.stringify({secret:process.env.CONTROL_DIAGNOSTIC_SECRET||null,home:process.env.HOME}))']);
       const observed = JSON.parse(result.stdout); home = observed.home;
       expect(result.exitCode).toBe(0); expect(observed.secret).toBeNull(); expect(existsSync(observed.home)).toBe(true);
-      controller.abort(); expect(await ports.engine()).toEqual({ state: 'unavailable', cause: 'cancelled' });
+      controller.abort(); expect(await active.engine()).toEqual({ state: 'unavailable', cause: 'cancelled' });
     } finally {
-      await ports.release(); if (home) expect(existsSync(home)).toBe(false);
-      if (previous === undefined) delete process.env.CONTROL_DIAGNOSTIC_SECRET; else process.env.CONTROL_DIAGNOSTIC_SECRET = previous;
+      try { await ports?.release(); if (home) expect(existsSync(home)).toBe(false); }
+      finally {
+        if (previous === undefined) delete process.env.CONTROL_DIAGNOSTIC_SECRET; else process.env.CONTROL_DIAGNOSTIC_SECRET = previous;
+      }
     }
   });
 
@@ -832,6 +837,25 @@ describe('independent local Engine observation with controlled HTTP events', () 
     });
     try { expect((await diagnostic.engineObservation(new AbortController().signal)).state).toBe('unavailable'); }
     finally { f.close(); f.mock.mockRestore(); }
+  });
+
+  it('bounds a continuously trickled Engine response by the absolute deadline', async () => {
+    jest.useFakeTimers();
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const f = fixture(response => {
+      response.emit('data', Buffer.from('{"Version":"29.8.2","ApiVersion":"1.56"}'));
+      interval = setInterval(() => response.emit('data', Buffer.from(' ')), 500);
+    });
+    try {
+      let settled = false;
+      const result = diagnostic.engineObservation(new AbortController().signal).then((value: any) => { settled = true; return value; });
+      await jest.advanceTimersByTimeAsync(policy.TECHNICAL_TIMEOUTS.engineMs - 1);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await result).toEqual({ state: 'unavailable', cause: 'transport-timeout' });
+      expect(f.request.destroy).toHaveBeenCalled();
+      expect(f.response.destroy).toHaveBeenCalled();
+    } finally { if (interval) clearInterval(interval); f.close(); f.mock.mockRestore(); jest.useRealTimers(); }
   });
 
   it('closes a pending request on cancellation and creates none for an already-aborted signal', async () => {
