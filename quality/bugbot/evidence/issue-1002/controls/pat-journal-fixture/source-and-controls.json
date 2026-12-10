@@ -4,7 +4,7 @@
   "pr": 1003,
   "parentLocalR11": "e2b4922ca3ddad68e9bb85cb4b4d33db1d99ed9f",
   "parentNativeSource": "a01610d0a8044f52fc5847b7398a51f4b2d28ae4",
-  "scope": "Only three pre-existing durable-journal fixture cases receive existing20s allowance; application/diagnostic/HTTP/research/scientific/capacity/globalJest limits and assertions unchanged",
+  "scope": "Three pre-existing durable-journal ref cases and six malformed Issue Types cleanup variants receive the existing 20s allowance; application/diagnostic/HTTP/research/scientific/capacity/globalJest limits and assertions unchanged",
   "controlledResults": [
     {
       "phase": "red",
@@ -53,6 +53,30 @@
       20000
     ],
     "cleans exact owned refMs": [
+      5000,
+      20000
+    ],
+    "malformed Issue Types nullMs": [
+      5000,
+      20000
+    ],
+    "malformed Issue Types empty objectMs": [
+      5000,
+      20000
+    ],
+    "malformed Issue Types array nullMs": [
+      5000,
+      20000
+    ],
+    "malformed Issue Types array empty objectMs": [
+      5000,
+      20000
+    ],
+    "malformed Issue Types string IDMs": [
+      5000,
+      20000
+    ],
+    "malformed Issue Types zero IDMs": [
       5000,
       20000
     ]

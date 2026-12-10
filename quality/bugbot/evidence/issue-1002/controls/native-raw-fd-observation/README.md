@@ -59,9 +59,10 @@ The original ambiguous manifest is retained in the fixture-readiness follow-up
 packet. No original runtime receipt or output was changed.
 
 This publication changes evidence, observed documentation and catalog links.
-The diagnostic driver, policy, workflow, tests and dependency lockfile remain
-byte-identical to the executed source `94d76006`. Its new evidence commit was not
-executed, and does not justify another unchanged diagnostic. Prior native
+The native run is bound to executed source `94d76006`. Later revisions changed
+the diagnostic driver, policy, workflow, tests and dependency lockfile, so this
+historical run does not validate those later revisions. A new diagnostic on the
+reviewed head must be recorded separately after source gates pass. Prior native
 negatives, source controls and their immutable identities remain unchanged.
 Native3 ran on ubuntu-runner-2, while this run used ubuntu-runner-4; these are
 not presented as a matched same-host causal experiment. The earlier controlled
