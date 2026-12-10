@@ -18,8 +18,81 @@ import {
 } from '../setup_configuration_policy';
 import type { SetupConfigurationOverrides } from '../setup_configuration_policy';
 import { cloneSetupConfiguration } from '../setup_configuration_clone_policy';
+import { buildAgentConfiguration } from '../agent_configuration_input_policy';
+import { readBugbotVerificationMode, resolveBugbotShadowConfiguration } from '../bugbot_shadow_configuration_policy';
 
 describe('setup configuration policy', () => {
+    it('emits safe debug and dual-verification defaults with a concrete B tuple', () => {
+        const configuration = createDefaultSetupConfiguration();
+        const variables = Object.fromEntries(buildSetupRepositoryVariables(configuration).map(({ name, value }) => [name, value]));
+        expect(variables).toMatchObject({ DEBUG: 'false', BUGBOT_VERIFICATION_MODE: 'disabled', BUGBOT_DRY_RUN: 'false',
+            BUGBOT_VERIFIER_PROVIDER: 'codex', BUGBOT_VERIFIER_MODEL_PROVIDER: 'openai', BUGBOT_VERIFIER_MODEL: 'gpt-6-luna' });
+        expect(variables).not.toHaveProperty('BUGBOT_VERIFIER_EFFORT');
+        expect(buildSetupActionInputs(configuration)).toMatchObject({ debug: 'false', 'bugbot-verification-mode': 'disabled',
+            'bugbot-verifier-provider': 'codex', 'bugbot-verifier-model-provider': 'openai', 'bugbot-verifier-model': 'gpt-6-luna' });
+    });
+
+    it('keeps distinct PR and Commit detectors while projecting one explicit default B tuple', () => {
+        const configuration = createDefaultSetupConfiguration();
+        configuration.agents.reviewer.model = 'gpt-6-astra';
+        const variables = Object.fromEntries(buildSetupRepositoryVariables(configuration).map(({ name, value }) => [name, value]));
+        const b = { provider: 'codex' as const, modelProvider: variables.BUGBOT_VERIFIER_MODEL_PROVIDER, model: variables.BUGBOT_VERIFIER_MODEL };
+        const prDetector = buildAgentConfiguration(configuration.agents.reviewer, {});
+        const commitDetector = buildAgentConfiguration(configuration.agents.findings, {});
+        expect(resolveBugbotShadowConfiguration(prDetector, b).model).toBe('gpt-6-luna');
+        expect(resolveBugbotShadowConfiguration(commitDetector, b).model).toBe('gpt-6-luna');
+        expect(prDetector.model).toBe('gpt-6-astra');
+        expect(commitDetector.model).toBe('gpt-6-luna');
+    });
+
+    it('adds an explicitly selected same-backend B model to the emitted allowlist', () => {
+        const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { ai: { bugbotVerifierModel: 'gpt-6-astra' } });
+        const variables = Object.fromEntries(buildSetupRepositoryVariables(configuration).map(({ name, value }) => [name, value]));
+        expect(validateSetupConfiguration(configuration)).toEqual([]);
+        expect(variables.BUGBOT_VERIFIER_MODEL).toBe('gpt-6-astra');
+        expect(variables.AGENT_ALLOWED_MODELS.split(',')).toEqual(expect.arrayContaining(['openai/gpt-6-luna', 'openai/gpt-6-astra']));
+    });
+
+    it('normalizes a case-only verifier backend override before resolving inherited model', () => {
+        const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { ai: { bugbotVerifierModelProvider: 'OPENAI' } });
+        expect(validateSetupConfiguration(configuration)).toEqual([]);
+        expect(buildSetupRepositoryVariables(configuration)).toEqual(expect.arrayContaining([
+            { name: 'BUGBOT_VERIFIER_MODEL_PROVIDER', value: 'openai' },
+            { name: 'BUGBOT_VERIFIER_MODEL', value: 'gpt-6-luna' },
+        ]));
+    });
+
+    it('plans a cross-backend B with matching allowlists and provider credential alternatives', () => {
+        const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { ai: {
+            bugbotVerificationMode: 'shadow', bugbotVerifierProvider: 'opencode',
+            bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'claude-3-7-sonnet',
+        } });
+        const variables = Object.fromEntries(buildSetupRepositoryVariables(configuration).map(({ name, value }) => [name, value]));
+        expect(validateSetupConfiguration(configuration)).toEqual([]);
+        expect(variables).toMatchObject({ BUGBOT_VERIFIER_PROVIDER: 'opencode', BUGBOT_VERIFIER_MODEL_PROVIDER: 'anthropic',
+            BUGBOT_VERIFIER_MODEL: 'claude-3-7-sonnet', BUGBOT_VERIFICATION_MODE: 'shadow' });
+        expect(variables.AGENT_ALLOWED_MODEL_PROVIDERS.split(',')).toContain('anthropic');
+        expect(variables.AGENT_ALLOWED_MODELS.split(',')).toContain('anthropic/claude-3-7-sonnet');
+        expect(buildSetupCredentialRequirements(configuration).map(item => item.name)).toEqual(expect.arrayContaining(['OPENCODE_API_KEY', 'ANTHROPIC_API_KEY']));
+    });
+
+    it.each([
+        { bugbotVerifierProvider: 'unknown', bugbotVerifierModel: 'valid-model' },
+        { bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'valid-model' },
+        { bugbotVerifierModel: 'bad model' },
+        { bugbotVerifierEffort: 'ultra' },
+        { bugbotVerifierProvider: 'cursor', bugbotVerifierModelProvider: 'cursor', bugbotVerifierModel: 'cursor-model', bugbotVerifierEffort: 'high' },
+    ])('rejects invalid verifier selection before a setup plan can be applied: %j', ai => {
+        const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { ai });
+        expect(validateSetupConfiguration(configuration).length).toBeGreaterThan(0);
+        expect(() => buildSetupPlan(configuration)).toThrow();
+    });
+
+    it('rejects variable-only enforced mode and bypasses through raw action inputs', () => {
+        expect(() => readBugbotVerificationMode(() => 'enforced')).toThrow('requires a qualified verification profile');
+        const configuration = mergeSetupConfiguration(createDefaultSetupConfiguration(), { actionInputs: { 'bugbot-verification-mode': 'enforced' } });
+        expect(validateSetupConfiguration(configuration)).toContain('bugbot-verification-mode must be configured through setup fields, not actionInputs.');
+    });
     it('clones legacy configurations without runner settings and restores independent safe defaults when merged', () => {
         const legacy = createDefaultSetupConfiguration(); delete legacy.runners;
         const cloned = cloneSetupConfiguration(legacy);

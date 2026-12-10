@@ -80,6 +80,8 @@ export interface SetupRepositoryConfiguration {
 }
 
 export interface SetupAiConfiguration {
+    /** Action-wide diagnostic logging; defaults off independently of Bugbot. */
+    actionDebug?: boolean;
     pullRequestDescriptionMode: PullRequestDescriptionMode;
     ignoreFiles: string;
     membersOnly: boolean;
@@ -88,6 +90,13 @@ export interface SetupAiConfiguration {
     bugbotCommentLimit: number;
     bugbotFixVerifyCommands: string;
     bugbotDryRun: boolean;
+    /** Setup never offers trusted enforcement; absent legacy values remain disabled. */
+    bugbotVerificationMode?: 'disabled' | 'shadow';
+    /** Empty values inherit the setup agent profile before concrete Variables are emitted. */
+    bugbotVerifierProvider?: string;
+    bugbotVerifierModelProvider?: string;
+    bugbotVerifierModel?: string;
+    bugbotVerifierEffort?: string;
     bugbotEffort: BugbotReviewEffort;
     bugbotReviewDrafts: boolean;
     bugbotTraceRules: boolean;

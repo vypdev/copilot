@@ -69882,6 +69882,7 @@ function createDefaultSetupConfiguration() {
             ...deployment_configuration_1.DEFAULT_DEPLOYMENT_CONFIGURATION,
         },
         ai: {
+            actionDebug: false,
             pullRequestDescriptionMode: 'replace',
             ignoreFiles: 'build/*',
             membersOnly: false,
@@ -69890,6 +69891,11 @@ function createDefaultSetupConfiguration() {
             bugbotCommentLimit: 20,
             bugbotFixVerifyCommands: '',
             bugbotDryRun: false,
+            bugbotVerificationMode: 'disabled',
+            bugbotVerifierProvider: '',
+            bugbotVerifierModelProvider: '',
+            bugbotVerifierModel: '',
+            bugbotVerifierEffort: '',
             bugbotEffort: 'smart',
             bugbotReviewDrafts: false,
             bugbotTraceRules: false,
@@ -70026,6 +70032,7 @@ const setup_configuration_defaults_1 = __nccwpck_require__(23381);
 const setup_configuration_storage_policy_1 = __nccwpck_require__(2554);
 const setup_credential_requirement_policy_1 = __nccwpck_require__(43562);
 Object.defineProperty(exports, "buildSetupCredentialRequirements", ({ enumerable: true, get: function () { return setup_credential_requirement_policy_1.buildSetupCredentialRequirements; } }));
+const setup_configuration_validation_1 = __nccwpck_require__(13339);
 const locale_1 = __nccwpck_require__(15386);
 const issue_workflow_profile_1 = __nccwpck_require__(26744);
 const setup_issue_workflow_policy_1 = __nccwpck_require__(81182);
@@ -70114,13 +70121,15 @@ function buildSetupRepositoryVariables(configuration) {
         variables.push({ name, value: String(value) });
     };
     const base = configuration.agents.findings;
+    const verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
+    const ai = configuration.ai;
     add('AGENT_PROVIDER', base.provider);
     add('AGENT_MODEL_PROVIDER', base.modelProvider);
     add('AGENT_MODEL', base.model);
     add('AGENT_EFFORT', base.effort);
     add('AGENT_EXECUTABLE', base.executable);
-    add('AGENT_ALLOWED_MODEL_PROVIDERS', unique(setup_configuration_defaults_1.SETUP_AGENT_TASKS.map(task => configuration.agents[task].modelProvider)).join(','));
-    add('AGENT_ALLOWED_MODELS', unique(setup_configuration_defaults_1.SETUP_AGENT_TASKS.map(task => `${configuration.agents[task].modelProvider}/${configuration.agents[task].model}`)).join(','));
+    add('AGENT_ALLOWED_MODEL_PROVIDERS', unique([...setup_configuration_defaults_1.SETUP_AGENT_TASKS.map(task => configuration.agents[task].modelProvider), verifier.modelProvider ?? '']).join(','));
+    add('AGENT_ALLOWED_MODELS', unique([...setup_configuration_defaults_1.SETUP_AGENT_TASKS.map(task => `${configuration.agents[task].modelProvider}/${configuration.agents[task].model}`), `${verifier.modelProvider}/${verifier.model}`]).join(','));
     for (const task of setup_configuration_defaults_1.SETUP_AGENT_TASKS) {
         const prefix = task.toUpperCase();
         const agent = configuration.agents[task];
@@ -70166,6 +70175,7 @@ function buildSetupRepositoryVariables(configuration) {
     add('ORCHESTRATION_DIAGRAMS', repository.orchestrationDiagrams);
     add('ORCHESTRATION_COMMENT_MODE', repository.orchestrationCommentMode);
     add('COPILOT_ISSUE_WORKFLOW_PROFILE', (0, issue_workflow_profile_1.serializeIssueWorkflowProfile)((0, setup_issue_workflow_policy_1.effectiveIssueWorkflowProfile)(configuration)));
+    add('DEBUG', ai.actionDebug ?? false);
     add('AI_PULL_REQUEST_DESCRIPTION_MODE', configuration.ai.pullRequestDescriptionMode);
     add('AI_IGNORE_FILES', configuration.ai.ignoreFiles);
     add('AI_MEMBERS_ONLY', configuration.ai.membersOnly);
@@ -70174,6 +70184,11 @@ function buildSetupRepositoryVariables(configuration) {
     add('BUGBOT_COMMENT_LIMIT', configuration.ai.bugbotCommentLimit);
     add('BUGBOT_AUTOFIX_VERIFY_COMMANDS', configuration.ai.bugbotFixVerifyCommands);
     add('BUGBOT_DRY_RUN', configuration.ai.bugbotDryRun);
+    add('BUGBOT_VERIFICATION_MODE', ai.bugbotVerificationMode ?? 'disabled');
+    add('BUGBOT_VERIFIER_PROVIDER', verifier.provider);
+    add('BUGBOT_VERIFIER_MODEL_PROVIDER', verifier.modelProvider);
+    add('BUGBOT_VERIFIER_MODEL', verifier.model);
+    add('BUGBOT_VERIFIER_EFFORT', ai.bugbotVerifierEffort);
     add('BUGBOT_EFFORT', configuration.ai.bugbotEffort);
     add('BUGBOT_REVIEW_DRAFTS', configuration.ai.bugbotReviewDrafts);
     add('BUGBOT_TRACE_RULES', configuration.ai.bugbotTraceRules);
@@ -70193,8 +70208,10 @@ function buildSetupActionInputs(configuration) {
     const repository = configuration.repository;
     const locale = (0, locale_1.resolveLocaleProfile)(repository.repositoryLocale, repository.issueLocale, repository.pullRequestLocale);
     const ai = configuration.ai;
+    const verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
     const projects = configuration.projects;
     return {
+        'debug': String(ai.actionDebug ?? false),
         'main-branch': repository.mainBranch,
         'development-branch': repository.developmentBranch,
         'feature-tree': repository.featureTree,
@@ -70235,6 +70252,11 @@ function buildSetupActionInputs(configuration) {
         'bugbot-comment-limit': String(ai.bugbotCommentLimit),
         'bugbot-fix-verify-commands': ai.bugbotFixVerifyCommands,
         'bugbot-dry-run': String(ai.bugbotDryRun),
+        'bugbot-verification-mode': ai.bugbotVerificationMode ?? 'disabled',
+        'bugbot-verifier-provider': verifier.provider,
+        'bugbot-verifier-model-provider': verifier.modelProvider ?? '',
+        'bugbot-verifier-model': verifier.model,
+        'bugbot-verifier-effort': ai.bugbotVerifierEffort ?? '',
         'bugbot-effort': ai.bugbotEffort,
         'bugbot-review-drafts': String(ai.bugbotReviewDrafts),
         'bugbot-trace-rules': String(ai.bugbotTraceRules),
@@ -70607,9 +70629,12 @@ function mergeStoragePolicy(base, override) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.resolveSetupBugbotVerifier = resolveSetupBugbotVerifier;
 exports.validateSetupConfiguration = validateSetupConfiguration;
 const setup_configuration_defaults_1 = __nccwpck_require__(23381);
 const agent_configuration_validation_policy_1 = __nccwpck_require__(60596);
+const agent_configuration_input_policy_1 = __nccwpck_require__(7699);
+const bugbot_shadow_configuration_policy_1 = __nccwpck_require__(37379);
 const setup_configuration_storage_policy_1 = __nccwpck_require__(2554);
 const issue_inactivity_1 = __nccwpck_require__(38572);
 const deployment_configuration_1 = __nccwpck_require__(22495);
@@ -70618,6 +70643,27 @@ const issue_workflow_profile_1 = __nccwpck_require__(26744);
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
 const setup_project_selection_policy_1 = __nccwpck_require__(73750);
 const setup_runner_policy_1 = __nccwpck_require__(91027);
+/** Use the runtime compatibility contract before a setup plan can be written. */
+function resolveSetupBugbotVerifier(configuration) {
+    const ai = configuration.ai;
+    const provider = ai.bugbotVerifierProvider?.trim();
+    const modelProvider = ai.bugbotVerifierModelProvider?.trim().toLowerCase();
+    const model = ai.bugbotVerifierModel?.trim();
+    const effort = ai.bugbotVerifierEffort?.trim();
+    const explicit = Boolean(provider || modelProvider || model || effort);
+    // Keep an incomplete legacy A profile inspectable while verification stays off.
+    // Runtime compatibility is checked when B is selected or shadow is enabled.
+    if (!explicit)
+        return Object.freeze({ ...configuration.agents.findings, explicit: false });
+    const detector = (0, agent_configuration_input_policy_1.buildAgentConfiguration)(configuration.agents.findings, {});
+    const verifier = (0, bugbot_shadow_configuration_policy_1.resolveBugbotShadowConfiguration)(detector, {
+        ...(provider ? { provider: (0, agent_configuration_validation_policy_1.resolveAgentProvider)(provider.toLowerCase()) } : {}),
+        ...(modelProvider ? { modelProvider } : {}),
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+    });
+    return Object.freeze({ ...verifier, explicit: true });
+}
 function validateSetupConfiguration(configuration, options = {}) {
     const errors = [];
     errors.push(...(0, setup_runner_policy_1.validateSetupRunners)(configuration.runners));
@@ -70635,6 +70681,10 @@ function validateSetupConfiguration(configuration, options = {}) {
     errors.push(...(0, pull_request_approval_policy_1.validatePullRequestApprovalPolicy)(configuration.pullRequestApproval, options.allowIncompleteApproval === true));
     if (configuration.actionInputs['pr-approval-policy'] !== undefined) {
         errors.push('pr-approval-policy cannot be overridden through actionInputs.');
+    }
+    for (const key of ['debug', 'bugbot-verification-mode', 'bugbot-verifier-provider', 'bugbot-verifier-model-provider', 'bugbot-verifier-model', 'bugbot-verifier-effort']) {
+        if (configuration.actionInputs[key] !== undefined)
+            errors.push(`${key} must be configured through setup fields, not actionInputs.`);
     }
     if (configuration.pullRequestApproval.mode !== 'off') {
         if (!configuration.manageRepositoryVariables && !options.allowIncompleteApproval) {
@@ -70744,6 +70794,21 @@ function validateSetupConfiguration(configuration, options = {}) {
     }
     if (!['low', 'default', 'high', 'smart'].includes(configuration.ai.bugbotEffort)) {
         errors.push('Bugbot review effort must be low, default, high, or smart.');
+    }
+    if (configuration.ai.actionDebug !== undefined && typeof configuration.ai.actionDebug !== 'boolean') {
+        errors.push('Action debug mode must be true or false.');
+    }
+    if (!['disabled', 'shadow'].includes(configuration.ai.bugbotVerificationMode ?? 'disabled')) {
+        errors.push('Bugbot verification mode in setup must be disabled or shadow; enforced requires separate trusted admission.');
+    }
+    try {
+        const verifier = resolveSetupBugbotVerifier(configuration);
+        if (configuration.ai.bugbotVerificationMode === 'shadow' && !verifier.explicit) {
+            (0, agent_configuration_input_policy_1.buildAgentConfiguration)(configuration.agents.findings, {});
+        }
+    }
+    catch (cause) {
+        errors.push(cause.message);
     }
     if (configuration.ai.bugbotOrganizationRules.length > 30000) {
         errors.push('Bugbot organization rules must be at most 30000 characters.');
@@ -70860,6 +70925,7 @@ function selectedExistingSetupCredentials(requirements, remote) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildSetupCredentialRequirements = buildSetupCredentialRequirements;
 const setup_configuration_defaults_1 = __nccwpck_require__(23381);
+const setup_configuration_validation_1 = __nccwpck_require__(13339);
 const SECRET_BY_MODEL_PROVIDER = {
     openai: 'OPENAI_API_KEY',
     anthropic: 'ANTHROPIC_API_KEY',
@@ -70877,6 +70943,22 @@ function buildSetupCredentialRequirements(configuration) {
     });
     for (const task of (0, setup_configuration_defaults_1.setupAgentTasksForFeatures)(configuration)) {
         addAgentCredentialRequirements(requirements, configuration.agents[task]);
+    }
+    let verifier;
+    try {
+        verifier = (0, setup_configuration_validation_1.resolveSetupBugbotVerifier)(configuration);
+    }
+    catch {
+        // Configuration validation owns this error; Doctor still reports base credentials.
+        return requirements.values();
+    }
+    if (configuration.ai.bugbotVerificationMode === 'shadow' || verifier.explicit) {
+        addAgentCredentialRequirements(requirements, {
+            provider: verifier.provider,
+            modelProvider: verifier.modelProvider ?? '',
+            model: verifier.model,
+            effort: verifier.effort,
+        });
     }
     return requirements.values();
 }
@@ -71888,6 +71970,51 @@ function importSetupOrganizationConfiguration(request) {
             record(path, value, 'needs-review', 'invalid-value');
         }
     };
+    // Complete the verifier profile before validating settings that depend on it.
+    const verifierBindings = setup_organization_variable_bindings_1.SETUP_ORGANIZATION_VARIABLE_BINDINGS.filter(binding => binding.variable.startsWith('BUGBOT_VERIFIER_'));
+    const verifierValues = verifierBindings.map(binding => ({ binding, value: lookup(binding.variable) }))
+        .filter((entry) => Boolean(entry.value));
+    let rejectedVerifierValue = false;
+    const importable = verifierValues.filter(({ binding, value }) => {
+        if (explicit(binding.path)) {
+            record(binding.path, value, 'preserved');
+            return false;
+        }
+        if (value.duplicate) {
+            rejectedVerifierValue = true;
+            record(binding.path, value, 'needs-review', 'duplicate-inventory');
+            return false;
+        }
+        if (value.variable.value.length > 30000 || (0, sensitive_text_1.redactSensitiveText)(value.variable.value) !== value.variable.value) {
+            rejectedVerifierValue = true;
+            record(binding.path, value, 'needs-review', 'invalid-value');
+            return false;
+        }
+        return true;
+    });
+    if (rejectedVerifierValue) {
+        for (const { binding, value } of importable)
+            record(binding.path, value, 'needs-review', 'invalid-value');
+    }
+    else if (importable.length > 0) {
+        try {
+            const draft = (0, setup_configuration_clone_policy_1.cloneSetupConfiguration)(configuration);
+            for (const { binding, value } of importable) {
+                setKnownPath(draft, binding.path, parseScalar(value.variable.value, readKnownPath(draft, binding.path)));
+            }
+            if ((0, setup_configuration_validation_1.validateSetupConfiguration)(draft, { allowIncompleteApproval: true }).length > 0)
+                throw new Error('Invalid verifier tuple.');
+            configuration = draft;
+            for (const { binding, value } of importable) {
+                record(binding.path, value, 'imported');
+                answered.add(binding.path);
+            }
+        }
+        catch {
+            for (const { binding, value } of importable)
+                record(binding.path, value, 'needs-review', 'invalid-value');
+        }
+    }
     const profile = lookup('COPILOT_ISSUE_WORKFLOW_PROFILE');
     if (profile)
         candidate('issueWorkflows.enabled', profile, draft => {
@@ -71904,6 +72031,9 @@ function importSetupOrganizationConfiguration(request) {
             draft.features.hotfix = parsed.profile.enabled.includes('hotfix');
         });
     for (const binding of setup_organization_variable_bindings_1.SETUP_ORGANIZATION_VARIABLE_BINDINGS) {
+        // A cross-backend verifier is valid only as one tuple; import it atomically below.
+        if (binding.variable.startsWith('BUGBOT_VERIFIER_'))
+            continue;
         const value = lookup(binding.variable) ?? (binding.fallbackVariable ? lookup(binding.fallbackVariable) : undefined);
         if (!value)
             continue;
@@ -72016,10 +72146,16 @@ const repositoryFields = [
     ['ORCHESTRATION_DIAGRAMS', 'orchestrationDiagrams'], ['ORCHESTRATION_COMMENT_MODE', 'orchestrationCommentMode'],
 ];
 const aiFields = [
+    ['DEBUG', 'actionDebug'],
     ['AI_PULL_REQUEST_DESCRIPTION_MODE', 'pullRequestDescriptionMode'], ['AI_IGNORE_FILES', 'ignoreFiles'],
     ['AI_MEMBERS_ONLY', 'membersOnly'], ['AI_INCLUDE_REASONING', 'includeReasoning'],
     ['BUGBOT_SEVERITY', 'bugbotSeverity'], ['BUGBOT_COMMENT_LIMIT', 'bugbotCommentLimit'],
     ['BUGBOT_DRY_RUN', 'bugbotDryRun'], ['BUGBOT_EFFORT', 'bugbotEffort'],
+    ['BUGBOT_VERIFICATION_MODE', 'bugbotVerificationMode'],
+    ['BUGBOT_VERIFIER_PROVIDER', 'bugbotVerifierProvider'],
+    ['BUGBOT_VERIFIER_MODEL_PROVIDER', 'bugbotVerifierModelProvider'],
+    ['BUGBOT_VERIFIER_MODEL', 'bugbotVerifierModel'],
+    ['BUGBOT_VERIFIER_EFFORT', 'bugbotVerifierEffort'],
     ['BUGBOT_REVIEW_DRAFTS', 'bugbotReviewDrafts'], ['BUGBOT_TRACE_RULES', 'bugbotTraceRules'],
     ['BUGBOT_SUGGESTED_CHANGES', 'bugbotSuggestedChanges'], ['BUGBOT_TELEMETRY', 'bugbotTelemetry'],
     ['BUGBOT_FAIL_ON_UNRESOLVED', 'bugbotFailOnUnresolved'], ['BUGBOT_ORGANIZATION_RULES', 'bugbotOrganizationRules'],
@@ -74107,6 +74243,12 @@ exports.questionLabelsFr = {
     'ai.bugbotCommentLimit': 'Nombre maximal de commentaires Bugbot par exécution',
     'ai.bugbotFixVerifyCommands': 'Commandes de vérification des corrections Bugbot',
     'ai.bugbotDryRun': 'Analyser avec Bugbot sans publier de changements ?',
+    'ai.actionDebug': 'Activer les journaux de diagnostic de l’Action ?',
+    'ai.bugbotVerificationMode': 'Mode de vérification par un second modèle',
+    'ai.bugbotVerifierProvider': 'Agent du vérificateur B (vide : hériter)',
+    'ai.bugbotVerifierModelProvider': 'Fournisseur du modèle B (vide : hériter)',
+    'ai.bugbotVerifierModel': 'Modèle du vérificateur B (vide : hériter)',
+    'ai.bugbotVerifierEffort': 'Effort de raisonnement de B (vide : hériter)',
     'ai.bugbotEffort': 'Profondeur de l’analyse Bugbot',
     'ai.bugbotReviewDrafts': 'Analyser les pull requests en brouillon ?',
     'ai.bugbotTraceRules': 'Indiquer quelles sources de règles ont été appliquées ?',
@@ -74201,6 +74343,12 @@ exports.questionLabelsPt = {
     'ai.bugbotCommentLimit': 'Número máximo de comentários do Bugbot por execução',
     'ai.bugbotFixVerifyCommands': 'Comandos de verificação das correções do Bugbot',
     'ai.bugbotDryRun': 'Analisar com o Bugbot sem publicar alterações?',
+    'ai.actionDebug': 'Ativar os registos de diagnóstico da Action?',
+    'ai.bugbotVerificationMode': 'Modo de verificação com um segundo modelo',
+    'ai.bugbotVerifierProvider': 'Agente do verificador B (vazio: herdar)',
+    'ai.bugbotVerifierModelProvider': 'Fornecedor do modelo B (vazio: herdar)',
+    'ai.bugbotVerifierModel': 'Modelo do verificador B (vazio: herdar)',
+    'ai.bugbotVerifierEffort': 'Esforço de raciocínio de B (vazio: herdar)',
     'ai.bugbotEffort': 'Profundidade da análise do Bugbot',
     'ai.bugbotReviewDrafts': 'Rever pull requests em rascunho?',
     'ai.bugbotTraceRules': 'Indicar que fontes de regras foram aplicadas?',
@@ -74319,6 +74467,12 @@ exports.purposesFr = {
     'ai.bugbotSeverity': 'Fixez la gravité minimale publiée par Bugbot ; les résultats moins graves restent non publiés.',
     'ai.bugbotCommentLimit': 'Limitez les commentaires Bugbot par exécution pour ne pas submerger une pull request.',
     'ai.bugbotFixVerifyCommands': 'Indiquez les commandes qui doivent réussir avant qu’une correction automatique Bugbot soit considérée comme vérifiée.',
+    'ai.actionDebug': 'Activez les journaux de diagnostic de l’Action uniquement pour examiner un workflow ; le réglage initial est désactivé.',
+    'ai.bugbotVerificationMode': 'Gardez la seconde vérification désactivée ou utilisez le mode diagnostic shadow ; l’application exige une autorisation fiable distincte.',
+    'ai.bugbotVerifierProvider': 'Choisissez l’agent du vérificateur B ; une valeur vide hérite de l’agent configuré.',
+    'ai.bugbotVerifierModelProvider': 'Choisissez le fournisseur du modèle B ; une valeur vide hérite d’un fournisseur compatible.',
+    'ai.bugbotVerifierModel': 'Choisissez le modèle B du projet ; une valeur vide hérite du modèle de l’agent configuré.',
+    'ai.bugbotVerifierEffort': 'Définissez l’effort de raisonnement de B seulement s’il est pris en charge ; une valeur vide conserve l’héritage compatible.',
     'ai.bugbotEffort': 'Choisissez la profondeur des revues Bugbot ; un effort supérieur peut durer et consommer davantage.',
     'ai.bugbotReviewDrafts': 'Décidez si Bugbot analyse les pull requests en brouillon avant qu’elles soient prêtes.',
     'ai.bugbotTraceRules': 'Ajoutez l’origine de chaque règle de revue appliquée dans les résumés Bugbot pour faciliter l’audit.',
@@ -74381,6 +74535,12 @@ exports.purposesPt = {
     'ai.bugbotSeverity': 'Defina a gravidade mínima publicada pelo Bugbot; resultados menos graves não são publicados.',
     'ai.bugbotCommentLimit': 'Limite os comentários do Bugbot por execução para não sobrecarregar uma pull request.',
     'ai.bugbotFixVerifyCommands': 'Indique os comandos que têm de passar antes de uma correção automática do Bugbot ser considerada verificada.',
+    'ai.actionDebug': 'Ative os registos de diagnóstico da Action apenas para investigar um fluxo; o valor inicial é desativado.',
+    'ai.bugbotVerificationMode': 'Mantenha a segunda verificação desativada ou use o modo diagnóstico shadow; a aplicação exige autorização fiável separada.',
+    'ai.bugbotVerifierProvider': 'Escolha o agente do verificador B; vazio herda o agente configurado.',
+    'ai.bugbotVerifierModelProvider': 'Escolha o fornecedor do modelo B; vazio herda um fornecedor compatível.',
+    'ai.bugbotVerifierModel': 'Escolha o modelo B deste projeto; vazio herda o modelo do agente configurado.',
+    'ai.bugbotVerifierEffort': 'Defina o esforço de raciocínio de B apenas quando suportado; vazio mantém a herança compatível.',
     'ai.bugbotEffort': 'Escolha a profundidade das revisões do Bugbot; mais esforço pode demorar e consumir mais recursos.',
     'ai.bugbotReviewDrafts': 'Decida se o Bugbot revê pull requests em rascunho antes de estarem prontas.',
     'ai.bugbotTraceRules': 'Inclua a origem de cada regra de revisão aplicada nos resumos do Bugbot para facilitar auditorias.',
@@ -74513,6 +74673,12 @@ exports.setupQuestionPurposes = {
     'ai.bugbotSeverity': { en: 'Set the lowest severity Bugbot publishes; lower-severity findings remain unpublished.', es: 'Define la gravedad mínima que publica Bugbot; los hallazgos menores no se publican.' },
     'ai.bugbotCommentLimit': { en: 'Cap the number of Bugbot review comments in one run to avoid overwhelming a pull request.', es: 'Limita los comentarios de Bugbot por ejecución para no saturar un pull request.' },
     'ai.bugbotFixVerifyCommands': { en: 'Specify commands that must pass before Bugbot considers an automatic fix verified.', es: 'Indica los comandos que deben pasar antes de considerar verificada una corrección de Bugbot.' },
+    'ai.actionDebug': { en: 'Enable Action diagnostic logs only when investigating a workflow; setup leaves them off by default.', es: 'Activa los registros de diagnóstico de la Action solo al investigar un flujo; setup los deja desactivados por defecto.' },
+    'ai.bugbotVerificationMode': { en: 'Keep second-model verification disabled or run it in diagnostic shadow mode; enforcement needs separate trusted admission.', es: 'Mantén desactivada la verificación con un segundo modelo o ejecútala en modo diagnóstico; aplicar sus veredictos exige autorización fiable aparte.' },
+    'ai.bugbotVerifierProvider': { en: 'Select the verifier B agent runtime; blank inherits the setup agent provider.', es: 'Elige el agente de verificación B; vacío hereda el proveedor del agente configurado.' },
+    'ai.bugbotVerifierModelProvider': { en: 'Select the model backend for verifier B; blank inherits a compatible backend.', es: 'Elige el proveedor del modelo B; vacío hereda uno compatible.' },
+    'ai.bugbotVerifierModel': { en: 'Select verifier B model ID for this project; blank inherits the setup agent model.', es: 'Elige el modelo B de este proyecto; vacío hereda el modelo del agente configurado.' },
+    'ai.bugbotVerifierEffort': { en: 'Set verifier B reasoning effort only when supported; blank keeps compatible inheritance.', es: 'Define el esfuerzo de razonamiento de B solo si es compatible; vacío conserva la herencia aplicable.' },
     'ai.bugbotEffort': { en: 'Choose the depth of Bugbot reviews; higher effort can take longer and use more model capacity.', es: 'Elige la profundidad de las revisiones de Bugbot; más esfuerzo puede tardar y consumir más.' },
     'ai.bugbotReviewDrafts': { en: 'Decide whether Bugbot reviews draft pull requests before they are marked ready.', es: 'Decide si Bugbot revisa pull requests en borrador antes de que estén listos.' },
     'ai.bugbotTraceRules': { en: 'Include the source of each applied review rule in Bugbot summaries for auditability.', es: 'Incluye la procedencia de las reglas aplicadas en los resúmenes de Bugbot para facilitar auditorías.' },
@@ -74659,6 +74825,12 @@ exports.spanishQuestionLabels = {
     'ai.bugbotCommentLimit': 'Máximo de comentarios de Bugbot por ejecución',
     'ai.bugbotFixVerifyCommands': 'Comandos para verificar correcciones de Bugbot',
     'ai.bugbotDryRun': '¿Analizar sin publicar cambios de Bugbot?',
+    'ai.actionDebug': '¿Activar los registros de diagnóstico de la Action?',
+    'ai.bugbotVerificationMode': 'Modo de verificación con un segundo modelo',
+    'ai.bugbotVerifierProvider': 'Agente de verificación B (vacío: heredar)',
+    'ai.bugbotVerifierModelProvider': 'Proveedor del modelo B (vacío: heredar)',
+    'ai.bugbotVerifierModel': 'Modelo de verificación B (vacío: heredar)',
+    'ai.bugbotVerifierEffort': 'Esfuerzo de razonamiento de B (vacío: heredar)',
     'ai.bugbotEffort': 'Profundidad del análisis de Bugbot',
     'ai.bugbotReviewDrafts': '¿Revisar pull requests en borrador?',
     'ai.bugbotTraceRules': '¿Indicar qué fuentes de reglas se aplicaron?',
@@ -75077,6 +75249,7 @@ function deploymentQuestions() {
 }
 function bugbotQuestions() {
     return [
+        { stateId: 'bugbot', id: 'ai.actionDebug', label: 'Enable Action debug logging?', kind: 'boolean' },
         { stateId: 'bugbot', id: 'ai.pullRequestDescriptionMode', label: 'Pull-request description mode', kind: 'choice', choices: ['replace', 'append', 'preserve', 'disabled'] },
         { stateId: 'bugbot', id: 'ai.ignoreFiles', label: 'AI ignore file patterns (comma-separated)', kind: 'text' },
         { stateId: 'bugbot', id: 'ai.membersOnly', label: 'Restrict AI processing to repository members?', kind: 'boolean' },
@@ -75085,6 +75258,11 @@ function bugbotQuestions() {
         { stateId: 'bugbot', id: 'ai.bugbotCommentLimit', label: 'Maximum Bugbot comments per run', kind: 'number' },
         { stateId: 'bugbot', id: 'ai.bugbotFixVerifyCommands', label: 'Bugbot autofix verification commands (comma-separated)', kind: 'text' },
         { stateId: 'bugbot', id: 'ai.bugbotDryRun', label: 'Run Bugbot in analysis-only dry-run mode?', kind: 'boolean' },
+        { stateId: 'bugbot', id: 'ai.bugbotVerificationMode', label: 'Second-model verification mode (shadow is diagnostic; enforced requires separate trusted approval)', kind: 'choice', choices: ['disabled', 'shadow'] },
+        { stateId: 'bugbot', id: 'ai.bugbotVerifierProvider', label: 'Verifier B agent provider (blank inherits the setup agent)', kind: 'text' },
+        { stateId: 'bugbot', id: 'ai.bugbotVerifierModelProvider', label: 'Verifier B model backend (blank inherits when compatible)', kind: 'text' },
+        { stateId: 'bugbot', id: 'ai.bugbotVerifierModel', label: 'Verifier B model ID (blank inherits the setup agent model)', kind: 'text' },
+        { stateId: 'bugbot', id: 'ai.bugbotVerifierEffort', label: 'Verifier B reasoning effort (blank inherits when compatible)', kind: 'text' },
         { stateId: 'bugbot', id: 'ai.bugbotEffort', label: 'Bugbot review effort', kind: 'choice', choices: ['smart', 'low', 'default', 'high'] },
         { stateId: 'bugbot', id: 'ai.bugbotReviewDrafts', label: 'Review draft pull requests?', kind: 'boolean' },
         { stateId: 'bugbot', id: 'ai.bugbotTraceRules', label: 'Include applied rule sources in review summaries?', kind: 'boolean' },
@@ -102468,9 +102646,9 @@ const REPOSITORY_STRING_KEYS = new Set([
 const REPOSITORY_BOOLEAN_KEYS = new Set(['issueManagedBranches', 'preBranchSdd', 'verificationSetup', 'reopenIssueOnPush', 'orchestrationDiagrams']);
 const REPOSITORY_NUMBER_KEYS = new Set(['desiredAssigneesCount', 'desiredReviewersCount', 'inactivityThresholdHours']);
 const REPOSITORY_STRUCTURED_KEYS = new Set(['mergeQueueCheckAttestations']);
-const AI_STRING_KEYS = new Set(['ignoreFiles', 'pullRequestDescriptionMode', 'bugbotSeverity', 'bugbotFixVerifyCommands', 'bugbotEffort', 'bugbotOrganizationRules', 'provisioningMode']);
+const AI_STRING_KEYS = new Set(['ignoreFiles', 'pullRequestDescriptionMode', 'bugbotSeverity', 'bugbotFixVerifyCommands', 'bugbotEffort', 'bugbotOrganizationRules', 'provisioningMode', 'bugbotVerificationMode', 'bugbotVerifierProvider', 'bugbotVerifierModelProvider', 'bugbotVerifierModel', 'bugbotVerifierEffort']);
 const AI_NUMBER_KEYS = new Set(['bugbotCommentLimit']);
-const AI_BOOLEAN_KEYS = new Set(['membersOnly', 'includeReasoning', 'bugbotDryRun', 'bugbotReviewDrafts', 'bugbotTraceRules', 'bugbotSuggestedChanges', 'bugbotTelemetry', 'bugbotFailOnUnresolved']);
+const AI_BOOLEAN_KEYS = new Set(['membersOnly', 'includeReasoning', 'actionDebug', 'bugbotDryRun', 'bugbotReviewDrafts', 'bugbotTraceRules', 'bugbotSuggestedChanges', 'bugbotTelemetry', 'bugbotFailOnUnresolved']);
 const PROJECT_KEYS = new Set([
     'ids',
     'issueCreatedColumn',
@@ -103560,6 +103738,7 @@ class ConsoleSetupPlanPresenter {
 exports.ConsoleSetupPlanPresenter = ConsoleSetupPlanPresenter;
 function renderSetupPlan(plan) {
     const approval = plan.configuration.pullRequestApproval;
+    const variables = new Map(plan.variables.map(variable => [variable.name, variable.value]));
     const enabledFeatures = Object.entries(plan.configuration.features)
         .filter(([, enabled]) => enabled)
         .map(([feature]) => `  ${(0, setup_prompt_rendering_1.color)('✓', 32)} ${setup_configuration_policy_1.SETUP_FEATURE_DESCRIPTIONS[feature] ?? feature}`)
@@ -103580,6 +103759,8 @@ function renderSetupPlan(plan) {
         `  Coverage: ${approval.coverage.mode} / ${approval.coverage.checkName || '(not selected)'}`,
         ...(approval.coverage.mode === 'numeric' ? [`  Numeric reporter: ${approval.coverage.artifactWorkflowName || '(not selected)'}; threshold ${approval.coverage.minDiffPercent}%; ${approval.coverage.reporterAttested ? 'installed (operator-attested)' : 'not attested'}`] : []),
         `  Bugbot: ${plan.configuration.ai.bugbotSeverity} floor, telemetry ${plan.configuration.ai.bugbotTelemetry ? 'on' : 'off'}, dry-run ${plan.configuration.ai.bugbotDryRun ? 'on' : 'off'}`,
+        `  Verification: ${variables.get('BUGBOT_VERIFICATION_MODE') ?? 'disabled'}; debug ${variables.get('DEBUG') ?? 'false'}; verifier B ${variables.get('BUGBOT_VERIFIER_PROVIDER')}/${variables.get('BUGBOT_VERIFIER_MODEL_PROVIDER')}/${variables.get('BUGBOT_VERIFIER_MODEL')}`,
+        `  Verifier effort: ${variables.get('BUGBOT_VERIFIER_EFFORT') ?? '(not set; inherits only for matching backend)'}`,
         `  Observer: ${approval.mode === 'off' ? 'not installed' : 'copilot_pull_request_approval.yml (active only after default-branch installation)'}`,
         '  Runtime PAT: Secret PAT; bot identity and Pull requests write need verification.',
         `  Outcome: ${approval.mode === 'off' ? 'disabled' : approval.mode === 'recommend' ? 'recommendation only' : 'eligible PRs may be approved after default-branch installation and live evidence'}`,

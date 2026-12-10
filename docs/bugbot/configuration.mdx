@@ -120,11 +120,21 @@ publication plan. A repository variable cannot enable that plan by itself:
 production. Model-pair quality and rollout approval are separate from
 implementing this mechanism.
 
-The verifier inherits the effective `REVIEWER_*` profile unless you set an
-optional `BUGBOT_VERIFIER_*` override. For example, set
-`BUGBOT_VERIFIER_MODEL` to select a different model on the same backend.
-`BUGBOT_EFFORT` controls detection depth; `REVIEWER_EFFORT` controls the
-provider's reasoning and is inherited when applicable. See
+When no verifier override is supplied directly to the Action, the PR route
+inherits `REVIEWER_*` and the commit route inherits `FINDINGS_*`. Setup emits
+a concrete B provider/backend/model tuple based on its shared A profile
+(`AGENT_*`, sourced from findings in setup);
+this keeps the proposed GitHub Variables inspectable even while verification
+is disabled. If a PR uses a separate `REVIEWER_*` model, that route keeps its
+detector A while the setup default B remains the shared A model. A project can
+select B with `BUGBOT_VERIFIER_MODEL` on the same
+backend, or also set `BUGBOT_VERIFIER_PROVIDER` and
+`BUGBOT_VERIFIER_MODEL_PROVIDER` when changing runtime/backend. The selected
+backend/model must appear in `AGENT_ALLOWED_MODEL_PROVIDERS` and
+`AGENT_ALLOWED_MODELS`. `BUGBOT_VERIFIER_EFFORT` is optional and inherits
+the detector's provider effort only when compatible. `BUGBOT_EFFORT` controls
+detection depth; `REVIEWER_EFFORT` or `FINDINGS_EFFORT` controls provider
+reasoning on its respective route. See
 [verifier variables and provider settings](/bugbot/quality-observability#finding-lifecycle-in-a-shadow-diagnostic)
 for the full profile. The installed Action runs Anthropic models through
 OpenCode. The independent Claude Code agent for review and verification
@@ -206,6 +216,12 @@ Do not expose provider credentials to fork code, untrusted pull requests, or `pu
 | `agent-model` | `gpt-6-luna` | Selects the model name |
 | `AGENT_ALLOWED_MODEL_PROVIDERS` | `openai` | Provider allowlist |
 | `AGENT_ALLOWED_MODELS` | `openai/gpt-6-luna` | Exact qualified-model allowlist |
+| `DEBUG` | `false` in setup | Action-wide diagnostic logging |
+| `BUGBOT_VERIFICATION_MODE` | `disabled` in setup | `shadow` evaluates B without controlling publication; `enforced` needs separate trusted admission |
+| `BUGBOT_VERIFIER_PROVIDER` | Effective A provider in setup | B agent runtime, independently selectable |
+| `BUGBOT_VERIFIER_MODEL_PROVIDER` | Effective A backend in setup | B model backend, included in the provider allowlist |
+| `BUGBOT_VERIFIER_MODEL` | Effective A model in setup | B model ID, included in the model allowlist |
+| `BUGBOT_VERIFIER_EFFORT` | Unset | Optional B reasoning effort |
 | `bugbot-severity` | `low` | Minimum published severity |
 | `bugbot-comment-limit` | `20` | Individual comment limit |
 | `bugbot-fix-verify-commands` | empty | Pre-commit verification |

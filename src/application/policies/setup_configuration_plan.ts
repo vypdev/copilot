@@ -12,6 +12,7 @@ import {
 } from './setup_configuration_defaults';
 import { usesOrganizationStorage } from './setup_configuration_storage_policy';
 import { buildSetupCredentialRequirements } from './setup_credential_requirement_policy';
+import { resolveSetupBugbotVerifier } from './setup_configuration_validation';
 import { resolveLocaleProfile } from '../../domain/locale';
 import { ISSUE_WORKFLOW_CATALOG, ISSUE_WORKFLOW_KINDS, issueWorkflowFormFiles, serializeIssueWorkflowProfile } from '../../domain/issue_workflow_profile';
 import { effectiveIssueWorkflowFeatures, effectiveIssueWorkflowProfile } from './setup_issue_workflow_policy';
@@ -110,13 +111,15 @@ export function buildSetupRepositoryVariables(configuration: SetupConfiguration)
         variables.push({ name, value: String(value) });
     };
     const base = configuration.agents.findings;
+    const verifier = resolveSetupBugbotVerifier(configuration);
+    const ai = configuration.ai;
     add('AGENT_PROVIDER', base.provider);
     add('AGENT_MODEL_PROVIDER', base.modelProvider);
     add('AGENT_MODEL', base.model);
     add('AGENT_EFFORT', base.effort);
     add('AGENT_EXECUTABLE', base.executable);
-    add('AGENT_ALLOWED_MODEL_PROVIDERS', unique(SETUP_AGENT_TASKS.map(task => configuration.agents[task].modelProvider)).join(','));
-    add('AGENT_ALLOWED_MODELS', unique(SETUP_AGENT_TASKS.map(task => `${configuration.agents[task].modelProvider}/${configuration.agents[task].model}`)).join(','));
+    add('AGENT_ALLOWED_MODEL_PROVIDERS', unique([...SETUP_AGENT_TASKS.map(task => configuration.agents[task].modelProvider), verifier.modelProvider ?? '']).join(','));
+    add('AGENT_ALLOWED_MODELS', unique([...SETUP_AGENT_TASKS.map(task => `${configuration.agents[task].modelProvider}/${configuration.agents[task].model}`), `${verifier.modelProvider}/${verifier.model}`]).join(','));
     for (const task of SETUP_AGENT_TASKS) {
         const prefix = task.toUpperCase();
         const agent = configuration.agents[task];
@@ -166,6 +169,7 @@ export function buildSetupRepositoryVariables(configuration: SetupConfiguration)
     add('ORCHESTRATION_DIAGRAMS', repository.orchestrationDiagrams);
     add('ORCHESTRATION_COMMENT_MODE', repository.orchestrationCommentMode);
     add('COPILOT_ISSUE_WORKFLOW_PROFILE', serializeIssueWorkflowProfile(effectiveIssueWorkflowProfile(configuration)));
+    add('DEBUG', ai.actionDebug ?? false);
     add('AI_PULL_REQUEST_DESCRIPTION_MODE', configuration.ai.pullRequestDescriptionMode);
     add('AI_IGNORE_FILES', configuration.ai.ignoreFiles);
     add('AI_MEMBERS_ONLY', configuration.ai.membersOnly);
@@ -174,6 +178,11 @@ export function buildSetupRepositoryVariables(configuration: SetupConfiguration)
     add('BUGBOT_COMMENT_LIMIT', configuration.ai.bugbotCommentLimit);
     add('BUGBOT_AUTOFIX_VERIFY_COMMANDS', configuration.ai.bugbotFixVerifyCommands);
     add('BUGBOT_DRY_RUN', configuration.ai.bugbotDryRun);
+    add('BUGBOT_VERIFICATION_MODE', ai.bugbotVerificationMode ?? 'disabled');
+    add('BUGBOT_VERIFIER_PROVIDER', verifier.provider);
+    add('BUGBOT_VERIFIER_MODEL_PROVIDER', verifier.modelProvider);
+    add('BUGBOT_VERIFIER_MODEL', verifier.model);
+    add('BUGBOT_VERIFIER_EFFORT', ai.bugbotVerifierEffort);
     add('BUGBOT_EFFORT', configuration.ai.bugbotEffort);
     add('BUGBOT_REVIEW_DRAFTS', configuration.ai.bugbotReviewDrafts);
     add('BUGBOT_TRACE_RULES', configuration.ai.bugbotTraceRules);
@@ -198,8 +207,10 @@ export function buildSetupActionInputs(configuration: SetupConfiguration): Recor
         repository.pullRequestLocale,
     );
     const ai = configuration.ai;
+    const verifier = resolveSetupBugbotVerifier(configuration);
     const projects = configuration.projects;
     return {
+        'debug': String(ai.actionDebug ?? false),
         'main-branch': repository.mainBranch,
         'development-branch': repository.developmentBranch,
         'feature-tree': repository.featureTree,
@@ -240,6 +251,11 @@ export function buildSetupActionInputs(configuration: SetupConfiguration): Recor
         'bugbot-comment-limit': String(ai.bugbotCommentLimit),
         'bugbot-fix-verify-commands': ai.bugbotFixVerifyCommands,
         'bugbot-dry-run': String(ai.bugbotDryRun),
+        'bugbot-verification-mode': ai.bugbotVerificationMode ?? 'disabled',
+        'bugbot-verifier-provider': verifier.provider,
+        'bugbot-verifier-model-provider': verifier.modelProvider ?? '',
+        'bugbot-verifier-model': verifier.model,
+        'bugbot-verifier-effort': ai.bugbotVerifierEffort ?? '',
         'bugbot-effort': ai.bugbotEffort,
         'bugbot-review-drafts': String(ai.bugbotReviewDrafts),
         'bugbot-trace-rules': String(ai.bugbotTraceRules),

@@ -17,6 +17,18 @@ import {
 import type { SetupQuestionnaireContext, SetupQuestionnaireState } from '../../../domain/setup_questionnaire';
 
 describe('setup questionnaire policy', () => {
+  it('collects a project-specific verifier through the same effective setup fields as the config file', () => {
+    let state = advanceTo(createSetupQuestionnaire(createDefaultSetupConfiguration()), 'ai.bugbotVerificationMode');
+    state = transitionSetupQuestionnaire(state, { kind: 'answer', value: 'shadow' });
+    expect(state.question?.id).toBe('ai.bugbotVerifierProvider');
+    state = transitionSetupQuestionnaire(state, { kind: 'answer', value: 'opencode' });
+    state = transitionSetupQuestionnaire(state, { kind: 'answer', value: 'anthropic' });
+    state = transitionSetupQuestionnaire(state, { kind: 'answer', value: 'claude-3-7-sonnet' });
+    state = transitionSetupQuestionnaire(state, { kind: 'answer', value: '' });
+    expect(state.draft.ai).toMatchObject({ bugbotVerificationMode: 'shadow', bugbotVerifierProvider: 'opencode',
+      bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'claude-3-7-sonnet', bugbotVerifierEffort: '' });
+    expect(validateSetupConfiguration(state.draft)).toEqual([]);
+  });
   it('basic presentation omits only advanced defaults, never security or mutation choices', () => {
     const skipped = setupBasicSkippedQuestionIds();
     expect(skipped).toContain('agents.findings.executable');
