@@ -46,6 +46,35 @@ export function importSetupOrganizationConfiguration(request: SetupOrganizationI
       if (!targetSpecific) answered.add(path);
     } catch { record(path, value, 'needs-review', 'invalid-value'); }
   };
+  // Complete the verifier profile before validating settings that depend on it.
+  const verifierBindings = SETUP_ORGANIZATION_VARIABLE_BINDINGS.filter(binding => binding.variable.startsWith('BUGBOT_VERIFIER_'));
+  const verifierValues = verifierBindings.map(binding => ({ binding, value: lookup(binding.variable) }))
+    .filter((entry): entry is { binding: typeof verifierBindings[number]; value: InventoryValue } => Boolean(entry.value));
+  let rejectedVerifierValue = false;
+  const importable = verifierValues.filter(({ binding, value }) => {
+    if (explicit(binding.path)) { record(binding.path, value, 'preserved'); return false; }
+    if (value.duplicate) { rejectedVerifierValue = true; record(binding.path, value, 'needs-review', 'duplicate-inventory'); return false; }
+    if (value.variable.value.length > 30_000 || redactSensitiveText(value.variable.value) !== value.variable.value) {
+      rejectedVerifierValue = true;
+      record(binding.path, value, 'needs-review', 'invalid-value'); return false;
+    }
+    return true;
+  });
+  if (rejectedVerifierValue) {
+    for (const { binding, value } of importable) record(binding.path, value, 'needs-review', 'invalid-value');
+  } else if (importable.length > 0) {
+    try {
+      const draft = cloneSetupConfiguration(configuration);
+      for (const { binding, value } of importable) {
+        setKnownPath(draft, binding.path, parseScalar(value.variable.value, readKnownPath(draft, binding.path)));
+      }
+      if (validateSetupConfiguration(draft, { allowIncompleteApproval: true }).length > 0) throw new Error('Invalid verifier tuple.');
+      configuration = draft;
+      for (const { binding, value } of importable) { record(binding.path, value, 'imported'); answered.add(binding.path); }
+    } catch {
+      for (const { binding, value } of importable) record(binding.path, value, 'needs-review', 'invalid-value');
+    }
+  }
   const profile = lookup('COPILOT_ISSUE_WORKFLOW_PROFILE');
   if (profile) candidate('issueWorkflows.enabled', profile, draft => {
     const parsed = parseIssueWorkflowProfile(profile.variable.value);
@@ -84,34 +113,6 @@ export function importSetupOrganizationConfiguration(request: SetupOrganizationI
     candidate(binding.path, value, draft => {
       setKnownPath(draft, binding.path, parseScalar(normalized, readKnownPath(draft, binding.path)));
     }, targetSpecific || binding.path.startsWith('projects.') && !(binding.path === 'projects.ids' && normalized === ''));
-  }
-  const verifierBindings = SETUP_ORGANIZATION_VARIABLE_BINDINGS.filter(binding => binding.variable.startsWith('BUGBOT_VERIFIER_'));
-  const verifierValues = verifierBindings.map(binding => ({ binding, value: lookup(binding.variable) }))
-    .filter((entry): entry is { binding: typeof verifierBindings[number]; value: InventoryValue } => Boolean(entry.value));
-  let rejectedVerifierValue = false;
-  const importable = verifierValues.filter(({ binding, value }) => {
-    if (explicit(binding.path)) { record(binding.path, value, 'preserved'); return false; }
-    if (value.duplicate) { rejectedVerifierValue = true; record(binding.path, value, 'needs-review', 'duplicate-inventory'); return false; }
-    if (value.variable.value.length > 30_000 || redactSensitiveText(value.variable.value) !== value.variable.value) {
-      rejectedVerifierValue = true;
-      record(binding.path, value, 'needs-review', 'invalid-value'); return false;
-    }
-    return true;
-  });
-  if (rejectedVerifierValue) {
-    for (const { binding, value } of importable) record(binding.path, value, 'needs-review', 'invalid-value');
-  } else if (importable.length > 0) {
-    try {
-      const draft = cloneSetupConfiguration(configuration);
-      for (const { binding, value } of importable) {
-        setKnownPath(draft, binding.path, parseScalar(value.variable.value, readKnownPath(draft, binding.path)));
-      }
-      if (validateSetupConfiguration(draft, { allowIncompleteApproval: true }).length > 0) throw new Error('Invalid verifier tuple.');
-      configuration = draft;
-      for (const { binding, value } of importable) { record(binding.path, value, 'imported'); answered.add(binding.path); }
-    } catch {
-      for (const { binding, value } of importable) record(binding.path, value, 'needs-review', 'invalid-value');
-    }
   }
   const approval = lookup('PR_APPROVAL_POLICY');
   if (approval) candidate('pullRequestApproval', approval, draft => {

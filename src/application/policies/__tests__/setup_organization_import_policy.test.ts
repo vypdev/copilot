@@ -29,6 +29,20 @@ describe('organization configuration import', () => {
       value: 'openai/gpt-6-luna,anthropic/claude-3-7-sonnet' });
   });
 
+  it('imports dependent settings after completing a partially explicit verifier profile', () => {
+    const configuration = createDefaultSetupConfiguration();
+    configuration.ai.bugbotVerifierProvider = 'opencode';
+    const result = run({ BUGBOT_VERIFIER_MODEL_PROVIDER: 'anthropic',
+      BUGBOT_VERIFIER_MODEL: 'claude-3-7-sonnet', BUGBOT_VERIFICATION_MODE: 'shadow',
+      BUGBOT_COMMENT_LIMIT: '17' }, { configuration, explicitQuestionIds: ['ai.bugbotVerifierProvider'] });
+    expect(result.configuration.ai).toMatchObject({ bugbotVerifierProvider: 'opencode',
+      bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'claude-3-7-sonnet',
+      bugbotVerificationMode: 'shadow', bugbotCommentLimit: 17 });
+    expect(result.settings.filter(setting => ['BUGBOT_VERIFIER_MODEL_PROVIDER', 'BUGBOT_VERIFIER_MODEL',
+      'BUGBOT_VERIFICATION_MODE', 'BUGBOT_COMMENT_LIMIT'].includes(setting.variable)).map(setting => setting.status))
+      .toEqual(['imported', 'imported', 'imported', 'imported']);
+  });
+
   it('preserves an explicit verifier model and rejects an invalid imported tuple without partial changes', () => {
     const configuration = createDefaultSetupConfiguration();
     configuration.ai.bugbotVerifierModel = 'reviewed-model';
