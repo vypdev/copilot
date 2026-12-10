@@ -88,15 +88,19 @@ export function importSetupOrganizationConfiguration(request: SetupOrganizationI
   const verifierBindings = SETUP_ORGANIZATION_VARIABLE_BINDINGS.filter(binding => binding.variable.startsWith('BUGBOT_VERIFIER_'));
   const verifierValues = verifierBindings.map(binding => ({ binding, value: lookup(binding.variable) }))
     .filter((entry): entry is { binding: typeof verifierBindings[number]; value: InventoryValue } => Boolean(entry.value));
+  let rejectedVerifierValue = false;
   const importable = verifierValues.filter(({ binding, value }) => {
     if (explicit(binding.path)) { record(binding.path, value, 'preserved'); return false; }
-    if (value.duplicate) { record(binding.path, value, 'needs-review', 'duplicate-inventory'); return false; }
+    if (value.duplicate) { rejectedVerifierValue = true; record(binding.path, value, 'needs-review', 'duplicate-inventory'); return false; }
     if (value.variable.value.length > 30_000 || redactSensitiveText(value.variable.value) !== value.variable.value) {
+      rejectedVerifierValue = true;
       record(binding.path, value, 'needs-review', 'invalid-value'); return false;
     }
     return true;
   });
-  if (importable.length > 0) {
+  if (rejectedVerifierValue) {
+    for (const { binding, value } of importable) record(binding.path, value, 'needs-review', 'invalid-value');
+  } else if (importable.length > 0) {
     try {
       const draft = cloneSetupConfiguration(configuration);
       for (const { binding, value } of importable) {

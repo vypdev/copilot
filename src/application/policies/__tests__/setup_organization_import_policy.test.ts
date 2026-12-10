@@ -43,6 +43,35 @@ describe('organization configuration import', () => {
     expect(invalid.settings.filter(setting => setting.variable.startsWith('BUGBOT_VERIFIER_'))
       .every(setting => setting.status === 'needs-review')).toBe(true);
   });
+
+  it('rejects a duplicated verifier model together with the rest of its imported tuple', () => {
+    const configuration = createDefaultSetupConfiguration();
+    const result = importSetupOrganizationConfiguration({ configuration,
+      remote: remote([
+        { name: 'BUGBOT_VERIFIER_PROVIDER', value: 'opencode' },
+        { name: 'BUGBOT_VERIFIER_MODEL_PROVIDER', value: 'anthropic' },
+        { name: 'BUGBOT_VERIFIER_MODEL', value: 'claude-3-7-sonnet' },
+        { name: 'bugbot_verifier_model', value: 'other-model' },
+      ]) });
+    expect(result.configuration.ai).toEqual(configuration.ai);
+    expect(result.settings).toContainEqual(expect.objectContaining({ variable: 'BUGBOT_VERIFIER_MODEL',
+      status: 'needs-review', reason: 'duplicate-inventory' }));
+    expect(result.settings.filter(setting => setting.variable.startsWith('BUGBOT_VERIFIER_'))
+      .every(setting => setting.status === 'needs-review')).toBe(true);
+  });
+
+  it.each([
+    ['oversized', 'x'.repeat(30_001)],
+    ['credential-shaped', 'token=ghp_abcdefghijklmnopqrstuvwxyz123456'],
+  ])('rejects a %s verifier model together with the rest of its imported tuple', (_kind, model) => {
+    const configuration = createDefaultSetupConfiguration();
+    const result = run({ BUGBOT_VERIFIER_PROVIDER: 'opencode', BUGBOT_VERIFIER_MODEL_PROVIDER: 'anthropic',
+      BUGBOT_VERIFIER_MODEL: model }, { configuration });
+    expect(result.configuration.ai).toEqual(configuration.ai);
+    expect(result.settings.filter(setting => setting.variable.startsWith('BUGBOT_VERIFIER_'))
+      .every(setting => setting.status === 'needs-review' && setting.reason === 'invalid-value')).toBe(true);
+    expect(result.answeredQuestionIds).not.toContain('ai.bugbotVerifierModel');
+  });
   it('imports recognized settings from a complete serialized configuration without mutating either input', () => {
     const source = createDefaultSetupConfiguration();
     source.features.inactiveIssueClosure = true;

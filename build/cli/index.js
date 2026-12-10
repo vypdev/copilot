@@ -72014,22 +72014,29 @@ function importSetupOrganizationConfiguration(request) {
     const verifierBindings = setup_organization_variable_bindings_1.SETUP_ORGANIZATION_VARIABLE_BINDINGS.filter(binding => binding.variable.startsWith('BUGBOT_VERIFIER_'));
     const verifierValues = verifierBindings.map(binding => ({ binding, value: lookup(binding.variable) }))
         .filter((entry) => Boolean(entry.value));
+    let rejectedVerifierValue = false;
     const importable = verifierValues.filter(({ binding, value }) => {
         if (explicit(binding.path)) {
             record(binding.path, value, 'preserved');
             return false;
         }
         if (value.duplicate) {
+            rejectedVerifierValue = true;
             record(binding.path, value, 'needs-review', 'duplicate-inventory');
             return false;
         }
         if (value.variable.value.length > 30000 || (0, sensitive_text_1.redactSensitiveText)(value.variable.value) !== value.variable.value) {
+            rejectedVerifierValue = true;
             record(binding.path, value, 'needs-review', 'invalid-value');
             return false;
         }
         return true;
     });
-    if (importable.length > 0) {
+    if (rejectedVerifierValue) {
+        for (const { binding, value } of importable)
+            record(binding.path, value, 'needs-review', 'invalid-value');
+    }
+    else if (importable.length > 0) {
         try {
             const draft = (0, setup_configuration_clone_policy_1.cloneSetupConfiguration)(configuration);
             for (const { binding, value } of importable) {
