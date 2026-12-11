@@ -115,7 +115,7 @@ describe('setup_files', () => {
   it('installs a dormant producer and a matching observer only with PR support', () => {
     const setupDir = path.resolve(__dirname, '../../../setup');
     const configuration = createDefaultSetupConfiguration();
-    configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'guarded' };
+    expect(configuration.pullRequestApproval.mode).toBe('off');
     ensureGitHubDirs(tmpDir);
     copySetupFiles(tmpDir, setupDir, configuration.features, { setupConfiguration: configuration });
     const producer = fs.readFileSync(path.join(tmpDir, '.github/workflows/copilot_bugbot_verification_producer.yml'), 'utf8');
@@ -126,6 +126,8 @@ describe('setup_files', () => {
     expect(observer).toContain("github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml'");
     expect(compareSetupWorkflows(tmpDir, configuration.features, setupDir, configuration)
       .find(item => item.file === 'copilot_bugbot_verification_producer.yml')?.status).toBe('unchanged');
+    expect(compareSetupWorkflows(tmpDir, configuration.features, setupDir, configuration)
+      .find(item => item.file === 'copilot_pull_request_approval.yml')?.status).toBe('unchanged');
 
     const withoutPr = createDefaultSetupConfiguration();
     withoutPr.features = { ...withoutPr.features, pullRequests: false };
@@ -134,6 +136,7 @@ describe('setup_files', () => {
       ensureGitHubDirs(other);
       copySetupFiles(other, setupDir, withoutPr.features, { setupConfiguration: withoutPr });
       expect(fs.existsSync(path.join(other, '.github/workflows/copilot_bugbot_verification_producer.yml'))).toBe(false);
+      expect(fs.existsSync(path.join(other, '.github/workflows/copilot_pull_request_approval.yml'))).toBe(false);
     } finally { fs.rmSync(other, { recursive: true, force: true }); }
   });
 

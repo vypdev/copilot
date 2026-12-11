@@ -224,7 +224,7 @@ Use deterministic policy and workflow fixtures; do not invoke live services, wai
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
-| dist-C01 | catalog/configuration | DIST-R01 | PR support selects one trusted producer in the setup plan and file inventory. |
+| dist-C01 | catalog/configuration | DIST-R01 | PR support selects one trusted producer and its observer in the setup plan and file inventory, including with default approval mode `off`. |
 | dist-C02 | catalog/configuration | DIST-R01 | Disabled PR support excludes the producer and its approval observer. |
 | dist-C03 | workflow filter | DIST-R02 | The installed observer renders the exact producer name once with ordinary PR and configured CI producers. |
 | dist-C04 | workflow filter | DIST-R02 | The enforced observer job admits only the producer's trusted default-branch workflow path. |

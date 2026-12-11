@@ -32,8 +32,7 @@ export function buildSetupPlan(
     mergeQueueReadiness: readonly DoctorCheck[] = [],
     approvalReadiness: readonly DoctorCheck[] = [],
 ): SetupPlan {
-    const workflowFiles = enabledSetupWorkflowFiles(effectiveIssueWorkflowFeatures(configuration))
-        .filter(file => file !== 'copilot_pull_request_approval.yml' || configuration.pullRequestApproval.mode !== 'off');
+    const workflowFiles = enabledSetupWorkflowFiles(effectiveIssueWorkflowFeatures(configuration));
     const issueWorkflowProfile = effectiveIssueWorkflowProfile(configuration);
     const issueTemplateFiles = configuration.features.issueTemplates === false || configuration.features.issues === false
         ? []
