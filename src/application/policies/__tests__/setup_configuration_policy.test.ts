@@ -106,9 +106,9 @@ describe('setup configuration policy', () => {
         const configuration = createDefaultSetupConfiguration();
         const plan = buildSetupPlan(configuration);
 
-        expect(plan.workflowFiles).toHaveLength(13);
+        expect(plan.workflowFiles).toHaveLength(14);
         expect(plan.issueTemplateFiles).toHaveLength(8);
-        expect(plan.selectedFiles).toHaveLength(28);
+        expect(plan.selectedFiles).toHaveLength(29);
         expect(plan.selectedFiles).toContain('AGENTS.md (managed pointer only)');
         expect(plan.variables).toEqual(expect.arrayContaining([
             { name: 'AGENT_PROVIDER', value: 'codex' },
@@ -175,13 +175,14 @@ describe('setup configuration policy', () => {
         expect(plan.workflowFiles).toEqual(expect.arrayContaining([
             'copilot_issue.yml',
             'copilot_pull_request.yml',
+            'copilot_bugbot_verification_producer.yml',
             'copilot_pull_request_review_state.yml',
             'copilot_pull_request_merge_queue.yml',
             'copilot_commit.yml',
             'copilot_branch_sync.yml',
         ]));
         expect(plan.workflowFiles).not.toContain('release_workflow.yml');
-        expect(plan.selectedFiles).toHaveLength(15);
+        expect(plan.selectedFiles).toHaveLength(16);
     });
 
     it('keeps inactivity closure opt-in and wires its threshold when enabled', () => {

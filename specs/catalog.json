@@ -1124,7 +1124,8 @@
         "setup/workflows/copilot_issue_comment.yml",
         "setup/workflows/copilot_pull_request_comment.yml",
         ".github/workflows/copilot_pull_request.yml",
-        "setup/workflows/copilot_pull_request.yml"
+        "setup/workflows/copilot_pull_request.yml",
+        "setup/workflows/copilot_bugbot_verification_producer.yml"
       ],
       "entrypoints": [
         "src/cli/commands/setup.ts",
@@ -1357,7 +1358,11 @@
         "src/application/policies/setup_question_labels/pt.ts",
         "web/src/i18n/options/es.ts",
         "web/src/i18n/options/fr.ts",
-        "web/src/i18n/options/pt.ts"
+        "web/src/i18n/options/pt.ts",
+        "src/domain/setup_workflow_catalog.ts",
+        "src/domain/setup_approval_workflow.ts",
+        "scripts/validate-workflow-contract.cjs",
+        "scripts/validate-npm-package.cjs"
       ],
       "tests": [
         "src/data/repository/__tests__/repository_version_tags_query_repository.test.ts",
@@ -1523,7 +1528,11 @@
         "src/infrastructure/__tests__/setup_permission_journal_durability.test.ts",
         "src/infrastructure/__tests__/setup_batch_journal_durability.test.ts",
         "src/application/policies/__tests__/setup_question_purpose_policy.test.ts",
-        "src/cli/__tests__/web_setup_catalog.test.ts"
+        "src/cli/__tests__/web_setup_catalog.test.ts",
+        "src/domain/__tests__/setup_workflow_catalog.test.ts",
+        "src/domain/__tests__/setup_approval_workflow.test.ts",
+        "src/tooling/__tests__/validate_workflow_contract.test.ts",
+        "src/utils/__tests__/setup_files.test.ts"
       ],
       "documentation": [
         "README.md",
@@ -1590,7 +1599,8 @@
         "quality/bugbot/evidence/issue-998/review-round23/README.md",
         "quality/bugbot/evidence/issue-998/review-round23/source-and-controls.json",
         "specs/setup-publisher-installation-acceptance.json",
-        "docs/bugbot/configuration.mdx"
+        "docs/bugbot/configuration.mdx",
+        "docs/pull-requests/workflow-setup.mdx"
       ]
     },
     {

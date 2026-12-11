@@ -825,7 +825,7 @@ function assertDirectEventTriggers(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   const triggers = workflow.on ?? {};
   if (relativeFile.endsWith('/copilot_pull_request_approval.yml')) return;
-  if (relativeFile === '.github/workflows/copilot_bugbot_verification_producer.yml') {
+  if (relativeFile.endsWith('/copilot_bugbot_verification_producer.yml')) {
     if (JSON.stringify(triggers.workflow_run) !== JSON.stringify({
       workflows: ['Copilot - Pull Request'], types: ['completed'],
     }) || Object.keys(triggers).length !== 1) {
@@ -875,7 +875,8 @@ function assertDirectEventTriggers(file, workflow) {
 
 function assertTrustedBugbotProducerWorkflow(file, workflow) {
   const relativeFile = relativeWorkflow(file);
-  if (relativeFile !== '.github/workflows/copilot_bugbot_verification_producer.yml') return;
+  if (!relativeFile.endsWith('/copilot_bugbot_verification_producer.yml')) return;
+  const sourceRepositoryWorkflow = relativeFile.startsWith('.github/');
   const jobs = workflow.jobs ?? {};
   const job = jobs['produce-verification'];
   const checkout = job?.steps?.[0];
@@ -894,7 +895,7 @@ function assertTrustedBugbotProducerWorkflow(file, workflow) {
     || checkout?.with?.ref !== '${{ github.sha }}'
     || checkout?.with?.['fetch-depth'] !== 0
     || checkout?.with?.['persist-credentials'] !== false
-    || producer?.uses !== './'
+    || producer?.uses !== (sourceRepositoryWorkflow ? './' : DISTRIBUTED_COPILOT_ACTION)
     || producer?.with?.['trusted-bugbot-producer'] !== 'true'
     || producer?.with?.['bugbot-verification-mode'] !== 'enforced'
     || producer?.with?.['bugbot-dry-run'] !== 'true'
@@ -949,9 +950,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     && enforced.steps[0]?.with?.ref === '${{ github.sha }}'
     && enforced.steps[0]?.with?.['persist-credentials'] === false
     && enforcedStep?.uses === (sourceRepositoryWorkflow ? './' : DISTRIBUTED_COPILOT_ACTION);
-  if (enforced?.if !== (sourceRepositoryWorkflow
-    ? "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && (github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' || github.event.workflow_run.path == format('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/{0}', github.event.repository.default_branch)) }}"
-    : "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' }}")
+  if (enforced?.if !== "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && (github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' || github.event.workflow_run.path == format('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/{0}', github.event.repository.default_branch)) }}"
     || enforced?.environment?.name !== 'bugbot-verification' || enforced?.environment?.deployment !== false
     || JSON.stringify(enforced?.permissions) !== JSON.stringify(permissions)
     || enforced?.concurrency?.group !== job.concurrency.group

@@ -105,6 +105,7 @@ describe('job roles and explicit replacement', () => {
   test.each([
     ['copilot_issue.yml', 'copilot-issues'], ['copilot_issue_comment.yml', 'copilot-issues'],
     ['copilot_pull_request.yml', 'copilot-pull-requests'], ['copilot_pull_request_comment.yml', 'copilot-pull-requests'],
+    ['copilot_bugbot_verification_producer.yml', 'produce-verification'],
     ['copilot_commit.yml', 'copilot-commits'], ['agent-cli-provisioning.yml', 'verify-agent-clis'],
   ])('routes an agent job %s/%s', (file, job) => expect(setupRunnerRole(file, job)).toBe('agent'));
   test.each([

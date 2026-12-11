@@ -9,6 +9,8 @@ To run Copilot on **pull request** events, add a workflow that uses the `pull_re
 
 Guarded native approval is deliberately separate from this analysis workflow. Setup renders `copilot_pull_request_approval.yml` with exact selected `workflow_run: completed` producer names and an authorized manual recheck; it must be installed on the default branch. The observer does not check out PR code and uses the runtime `PAT` only for a verified exact-head `APPROVE`. See [guarded approval](/pull-requests/guarded-approval) for setup prerequisites and recovery.
 
+The setup package also includes `copilot_bugbot_verification_producer.yml` when PR support is selected. It stays skipped while `BUGBOT_VERIFICATION_MODE=disabled`. A later enforced project pilot requires the reviewed release and default-branch installation, the restricted `bugbot-verification` Environment, signed rollout policy, public verification key, and prospective approval for that exact A/B pair. The enforced observer wakes only for that producer's completed default-branch workflow; installing the files alone does not qualify the models or enable automatic approval.
+
 ## Trigger events
 
 Use separate workflows for code/lifecycle analysis and review-state observation:
