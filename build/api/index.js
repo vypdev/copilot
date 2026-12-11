@@ -3247,6 +3247,7 @@ function presentationCatalog(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.readBugbotVerificationMode = readBugbotVerificationMode;
 exports.readBugbotShadowConfiguration = readBugbotShadowConfiguration;
+exports.readBugbotVerifierOverrides = readBugbotVerifierOverrides;
 exports.resolveBugbotShadowConfiguration = resolveBugbotShadowConfiguration;
 const input_keys_1 = __nccwpck_require__(8539);
 const application_error_1 = __nccwpck_require__(5999);
@@ -3281,6 +3282,10 @@ function readBugbotVerificationMode(read, authority) {
 function readBugbotShadowConfiguration(read, environment, authority) {
     if (readBugbotVerificationMode(read, authority) === 'disabled')
         return undefined;
+    return readBugbotVerifierOverrides(read, environment);
+}
+/** Parses the effective B route without using an ordinary input as rollout authority. */
+function readBugbotVerifierOverrides(read, environment) {
     const provider = readWorkflowRoutingInput(read, input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_PROVIDER).toLowerCase();
     const modelProvider = read(input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_MODEL_PROVIDER)?.trim().toLowerCase();
     const model = read(input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_MODEL)?.trim();

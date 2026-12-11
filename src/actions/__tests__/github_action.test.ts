@@ -15,6 +15,19 @@ import { ACTIONS } from '../../data/model/action_types';
 import { INPUT_KEYS } from '../../application/contracts/input_keys';
 import { ApplicationError } from '../../application/errors/application_error';
 
+const mockResolveApprovalTargets = jest.fn();
+const mockRunApprovalAction = jest.fn();
+const mockSettleInterruptedCheck = jest.fn();
+const mockReadRolloutAuthority = jest.fn();
+jest.mock('../pull_request_approval_action', () => ({
+  resolvePullNumbers: (...args: unknown[]) => mockResolveApprovalTargets(...args),
+  runPullRequestApprovalAction: (...args: unknown[]) => mockRunApprovalAction(...args),
+  settleInterruptedApprovalCheck: (...args: unknown[]) => mockSettleInterruptedCheck(...args),
+}));
+jest.mock('../../infrastructure/bugbot/verification_rollout_authority_adapter', () => ({
+  readBugbotRolloutAuthority: (...args: unknown[]) => mockReadRolloutAuthority(...args),
+}));
+
 const mockIssueAdmission = jest.fn();
 jest.mock('../issue_event_admission_action', () => ({ runIssueEventAdmissionAction: (...args: unknown[]) => mockIssueAdmission(...args) }));
 
@@ -29,6 +42,7 @@ jest.mock('@actions/github', () => ({
 
 jest.mock('@actions/core', () => ({
   getInput: jest.fn(),
+  info: jest.fn(),
   setSecret: jest.fn(),
   setFailed: jest.fn(),
   setOutput: jest.fn(),
@@ -730,6 +744,33 @@ describe('runGitHubAction', () => {
       message: expect.stringContaining('INPUT_VARS_JSON'),
     }));
     process.env.INPUT_VARS_JSON = orig;
+  });
+
+  it('keeps an unrelated workflow wakeup read-only before rollout authority is inspected', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'pr-approval-observer' ? 'true' : key === INPUT_KEYS.TOKEN ? 'fake-token' : '');
+    github.context.eventName = 'workflow_run';
+    github.context.payload = { repository: { id: 17 } } as unknown as typeof github.context.payload;
+    mockResolveApprovalTargets.mockResolvedValue([]);
+    await runGitHubAction();
+    expect(mockReadRolloutAuthority).not.toHaveBeenCalled();
+    expect(mockRunApprovalAction).toHaveBeenCalledWith('fake-token', undefined, []);
+    expect(mockMainRun).not.toHaveBeenCalled();
+  });
+
+  it('requires rollout admission before observing an identified PR', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'pr-approval-observer' ? 'true' : key === INPUT_KEYS.TOKEN ? 'fake-token' : '');
+    github.context.eventName = 'workflow_run';
+    github.context.payload = { repository: { id: 17 } } as unknown as typeof github.context.payload;
+    mockResolveApprovalTargets.mockResolvedValue([42]);
+    const failure = new Error('rollout admission rejected');
+    mockReadRolloutAuthority.mockRejectedValue(failure);
+    mockSettleInterruptedCheck.mockRejectedValueOnce(new Error('check recovery unavailable'));
+    await expect(runGitHubAction()).rejects.toBe(failure);
+    expect(mockSettleInterruptedCheck).toHaveBeenCalledTimes(1);
+    expect(core.info).toHaveBeenCalledWith(expect.stringContaining('progress check could not be closed'));
+    expect(mockRunApprovalAction).not.toHaveBeenCalled();
   });
 });
 

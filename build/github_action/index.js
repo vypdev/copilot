@@ -95850,7 +95850,7 @@ exports.buildAgentTasksFromValues = buildAgentTasksFromValues;
 const input_keys_1 = __nccwpck_require__(88539);
 const agent_configuration_builder_1 = __nccwpck_require__(81248);
 const agent_1 = __nccwpck_require__(89040);
-function buildAgentTasksFromInputs(read) {
+function buildAgentTasksFromInputs(read, environment = process.env) {
     const provider = read(input_keys_1.INPUT_KEYS.AGENT_PROVIDER)?.trim() || agent_1.DEFAULT_AGENT_PROVIDER;
     const modelProvider = read(input_keys_1.INPUT_KEYS.AGENT_MODEL_PROVIDER)?.trim()
         || (provider === 'cursor' ? 'cursor' : agent_1.DEFAULT_MODEL_PROVIDER);
@@ -95887,7 +95887,7 @@ function buildAgentTasksFromInputs(read) {
         planner: role('planner'),
         reviewer: role('reviewer'),
         tester: role('tester'),
-    });
+    }, environment);
 }
 function buildAgentTasksFromValues(values) {
     return buildAgentTasksFromInputs((key) => {
@@ -96280,8 +96280,11 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runGitHubAction = runGitHubAction;
 exports.runGitHubActionEntry = runGitHubActionEntry;
+const node_fs_1 = __nccwpck_require__(87561);
+const node_path_1 = __nccwpck_require__(49411);
 const native_review_cancellation_adapter_1 = __nccwpck_require__(21962);
 const bugbot_shadow_configuration_policy_1 = __nccwpck_require__(37379);
+const agent_input_builder_1 = __nccwpck_require__(71404);
 const issue_event_admission_action_1 = __nccwpck_require__(38016);
 const native_verification_controller_1 = __nccwpck_require__(71046);
 const issue_completion_composition_root_1 = __nccwpck_require__(63719);
@@ -96326,6 +96329,8 @@ const bot_pull_request_analysis_policy_1 = __nccwpck_require__(52801);
 const pull_request_use_case_composition_root_1 = __nccwpck_require__(70636);
 const github_bugbot_status_card_workflow_1 = __nccwpck_require__(12847);
 const github_bugbot_status_card_dispatch_1 = __nccwpck_require__(42190);
+const verification_rollout_authority_adapter_1 = __nccwpck_require__(6189);
+const github_bugbot_rollout_producer_adapter_1 = __nccwpck_require__(91963);
 async function runGitHubAction(verificationAuthority) {
     if (process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1') {
         const token = (0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.TOKEN, { required: true });
@@ -96351,7 +96356,71 @@ async function runGitHubAction(verificationAuthority) {
         return;
     }
     if ((0, input_boolean_policy_1.isEnabledInput)((0, github_action_input_1.getGithubActionInput)('pr-approval-observer'))) {
-        await (0, pull_request_approval_action_1.runPullRequestApprovalAction)((0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.TOKEN, { required: true }), ...(verificationAuthority ? [verificationAuthority] : []));
+        const token = (0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.TOKEN, { required: true });
+        const pullNumbers = await (0, pull_request_approval_action_1.resolvePullNumbers)(token, github.context.repo.owner, github.context.repo.repo);
+        if (pullNumbers.length === 0) {
+            await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, undefined, pullNumbers);
+            return;
+        }
+        let authority;
+        try {
+            authority = verificationAuthority ?? await (0, verification_rollout_authority_adapter_1.readBugbotRolloutAuthority)({
+                eventName: github.context.eventName,
+                ref: github.context.ref,
+                observerWorkflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
+                observerWorkflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '',
+                repository: {
+                    id: github.context.payload.repository?.id ?? 0,
+                    fullName: github.context.payload.repository?.full_name ?? '',
+                    defaultBranch: github.context.payload.repository?.default_branch ?? '',
+                },
+                producer: {
+                    workflowId: github.context.payload.workflow_run?.workflow_id ?? 0,
+                    checkSuiteId: github.context.payload.workflow_run?.check_suite_id ?? 0,
+                },
+                environment: process.env,
+                readInput: github_action_input_1.getGithubActionInput,
+                resolveEffectivePair: () => {
+                    const tasks = (0, agent_input_builder_1.buildAgentTasksFromInputs)(github_action_input_1.getGithubActionInput, process.env);
+                    const detector = tasks.reviewer ?? tasks.findings;
+                    return { detector, verifier: (0, bugbot_shadow_configuration_policy_1.resolveBugbotShadowConfiguration)(detector, (0, bugbot_shadow_configuration_policy_1.readBugbotVerifierOverrides)(github_action_input_1.getGithubActionInput, process.env)) };
+                },
+                readTrustedPublicKey: () => {
+                    const workspace = process.env.GITHUB_WORKSPACE;
+                    if (!workspace)
+                        return undefined;
+                    const path = (0, node_path_1.join)(workspace, '.copilot', 'bugbot-rollout-public-key.pem');
+                    if (!(0, node_fs_1.lstatSync)(path).isFile())
+                        return undefined;
+                    return (0, node_fs_1.readFileSync)(path, 'utf8');
+                },
+                readSourceAppId: async (checkSuiteId) => {
+                    const response = await github.getOctokit(token).rest.checks.getSuite({
+                        owner: github.context.repo.owner, repo: github.context.repo.repo, check_suite_id: checkSuiteId,
+                    });
+                    return response.data.app?.id;
+                },
+                resolveAuthenticatedProducer: async (workflowId) => {
+                    if (pullNumbers.length !== 1)
+                        return undefined;
+                    return (0, github_bugbot_rollout_producer_adapter_1.readCurrentBugbotRolloutProducer)(token, {
+                        owner: github.context.repo.owner, repo: github.context.repo.repo,
+                        repositoryId: github.context.payload.repository?.id ?? 0,
+                        pullNumber: pullNumbers[0], workflowId,
+                    });
+                },
+            });
+        }
+        catch (error) {
+            try {
+                await (0, pull_request_approval_action_1.settleInterruptedApprovalCheck)();
+            }
+            catch {
+                core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+            }
+            throw error;
+        }
+        await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, authority, pullNumbers);
         return;
     }
     const eventInputs = (0, github_event_inputs_1.buildGithubActionEventInputs)({
@@ -97919,6 +97988,8 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runPullRequestApprovalAction = runPullRequestApprovalAction;
+exports.settleInterruptedApprovalCheck = settleInterruptedApprovalCheck;
+exports.resolvePullNumbers = resolvePullNumbers;
 const bugbot_shadow_configuration_policy_1 = __nccwpck_require__(37379);
 const application_error_presentation_policy_1 = __nccwpck_require__(95067);
 const application_error_message_catalog_1 = __nccwpck_require__(64809);
@@ -97934,9 +98005,8 @@ const logging_ports_1 = __nccwpck_require__(6152);
 const logger_adapter_1 = __nccwpck_require__(72762);
 const github_bugbot_interrupted_check_1 = __nccwpck_require__(94512);
 /** Dedicated trusted-default-branch route. It never calls the agent or checks out PR code. */
-async function runPullRequestApprovalAction(token, verificationAuthority) {
+async function runPullRequestApprovalAction(token, verificationAuthority, resolvedPullNumbers) {
     (0, logging_ports_1.configureApplicationLogger)((0, logger_adapter_1.createLoggerAdapter)());
-    (0, bugbot_shadow_configuration_policy_1.readBugbotVerificationMode)(github_action_input_1.getGithubActionInput, verificationAuthority);
     const repository = github.context.payload.repository;
     const repositoryId = repository?.id;
     if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0) {
@@ -97953,21 +98023,13 @@ async function runPullRequestApprovalAction(token, verificationAuthority) {
     }
     const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
     const dryRun = (0, github_action_input_1.getGithubActionInput)('bugbot-dry-run') === 'true';
-    const interrupted = checkToken && !dryRun
-        ? (0, github_bugbot_interrupted_check_1.readInterruptedBugbotReview)(github.context.eventName, github.context.payload, repositoryId) : undefined;
-    if (interrupted && checkToken) {
-        try {
-            await (0, github_bugbot_interrupted_check_1.settleInterruptedBugbotCheck)(github.getOctokit(checkToken).rest.checks, owner, repo, interrupted, locale);
-        }
-        catch {
-            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
-        }
-    }
-    const targetNumbers = await resolvePullNumbers(token, owner, repo);
+    await settleInterruptedApprovalCheck();
+    const targetNumbers = resolvedPullNumbers ?? await resolvePullNumbers(token, owner, repo);
     if (targetNumbers.length === 0) {
         await core.summary.addRaw('Copilot approval: no unambiguous same-repository PR matched this wakeup.').write();
         return;
     }
+    (0, bugbot_shadow_configuration_policy_1.readBugbotVerificationMode)(github_action_input_1.getGithubActionInput, verificationAuthority);
     const port = new pull_request_approval_repository_1.PullRequestApprovalRepository(token, {
         mainBranch: (0, github_action_input_1.getGithubActionInput)('main-branch') || 'master',
         developmentBranch: (0, github_action_input_1.getGithubActionInput)('development-branch') || 'develop',
@@ -98028,6 +98090,30 @@ async function runPullRequestApprovalAction(token, verificationAuthority) {
         throw firstFailure;
     if (failedPulls.length > 0) {
         throw new Error(`Approval observation needs attention for PR(s) ${failedPulls.join(', ')}; inspect the Job Summary and rerun after recovery.`);
+    }
+}
+/** Preserve exact interrupted-check recovery even when rollout admission fails. */
+async function settleInterruptedApprovalCheck() {
+    const repositoryId = github.context.payload.repository?.id;
+    const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
+    if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0 || !checkToken
+        || (0, github_action_input_1.getGithubActionInput)('bugbot-dry-run') === 'true')
+        return;
+    let locale = 'en-US';
+    try {
+        locale = (0, github_action_locale_inputs_1.readGithubActionLocaleInputs)(github_action_input_1.getGithubActionInput).pullRequest;
+    }
+    catch {
+        // A malformed optional locale must not change interrupted-check recovery.
+    }
+    const interrupted = (0, github_bugbot_interrupted_check_1.readInterruptedBugbotReview)(github.context.eventName, github.context.payload, repositoryId);
+    if (interrupted) {
+        try {
+            await (0, github_bugbot_interrupted_check_1.settleInterruptedBugbotCheck)(github.getOctokit(checkToken).rest.checks, github.context.repo.owner, github.context.repo.repo, interrupted, locale);
+        }
+        catch {
+            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+        }
     }
 }
 async function resolvePullNumbers(token, owner, repo) {
@@ -104796,6 +104882,36 @@ function presentationCatalog(value) {
 
 /***/ }),
 
+/***/ 32597:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.selectBugbotRolloutProducer = selectBugbotRolloutProducer;
+const positive = (value) => Number.isSafeInteger(value) && value > 0;
+const sha = /^[a-f0-9]{40}$/u;
+/** Use only an authenticated source-repository run for the same PR and revision. */
+function selectBugbotRolloutProducer(scope, runs) {
+    if (!positive(scope.repositoryId) || !positive(scope.pullNumber) || !positive(scope.workflowId)
+        || !sha.test(scope.headSha) || (scope.testedMergeSha && !sha.test(scope.testedMergeSha)))
+        return undefined;
+    const matching = runs.filter(run => run.workflowId === scope.workflowId
+        && run.headRepositoryId === scope.repositoryId
+        && (run.headSha === scope.headSha || run.headSha === scope.testedMergeSha)
+        && run.pullNumbers.includes(scope.pullNumber))
+        .sort((left, right) => right.id - left.id || right.attempt - left.attempt);
+    const latest = matching[0];
+    if (!latest || !positive(latest.id) || !positive(latest.checkSuiteId) || !positive(latest.attempt)
+        || latest.status !== 'completed' || latest.conclusion !== 'success'
+        || (matching[1]?.id === latest.id && matching[1].attempt === latest.attempt))
+        return undefined;
+    return Object.freeze({ workflowId: latest.workflowId, checkSuiteId: latest.checkSuiteId });
+}
+
+
+/***/ }),
+
 /***/ 37379:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -104804,6 +104920,7 @@ function presentationCatalog(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.readBugbotVerificationMode = readBugbotVerificationMode;
 exports.readBugbotShadowConfiguration = readBugbotShadowConfiguration;
+exports.readBugbotVerifierOverrides = readBugbotVerifierOverrides;
 exports.resolveBugbotShadowConfiguration = resolveBugbotShadowConfiguration;
 const input_keys_1 = __nccwpck_require__(88539);
 const application_error_1 = __nccwpck_require__(75999);
@@ -104838,6 +104955,10 @@ function readBugbotVerificationMode(read, authority) {
 function readBugbotShadowConfiguration(read, environment, authority) {
     if (readBugbotVerificationMode(read, authority) === 'disabled')
         return undefined;
+    return readBugbotVerifierOverrides(read, environment);
+}
+/** Parses the effective B route without using an ordinary input as rollout authority. */
+function readBugbotVerifierOverrides(read, environment) {
     const provider = readWorkflowRoutingInput(read, input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_PROVIDER).toLowerCase();
     const modelProvider = read(input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_MODEL_PROVIDER)?.trim().toLowerCase();
     const model = read(input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_MODEL)?.trim();
@@ -116612,7 +116733,7 @@ function setupRunnerRole(file, job) {
         return 'isolated';
     if (agentJobs[file] === job)
         return 'agent';
-    if (file === 'copilot_pull_request_approval.yml' && job === 'observe-approval')
+    if (file === 'copilot_pull_request_approval.yml' && ['observe-approval', 'observe-approval-enforced'].includes(job))
         return 'observer';
     if (file === 'copilot_pull_request_merge_queue.yml' && job === 'copilot-pull-request-required-check')
         return 'isolated';
@@ -152441,6 +152562,54 @@ exports.BUGBOT_RECEIPT_COUNT_KEYS = [
 
 /***/ }),
 
+/***/ 43185:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.projectBugbotModelIdentity = projectBugbotModelIdentity;
+exports.admitBugbotRolloutAuthority = admitBugbotRolloutAuthority;
+const sha = /^[a-f0-9]{40}$/u;
+const digest = /^[a-f0-9]{64}$/u;
+const positive = (value) => Number.isSafeInteger(value) && value > 0;
+function projectBugbotModelIdentity(configuration) {
+    return Object.freeze({
+        provider: configuration.provider,
+        modelProvider: configuration.modelProvider ?? '',
+        model: configuration.model,
+        effort: configuration.effort ?? null,
+    });
+}
+/** A verified signature is necessary but never sufficient to mint authority. */
+function admitBugbotRolloutAuthority(claims, observation) {
+    if (claims.version !== 1 || observation.eventName !== 'workflow_run'
+        || !positive(observation.repositoryId) || !positive(observation.workflowId)
+        || !positive(observation.sourceAppId) || !positive(observation.minimumGeneration)
+        || !observation.defaultBranch || observation.ref !== `refs/heads/${observation.defaultBranch}`
+        || observation.observerWorkflowRef !== `${observation.repositoryFullName}/.github/workflows/copilot_pull_request_approval.yml@refs/heads/${observation.defaultBranch}`
+        || !sha.test(observation.observerWorkflowSha) || !digest.test(claims.policyDigest)
+        || !positive(claims.generation) || claims.generation < observation.minimumGeneration
+        || !positive(claims.workflowId) || !positive(claims.sourceAppId)
+        || claims.repositoryId !== observation.repositoryId || claims.workflowId !== observation.workflowId
+        || claims.sourceAppId !== observation.sourceAppId
+        || claims.observerWorkflowRef !== observation.observerWorkflowRef
+        || claims.observerWorkflowSha !== observation.observerWorkflowSha
+        || claims.mode !== observation.mode
+        || !sameIdentity(claims.detector, projectBugbotModelIdentity(observation.detector))
+        || !sameIdentity(claims.verifier, projectBugbotModelIdentity(observation.verifier)))
+        return undefined;
+    return Object.freeze({ mode: claims.mode, policyDigest: claims.policyDigest,
+        generation: claims.generation, workflowId: claims.workflowId, sourceAppId: claims.sourceAppId });
+}
+function sameIdentity(left, right) {
+    return left.provider === right.provider && left.modelProvider === right.modelProvider
+        && left.model === right.model && left.effort === right.effort;
+}
+
+
+/***/ }),
+
 /***/ 25304:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -161892,6 +162061,174 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
 
 /***/ }),
 
+/***/ 6189:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.readBugbotRolloutAuthority = readBugbotRolloutAuthority;
+const verification_rollout_policy_1 = __nccwpck_require__(43185);
+const application_error_1 = __nccwpck_require__(75999);
+const verification_rollout_signature_1 = __nccwpck_require__(93720);
+/** Called only by the default-branch approval observer; absence means no authority. */
+async function readBugbotRolloutAuthority(input) {
+    if (input.readInput('bugbot-verification-mode') !== 'enforced')
+        return undefined;
+    const unavailable = () => new application_error_1.ApplicationError('configuration.unsupported', 'Trusted Bugbot rollout authority is unavailable or does not match this workflow.');
+    const envelope = input.environment.BUGBOT_ROLLOUT_POLICY;
+    const minimumGeneration = Number(input.environment.BUGBOT_ROLLOUT_MIN_GENERATION);
+    if (!envelope || !Number.isSafeInteger(minimumGeneration) || minimumGeneration <= 0
+        || input.eventName !== 'workflow_run')
+        throw unavailable();
+    let publicKey;
+    try {
+        publicKey = input.readTrustedPublicKey();
+    }
+    catch {
+        throw unavailable();
+    }
+    if (!publicKey)
+        throw unavailable();
+    const claims = (0, verification_rollout_signature_1.verifyBugbotRolloutEnvelope)(envelope, publicKey);
+    if (!claims)
+        throw unavailable();
+    let producer;
+    try {
+        producer = await input.resolveAuthenticatedProducer(claims.workflowId);
+    }
+    catch {
+        throw unavailable();
+    }
+    if (!producer || producer.workflowId !== claims.workflowId
+        || !Number.isSafeInteger(producer.checkSuiteId) || producer.checkSuiteId <= 0
+        || (input.producer.workflowId === claims.workflowId
+            && input.producer.checkSuiteId !== producer.checkSuiteId))
+        throw unavailable();
+    let sourceAppId;
+    try {
+        sourceAppId = await input.readSourceAppId(producer.checkSuiteId);
+    }
+    catch {
+        throw unavailable();
+    }
+    if (!sourceAppId)
+        throw unavailable();
+    let pair;
+    try {
+        pair = input.resolveEffectivePair();
+    }
+    catch {
+        throw unavailable();
+    }
+    const authority = (0, verification_rollout_policy_1.admitBugbotRolloutAuthority)(claims, {
+        eventName: input.eventName, repositoryId: input.repository.id,
+        repositoryFullName: input.repository.fullName, defaultBranch: input.repository.defaultBranch,
+        ref: input.ref, observerWorkflowRef: input.observerWorkflowRef,
+        observerWorkflowSha: input.observerWorkflowSha,
+        workflowId: producer.workflowId, sourceAppId,
+        minimumGeneration, mode: 'enforced', detector: pair.detector, verifier: pair.verifier,
+    });
+    if (!authority)
+        throw unavailable();
+    return authority;
+}
+
+
+/***/ }),
+
+/***/ 93720:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.verifyBugbotRolloutEnvelope = verifyBugbotRolloutEnvelope;
+exports.bugbotRolloutPolicyDigest = bugbotRolloutPolicyDigest;
+exports.canonicalBugbotRolloutClaims = canonicalBugbotRolloutClaims;
+const node_crypto_1 = __nccwpck_require__(6005);
+const claimKeys = ['version', 'repositoryId', 'observerWorkflowRef', 'observerWorkflowSha', 'workflowId',
+    'sourceAppId', 'policyDigest', 'generation', 'mode', 'detector', 'verifier'];
+const modelKeys = ['provider', 'modelProvider', 'model', 'effort'];
+const base64url = /^[A-Za-z0-9_-]+$/u;
+const positive = (value) => Number.isSafeInteger(value) && Number(value) > 0;
+const isRecord = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const exactKeys = (value, keys) => Object.keys(value).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
+/** v1.<canonical claims base64url>.<Ed25519 signature base64url>. No signing key enters the Action. */
+function verifyBugbotRolloutEnvelope(envelope, publicKeyPem) {
+    if (envelope.length > 8192 || publicKeyPem.length > 4096)
+        return undefined;
+    const parts = envelope.split('.');
+    if (parts.length !== 3 || parts[0] !== 'v1' || !base64url.test(parts[1]) || !base64url.test(parts[2]))
+        return undefined;
+    const payload = Buffer.from(parts[1], 'base64url');
+    const signature = Buffer.from(parts[2], 'base64url');
+    if (payload.length > 4096 || signature.length !== 64
+        || payload.toString('base64url') !== parts[1] || signature.toString('base64url') !== parts[2])
+        return undefined;
+    let claims;
+    try {
+        claims = JSON.parse(payload.toString('utf8'));
+    }
+    catch {
+        return undefined;
+    }
+    if (!isClaims(claims) || canonicalBugbotRolloutClaims(claims) !== payload.toString('utf8')
+        || claims.policyDigest !== bugbotRolloutPolicyDigest(claims))
+        return undefined;
+    try {
+        const key = (0, node_crypto_1.createPublicKey)(publicKeyPem);
+        if (key.asymmetricKeyType !== 'ed25519'
+            || !(0, node_crypto_1.verify)(null, Buffer.from(`v1.${parts[1]}`, 'ascii'), key, signature))
+            return undefined;
+    }
+    catch {
+        return undefined;
+    }
+    return claims;
+}
+/** Exported for the separately provisioned installer and deterministic fixture signer. */
+function canonicalPolicy(claims) {
+    const model = (identity) => ({
+        provider: identity.provider, modelProvider: identity.modelProvider,
+        model: identity.model, effort: identity.effort,
+    });
+    return {
+        version: claims.version, repositoryId: claims.repositoryId,
+        observerWorkflowRef: claims.observerWorkflowRef, observerWorkflowSha: claims.observerWorkflowSha,
+        workflowId: claims.workflowId, sourceAppId: claims.sourceAppId,
+        generation: claims.generation, mode: claims.mode,
+        detector: model(claims.detector), verifier: model(claims.verifier),
+    };
+}
+/** Digest excludes the digest field itself and identifies every other policy claim. */
+function bugbotRolloutPolicyDigest(claims) {
+    return (0, node_crypto_1.createHash)('sha256').update(JSON.stringify(canonicalPolicy(claims)), 'utf8').digest('hex');
+}
+function canonicalBugbotRolloutClaims(claims) {
+    const { detector, verifier, ...head } = canonicalPolicy(claims);
+    return JSON.stringify({ ...head, policyDigest: claims.policyDigest, detector, verifier });
+}
+function isClaims(value) {
+    if (!isRecord(value) || !exactKeys(value, claimKeys) || value.version !== 1
+        || ![value.repositoryId, value.workflowId, value.sourceAppId, value.generation].every(positive)
+        || typeof value.observerWorkflowRef !== 'string' || typeof value.observerWorkflowSha !== 'string'
+        || typeof value.policyDigest !== 'string'
+        || !['disabled', 'shadow', 'enforced'].includes(String(value.mode)))
+        return false;
+    return isModel(value.detector) && isModel(value.verifier);
+}
+function isModel(value) {
+    return isRecord(value) && exactKeys(value, modelKeys)
+        && ['codex', 'opencode', 'cursor'].includes(String(value.provider))
+        && typeof value.modelProvider === 'string' && value.modelProvider.length > 0
+        && typeof value.model === 'string' && value.model.length > 0
+        && (value.effort === null || typeof value.effort === 'string');
+}
+
+
+/***/ }),
+
 /***/ 61892:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -165028,6 +165365,77 @@ function githubBugbotReviewProgress(context, summary, current, observeCheck, wak
             if (observationMarker)
                 await wakeStatusCard?.(observation, false, locale);
         } };
+}
+
+
+/***/ }),
+
+/***/ 91963:
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+
+"use strict";
+
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.readCurrentBugbotRolloutProducer = readCurrentBugbotRolloutProducer;
+const github = __importStar(__nccwpck_require__(78227));
+const bugbot_rollout_producer_selection_1 = __nccwpck_require__(32597);
+const sha = /^[a-f0-9]{40}$/u;
+/** GitHub DTOs stop here; policy sees only authenticated, bounded run facts. */
+async function readCurrentBugbotRolloutProducer(token, target) {
+    const client = github.getOctokit(token);
+    const pull = (await client.rest.pulls.get({ owner: target.owner, repo: target.repo,
+        pull_number: target.pullNumber })).data;
+    if (pull.head.repo?.id !== target.repositoryId || pull.base.repo?.id !== target.repositoryId
+        || !sha.test(pull.head.sha))
+        return undefined;
+    const mergeSha = sha.test(pull.merge_commit_sha ?? '') ? pull.merge_commit_sha : undefined;
+    const revisions = [...new Set([pull.head.sha, mergeSha].filter((value) => Boolean(value)))];
+    const responses = await Promise.all(revisions.map(head_sha => client.rest.actions.listWorkflowRuns({
+        owner: target.owner, repo: target.repo, workflow_id: target.workflowId,
+        head_sha, per_page: 100,
+    })));
+    const runs = responses.flatMap(response => response.data.workflow_runs.map(run => ({
+        id: run.id, workflowId: run.workflow_id, checkSuiteId: run.check_suite_id ?? 0,
+        headRepositoryId: run.head_repository?.id ?? 0, headSha: run.head_sha,
+        attempt: run.run_attempt ?? 0, status: run.status ?? '', conclusion: run.conclusion,
+        pullNumbers: run.pull_requests?.map(pr => pr.number) ?? [],
+    })));
+    return (0, bugbot_rollout_producer_selection_1.selectBugbotRolloutProducer)({ repositoryId: target.repositoryId, pullNumber: target.pullNumber,
+        workflowId: target.workflowId, headSha: pull.head.sha,
+        ...(mergeSha ? { testedMergeSha: mergeSha } : {}) }, runs);
 }
 
 

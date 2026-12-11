@@ -17,9 +17,10 @@ import { createLoggerAdapter } from '../infrastructure/logging/logger_adapter';
 import { readInterruptedBugbotReview, settleInterruptedBugbotCheck } from '../infrastructure/github/github_bugbot_interrupted_check';
 
 /** Dedicated trusted-default-branch route. It never calls the agent or checks out PR code. */
-export async function runPullRequestApprovalAction(token: string, verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+export async function runPullRequestApprovalAction(
+    token: string, verificationAuthority?: BugbotVerificationAuthority, resolvedPullNumbers?: readonly number[],
+): Promise<void> {
     configureApplicationLogger(createLoggerAdapter());
-    readBugbotVerificationMode(getGithubActionInput, verificationAuthority);
     const repository = github.context.payload.repository;
     const repositoryId = repository?.id;
     if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0) {
@@ -33,20 +34,13 @@ export async function runPullRequestApprovalAction(token: string, verificationAu
     }
     const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
     const dryRun = getGithubActionInput('bugbot-dry-run') === 'true';
-    const interrupted = checkToken && !dryRun
-        ? readInterruptedBugbotReview(github.context.eventName, github.context.payload, repositoryId) : undefined;
-    if (interrupted && checkToken) {
-        try {
-            await settleInterruptedBugbotCheck(github.getOctokit(checkToken).rest.checks, owner, repo, interrupted, locale);
-        } catch {
-            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
-        }
-    }
-    const targetNumbers = await resolvePullNumbers(token, owner, repo);
+    await settleInterruptedApprovalCheck();
+    const targetNumbers = resolvedPullNumbers ?? await resolvePullNumbers(token, owner, repo);
     if (targetNumbers.length === 0) {
         await core.summary.addRaw('Copilot approval: no unambiguous same-repository PR matched this wakeup.').write();
         return;
     }
+    readBugbotVerificationMode(getGithubActionInput, verificationAuthority);
     const port = new PullRequestApprovalRepository(token, {
         mainBranch: getGithubActionInput('main-branch') || 'master',
         developmentBranch: getGithubActionInput('development-branch') || 'develop',
@@ -106,7 +100,28 @@ export async function runPullRequestApprovalAction(token: string, verificationAu
     }
 }
 
-async function resolvePullNumbers(token: string, owner: string, repo: string): Promise<number[]> {
+/** Preserve exact interrupted-check recovery even when rollout admission fails. */
+export async function settleInterruptedApprovalCheck(): Promise<void> {
+    const repositoryId = github.context.payload.repository?.id;
+    const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
+    if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0 || !checkToken
+        || getGithubActionInput('bugbot-dry-run') === 'true') return;
+    let locale = 'en-US';
+    try { locale = readGithubActionLocaleInputs(getGithubActionInput).pullRequest; } catch {
+        // A malformed optional locale must not change interrupted-check recovery.
+    }
+    const interrupted = readInterruptedBugbotReview(github.context.eventName, github.context.payload, repositoryId);
+    if (interrupted) {
+        try {
+            await settleInterruptedBugbotCheck(github.getOctokit(checkToken).rest.checks,
+                github.context.repo.owner, github.context.repo.repo, interrupted, locale);
+        } catch {
+            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+        }
+    }
+}
+
+export async function resolvePullNumbers(token: string, owner: string, repo: string): Promise<number[]> {
     const octokit = github.getOctokit(token);
     if (github.context.eventName === 'workflow_dispatch') {
         const raw = getGithubActionInput('pr-approval-pr-number');

@@ -1,10 +1,11 @@
 import { INPUT_KEYS } from '../application/contracts/input_keys';
 import { buildAgentTasks } from './agent_configuration_builder';
 import { DEFAULT_AGENT_MODEL, DEFAULT_AGENT_PROVIDER, DEFAULT_MODEL_PROVIDER } from '../domain/agent';
+import type { AgentConfigurationEnvironment } from '../application/ports/agent_configuration_ports';
 
 export type AgentInputReader = (key: string) => string | undefined;
 
-export function buildAgentTasksFromInputs(read: AgentInputReader) {
+export function buildAgentTasksFromInputs(read: AgentInputReader, environment: AgentConfigurationEnvironment = process.env) {
     const provider = read(INPUT_KEYS.AGENT_PROVIDER)?.trim() || DEFAULT_AGENT_PROVIDER;
     const modelProvider = read(INPUT_KEYS.AGENT_MODEL_PROVIDER)?.trim()
         || (provider === 'cursor' ? 'cursor' : DEFAULT_MODEL_PROVIDER);
@@ -41,7 +42,7 @@ export function buildAgentTasksFromInputs(read: AgentInputReader) {
         planner: role('planner'),
         reviewer: role('reviewer'),
         tester: role('tester'),
-    });
+    }, environment);
 }
 
 export function buildAgentTasksFromValues(values: Record<string, unknown>) {

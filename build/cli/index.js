@@ -52957,7 +52957,7 @@ exports.buildAgentTasksFromValues = buildAgentTasksFromValues;
 const input_keys_1 = __nccwpck_require__(88539);
 const agent_configuration_builder_1 = __nccwpck_require__(81248);
 const agent_1 = __nccwpck_require__(89040);
-function buildAgentTasksFromInputs(read) {
+function buildAgentTasksFromInputs(read, environment = process.env) {
     const provider = read(input_keys_1.INPUT_KEYS.AGENT_PROVIDER)?.trim() || agent_1.DEFAULT_AGENT_PROVIDER;
     const modelProvider = read(input_keys_1.INPUT_KEYS.AGENT_MODEL_PROVIDER)?.trim()
         || (provider === 'cursor' ? 'cursor' : agent_1.DEFAULT_MODEL_PROVIDER);
@@ -52994,7 +52994,7 @@ function buildAgentTasksFromInputs(read) {
         planner: role('planner'),
         reviewer: role('reviewer'),
         tester: role('tester'),
-    });
+    }, environment);
 }
 function buildAgentTasksFromValues(values) {
     return buildAgentTasksFromInputs((key) => {
@@ -60078,6 +60078,7 @@ function presentationCatalog(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.readBugbotVerificationMode = readBugbotVerificationMode;
 exports.readBugbotShadowConfiguration = readBugbotShadowConfiguration;
+exports.readBugbotVerifierOverrides = readBugbotVerifierOverrides;
 exports.resolveBugbotShadowConfiguration = resolveBugbotShadowConfiguration;
 const input_keys_1 = __nccwpck_require__(88539);
 const application_error_1 = __nccwpck_require__(75999);
@@ -60112,6 +60113,10 @@ function readBugbotVerificationMode(read, authority) {
 function readBugbotShadowConfiguration(read, environment, authority) {
     if (readBugbotVerificationMode(read, authority) === 'disabled')
         return undefined;
+    return readBugbotVerifierOverrides(read, environment);
+}
+/** Parses the effective B route without using an ordinary input as rollout authority. */
+function readBugbotVerifierOverrides(read, environment) {
     const provider = readWorkflowRoutingInput(read, input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_PROVIDER).toLowerCase();
     const modelProvider = read(input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_MODEL_PROVIDER)?.trim().toLowerCase();
     const model = read(input_keys_1.INPUT_KEYS.BUGBOT_VERIFIER_MODEL)?.trim();
@@ -75965,7 +75970,7 @@ function setupRunnerRole(file, job) {
         return 'isolated';
     if (agentJobs[file] === job)
         return 'agent';
-    if (file === 'copilot_pull_request_approval.yml' && job === 'observe-approval')
+    if (file === 'copilot_pull_request_approval.yml' && ['observe-approval', 'observe-approval-enforced'].includes(job))
         return 'observer';
     if (file === 'copilot_pull_request_merge_queue.yml' && job === 'copilot-pull-request-required-check')
         return 'isolated';

@@ -425,3 +425,48 @@ five minutes. Reads have a 15-second request and 30-second overall health budget
 Stale, missing or rotated evidence remains pending; a trusted failed check blocks
 that binding. PAT authentication alone never certifies runtime Write grants.
 A created setup PR is Waiting for merge, not an installed/verified result.
+
+## Bugbot two-model rollout authority
+
+The signed-policy admission path is implemented separately from production
+activation. `BUGBOT_VERIFICATION_MODE` remains `disabled` by default. In that
+state, the ordinary approval observer runs and no rollout secret is read. A
+future `enforced` observation is routed to a distinct `workflow_run` job that
+uses the `bugbot-verification` Environment. A manual dispatch does not enter
+that job. The observer checks out only the authenticated default-branch SHA;
+it must never execute PR-head code or consume a PR artifact as authority.
+For either a Bugbot or CI wakeup, it resolves the unique current successful
+Bugbot producer with authenticated PR and workflow-run reads and checks the
+producer App through GitHub Checks. A direct Bugbot wakeup must match that exact
+run's check suite. An ambiguous, failed, or stale association blocks admission.
+An unrelated completed workflow with no unambiguous PR receives the ordinary
+read-only no-target summary and does not require rollout authority.
+If an identified Bugbot run fails or is canceled before admission, the observer
+still attempts to close that run's exact in-progress Check. A failed recovery
+does not convert the rejected rollout into an approved review.
+
+Before a later project pilot, the installation owner must review and install
+all of these together:
+
+1. A separately held Ed25519 signing key, with only its public key committed
+   as `.copilot/bugbot-rollout-public-key.pem` through the reviewed installation
+   route. Never store the private key in GitHub or repository content.
+2. The signed, canonical `BUGBOT_ROLLOUT_POLICY` secret and monotonic
+   `BUGBOT_ROLLOUT_MIN_GENERATION` secret in a GitHub Environment restricted to
+   the protected default branch. The signed policy binds the repository,
+   observer workflow ref/SHA, producer workflow ID, source App ID, digest,
+   generation, mode, and exact effective A/B profiles.
+3. A trusted review producer capable of issuing the source-bound complete B
+   receipt. The source repository's PR workflow deliberately tests `uses: ./`
+   from PR code, so its result alone does not establish this production trust.
+4. Prospective evidence and explicit maintainer approval for that exact model
+   pair and generation. Installing the admission code or setting a variable is
+   not a quality qualification.
+
+If the Environment, key, policy, generation, GitHub source identity, or
+effective models do not match, admission fails before approval. The Job Summary
+must report a bounded cause and next action without echoing policy content,
+source, prompts, or model output. A rollback uses a newly signed generation;
+old positive receipts cannot become current again. Correct the installation
+and trigger a new authorized producer run. Do not repair a blocked observation
+by changing PR content, ordinary Variables, or historic review records.

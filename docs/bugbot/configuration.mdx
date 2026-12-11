@@ -173,6 +173,32 @@ needs prospective quality and safety evidence, a trusted rollout policy, and
 explicit maintainer approval. The negative #975 campaign remains unchanged;
 its fixed model-pair result does not qualify another configuration.
 
+### Trusted admission for a future rollout
+
+The approval observer has a separate `enforced` job that runs only after a
+completed producer workflow, from the trusted default-branch checkout. It is
+inactive while `BUGBOT_VERIFICATION_MODE=disabled`. Before admitting a future
+enforced observation, it requires the installer-signed `BUGBOT_ROLLOUT_POLICY`
+and `BUGBOT_ROLLOUT_MIN_GENERATION` from the protected
+`bugbot-verification` GitHub Environment, plus the installer's public key at
+`.copilot/bugbot-rollout-public-key.pem` in that trusted checkout. The private
+signing key stays outside the repository and Actions. The Environment must be
+restricted to the default branch by the installation owner; a missing or
+unprotected installation is not rollout approval.
+
+The observer checks the signature, repository and workflow identities, source
+App, policy digest and generation, and the exact effective A and B
+provider/backend/model/effort choices. Missing or mismatched facts block
+admission without creating a clean result. A policy change or rollback needs a
+new signed generation. The PR workflow cannot use the Environment to grant
+itself authority. The installed mechanism alone does not qualify a model pair
+or make the PR review producer authoritative; those steps require a separate
+reviewed pilot before changing the mode.
+For both direct Bugbot and later CI wakeups, the observer resolves the current
+successful Bugbot run from authenticated GitHub data for the same PR and
+revision. A direct wakeup must match that run's check suite. It never uses the
+CI run's App or workflow ID as a substitute for Bugbot's identity.
+
 [Specification and pilot status](https://github.com/vypdev/copilot/issues/950)
 
 ## Hierarchical review rules

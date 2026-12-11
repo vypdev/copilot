@@ -46,10 +46,9 @@ describe('setup approval observer workflow', () => {
       (step: { uses?: string }) => step.uses === './',
     ).with['ai-ignore-files'];
     expect(typeof reviewIgnores).toBe('string');
-    expect(sourceWorkflow).toBe(sourceTemplate.replace(
+    expect(sourceWorkflow).toBe(sourceTemplate.split(
       "ai-ignore-files: ${{ vars.AI_IGNORE_FILES || 'build/*' }}",
-      'ai-ignore-files: ' + reviewIgnores + ",${{ vars.AI_IGNORE_FILES || '' }}",
-    ));
+    ).join('ai-ignore-files: ' + reviewIgnores + ",${{ vars.AI_IGNORE_FILES || '' }}"));
     const workflow = yaml.load(sourceWorkflow) as Record<string, any>;
     expect(workflow.on.workflow_run.workflows).toEqual(['Copilot - Pull Request', 'CI Check']);
     expect(workflow.jobs['observe-approval'].concurrency.group).toBe('copilot-approval-${{ github.repository }}');
