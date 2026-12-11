@@ -194,8 +194,9 @@ new signed generation. The PR workflow cannot use the Environment to grant
 itself authority. The installed mechanism alone does not qualify a model pair
 or make the PR review producer authoritative; those steps require a separate
 reviewed pilot before changing the mode.
-When CI completes after Bugbot, the observer resolves the current Bugbot run
-from authenticated GitHub data for the same PR and revision. It never uses the
+For both direct Bugbot and later CI wakeups, the observer resolves the current
+successful Bugbot run from authenticated GitHub data for the same PR and
+revision. A direct wakeup must match that run's check suite. It never uses the
 CI run's App or workflow ID as a substitute for Bugbot's identity.
 
 [Specification and pilot status](https://github.com/vypdev/copilot/issues/950)

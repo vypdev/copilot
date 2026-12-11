@@ -162061,16 +162061,17 @@ async function readBugbotRolloutAuthority(input) {
     const claims = (0, verification_rollout_signature_1.verifyBugbotRolloutEnvelope)(envelope, publicKey);
     if (!claims)
         throw unavailable();
-    let producer = input.producer;
-    if (producer.workflowId !== claims.workflowId) {
-        try {
-            producer = await input.resolveAuthenticatedProducer?.(claims.workflowId) ?? { workflowId: 0, checkSuiteId: 0 };
-        }
-        catch {
-            throw unavailable();
-        }
+    let producer;
+    try {
+        producer = await input.resolveAuthenticatedProducer(claims.workflowId);
     }
-    if (!Number.isSafeInteger(producer.checkSuiteId) || producer.checkSuiteId <= 0)
+    catch {
+        throw unavailable();
+    }
+    if (!producer || producer.workflowId !== claims.workflowId
+        || !Number.isSafeInteger(producer.checkSuiteId) || producer.checkSuiteId <= 0
+        || (input.producer.workflowId === claims.workflowId
+            && input.producer.checkSuiteId !== producer.checkSuiteId))
         throw unavailable();
     let sourceAppId;
     try {

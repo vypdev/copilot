@@ -18,8 +18,8 @@ export interface BugbotRolloutAdapterInput {
     readonly resolveEffectivePair: () => { readonly detector: Readonly<AgentConfiguration>; readonly verifier: Readonly<AgentConfiguration> };
     /** Authenticated GitHub Checks API read; never trust an App ID from an artifact. */
     readonly readSourceAppId: (checkSuiteId: number) => Promise<number | undefined>;
-    /** Resolve the exact Bugbot producer when CI, rather than Bugbot, woke the observer. */
-    readonly resolveAuthenticatedProducer?: (expectedWorkflowId: number) => Promise<{
+    /** Authenticate the current successful Bugbot producer for either wakeup. */
+    readonly resolveAuthenticatedProducer: (expectedWorkflowId: number) => Promise<{
         readonly workflowId: number; readonly checkSuiteId: number;
     } | undefined>;
 }
@@ -39,12 +39,13 @@ export async function readBugbotRolloutAuthority(
     if (!publicKey) throw unavailable();
     const claims = verifyBugbotRolloutEnvelope(envelope, publicKey);
     if (!claims) throw unavailable();
-    let producer = input.producer;
-    if (producer.workflowId !== claims.workflowId) {
-        try { producer = await input.resolveAuthenticatedProducer?.(claims.workflowId) ?? { workflowId: 0, checkSuiteId: 0 }; }
-        catch { throw unavailable(); }
-    }
-    if (!Number.isSafeInteger(producer.checkSuiteId) || producer.checkSuiteId <= 0) throw unavailable();
+    let producer: Awaited<ReturnType<BugbotRolloutAdapterInput['resolveAuthenticatedProducer']>>;
+    try { producer = await input.resolveAuthenticatedProducer(claims.workflowId); }
+    catch { throw unavailable(); }
+    if (!producer || producer.workflowId !== claims.workflowId
+        || !Number.isSafeInteger(producer.checkSuiteId) || producer.checkSuiteId <= 0
+        || (input.producer.workflowId === claims.workflowId
+            && input.producer.checkSuiteId !== producer.checkSuiteId)) throw unavailable();
     let sourceAppId: number | undefined;
     try { sourceAppId = await input.readSourceAppId(producer.checkSuiteId); } catch { throw unavailable(); }
     if (!sourceAppId) throw unavailable();

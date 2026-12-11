@@ -37,6 +37,7 @@ function fixture(overrides: Partial<BugbotRolloutAdapterInput> = {}, policy = cl
         readInput: (key: string) => values[key] ?? '',
         readTrustedPublicKey: () => publicKey,
         readSourceAppId: async () => 789,
+        resolveAuthenticatedProducer: async () => ({ workflowId: 456, checkSuiteId: 1001 }),
         ...overrides,
     };
     return { ...input, resolveEffectivePair: overrides.resolveEffectivePair ?? (() => {
@@ -83,8 +84,8 @@ describe('installed Bugbot rollout authority adapter', () => {
     it('rejects foreign repository, workflow, and App identities (C02)', async () => {
         await expect(readBugbotRolloutAuthority(fixture({ repository: { id: 124,
             fullName: 'vypdev/other', defaultBranch: 'master' } }))).rejects.toThrow(/unavailable/);
-        await expect(readBugbotRolloutAuthority(fixture({ producer: { workflowId: 457,
-            checkSuiteId: 1001 } }))).rejects.toThrow(/unavailable/);
+        await expect(readBugbotRolloutAuthority(fixture({ resolveAuthenticatedProducer: async () => ({
+            workflowId: 457, checkSuiteId: 1001 }) }))).rejects.toThrow(/unavailable/);
         await expect(readBugbotRolloutAuthority(fixture({ readSourceAppId: async () => 790 }))).rejects.toThrow(/unavailable/);
         await expect(readBugbotRolloutAuthority(fixture({ readSourceAppId: async () => {
             throw new Error('untrusted provider response');
@@ -100,6 +101,13 @@ describe('installed Bugbot rollout authority adapter', () => {
         expect(readSourceAppId).toHaveBeenCalledWith(2002);
         await expect(readBugbotRolloutAuthority(fixture({ producer: { workflowId: 999, checkSuiteId: 1001 },
             resolveAuthenticatedProducer: async () => undefined }))).rejects.toThrow(/unavailable/);
+    });
+
+    it('rejects a failed or stale direct Bugbot wakeup instead of reusing an older successful producer', async () => {
+        await expect(readBugbotRolloutAuthority(fixture({ resolveAuthenticatedProducer: async () => undefined })))
+            .rejects.toThrow(/unavailable/);
+        await expect(readBugbotRolloutAuthority(fixture({ producer: { workflowId: 456, checkSuiteId: 2002 } })))
+            .rejects.toThrow(/unavailable/);
     });
 
     it('retains independently selected effective A and B identities for a second project (C03)', async () => {

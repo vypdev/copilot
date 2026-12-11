@@ -435,9 +435,10 @@ future `enforced` observation is routed to a distinct `workflow_run` job that
 uses the `bugbot-verification` Environment. A manual dispatch does not enter
 that job. The observer checks out only the authenticated default-branch SHA;
 it must never execute PR-head code or consume a PR artifact as authority.
-When a CI run wakes the observer, it resolves the unique current Bugbot
-producer with authenticated PR and workflow-run reads and checks the producer
-App through GitHub Checks. An ambiguous or missing association blocks admission.
+For either a Bugbot or CI wakeup, it resolves the unique current successful
+Bugbot producer with authenticated PR and workflow-run reads and checks the
+producer App through GitHub Checks. A direct Bugbot wakeup must match that exact
+run's check suite. An ambiguous, failed, or stale association blocks admission.
 
 Before a later project pilot, the installation owner must review and install
 all of these together:
