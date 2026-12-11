@@ -96,6 +96,30 @@ function expectMutationRejected(
 const validWorkflow = yaml.load(readFileSync(queueFile, 'utf8')) as MutationWorkflow;
 
 describe('workflow contract validator', () => {
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects an enforced Bugbot observer without its restricted Environment in %s', directory => {
+      expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {
+        workflow.jobs['observe-approval-enforced'].environment.name = 'unprotected';
+      }, 'default-branch Environment and signed policy');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects an enforced Bugbot observer that drops its signed-policy secret in %s', directory => {
+      expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {
+        delete workflow.jobs['observe-approval-enforced'].steps[1].env.BUGBOT_ROLLOUT_POLICY;
+      }, 'default-branch Environment and signed policy');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects an enforced Bugbot observer that checks out PR-head code in %s', directory => {
+      expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {
+        workflow.jobs['observe-approval-enforced'].steps[0].with.ref = '${{ github.event.workflow_run.head_sha }}';
+      }, 'default-branch Environment and signed policy');
+    },
+  );
+
   it.each(['.github/workflows', 'setup/workflows'].flatMap(directory =>
     ['copilot_commit.yml', 'copilot_branch_sync.yml'].flatMap(name =>
       ['remove', 'shadow'].map(mutation => [directory, name, mutation]))))(

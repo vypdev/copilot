@@ -876,10 +876,11 @@ function assertApprovalObserverWorkflow(file, workflow) {
       ? JSON.stringify(triggers.workflow_run?.workflows) !== JSON.stringify(['Copilot - Pull Request', 'CI Check'])
       : triggers.workflow_run?.workflows !== '__PR_APPROVAL_WORKFLOW_NAMES__')
     || triggers.workflow_dispatch?.inputs?.pr?.required !== true
-    || Object.keys(workflow.jobs ?? {}).join(',') !== 'observe-approval') {
+    || Object.keys(workflow.jobs ?? {}).join(',') !== 'observe-approval,observe-approval-enforced') {
     throw new Error(`${relativeFile} must use only exact completed workflow_run producers and an explicit manual PR number.`);
   }
   const job = workflow.jobs['observe-approval'];
+  const enforced = workflow.jobs['observe-approval-enforced'];
   const permissions = job.permissions ?? {};
   const observerStep = sourceRepositoryWorkflow ? job.steps?.[1] : job.steps?.[0];
   const trustedSourceCheckout = sourceRepositoryWorkflow
@@ -888,7 +889,8 @@ function assertApprovalObserverWorkflow(file, workflow) {
     && job.steps[0]?.with?.ref === '${{ github.sha }}'
     && job.steps[0]?.with?.['persist-credentials'] === false
     && observerStep?.uses === './';
-  if (JSON.stringify(permissions) !== JSON.stringify({ actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' })
+  if (job.if !== "${{ vars.BUGBOT_VERIFICATION_MODE != 'enforced' }}"
+    || JSON.stringify(permissions) !== JSON.stringify({ actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' })
     || job.concurrency?.group !== 'copilot-approval-${{ github.repository }}'
     || job.concurrency?.['cancel-in-progress'] !== false
     || (sourceRepositoryWorkflow ? !trustedSourceCheckout
@@ -899,6 +901,51 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || observerStep?.env?.COPILOT_APPROVAL_CHECK_TOKEN !== '${{ github.token }}'
     || /actions\/cache|\brun\s*:/u.test(JSON.stringify(job))) {
     throw new Error(`${relativeFile} must keep the privileged observer isolated from PR-head code and use narrow permissions.`);
+  }
+  const enforcedStep = enforced?.steps?.[1];
+  const enforcedCheckout = enforced?.steps?.length === 2
+    && enforced.steps[0]?.uses === CHECKOUT_ACTION
+    && enforced.steps[0]?.with?.ref === '${{ github.sha }}'
+    && enforced.steps[0]?.with?.['persist-credentials'] === false
+    && enforcedStep?.uses === (sourceRepositoryWorkflow ? './' : DISTRIBUTED_COPILOT_ACTION);
+  if (enforced?.if !== "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' }}"
+    || enforced?.environment?.name !== 'bugbot-verification' || enforced?.environment?.deployment !== false
+    || JSON.stringify(enforced?.permissions) !== JSON.stringify(permissions)
+    || enforced?.concurrency?.group !== job.concurrency.group
+    || enforced?.concurrency?.['cancel-in-progress'] !== false
+    || !enforcedCheckout
+    || enforcedStep?.with?.['pr-approval-observer'] !== 'true'
+    || enforcedStep?.with?.['bugbot-verification-mode'] !== 'enforced'
+    || enforcedStep?.with?.token !== '${{ secrets.PAT }}'
+    || enforcedStep?.env?.COPILOT_APPROVAL_CHECK_TOKEN !== '${{ github.token }}'
+    || enforcedStep?.env?.BUGBOT_ROLLOUT_POLICY !== '${{ secrets.BUGBOT_ROLLOUT_POLICY }}'
+    || enforcedStep?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
+    || /actions\/cache|\brun\s*:/u.test(JSON.stringify(enforced))) {
+    throw new Error(`${relativeFile} must isolate enforced approval behind the default-branch Environment and signed policy.`);
+  }
+  const boundInputs = {
+    'pr-approval-policy': "${{ vars.PR_APPROVAL_POLICY || '' }}",
+    'bugbot-verifier-provider': '${{ vars.BUGBOT_VERIFIER_PROVIDER }}',
+    'bugbot-verifier-model-provider': '${{ vars.BUGBOT_VERIFIER_MODEL_PROVIDER }}',
+    'bugbot-verifier-model': '${{ vars.BUGBOT_VERIFIER_MODEL }}',
+    'bugbot-verifier-effort': '${{ vars.BUGBOT_VERIFIER_EFFORT }}',
+    'agent-provider': "${{ vars.AGENT_PROVIDER || 'codex' }}",
+    'agent-model-provider': "${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}",
+    'agent-model': "${{ vars.AGENT_MODEL || 'gpt-6-luna' }}",
+    'agent-effort': '${{ vars.AGENT_EFFORT }}',
+    'findings-provider': '${{ vars.FINDINGS_PROVIDER }}',
+    'findings-model-provider': '${{ vars.FINDINGS_MODEL_PROVIDER }}',
+    'findings-model': '${{ vars.FINDINGS_MODEL }}',
+    'findings-effort': '${{ vars.FINDINGS_EFFORT }}',
+    'reviewer-provider': '${{ vars.REVIEWER_PROVIDER }}',
+    'reviewer-model-provider': '${{ vars.REVIEWER_MODEL_PROVIDER }}',
+    'reviewer-model': '${{ vars.REVIEWER_MODEL }}',
+    'reviewer-effort': '${{ vars.REVIEWER_EFFORT }}',
+  };
+  if (Object.entries(boundInputs).some(([key, value]) => enforcedStep.with?.[key] !== value)
+    || enforcedStep.env?.AGENT_ALLOWED_MODEL_PROVIDERS !== "${{ vars.AGENT_ALLOWED_MODEL_PROVIDERS || 'openai' }}"
+    || enforcedStep.env?.AGENT_ALLOWED_MODELS !== "${{ vars.AGENT_ALLOWED_MODELS || 'openai/gpt-6-luna' }}") {
+    throw new Error(`${relativeFile} must pass the exact effective A and B profile inputs to the signed-policy observer.`);
   }
 }
 

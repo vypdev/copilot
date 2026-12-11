@@ -107,7 +107,7 @@ export function setupRunnerRole(file: string, job: string): SetupRunnerRole | un
   };
   if (file === 'copilot_issue.yml' && job === 'issue-admission') return 'isolated';
   if (agentJobs[file] === job) return 'agent';
-  if (file === 'copilot_pull_request_approval.yml' && job === 'observe-approval') return 'observer';
+  if (file === 'copilot_pull_request_approval.yml' && ['observe-approval', 'observe-approval-enforced'].includes(job)) return 'observer';
   if (file === 'copilot_pull_request_merge_queue.yml' && job === 'copilot-pull-request-required-check') return 'isolated';
   if (['release_workflow.yml', 'hotfix_workflow.yml'].includes(file)) {
     if (job === 'candidate-preflight') return 'isolated';

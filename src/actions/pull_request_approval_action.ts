@@ -106,7 +106,7 @@ export async function runPullRequestApprovalAction(token: string, verificationAu
     }
 }
 
-async function resolvePullNumbers(token: string, owner: string, repo: string): Promise<number[]> {
+export async function resolvePullNumbers(token: string, owner: string, repo: string): Promise<number[]> {
     const octokit = github.getOctokit(token);
     if (github.context.eventName === 'workflow_dispatch') {
         const raw = getGithubActionInput('pr-approval-pr-number');

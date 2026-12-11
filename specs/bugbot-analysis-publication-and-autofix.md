@@ -6245,6 +6245,7 @@ Text equivalent: installation-signed policy in restricted Environment → truste
 - Missing, invalid, mismatched, stale, or unsupported envelope, signature, event binding, configuration, or generation rejects authority before review or provider dispatch; it cannot promote an older clean receipt.
 - Rollback is accepted only through a newly signed envelope with a strictly advancing generation. Older positive receipts are invalidated while prior verified presentation is retained; no new clean review is claimed.
 - Repository variables, PR files, Action inputs, artifacts, and model text are untrusted data and never mint authority. A PR-head workflow cannot access the restricted Environment.
+- The observer can wake after either the Bugbot producer or CI. If CI caused the wakeup, resolve the unique current Bugbot producer through authenticated GitHub PR and workflow-run reads, then verify its source App through the Checks API before comparing the signed workflow/App identities. Missing, foreign, ambiguous, failed, or stale producer evidence blocks admission; the CI wakeup itself is never treated as the Bugbot producer.
 - Unsupported or incompatible A/B tuples fail before dispatch. Project choices remain independent and limited to supported provider/backend/model/effort combinations; there is no hardcoded pair.
 - Disabled, shadow, and enforced remain distinct modes. The installed production mode stays `disabled`; implementation of this admission path alone does not activate enforcement.
 
@@ -6264,6 +6265,8 @@ Repeated observations of the same signed generation are allowed; a policy change
 The existing project-scoped A/B role configuration and supported allowlists remain the source of effective provider, backend, model, and effort values. This delta adds no user-facing setting and does not change their precedence or persistence. The observer snapshots and binds the exact effective tuple for both roles to the signed policy and authenticated event before authority construction; missing, unsupported, or incompatible values fail closed before dispatch.
 
 The installed `BUGBOT_VERIFICATION_MODE` remains `disabled`. Ordinary repository variables cannot enable enforcement or override signed policy. `shadow` and `enforced` remain distinct existing modes, but this implementation does not provision policy or activate an enforced production rollout. A later project pilot requires an explicit maintainer decision and prospective evidence for its exact model pair and policy generation.
+
+The installation-owned trust inputs for that later pilot are the signed `BUGBOT_ROLLOUT_POLICY` Environment secret, a protected `BUGBOT_ROLLOUT_MIN_GENERATION` floor, and the installer public key pinned at `.copilot/bugbot-rollout-public-key.pem` in the authenticated default-branch checkout. An absent key or floor rejects admission. The floor may equal the current signed generation for repeated observations; any policy change or rollback advances it. This issue adds no production values. The existing source-repository PR workflow uses PR code and is not an authoritative producer merely because the observer can verify a policy; a later pilot must also install a trusted receipt producer.
 
 ### 8. Clean Architecture design
 
@@ -6351,10 +6354,34 @@ Keep the trust and admission contract discoverable in the existing owning specif
 | Path | Change |
 | --- | --- |
 | specs/bugbot-analysis-publication-and-autofix.md | update |
+| src/domain/bugbot/verification_rollout_policy.ts | create |
+| src/infrastructure/bugbot/verification_rollout_signature.ts | create |
+| src/infrastructure/bugbot/verification_rollout_authority_adapter.ts | create |
+| src/infrastructure/bugbot/__tests__/verification_rollout_authority_adapter.test.ts | create |
+| src/application/policies/bugbot_rollout_producer_selection.ts | create |
+| src/application/policies/__tests__/bugbot_rollout_producer_selection.test.ts | create |
+| src/infrastructure/github/github_bugbot_rollout_producer_adapter.ts | create |
+| src/infrastructure/github/__tests__/github_bugbot_rollout_producer_adapter.test.ts | create |
+| src/actions/github_action.ts | update |
+| src/actions/pull_request_approval_action.ts | update |
+| src/actions/agent_input_builder.ts | update |
+| src/application/policies/bugbot_shadow_configuration_policy.ts | update |
+| src/application/policies/setup_runner_policy.ts | update |
+| src/application/policies/__tests__/setup_runner_policy.test.ts | update |
+| src/domain/__tests__/setup_approval_workflow.test.ts | update |
+| .github/workflows/copilot_pull_request_approval.yml | update |
+| setup/source-workflows/copilot_pull_request_approval.yml | update |
+| setup/workflows/copilot_pull_request_approval.yml | update |
+| scripts/validate-workflow-contract.cjs | update |
+| src/tooling/__tests__/validate_workflow_contract.test.ts | update |
+| build/github_action/index.js | regenerate |
+| build/cli/index.js | regenerate |
+| build/api/index.js | regenerate |
+| build/deployment_recovery/index.js | regenerate |
 | docs/bugbot/configuration.mdx | update |
 | docs/security-operations/operations/verification.mdx | update |
-| specs/catalog.json | update evidence paths if necessary |
-| specs/CATALOG.md | regenerate if catalog metadata changes |
+| specs/catalog.json | update evidence paths |
+| specs/CATALOG.md | regenerate |
 
 [specs/bugbot-analysis-publication-and-autofix.md](bugbot-analysis-publication-and-autofix.md)
 
@@ -6365,6 +6392,8 @@ Keep the trust and admission contract discoverable in the existing owning specif
 ### 17. Requirements traceability
 
 `SDD-I1025-U2-R1` and issue requirements G01–G07 require all ten controls. `inventory2-C01` is an alias for the first control, not the entire test budget. The mapping is a prospective contract and does not claim implementation, test execution, or production enablement.
+
+The new signed-policy fixture in `src/infrastructure/bugbot/__tests__/verification_rollout_authority_adapter.test.ts` exercises C01–C05 and C08–C10. The producer-selection and GitHub read fixtures exercise both Bugbot and CI wakeups while retaining exact workflow/App binding. Existing source-bound integration controls in `src/application/usecases/steps/commit/__tests__/detect_potential_problems_use_case.test.ts` exercise C06 (confirmed overflow finding in dry run) and C07 (cancellation, failed verification, and stale source without a clean receipt). `src/data/repository/pull_request/__tests__/pull_request_approval_repository.test.ts` exercises current-generation receipt selection for C08. These are behavioral mappings; the final hook and CI must execute them on the final SHA.
 
 | Requirement | Cases |
 |---|---|

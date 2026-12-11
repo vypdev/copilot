@@ -45,6 +45,14 @@ export function readBugbotShadowConfiguration(
     authority?: BugbotVerificationAuthority,
 ): BugbotShadowConfiguration | undefined {
     if (readBugbotVerificationMode(read, authority) === 'disabled') return undefined;
+    return readBugbotVerifierOverrides(read, environment);
+}
+
+/** Parses the effective B route without using an ordinary input as rollout authority. */
+export function readBugbotVerifierOverrides(
+    read: ReadInput,
+    environment: AgentConfigurationEnvironment,
+): BugbotShadowConfiguration {
     const provider = readWorkflowRoutingInput(read, INPUT_KEYS.BUGBOT_VERIFIER_PROVIDER).toLowerCase();
     const modelProvider = read(INPUT_KEYS.BUGBOT_VERIFIER_MODEL_PROVIDER)?.trim().toLowerCase();
     const model = read(INPUT_KEYS.BUGBOT_VERIFIER_MODEL)?.trim();
