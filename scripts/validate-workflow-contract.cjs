@@ -885,6 +885,8 @@ function assertTrustedBugbotProducerWorkflow(file, workflow) {
     || Object.keys(jobs).join(',') !== 'produce-verification'
     || job?.name !== workflow.name
     || job?.if !== "${{ vars.BUGBOT_VERIFICATION_MODE == 'enforced' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id }}"
+    || job?.concurrency?.group !== 'copilot-bugbot-producer-${{ github.repository }}-${{ github.event.workflow_run.id }}'
+    || job?.concurrency?.['cancel-in-progress'] !== true
     || job?.environment?.name !== 'bugbot-verification' || job?.environment?.deployment !== false
     || JSON.stringify(job?.permissions) !== JSON.stringify({ actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' })
     || job?.steps?.length !== 2
@@ -900,7 +902,7 @@ function assertTrustedBugbotProducerWorkflow(file, workflow) {
     || producer?.env?.BUGBOT_ROLLOUT_POLICY !== '${{ secrets.BUGBOT_ROLLOUT_POLICY }}'
     || producer?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
     || producer?.env?.COPILOT_EVIDENCE_TOKEN !== '${{ github.token }}') {
-    throw new Error(`${relativeFile} must preserve the gated trusted producer, protected Environment, exact checkout and evidence credentials.`);
+    throw new Error(`${relativeFile} must preserve the gated trusted producer, source-run concurrency, protected Environment, exact checkout and evidence credentials.`);
   }
 }
 

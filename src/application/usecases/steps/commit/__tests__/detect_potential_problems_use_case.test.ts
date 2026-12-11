@@ -616,6 +616,17 @@ describe("DetectPotentialProblemsUseCase", () => {
       expect(mockResolvePullRequestReviewThread).not.toHaveBeenCalled();
     });
 
+    it('rejects verification-only execution without both trusted authority and a verifier', async () => {
+      const param = pr();
+      const operation = { ...projectBugbotReviewOperationContext(param), verificationOnly: true as const };
+      const verify = jest.fn().mockResolvedValue(confirmed);
+      await expect(createUseCase({ verify }).invoke(operation)).rejects.toThrow('requires an enforced trusted producer');
+      await expect(createUseCase(undefined, undefined, authority).invoke(operation)).rejects.toThrow('requires an enforced trusted producer');
+      expect(verify).not.toHaveBeenCalled();
+      expect(mockAskAgent).not.toHaveBeenCalled();
+      expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+    });
+
     it('withholds the receipt and every evaluated-PR write when B cannot decide', async () => {
       testBaseSha = 'b'.repeat(40);
       const verify = jest.fn().mockResolvedValue({ ...refuted, verdict: 'inconclusive',

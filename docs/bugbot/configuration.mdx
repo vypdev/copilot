@@ -195,6 +195,9 @@ The observer searches producer runs from the authenticated run's creation time
 onward; older unrelated workflow history cannot block a current receipt. If
 GitHub's filtered result window is too large to prove that no newer run exists,
 the observer fails closed and the operator should retry on a current PR revision.
+Producer concurrency uses the authenticated source run ID, so two PRs sharing a
+head branch cannot cancel each other's verification. A rerun of the same source
+run may supersede its earlier producer attempt.
 The enforced observer requires the installer-signed `BUGBOT_ROLLOUT_POLICY`
 and `BUGBOT_ROLLOUT_MIN_GENERATION` from the protected
 `bugbot-verification` GitHub Environment, plus the installer's public key at

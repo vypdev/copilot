@@ -222,4 +222,29 @@ describe('trusted default-branch Bugbot producer admission', () => {
         expect(readTrustedPublicKey).not.toHaveBeenCalled();
         expect(readNativeRun).not.toHaveBeenCalled();
     });
+
+    it('rejects missing policy, invalid generation, and a non-workflow wakeup before native reads', async () => {
+        const valid = producerFixture();
+        const readNativeRun = jest.fn(valid.readNativeRun);
+        for (const change of [
+            { environment: { ...valid.environment, BUGBOT_ROLLOUT_POLICY: '' } },
+            { environment: { ...valid.environment, BUGBOT_ROLLOUT_MIN_GENERATION: '0' } },
+            { eventName: 'pull_request' },
+        ]) await expect(readTrustedBugbotProducerAuthority({ ...valid, readNativeRun, ...change }))
+            .rejects.toThrow('Trusted Bugbot producer authority is unavailable');
+        expect(readNativeRun).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid key material, native-read failures, and unavailable source App identity', async () => {
+        const valid = producerFixture();
+        for (const change of [
+            { readTrustedPublicKey: () => 'invalid key' },
+            { readNativeRun: async () => undefined },
+            { readNativeRun: async () => { throw new Error('untrusted native failure'); } },
+            { readSourceAppId: async () => undefined },
+            { readSourceAppId: async () => { throw new Error('untrusted source failure'); } },
+            { resolveEffectivePair: () => { throw new Error('unsupported model input'); } },
+        ]) await expect(readTrustedBugbotProducerAuthority({ ...valid, ...change }))
+            .rejects.toThrow('Trusted Bugbot producer authority is unavailable');
+    });
 });

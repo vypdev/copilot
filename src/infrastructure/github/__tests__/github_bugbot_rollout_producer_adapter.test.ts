@@ -101,6 +101,26 @@ describe('exact trusted default-branch producer wakeup', () => {
         expect(listWorkflowRuns).toHaveBeenCalledTimes(1);
     });
 
+    it('fails closed on incomplete or malformed filtered pages', async () => {
+        listWorkflowRuns.mockResolvedValueOnce({ data: { total_count: 2, workflow_runs: [native()] } });
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+        listWorkflowRuns.mockResolvedValueOnce({ data: { total_count: 1, workflow_runs: undefined } });
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+        runs = [...Array.from({ length: 100 }, (_, index) => native({ id: 700 + index,
+            display_title: 'Copilot verification · another revision' })), native()];
+        listWorkflowRuns.mockImplementation(async ({ page }) => ({ data: {
+            total_count: 101, workflow_runs: page === 1 ? runs.slice(0, 100) : undefined,
+        } }));
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+    });
+
+    it('rejects a later attempt for the same source run and a missing current attempt', async () => {
+        runs = [native({ run_attempt: 2 }), native()];
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+        runs = [native({ id: 501, display_title: 'Copilot verification · another revision' })];
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+    });
+
     it('fails closed when the authenticated producer creation time is unavailable', async () => {
         getWorkflowRun.mockResolvedValue({ data: native({ created_at: 'invalid' }) });
         await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();

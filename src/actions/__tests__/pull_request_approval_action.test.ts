@@ -202,6 +202,30 @@ describe('trusted PR approval Action route', () => {
     await runPullRequestApprovalAction('pat');
     expect(mockExecute).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
   });
+
+  it('rejects a producer wakeup without a valid source revision even if GitHub associates one PR', async () => {
+    context().eventName = 'workflow_run';
+    context().payload = { repository: { id: 17, default_branch: 'master' }, action: 'completed', workflow_run: {
+      path: '.github/workflows/copilot_bugbot_verification_producer.yml',
+      display_title: 'Copilot verification · invalid',
+      head_repository: { id: 17 }, pull_requests: [{ number: 42 }], head_sha: 'd'.repeat(40),
+    } };
+    await runPullRequestApprovalAction('pat');
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('stops an unassociated wakeup after the bounded open-PR scan', async () => {
+    context().eventName = 'workflow_run';
+    context().payload = { repository: { id: 17 }, action: 'completed', workflow_run: {
+      head_repository: { id: 17 }, pull_requests: [], head_sha: 'a'.repeat(40),
+    } };
+    (github.getOctokit as jest.Mock).mockReturnValue({ paginate: { iterator: jest.fn(async function* () {
+      yield { data: Array.from({ length: 3001 }, (_, index) => ({ number: index + 100,
+        head: { sha: 'b'.repeat(40), repo: { id: 17 } } })) };
+    }) }, rest: { pulls: { list: jest.fn() } } });
+    await runPullRequestApprovalAction('pat');
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
 });
 
 

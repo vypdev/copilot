@@ -13,7 +13,7 @@ jobs:
     runs-on: [self-hosted, codex, Linux]
     timeout-minutes: 300
     concurrency:
-      group: copilot-bugbot-producer-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}
+      group: copilot-bugbot-producer-${{ github.repository }}-${{ github.event.workflow_run.id }}
       cancel-in-progress: true
     environment:
       name: bugbot-verification

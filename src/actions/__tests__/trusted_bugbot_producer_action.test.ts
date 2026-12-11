@@ -104,6 +104,18 @@ describe('trusted Bugbot producer Action route', () => {
     expect(reviewOnly).not.toHaveBeenCalled();
   });
 
+  it('rejects a closed PR, changed base, or foreign base before model dispatch', async () => {
+    for (const change of [
+      { state: 'closed' },
+      { base: { ...pull.base, sha: 'c'.repeat(40) } },
+      { base: { ...pull.base, repo: { id: 99 } } },
+    ]) {
+      getPull.mockResolvedValueOnce({ data: { ...pull, ...change } });
+      await expect(runTrustedBugbotProducerAction()).rejects.toThrow('revision moved');
+    }
+    expect(reviewOnly).not.toHaveBeenCalled();
+  });
+
   it('reads the native run and source App from the authenticated GitHub client', async () => {
     (readTrustedBugbotProducerAuthority as jest.Mock).mockImplementationOnce(async input => {
       expect(await input.readNativeRun()).toMatchObject({ id: 99, attempt: 1, workflowId: 7,
@@ -177,6 +189,16 @@ describe('trusted Bugbot producer Action route', () => {
     (buildCopilotEvidence as jest.Mock).mockReturnValue({});
     await expect(runTrustedBugbotProducerAction()).rejects.toThrow('incomplete');
     expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('Verification receipt: incomplete'));
+  });
+
+  it('withholds completion when the PR base changes after analysis or the review returns no result', async () => {
+    getPull.mockResolvedValueOnce({ data: pull }).mockResolvedValueOnce({ data: {
+      ...pull, base: { ...pull.base, sha: 'c'.repeat(40) },
+    } });
+    await expect(runTrustedBugbotProducerAction()).rejects.toThrow('moved during trusted verification');
+    expect(publish).not.toHaveBeenCalled();
+    reviewOnly.mockResolvedValueOnce([]);
+    await expect(runTrustedBugbotProducerAction()).rejects.toThrow('incomplete');
   });
 
   it('fails closed when the detector or verifier result is unsuccessful', async () => {

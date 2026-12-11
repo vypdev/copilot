@@ -826,6 +826,28 @@ describe('runGitHubAction', () => {
     expect(mockRunApprovalAction).not.toHaveBeenCalled();
   });
 
+  it('cannot bind a producer to multiple PRs or a missing source run', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'pr-approval-observer' ? 'true' : key === INPUT_KEYS.TOKEN ? 'fake-token' : '');
+    github.context.eventName = 'workflow_run';
+    github.context.payload = { repository: { id: 17 }, workflow_run: {
+      id: 500, display_title: `Copilot verification · ${'a'.repeat(40)}`,
+    } } as unknown as typeof github.context.payload;
+    mockResolveApprovalTargets.mockResolvedValueOnce([42, 43]).mockResolvedValueOnce([42]);
+    mockReadRolloutAuthority.mockImplementationOnce(async input => {
+      expect(await input.resolveAuthenticatedProducer(456)).toBeUndefined();
+      return { mode: 'disabled' };
+    });
+    await runGitHubAction();
+    github.context.payload = { repository: { id: 17 } } as unknown as typeof github.context.payload;
+    mockReadRolloutAuthority.mockImplementationOnce(async input => {
+      expect(await input.resolveAuthenticatedProducer(456)).toBeUndefined();
+      return { mode: 'disabled' };
+    });
+    await runGitHubAction();
+    expect(mockReadExactProducer).not.toHaveBeenCalled();
+  });
+
   it('passes effective model identities, public key and source App from trusted reads', async () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-observer-authority-'));
     const keyDirectory = path.join(workspace, '.copilot');
