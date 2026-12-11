@@ -59,6 +59,22 @@ The retained contract in `specs/bugbot-analysis-publication-and-autofix.md` and 
 
 Text equivalent: successful PR event -> trusted default-branch admission -> complete A inventory and independent B verdicts on immutable source -> bounded current receipt -> observer binding and existing guarded approval, or a safe incomplete/failure status. Receipt freshness and completeness are necessary for approval eligibility; they do not qualify a model pair or activate production enforcement.
 
+For this repository, use a dedicated `workflow_run` producer after the completed
+`Copilot - Pull Request` workflow and wake the approval observer after that
+producer completes. Both privileged workflows execute their own code from the
+protected default branch. The candidate workflow and its artifacts are only
+signals and untrusted data; the producer resolves the current PR and immutable
+source revision from authenticated GitHub facts and reruns A under trusted code.
+The observer reads the exact producer run and its bounded artifact, then
+rechecks the current PR revision and policy generation. A producer run's
+`head_sha` identifies its default-branch executable revision, not the PR head;
+the receipt must carry and bind the independently authenticated PR head and
+base. The three-workflow chain stays within GitHub's `workflow_run` depth limit.
+Do not use `pull_request_target` for this path or check out and execute candidate
+code with the producer's credentials. [GitHub's event semantics](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
+and [privileged-event security guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+are the primary platform references.
+
 ## 6. Functional behavior and state model
 
 Before dispatch, snapshot and bind the authenticated repository and PR, immutable source revision, trusted workflow/App identity, signed policy digest and generation, and exact effective A/B provider, backend, model, and effort profiles. Any change or unsupported value in a bound identity prevents dispatch. Both roles remain project-configurable and language-agnostic; no model identity or language heuristic is hardcoded. Preserve the admission and A/B routing contracts in `specs/bugbot-analysis-publication-and-autofix-issue-1022.md` and the retained source-bound finding and publication contract in `specs/bugbot-analysis-publication-and-autofix.md`.
@@ -261,6 +277,6 @@ This is a bounded prospective delta for issue [#1031](https://github.com/vypdev/
 
 The retained owner defines disabled, shadow, and enforced verification, project-scoped A/B profiles, fail-closed receipt handling, and approval safeguards. Its issue #1025 delta specifies signed-policy admission but identifies the trusted receipt producer as a remaining boundary. This companion specifies that producer and the observer’s receipt admission while preserving the owner’s behavior and cases.
 
-Decision: use a trusted default-branch producer, with rerunning A under trusted executable code as the safe baseline for obtaining the complete candidate inventory. Bind its bounded receipt to authenticated repository/PR and immutable source, trusted workflow/App, signed policy generation and digest, exact effective A/B profiles, and complete independent B coverage. Candidate-controlled workflow execution and data cannot establish producer authority. The concrete workflow identity and implementation remain to be established by the implementation evidence.
+Decision: use a dedicated default-branch `workflow_run` producer, with rerunning A under trusted executable code as the baseline for obtaining the complete candidate inventory. Bind its bounded receipt to authenticated repository/PR and immutable source, trusted workflow/App, signed policy generation and digest, exact effective A/B profiles, and complete independent B coverage. Candidate-controlled workflow execution and data cannot establish producer authority. The producer's authenticated run SHA is the default-branch executable revision; the separately authenticated PR head/base belong in the receipt. The concrete workflow ID and implementation remain to be established by implementation evidence.
 
 Keep `BUGBOT_VERIFICATION_MODE=disabled`. Environment provisioning, signing-key custody, profile qualification, activation, production enablement, evaluated-PR approval, release publication, and runner-privilege changes remain outside this delta. Preserve the frozen #975 evidence unchanged. No model quality, rollout qualification, command execution, or production acceptance is established by this specification.
