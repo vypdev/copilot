@@ -6189,3 +6189,189 @@ pass, the source-bound preregistration is independently admitted, all 174 new
 cases are accounted for, unchanged gates pass, and the original negative
 campaign remains byte-identical. Until then this section describes a proposed
 category correction, not a qualified profile or permission to publish it.
+
+## Proposed change: Bind project-scoped trusted authority for two-model Bugbot verification
+
+- Status: Draft
+- Catalog capability: bugbot-analysis-and-autofix
+
+### 1. Executive summary
+
+Issue #1025 adds an installation-owned admission path for the existing two-model Bugbot verification contract. A trusted `workflow_run` observer will verify a signed, versioned rollout policy and bind it to the authenticated event and current project configuration before constructing `BugbotVerificationAuthority`. This makes a project-specific enforced attempt possible only when the policy is current and fully matched. Implementation and tests are in scope; provisioning the signing secret, enabling production enforcement, changing runner privileges, and mutating evaluated PRs are not.
+
+### 2. Problem, current behavior, and evidence
+
+The retained owner already defines disabled, shadow, and enforced verification, project-scoped A/B configuration, and fail-closed publication behavior. Its application policy accepts enforced mode only when an enforced `BugbotVerificationAuthority` is supplied; the authority type carries mode, policy digest, generation, workflow ID, and source App ID. The normal workflow configuration reads `BUGBOT_VERIFICATION_MODE`, defaulting to disabled, and repository-controlled configuration alone does not establish trusted admission. See `src/domain/bugbot/verification_receipt.ts`, `src/application/policies/bugbot_shadow_configuration_policy.ts`, and `docs/bugbot/configuration.mdx`; the retained contract is `specs/bugbot-analysis-publication-and-autofix.md`.
+
+The delta supplies the missing project-scoped trust boundary after #1022: an installer signs a canonical versioned policy envelope using a separately provisioned key held outside the repository and Actions. Only the signed envelope is stored as `BUGBOT_ROLLOUT_POLICY` in a GitHub Environment restricted to the default branch. A dedicated trusted `workflow_run` observer reads and verifies the envelope against the installer App's pinned public key, then matches repository ID, workflow ID/ref/SHA, source App ID, policy digest, strictly advancing generation, mode, and exact effective A/B provider/backend/model/effort to the authenticated event and current configuration before constructing authority. Missing, mismatched, stale, or unsupported values reject admission before review; rollback requires a newly signed generation. This is a proposed mechanism, not evidence that it is installed or executed.
+
+### 3. Actors, surfaces, and terminology
+
+The project maintainer selects supported A and B roles and approves future rollout policy. The separately provisioned installer signing key authorizes policy generations. The trusted `workflow_run` observer verifies policy and event/configuration bindings; the PR-head workflow processes review work but cannot access the restricted default-branch Environment or mint authority. The application consumes authority and retains its existing verification and publication safeguards. PR authors and reviewers see the existing Bugbot result; operators inspect the existing status card, Check, and Job Summary.
+
+A **rollout-policy envelope** is the canonical, versioned, installer-signed set of project and workflow bindings, mode, generation, and effective model profiles. **Trusted authority** is the application value constructed only after successful verification and binding. Repository variables, workflow inputs, artifacts, PR content, and model output are untrusted data and cannot grant authority. A and B are independently selected supported provider/backend/model/effort profiles; an admitted identity is the exact effective tuple used for that attempt.
+
+### 4. Goals, non-goals, and fixed invariants
+
+The goal is to admit a project-scoped authority only after signature verification and exact binding to the authenticated repository, workflow/ref/SHA, source App, policy digest, advancing generation, mode, and current effective A/B profiles. Missing, forged, mismatched, stale, or unsupported policy data must fail closed before review. Policy rollback must advance the signed generation so older positive receipts cannot be reused as current. A PR-head workflow and ordinary repository-controlled values must never mint authority.
+
+This issue implements and tests admission only. Production `BUGBOT_VERIFICATION_MODE` remains `disabled`; provisioning the Environment secret, enabling enforcement, changing production privileges, release or publisher installation, evaluated-PR writes, and changes to the frozen #975 evaluator or records are out of scope. Model-pair qualification and a pilot require a separate maintainer decision and prospective evidence. Retain the existing owner and its cases, including #1022's independent A/B investigation, evidence validation, freshness, publication, approval, status, and privacy protections. No model pair is hardcoded; only supported project configuration and allowlists apply. Ordinary variables, inputs, artifacts, PR content, and model output remain data, never trust.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1025-U2-R1 | A trusted workflow_run observer MUST construct BugbotVerificationAuthority only after verifying the signed canonical versioned rollout-policy envelope against the installer App's pinned public key and matching repository ID, workflow ID/ref/SHA, source App ID, policy digest, strictly advancing generation, mode, and exact effective A/B provider/backend/model/effort to the authenticated GitHub event and current configuration. Missing, mismatched, stale, or unsupported values fail closed; rollback requires a new signed generation. The PR-head workflow cannot access the restricted default-branch GitHub Environment or mint authority, and ordinary variables, inputs, artifacts, and model output are data only. |
+
+### 5. Current versus proposed product journey
+
+| Stage | Current | Proposed delta | User/operator effect |
+|---|---|---|---|
+| Admission | The normal Action entry has no trusted authority source; enforced verification fails closed when authority is missing. | A dedicated trusted `workflow_run` observer reads the installer-signed policy envelope from the default-branch-restricted GitHub Environment, validates its signature and bindings, then constructs `BugbotVerificationAuthority` only on a complete match. | Only an installation-approved policy for the authenticated repository and workflow can admit a verification attempt. |
+| Policy binding | The retained owner and #1022 define the A→B verification contract and project-scoped supported role routing. | Bind policy digest and strictly advancing generation, mode, and the exact effective A/B provider, backend, model, and effort to the authenticated event and current configuration. | Reviewers can identify the policy generation and model identities behind a verdict; stale or mismatched policy blocks the attempt. |
+| Untrusted entry | Repository variables, PR content, inputs, artifacts, and model output cannot supply trusted authority. | Preserve that boundary: the PR-head workflow cannot read the restricted Environment or mint authority; those values remain data only. | Branch changes cannot enable enforced review. |
+
+Text equivalent: installation-signed policy in restricted Environment → trusted `workflow_run` verification against event and effective configuration → authority admitted or attempt blocked. The installed production mode remains `disabled`; this change implements and tests admission only. It does not provision the secret, enable enforcement, alter production privileges, release, mutate evaluated PRs, or change the frozen #975 evaluator or records. Retain the existing owner and #1022 contract and cases.
+
+### 6. Functional behavior and state model
+
+#### 6.1 Happy path
+
+1. A separately provisioned installation signing key, kept outside the repository and Actions, signs the canonical versioned rollout-policy envelope. The installer stores only the signed envelope as `BUGBOT_ROLLOUT_POLICY` in a GitHub Environment restricted to the default branch.
+2. A dedicated trusted `workflow_run` observer reads the envelope without checking out or executing PR code. It verifies the signature against the installer App's pinned public key and compares repository ID, workflow ID/ref/SHA, source App ID, policy digest, strictly advancing generation, mode, and exact effective A/B provider/backend/model/effort with the authenticated GitHub event and current configuration.
+3. Only after every check succeeds does the observer construct `BugbotVerificationAuthority` for the existing verification path. The path retains #1022's source-bound B investigation, complete evidence requirements, and fail-closed publication and approval policy.
+4. Verification reports the current policy and model identities through existing content-free presentation. The implementation and its controlled fixture verification leave production mode disabled and perform no evaluated-PR writes.
+
+#### 6.2 Alternative paths
+
+- Missing, invalid, mismatched, stale, or unsupported envelope, signature, event binding, configuration, or generation rejects authority before review or provider dispatch; it cannot promote an older clean receipt.
+- Rollback is accepted only through a newly signed envelope with a strictly advancing generation. Older positive receipts are invalidated while prior verified presentation is retained; no new clean review is claimed.
+- Repository variables, PR files, Action inputs, artifacts, and model text are untrusted data and never mint authority. A PR-head workflow cannot access the restricted Environment.
+- Unsupported or incompatible A/B tuples fail before dispatch. Project choices remain independent and limited to supported provider/backend/model/effort combinations; there is no hardcoded pair.
+- Disabled, shadow, and enforced remain distinct modes. The installed production mode stays `disabled`; implementation of this admission path alone does not activate enforcement.
+
+#### 6.3 State model
+
+| State | Entered when | User-visible meaning | Allowed next states | Recovery/owner |
+|---|---|---|---|---|
+| authority unavailable | Policy is missing or observer lacks the restricted Environment | Verification is not admitted | rejected | Installation owner supplies a valid signed policy through a separately authorized process; not part of this change |
+| authority rejected | Any signature, event, policy, generation, mode, or effective-profile binding fails | Verification is blocked; no new clean result is produced | valid authority after a new qualifying observation | Correct policy/configuration and submit a newly signed advancing generation where policy changes or rollback is required |
+| authority admitted | All signature and binding checks pass | Current project policy and exact A/B identities are eligible for the existing mode's behavior | verification outcome; later policy generation | Existing verification and publication owners |
+| prior receipt stale | Policy generation or binding changes | Older positive result is not current | fresh admitted verification | Preserve last verified presentation; perform a new authorized review |
+
+Duplicate or out-of-order observations cannot lower the accepted generation or revive an old receipt. Canceled or incomplete verification remains non-clean under the retained owner contract.
+
+### 7. User-facing configuration
+
+The existing project-scoped A/B role configuration and supported allowlists remain the source of effective provider, backend, model, and effort values. This delta adds no user-facing setting and does not change their precedence or persistence. The observer snapshots and binds the exact effective tuple for both roles to the signed policy and authenticated event before authority construction; missing, unsupported, or incompatible values fail closed before dispatch.
+
+The installed `BUGBOT_VERIFICATION_MODE` remains `disabled`. Ordinary repository variables cannot enable enforcement or override signed policy. `shadow` and `enforced` remain distinct existing modes, but this implementation does not provision policy or activate an enforced production rollout. A later project pilot requires an explicit maintainer decision and prospective evidence for its exact model pair and policy generation.
+
+### 8. Clean Architecture design
+
+#### 8.1 Responsibilities and dependency direction
+
+| Layer/boundary | Owns | Must not own/import |
+|---|---|---|
+| Domain and pure policy | Immutable authority value, policy/event/configuration binding invariants, generation ordering, supported A/B tuple validation | GitHub DTOs, workflow runtime, credentials, signing key |
+| Application | Trusted admission use case that constructs authority only from verified inputs; existing verification orchestration | Provider SDKs, workflow DTOs, credentials in use-case requests |
+| Semantic ports | Read authenticated workflow event and restricted signed policy; obtain current effective configuration; verify envelope using pinned public key; communicate typed admission result | Concrete GitHub clients, secret values in general-purpose models |
+| Adapters/data | `workflow_run` event and Environment mapping, signature verification adapter, supported configuration mapping, fail-closed error translation | Authority policy decisions or PR-code execution |
+| Infrastructure/composition | Pin installer App public key, bind trusted observer and ports, enforce restricted default-branch Environment boundary | Product decisions, signing private key in repository or Actions |
+| Entrypoints | Trusted observer handles `workflow_run` without checkout/execution of PR code; ordinary PR-head Action remains untrusted | Minting authority from inputs, variables, artifacts, or model output |
+| Presentation | Existing content-free mode, policy/model identity, and next-action reporting | Secrets, private source, prompts, model output, mutation or authority transitions |
+
+#### 8.2 Contracts, state, and trust boundaries
+
+- Pure decisions: validate canonical versioned envelope fields, signature result, authenticated event bindings, exact effective A/B tuple, supported combinations, and strict generation advancement.
+- Application contracts: authority construction is an output of the admission use case only after all checks; requests carry immutable verified facts and no credentials.
+- Semantic ports: read trusted event and restricted envelope, resolve current effective project profiles, and verify signature with the pinned installer App public key.
+- Durable state/schema ownership: the installer-owned signed envelope is the policy source; generation and receipt freshness follow the retained verification owner. This change does not provision or mutate the secret.
+- Concurrency/idempotency: reject stale or out-of-order generations; policy changes and rollback require a new signed generation and invalidate older positive receipts.
+- Trusted and untrusted inputs: trust derives from installation signing key verification plus authenticated workflow/event/configuration binding. PR contents, variables, inputs, artifacts, and model output remain data only. The private signing key remains outside repository and Actions.
+- Provider error mapping: unavailable, malformed, unsupported, mismatched, or unverifiable inputs map to rejected authority before review, never to empty context or a clean result.
+
+#### 8.3 Executable architecture constraints
+
+Keep domain policy independent of provider/workflow concerns, application dependent on semantic ports, and presentation separate from mutation policy, as required by the retained owner and #1022. Verify deterministic admission cases with controlled local Git fixtures through the installed adapter, with zero external provider calls and zero evaluated-PR writes. Do not treat this fixture verification as installation evidence or production enablement.
+
+### 9. UI/UX and content contract
+
+This delta adds no new user-facing screen or control. Keep the existing Bugbot status card, Check, and Job Summary as the operator surfaces. They must distinguish disabled, shadow, and enforced modes and identify the effective policy generation and A/B provider, backend, model, and effort when applicable. During admission, show a concise pending state; on rejection, state that verification did not start or did not obtain trusted authority and give the operator a next step, such as correcting the signed policy or its configuration. Do not present an older clean receipt as the result of a rejected attempt. Keep status text accessible, localized through existing presentation conventions, and free of private source, prompts, and model output. The retained two-model presentation contract is in `specs/bugbot-analysis-publication-and-autofix-issue-1022.md`.
+
+### 10. Failure, recovery, and cleanup
+
+The trusted `workflow_run` observer must fail closed before constructing `BugbotVerificationAuthority` if the policy is missing, its signature is invalid, any event or configuration binding differs, the generation is stale or not strictly advancing, or a value is unsupported. Report the bounded failure category and corrective action without echoing envelope contents or untrusted error text. A rejected admission starts no enforced review and cannot promote an older clean receipt. Policy rollback is accepted only as a newly signed, advancing generation; older positive receipts do not establish a clean result for that generation. Retain the prior verified presentation while marking the current attempt blocked or unavailable. Cleanup follows the existing review lifecycle; this delta adds no workspace, background worker, publication mutation, or recovery path. The required observer and generation behavior are exercised by `inventory2-C01`.
+
+### 11. Security, permissions, and privacy
+
+Authority originates only from an installation signing key provisioned separately and held outside the repository and Actions. The installer signs a canonical, versioned rollout-policy envelope. Store only that signed envelope as `BUGBOT_ROLLOUT_POLICY` in a GitHub Environment restricted to the default branch. A dedicated trusted `workflow_run` observer reads the envelope without checking out or executing pull request code, verifies its signature with the installer App's pinned public key, and compares repository ID, workflow ID/ref/SHA, source App ID, policy digest, strictly advancing generation, mode, and exact effective A/B provider/backend/model/effort with the authenticated GitHub event and current configuration before constructing authority.
+
+The pull request head workflow cannot access that Environment or mint authority. Repository variables, inputs, artifacts, PR content, and model output are data only; none can grant trust. Missing, mismatched, stale, forged, or unsupported values fail closed before enforced review. Do not expose signing material or include private source, prompts, or raw model output in status, checks, summaries, or ordinary telemetry. This issue specifies implementation and tests only: production remains `BUGBOT_VERIFICATION_MODE=disabled`; do not provision the secret, enable enforcement, or change production privileges. A later project-specific pilot requires an explicit maintainer decision and prospective evidence for its exact model pair and policy generation. Preserve the existing owner and two-model contract in `specs/bugbot-analysis-publication-and-autofix.md` and `specs/bugbot-analysis-publication-and-autofix-issue-1022.md`.
+
+### 12. Observability and operational UX
+
+Record only bounded admission outcomes needed to diagnose whether signature verification and each binding succeeded, the policy generation and digest identity, mode, effective A/B identities, and the next required operator action. Avoid envelope contents, signing material, private source, prompts, model output, and private-case metrics. Keep an admission rejection distinct from a review verdict, provider failure, or clean receipt. Tests must use controlled local Git fixtures and the installed adapter with zero external provider calls and zero evaluated-PR writes; these controls do not establish installation acceptance or authorize live enforcement. The verification mechanism must not change the frozen #975 evaluator or records, run the 42-review campaign, or imply that separate latency and historical-reproduction issues are solved.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This is a bounded addition to the immutable retained owner: implement and test project-scoped trusted admission for the existing A→B verification mechanism while leaving production enforcement disabled. Preserve existing source identity, candidate evidence, verdict completeness, publication eligibility, approval policy, and the distinct disabled, shadow, and enforced modes. Project A and B profiles remain independently configurable within supported provider, backend, model, and effort choices; do not hardcode a pair or tie admission to a language-specific heuristic.
+
+The PR-head workflow receives no new Environment access or privilege. Do not release, install a publisher, mutate evaluated PRs, change runner privileges, or alter frozen #975 evaluator inputs or records. A future rollback must use a new signed generation and retain prior presentation without claiming a new clean review. Compatibility is determined by the exact supported configuration and authenticated event bindings; unsupported or mismatched tuples block admission before dispatch. No deployment activation or production migration is part of this change.
+
+### 14. Testing strategy and numeric budget
+
+This delta adds a minimum of one distinct deterministic control: `inventory2-C01` exercises installation signature verification, event and configuration binding, fail-closed rejection, generation-based rollback, and the PR-head trust boundary. Use controlled fixtures and observe that rejected authority cannot reach enforced review. The case must not provision the signing key, call external providers, or write to evaluated PRs. This is a minimum for this delta, not evidence that the broader retained owner’s test budget has run or passed.
+
+Publication acceptance must separately establish that the specification satisfies the required format, internal and cross-document consistency is checked, and reciprocal catalog ownership, paths, and evidence agree with the generated view. The selected source documents the specification standard in `specs/README.md`; the concrete project invocation and prerequisites for these outcomes remain unverified. A declared command or structurally valid draft does not establish executed checks or product acceptance.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| trusted authority binding | 1 | Observable scenarios in the case inventory. |
+| Total | 1 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory2-C01 | trusted authority binding | SDD-I1025-U2-R1 | A separately provisioned installation signing key remains outside the repository and Actions; the installer signs the canonical versioned policy envelope, and only that envelope is stored as BUGBOT_ROLLOUT_POLICY in a GitHub Environment restricted to the default branch. The trusted workflow_run observer verifies its signature and every event/configuration binding before constructing BugbotVerificationAuthority; missing, mismatched, stale, or unsupported values reject authority, while rollback is accepted only with a new signed generation. A PR-head workflow cannot access the Environment or mint authority, and ordinary variables, inputs, artifacts, and model output do not grant trust. |
+
+### 15. Documentation and discoverability
+
+Keep the trust and admission contract discoverable in the existing owning specification, `specs/bugbot-analysis-publication-and-autofix.md`, whose retained content is at immutable revision `2d73ae7de8a6cbc8ab934e5f3d6afedda2e6afdc`. Explain the installer-owned signed policy, default-branch-restricted Environment, trusted observer, binding fields, fail-closed behavior, and the fact that production remains disabled. The repository documentation and catalog alignment required by the specification standard remains part of publication review; no additional file operation is declared by this delta.
+
+| Path | Change |
+| --- | --- |
+| specs/bugbot-analysis-publication-and-autofix.md | update |
+
+[specs/bugbot-analysis-publication-and-autofix.md](bugbot-analysis-publication-and-autofix.md)
+
+### 16. Acceptance scenarios
+
+1. With an installation signing key provisioned outside the repository and Actions, the installer signs the canonical versioned policy envelope and stores only that envelope as `BUGBOT_ROLLOUT_POLICY` in a GitHub Environment restricted to the default branch. The trusted `workflow_run` observer verifies the signature against the installer App’s pinned public key and matches repository ID, workflow ID/ref/SHA, source App ID, policy digest, strictly advancing generation, mode, and exact effective A/B provider, backend, model, and effort against the authenticated event and current configuration before constructing `BugbotVerificationAuthority`. Missing, forged, stale, mismatched, or unsupported values reject authority before enforced review. Rollback is accepted only with a new signed generation. The PR-head workflow cannot read the restricted Environment or mint authority; ordinary variables, inputs, artifacts, and model output confer no trust. This mechanism does not enable installed production enforcement.
+
+### 17. Requirements traceability
+
+`SDD-I1025-U2-R1` is exercised by `inventory2-C01`: the observer constructs authority only after verifying the signed canonical policy and every event/configuration binding; invalid or stale values fail closed, rollback requires a newly signed generation, and PR-head code and ordinary data sources cannot grant trust. The inventory mapping is structural and does not claim implementation, test execution, or production enablement.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1025-U2-R1 | inventory2-C01 |
+
+### 18. Implementation sequence
+
+1. Retain the immutable owning contract and its existing cases. Add the project-scoped admission path within that contract’s authority, security, and rollout boundaries; preserve the companion contract in `specs/bugbot-analysis-publication-and-autofix-issue-1022.md` as applicable.
+2. Define the canonical, versioned rollout-policy envelope and its signature-verification and binding rules. Keep the separately provisioned installation signing key outside the repository and Actions. This issue specifies the mechanism; it does not provision the key or environment secret.
+3. Implement the trusted `workflow_run` observer without checking out or executing PR code. It may construct `BugbotVerificationAuthority` only after verifying the signature against the installer App’s pinned public key and matching repository ID, workflow ID/ref/SHA, source App ID, policy digest, strictly advancing generation, mode, and exact effective A/B provider/backend/model/effort to the authenticated event and current configuration.
+4. Exercise missing, forged, stale, foreign, mismatched, and unsupported policy/event/configuration inputs as fail-closed admission outcomes. Verify rollback requires a new signed generation. Keep the PR-head workflow unable to access the restricted default-branch GitHub Environment or mint authority; variables, inputs, artifacts, and model output remain data only.
+5. Keep installed production mode disabled. Add the deterministic authority-binding control in `inventory2-C01`; do not enable enforcement, provision `BUGBOT_ROLLOUT_POLICY`, change production privileges, install a publisher, or write to evaluated pull requests.
+
+### 19. Definition of Done
+
+Done when the retained owning contract and cases remain intact and the new authority-binding behavior is specified and implemented within its existing boundaries. The trusted observer verifies the signed canonical policy envelope and every required event/configuration binding before constructing authority; every missing, mismatched, stale, forged, or unsupported value fails closed, and rollback is accepted only through a newly signed generation. The PR-head workflow cannot read the restricted default-branch Environment or mint authority, and ordinary variables, inputs, artifacts, and model output cannot grant trust. The controlled deterministic test for `inventory2-C01` demonstrates these observable conditions. Installed production mode remains disabled, with no secret provisioning, production privilege change, evaluated-PR write, release, or publisher installation.
+
+The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisite for those specification and catalog validation outcomes remain unverified in the selected project. These outcomes, and the authority control above, are separate from command declaration, structural counts, and executed product acceptance.
+
+### 20. References and decisions
+
+This is a bounded delta to the immutable owner `specs/bugbot-analysis-publication-and-autofix.md`; its existing behavior and cases remain the contract. The companion `specs/bugbot-analysis-publication-and-autofix-issue-1022.md` records the preceding A→B verification contract. The applicable shared specification requirements are in `specs/README.md` and `specs/_template.md`.
+
+Decision: use an installation-owned signed, canonical, versioned policy envelope stored as `BUGBOT_ROLLOUT_POLICY` in a GitHub Environment restricted to the default branch. A dedicated trusted `workflow_run` observer validates signature, event and configuration bindings before constructing authority. Missing, mismatched, stale, or unsupported values reject authority; rollback requires a new signed generation. The signing key remains outside the repository and Actions. This mechanism does not authorize provisioning, production enforcement, or privilege changes in this issue; `BUGBOT_VERIFICATION_MODE` remains `disabled`.
+
+The trusted observer’s concrete workflow identity, pinned-key provisioning, and the selected project’s validation invocation and prerequisite remain implementation-time evidence to verify. No particular command, executed check, rollout, or model-pair quality claim is established here.
