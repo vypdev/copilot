@@ -74,6 +74,13 @@ describe('trusted Bugbot producer Action route', () => {
     expect(reviewOnly).not.toHaveBeenCalled();
   });
 
+  it('rejects missing evidence credentials before signed admission', async () => {
+    delete process.env.COPILOT_EVIDENCE_TOKEN;
+    await expect(runTrustedBugbotProducerAction()).rejects.toThrow('prerequisites');
+    expect(readTrustedBugbotProducerAuthority).not.toHaveBeenCalled();
+    expect(reviewOnly).not.toHaveBeenCalled();
+  });
+
   it('rejects an unbound current PR before model dispatch', async () => {
     (readTrustedProducerTarget as jest.Mock).mockResolvedValue(undefined);
     await expect(runTrustedBugbotProducerAction()).rejects.toThrow('No unique current');
@@ -81,12 +88,33 @@ describe('trusted Bugbot producer Action route', () => {
     expect(reviewOnly).not.toHaveBeenCalled();
   });
 
+  it('rejects a moved or foreign PR before model dispatch', async () => {
+    getPull.mockResolvedValueOnce({ data: { ...pull, head: { ...pull.head, sha: 'c'.repeat(40) } } });
+    await expect(runTrustedBugbotProducerAction()).rejects.toThrow('revision moved');
+    expect(buildGithubActionExecution).not.toHaveBeenCalled();
+    getPull.mockResolvedValueOnce({ data: { ...pull, head: { ...pull.head, repo: { id: 99 } } } });
+    await expect(runTrustedBugbotProducerAction()).rejects.toThrow('revision moved');
+    expect(reviewOnly).not.toHaveBeenCalled();
+  });
+
+  it('reads the native run and source App from the authenticated GitHub client', async () => {
+    (readTrustedBugbotProducerAuthority as jest.Mock).mockImplementationOnce(async input => {
+      expect(await input.readNativeRun()).toMatchObject({ id: 99, attempt: 1, workflowId: 7,
+        checkSuiteId: 8, headRepositoryId: 17, event: 'workflow_run' });
+      expect(await input.readSourceAppId(8)).toBe(3);
+      return { mode: 'enforced', generation: 3 };
+    });
+    await runTrustedBugbotProducerAction();
+    expect(getWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(getSuite).toHaveBeenCalledTimes(1);
+  });
+
   it('runs the admitted review and publishes only the source-bound native evidence', async () => {
     await runTrustedBugbotProducerAction();
     expect(readTrustedBugbotProducerAuthority).toHaveBeenCalledTimes(1);
     expect(readTrustedProducerTarget).toHaveBeenCalledWith('pat', { owner: 'owner', repo: 'repo', repositoryId: 17, runId: 40, attempt: 1 });
     expect(prepareGithubAgentRuntime).toHaveBeenCalled();
-    expect(reviewOnly).toHaveBeenCalledTimes(1);
+    expect(reviewOnly).toHaveBeenCalledWith(expect.anything(), { verificationOnly: true });
     expect(buildCopilotEvidence).toHaveBeenCalledWith(expect.objectContaining({ eventName: 'pull_request', headSha: head,
       bugbotNativeAttempt: { runId: 99, attempt: 1, repositoryId: 17, pullNumber: 12, baseSha: base } }));
     expect(publish).toHaveBeenCalledWith({ verification: { receipt: 'fixture receipt' } }, 'owner', 'repo', 'evidence-token');
@@ -100,5 +128,12 @@ describe('trusted Bugbot producer Action route', () => {
     (buildCopilotEvidence as jest.Mock).mockReturnValue({});
     await expect(runTrustedBugbotProducerAction()).rejects.toThrow('incomplete');
     expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('Verification receipt: incomplete'));
+  });
+
+  it('fails closed when the detector or verifier result is unsuccessful', async () => {
+    reviewOnly.mockResolvedValueOnce([{ success: false }]);
+    (buildCopilotEvidence as jest.Mock).mockReturnValueOnce({ conclusion: 'failure' });
+    await expect(runTrustedBugbotProducerAction()).rejects.toThrow('incomplete');
+    expect(publish).toHaveBeenCalledWith({ conclusion: 'failure' }, 'owner', 'repo', 'evidence-token');
   });
 });

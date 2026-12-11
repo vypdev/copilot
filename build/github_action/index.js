@@ -98022,6 +98022,7 @@ const pull_request_approval_presentation_policy_1 = __nccwpck_require__(79017);
 const logging_ports_1 = __nccwpck_require__(6152);
 const logger_adapter_1 = __nccwpck_require__(72762);
 const github_bugbot_interrupted_check_1 = __nccwpck_require__(94512);
+const bugbot_trusted_producer_target_policy_1 = __nccwpck_require__(24930);
 /** Dedicated trusted-default-branch route. It never calls the agent or checks out PR code. */
 async function runPullRequestApprovalAction(token, verificationAuthority, resolvedPullNumbers, trustedProducer) {
     (0, logging_ports_1.configureApplicationLogger)((0, logger_adapter_1.createLoggerAdapter)());
@@ -98160,7 +98161,7 @@ async function resolvePullNumbers(token, owner, repo) {
     const run = github.context.payload.workflow_run;
     if (!run || run.head_repository?.id !== github.context.payload.repository?.id)
         return [];
-    const trustedProducer = run.path === '.github/workflows/copilot_bugbot_verification_producer.yml';
+    const trustedProducer = (0, bugbot_trusted_producer_target_policy_1.isTrustedProducerWorkflowPath)(run.path, github.context.payload.repository?.default_branch ?? '');
     const sourceSha = trustedProducer
         ? /^Copilot verification · ([a-f0-9]{40})$/u.exec(run.display_title ?? '')?.[1]
         : undefined;
@@ -98511,7 +98512,7 @@ async function runTrustedBugbotProducerAction() {
         owner: event.repo.owner, repository: event.repo.repo, token,
         reviewCancellation: new native_review_cancellation_adapter_1.NativeBugbotReviewCancellationAdapter(),
         shadow: { workspace }, verificationAuthority: authority,
-    }).reviewOnly(execution);
+    }).reviewOnly(execution, { verificationOnly: true });
     const current = (await client.rest.pulls.get({ owner: event.repo.owner, repo: event.repo.repo,
         pull_number: target.pullNumber })).data;
     if (current.state !== 'open' || current.head.sha !== target.headSha || current.base.sha !== target.baseSha) {
@@ -105500,14 +105501,24 @@ function hasBugbotTelemetryField(value) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isTrustedProducerWorkflowPath = isTrustedProducerWorkflowPath;
 exports.selectTrustedProducerTarget = selectTrustedProducerTarget;
 const sha = /^[a-f0-9]{40}$/u;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
+const sourceWorkflowPath = '.github/workflows/copilot_pull_request.yml';
+const trustedWorkflowPath = '.github/workflows/copilot_bugbot_verification_producer.yml';
+/** GitHub may report the workflow file alone or qualify it by its exact branch. */
+function isTrustedProducerWorkflowPath(path, defaultBranch) {
+    return path === trustedWorkflowPath || Boolean(defaultBranch && path === `${trustedWorkflowPath}@refs/heads/${defaultBranch}`);
+}
+function isSourceWorkflowPath(path, headBranch) {
+    return path === sourceWorkflowPath || Boolean(headBranch && path === `${sourceWorkflowPath}@refs/heads/${headBranch}`);
+}
 /** A candidate workflow is a wakeup only; current PR facts come from authenticated GitHub reads. */
 function selectTrustedProducerTarget(repositoryId, eventRunId, eventAttempt, run, pulls) {
     if (!positive(repositoryId) || !positive(eventRunId) || !positive(eventAttempt)
         || run.id !== eventRunId || run.attempt !== eventAttempt || !positive(run.workflowId)
-        || run.path !== '.github/workflows/copilot_pull_request.yml' || run.event !== 'pull_request'
+        || !isSourceWorkflowPath(run.path, run.headBranch) || run.event !== 'pull_request'
         || run.status !== 'completed' || !['success', 'failure'].includes(run.conclusion ?? '')
         || run.repositoryId !== repositoryId || run.headRepositoryId !== repositoryId
         || !sha.test(run.headSha) || !run.headBranch)
@@ -125141,7 +125152,7 @@ class PullRequestUseCase {
         });
     }
     /** Used only after a narrowly admitted same-repository PAT-authored PR event. */
-    async reviewOnly(param) {
+    async reviewOnly(param, options) {
         if (param.eventName !== 'pull_request'
             || !['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action)
             || !this.reviewPotentialProblemsUseCase)
@@ -125151,7 +125162,9 @@ class PullRequestUseCase {
             const error = new application_error_1.ApplicationError('workflow.stale', 'Pending linkage requires the normal PR workflow before analysis-only review.');
             return [new result_1.Result({ id: this.taskId, success: false, executed: false, steps: [error.message], errors: [error] })];
         }
-        return this.reviewPotentialProblemsUseCase.invoke((0, bugbot_review_operation_context_1.projectBugbotReviewOperationContext)(param));
+        const operation = (0, bugbot_review_operation_context_1.projectBugbotReviewOperationContext)(param);
+        return this.reviewPotentialProblemsUseCase.invoke(options?.verificationOnly
+            ? { ...operation, verificationOnly: true } : operation);
     }
 }
 exports.PullRequestUseCase = PullRequestUseCase;
@@ -133069,8 +133082,12 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
     let progress;
     const authority = dependencies.verificationAuthority;
     const enforced = authority?.mode === 'enforced';
+    const verificationOnly = reviewContext.verificationOnly === true;
     const requiresReceipt = authority !== undefined;
     const dryRun = reviewContext.analysis.reviewConfiguration.publicationMode === 'dry-run';
+    if (verificationOnly && (!enforced || !dependencies.shadowVerification)) {
+        throw new application_error_1.ApplicationError('configuration.unsupported', 'Verification-only review requires an enforced trusted producer and verifier.');
+    }
     const unavailableShadow = () => dependencies.shadowVerification
         ? { resolvedModel: resolvedAgent.model, provider: resolvedAgent.provider, candidates: [], detectionUnavailable: true,
             detection: trace?.detectionSnapshot(), origins: trace?.snapshot() }
@@ -133101,7 +133118,8 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
         const payload = result.payload && typeof result.payload === 'object' && !Array.isArray(result.payload)
             ? result.payload
             : {};
-        result.payload = { ...payload, ...shadowPayload(), bugbotTelemetry: snapshot, ...(dryRun ? { dryRun: true } : {}),
+        result.payload = { ...payload, ...shadowPayload(), bugbotTelemetry: snapshot,
+            ...(dryRun && !verificationOnly ? { dryRun: true } : {}),
             ...(enforced && (outcome === 'failed' || outcome === 'superseded') ? { bugbotPublicationBlocked: true } : {}) };
         return [result];
     };
@@ -133147,7 +133165,7 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
             return await complete(skippedDraftResult(), 'skipped');
         }
         if (preflight.canonicalPullRequest) {
-            progress = new bugbot_review_progress_1.BugbotReviewProgress(preflight.canonicalPullRequest, dependencies.scm.progress, dryRun, reviewContext.locale.pullRequest);
+            progress = new bugbot_review_progress_1.BugbotReviewProgress(preflight.canonicalPullRequest, dependencies.scm.progress, dryRun || verificationOnly, reviewContext.locale.pullRequest);
             await progress.record('preparing');
         }
         const context = await telemetry.measure('context', () => (0, load_bugbot_context_use_case_1.loadBugbotContext)(contextRequest, dependencies.scm.context, preflight, dependencies.scm.reviewSource, requiresReceipt));
@@ -133205,6 +133223,26 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
         }
         if (shadow)
             verification = (0, verify_bugbot_publication_policy_1.projectVerifiedBugbotPublication)(prepared, shadow, reviewContext.analysis.commentLimit);
+        if (verificationOnly) {
+            if (verification?.status !== 'complete') {
+                return await complete(new result_1.Result({ id: TASK_ID, success: false, executed: true,
+                    errors: [new application_error_1.ApplicationError('validation.evidence-unavailable', 'The independent verification was incomplete.')] }), 'failed');
+            }
+            if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, dependencies.scm.context, 'before-publication', true)) {
+                return await complete(supersededResult(context.prContext?.prHeadSha), 'superseded');
+            }
+            const receipt = authority && buildVerificationOnlyReceipt(authority, reviewContext, context, verification);
+            if (!receipt) {
+                return await complete(new result_1.Result({ id: TASK_ID, success: false, executed: true,
+                    errors: [new application_error_1.ApplicationError('validation.evidence-unavailable', 'A current complete verification receipt could not be formed.')] }), 'failed');
+            }
+            const states = (0, bugbot_finding_status_policy_1.projectBugbotFindingStatuses)(context.existingByFindingId, verification.prepared.activeFindings ?? verification.prepared.toPublish, verification.prepared.resolvedFindingIds, verification.prepared.resolvedFindingResolutions);
+            const result = new result_1.Result({ id: TASK_ID, success: true, executed: true,
+                steps: ['Independent verification completed without evaluated pull-request mutations.'],
+                payload: { findingStates: states.counts, contextCoverage: context.coverage,
+                    bugbotVerificationPublication: receipt } });
+            return await complete(result, 'completed');
+        }
         if (dryRun) {
             return await complete(dryRunResult(prepared, context), 'dry-run');
         }
@@ -133300,7 +133338,8 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
         });
         const snapshot = await publishTelemetry('failed', error instanceof Error ? error.name : 'unknown');
         shadow ?? (shadow = unavailableShadow());
-        result.payload = { ...shadowPayload(), bugbotTelemetry: snapshot, ...(dryRun ? { dryRun: true } : {}),
+        result.payload = { ...shadowPayload(), bugbotTelemetry: snapshot,
+            ...(dryRun && !verificationOnly ? { dryRun: true } : {}),
             ...(enforced ? { bugbotPublicationBlocked: true } : {}) };
         return [result];
     }
@@ -133508,6 +133547,24 @@ function resolvePublicationCatalog(operation, dependencies, publishesToPullReque
         ? operation.locale.pullRequest
         : operation.locale.issue ?? operation.locale.pullRequest;
     return (0, bugbot_message_catalog_1.resolveBugbotCatalog)(locale, operation.analysis.agentConfiguration, dependencies.catalogResolver);
+}
+function buildVerificationOnlyReceipt(authority, operation, context, verification) {
+    const pr = context.canonicalPullRequest;
+    const headSha = (0, git_object_id_1.canonicalGitObjectId)(pr?.headSha);
+    const baseSha = (0, git_object_id_1.canonicalGitObjectId)(pr?.baseSha);
+    const repositoryId = pr?.baseRepository.id;
+    if (authority.mode !== 'enforced' || verification.status !== 'complete'
+        || context.coverage.status !== 'complete' || !pr || !headSha || !baseSha
+        || !repositoryId || repositoryId !== operation.repository.id)
+        return undefined;
+    const counts = (0, bugbot_finding_status_policy_1.projectBugbotFindingStatuses)(context.existingByFindingId, verification.prepared.activeFindings ?? verification.prepared.toPublish, verification.prepared.resolvedFindingIds, verification.prepared.resolvedFindingResolutions).counts;
+    return {
+        authority, repositoryId, pullNumber: pr.number, headSha, baseSha,
+        coverage: 'complete', verification: 'complete', publication: 'verified', outcome: 'complete',
+        findingStates: { open: counts.open, reopened: counts.reopened, dismissed: counts.dismissed,
+            unknown: counts.unknown, fixed: counts.fixed, obsolete: counts.obsolete,
+            verificationRequired: counts['verification-required'] },
+    };
 }
 function buildVerificationPublication(authority, operation, context, verification, presentation, errors) {
     // Rollback attests the canonical ordinary review. Shadow observations do
@@ -148446,9 +148503,11 @@ const receiptKeys = ['version', 'repositoryId', 'pullNumber', 'headSha', 'baseSh
     'mode', 'runId', 'attempt', 'coverage', 'verification', 'publication', 'outcome', 'findingStates'];
 function selectApprovalBugbotVerificationRun(policy, scope, runs) {
     const ordered = runs.filter(run => run.workflow_id === policy.workflowId
-        && run.source_head_sha === scope.headSha
-        && /^[a-f0-9]{40}$/u.test(run.head_sha)
-        && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
+        && (run.source_head_sha === scope.headSha
+            && /^[a-f0-9]{40}$/u.test(run.head_sha)
+            && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
+            || policy.mode !== 'enforced' && run.source_head_sha === undefined
+                && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha))
         && (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0
             || run.pull_requests.some(pr => pr?.number === scope.pullNumber)))
         .sort((left, right) => right.id - left.id || right.run_attempt - left.run_attempt);
@@ -148830,7 +148889,8 @@ class PullRequestApprovalRepository {
             throw (0, approval_evidence_error_1.approvalEvidenceError)('policy', 'invalid-response');
         }
         const verificationScope = { repositoryId: pull.base.repo?.id ?? 0, pullNumber: pull.number, headSha, baseSha, testedMergeSha };
-        const verificationRuns = this.settings.trustedProducerRun ? [this.settings.trustedProducerRun] : [];
+        const verificationRuns = this.settings.trustedProducerRun ? [this.settings.trustedProducerRun]
+            : verification?.mode !== 'enforced' ? workflowRuns : [];
         const verificationRun = verification?.requireReceipt
             ? (0, approval_bugbot_verification_1.selectApprovalBugbotVerificationRun)(verification, verificationScope, verificationRuns) : undefined;
         const receiptArtifact = verificationRun
@@ -165753,6 +165813,7 @@ exports.readCurrentBugbotRolloutProducer = readCurrentBugbotRolloutProducer;
 exports.readExactTrustedBugbotRolloutProducer = readExactTrustedBugbotRolloutProducer;
 const github = __importStar(__nccwpck_require__(78227));
 const bugbot_rollout_producer_selection_1 = __nccwpck_require__(32597);
+const bugbot_trusted_producer_target_policy_1 = __nccwpck_require__(24930);
 const sha = /^[a-f0-9]{40}$/u;
 /** GitHub DTOs stop here; policy sees only authenticated, bounded run facts. */
 async function readCurrentBugbotRolloutProducer(token, target) {
@@ -165793,7 +165854,7 @@ async function readExactTrustedBugbotRolloutProducer(token, target) {
     const pull = pullResponse.data;
     if (run.id !== target.runId || run.run_attempt !== target.attempt
         || run.workflow_id !== target.workflowId || run.event !== 'workflow_run'
-        || run.path !== '.github/workflows/copilot_bugbot_verification_producer.yml'
+        || !(0, bugbot_trusted_producer_target_policy_1.isTrustedProducerWorkflowPath)(run.path, target.defaultBranch)
         || run.head_repository?.id !== target.repositoryId
         || run.repository?.id !== target.repositoryId
         || run.head_branch !== target.defaultBranch || run.head_sha !== target.defaultSha

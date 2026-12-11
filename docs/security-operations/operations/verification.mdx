@@ -434,7 +434,9 @@ state, the ordinary approval observer runs and no rollout secret is read. A
 future `enforced` producer wakes only after a completed same-repository PR
 workflow. It checks out the authenticated default-branch SHA, uses the
 `bugbot-verification` Environment, binds the exact current PR head and signed
-policy before model dispatch, and treats PR content as data. It never executes
+policy before model dispatch, fixes its dry-run input to `true`, and emits a
+receipt from a verification-only path without evaluated-PR comment or review
+mutations. Ordinary dry runs cannot issue receipts. It never executes
 PR-head code with credentials. The separate enforced approval observer wakes
 only after this producer. It checks out the trusted default-branch SHA and
 admits the exact current successful producer run and source-bound receipt;

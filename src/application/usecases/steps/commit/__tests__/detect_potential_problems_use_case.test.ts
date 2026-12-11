@@ -20,6 +20,7 @@ import { buildMarker } from '../../../../policies/bugbot_finding_marker_policy';
 import type { BugbotFinding } from '../../../../../domain/bugbot/finding';
 import type { BugbotContextSource, BugbotSourceCoverage } from '../../../../../domain/bugbot/context';
 import { projectBugbotReviewOperationContext } from '../bugbot/bugbot_review_operation_context';
+import { buildCopilotEvidence } from '../../../../policies/copilot_evidence_policy';
 import { catalogPlaceholders, catalogPluralCategories, type CatalogMessage } from '../../../../../domain/message_catalog';
 
 jest.mock("@actions/github", () => {
@@ -587,6 +588,49 @@ describe("DetectPotentialProblemsUseCase", () => {
       } });
       expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
       expect(result.payload).toMatchObject({ bugbotShadowVerification: { publicationSimulation: { status: 'complete', individual: [] } } });
+    });
+
+    it('produces an enforced receipt without writing findings or status to the evaluated PR', async () => {
+      testBaseSha = 'b'.repeat(40);
+      const verify = jest.fn().mockResolvedValue(confirmed);
+      const param = pr();
+      param.inputs!.repository = { id: 17 };
+      const [result] = await param.ai.withBugbotReviewConfiguration({ publicationMode: 'dry-run' }, () =>
+        createUseCase({ verify }, undefined, authority).invoke({
+          ...projectBugbotReviewOperationContext(param), verificationOnly: true,
+        }));
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(result.success).toBe(true);
+      expect(result.payload).toMatchObject({ findingStates: { open: 1 }, bugbotVerificationPublication: {
+        repositoryId: 17, pullNumber: 100, headSha: head, baseSha: testBaseSha,
+        verification: 'complete', publication: 'verified',
+      } });
+      expect(buildCopilotEvidence({ eventName: 'pull_request', headSha: head, summary: 'verified',
+        results: [result], bugbotNativeAttempt: { runId: 99, attempt: 1, repositoryId: 17,
+          pullNumber: 100, baseSha: 'b'.repeat(40) } })?.verification?.receipt).toContain('copilot-bugbot-verification:v1');
+      expect(mockAddComment).not.toHaveBeenCalled();
+      expect(mockUpdateComment).not.toHaveBeenCalled();
+      expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+      expect(mockUpdatePullRequestReviewComment).not.toHaveBeenCalled();
+      expect(mockUpdatePullRequestReview).not.toHaveBeenCalled();
+      expect(mockResolvePullRequestReviewThread).not.toHaveBeenCalled();
+    });
+
+    it('withholds the receipt and every evaluated-PR write when B cannot decide', async () => {
+      testBaseSha = 'b'.repeat(40);
+      const verify = jest.fn().mockResolvedValue({ ...refuted, verdict: 'inconclusive',
+        missing: 'The current source does not establish this premise.' });
+      const param = pr();
+      param.inputs!.repository = { id: 17 };
+      const [result] = await param.ai.withBugbotReviewConfiguration({ publicationMode: 'dry-run' }, () =>
+        createUseCase({ verify }, undefined, authority).invoke({
+          ...projectBugbotReviewOperationContext(param), verificationOnly: true,
+        }));
+      expect(result.success).toBe(false);
+      expect(result.payload).not.toHaveProperty('bugbotVerificationPublication');
+      expect(mockAddComment).not.toHaveBeenCalled();
+      expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+      expect(mockUpdatePullRequestReview).not.toHaveBeenCalled();
     });
 
     it('preserves findings and the receipt when a ready PR becomes a draft during verification', async () => {

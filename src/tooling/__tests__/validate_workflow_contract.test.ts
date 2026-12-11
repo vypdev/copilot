@@ -113,6 +113,7 @@ describe('workflow contract validator', () => {
     mutate(workflow => { workflow.jobs['produce-verification'].steps[0].with['persist-credentials'] = true; });
     mutate(workflow => { workflow.jobs['produce-verification'].steps[1].env.BUGBOT_ROLLOUT_POLICY = '${{ vars.BUGBOT_ROLLOUT_POLICY }}'; });
     mutate(workflow => { workflow.jobs['produce-verification'].steps[1].with['trusted-bugbot-producer'] = 'false'; });
+    mutate(workflow => { workflow.jobs['produce-verification'].steps[1].with['bugbot-dry-run'] = 'false'; });
   });
   it.each(['.github/workflows', 'setup/workflows'])(
     'rejects an enforced Bugbot observer without its restricted Environment in %s', directory => {

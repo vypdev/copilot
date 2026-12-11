@@ -51,9 +51,11 @@ export function selectApprovalBugbotVerificationRun(
     runs: readonly ApprovalBugbotVerificationRun[],
 ): ApprovalBugbotVerificationRun | undefined {
     const ordered = runs.filter(run => run.workflow_id === policy.workflowId
-        && run.source_head_sha === scope.headSha
-        && /^[a-f0-9]{40}$/u.test(run.head_sha)
-        && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
+        && (run.source_head_sha === scope.headSha
+            && /^[a-f0-9]{40}$/u.test(run.head_sha)
+            && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
+            || policy.mode !== 'enforced' && run.source_head_sha === undefined
+                && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha))
         && (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0
             || run.pull_requests.some(pr => pr?.number === scope.pullNumber)))
         .sort((left, right) => right.id - left.id || right.run_attempt - left.run_attempt);

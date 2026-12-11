@@ -19,6 +19,10 @@ const mockResolveApprovalTargets = jest.fn();
 const mockRunApprovalAction = jest.fn();
 const mockSettleInterruptedCheck = jest.fn();
 const mockReadRolloutAuthority = jest.fn();
+const mockTrustedProducer = jest.fn();
+jest.mock('../trusted_bugbot_producer_action', () => ({
+  runTrustedBugbotProducerAction: (...args: unknown[]) => mockTrustedProducer(...args),
+}));
 jest.mock('../pull_request_approval_action', () => ({
   resolvePullNumbers: (...args: unknown[]) => mockResolveApprovalTargets(...args),
   runPullRequestApprovalAction: (...args: unknown[]) => mockRunApprovalAction(...args),
@@ -756,6 +760,16 @@ describe('runGitHubAction', () => {
     expect(mockReadRolloutAuthority).not.toHaveBeenCalled();
     expect(mockRunApprovalAction).toHaveBeenCalledWith('fake-token', undefined, []);
     expect(mockMainRun).not.toHaveBeenCalled();
+  });
+
+  it('routes the trusted producer input exclusively through its admission boundary', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'trusted-bugbot-producer' ? 'true' : '');
+    github.context.eventName = 'workflow_run';
+    await runGitHubAction();
+    expect(mockTrustedProducer).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(mockRunApprovalAction).not.toHaveBeenCalled();
   });
 
   it('requires rollout admission before observing an identified PR', async () => {

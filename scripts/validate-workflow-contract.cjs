@@ -895,6 +895,7 @@ function assertTrustedBugbotProducerWorkflow(file, workflow) {
     || producer?.uses !== './'
     || producer?.with?.['trusted-bugbot-producer'] !== 'true'
     || producer?.with?.['bugbot-verification-mode'] !== 'enforced'
+    || producer?.with?.['bugbot-dry-run'] !== 'true'
     || producer?.with?.token !== '${{ secrets.PAT }}'
     || producer?.env?.BUGBOT_ROLLOUT_POLICY !== '${{ secrets.BUGBOT_ROLLOUT_POLICY }}'
     || producer?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
@@ -947,7 +948,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     && enforced.steps[0]?.with?.['persist-credentials'] === false
     && enforcedStep?.uses === (sourceRepositoryWorkflow ? './' : DISTRIBUTED_COPILOT_ACTION);
   if (enforced?.if !== (sourceRepositoryWorkflow
-    ? "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' }}"
+    ? "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && (github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' || github.event.workflow_run.path == format('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/{0}', github.event.repository.default_branch)) }}"
     : "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' }}")
     || enforced?.environment?.name !== 'bugbot-verification' || enforced?.environment?.deployment !== false
     || JSON.stringify(enforced?.permissions) !== JSON.stringify(permissions)

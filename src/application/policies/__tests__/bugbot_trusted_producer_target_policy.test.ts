@@ -1,4 +1,4 @@
-import { selectTrustedProducerTarget, type TrustedProducerPull, type TrustedProducerSourceRun } from '../bugbot_trusted_producer_target_policy';
+import { isTrustedProducerWorkflowPath, selectTrustedProducerTarget, type TrustedProducerPull, type TrustedProducerSourceRun } from '../bugbot_trusted_producer_target_policy';
 
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
@@ -15,6 +15,14 @@ const select = (source = run(), pulls: readonly TrustedProducerPull[] = [pull()]
     selectTrustedProducerTarget(123, 100, 1, source, pulls);
 
 describe('trusted producer PR source selection', () => {
+    it('accepts only bare or exactly branch-qualified workflow paths', () => {
+        expect(isTrustedProducerWorkflowPath('.github/workflows/copilot_bugbot_verification_producer.yml', 'master')).toBe(true);
+        expect(isTrustedProducerWorkflowPath('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/master', 'master')).toBe(true);
+        expect(isTrustedProducerWorkflowPath('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/feature', 'master')).toBe(false);
+        expect(select(run({ path: '.github/workflows/copilot_pull_request.yml@refs/heads/feature/42-change' })))
+            .toEqual({ repositoryId: 123, pullNumber: 42, headSha: head, baseSha: base });
+        expect(select(run({ path: '.github/workflows/copilot_pull_request.yml@refs/heads/other' }))).toBeUndefined();
+    });
     it('binds a single open same-repository PR even when GitHub omits workflow_run.pull_requests', () => {
         expect(select()).toEqual({ repositoryId: 123, pullNumber: 42, headSha: head, baseSha: base });
         expect(select(run({ conclusion: 'failure', pullNumbers: [42] }))).toEqual({

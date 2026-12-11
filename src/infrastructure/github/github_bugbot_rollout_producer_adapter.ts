@@ -1,5 +1,6 @@
 import * as github from '@actions/github';
 import { selectBugbotRolloutProducer, type BugbotRolloutProducerRun } from '../../application/policies/bugbot_rollout_producer_selection';
+import { isTrustedProducerWorkflowPath } from '../../application/policies/bugbot_trusted_producer_target_policy';
 
 const sha = /^[a-f0-9]{40}$/u;
 
@@ -60,7 +61,7 @@ export async function readExactTrustedBugbotRolloutProducer(
     const pull = pullResponse.data;
     if (run.id !== target.runId || run.run_attempt !== target.attempt
         || run.workflow_id !== target.workflowId || run.event !== 'workflow_run'
-        || run.path !== '.github/workflows/copilot_bugbot_verification_producer.yml'
+        || !isTrustedProducerWorkflowPath(run.path, target.defaultBranch)
         || run.head_repository?.id !== target.repositoryId
         || run.repository?.id !== target.repositoryId
         || run.head_branch !== target.defaultBranch || run.head_sha !== target.defaultSha

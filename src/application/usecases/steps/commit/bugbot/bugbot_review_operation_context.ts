@@ -33,6 +33,8 @@ export interface BugbotContextSelectionContext {
 
 export interface BugbotReviewOperationContext extends BugbotContextSelectionContext {
   readonly signal?: AbortSignal;
+  /** Trusted producer observes A/B verdicts without mutating the evaluated pull request. */
+  readonly verificationOnly?: true;
   readonly locale: {
     readonly issue: string;
     readonly pullRequest: string;

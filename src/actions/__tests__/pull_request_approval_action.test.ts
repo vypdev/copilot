@@ -187,6 +187,21 @@ describe('trusted PR approval Action route', () => {
     await runPullRequestApprovalAction('pat');
     expect(mockExecute).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
   });
+
+  it('resolves a branch-qualified trusted producer wakeup by its PR source SHA', async () => {
+    const sourceSha = 'a'.repeat(40);
+    context().eventName = 'workflow_run';
+    context().payload = { repository: { id: 17, default_branch: 'master' }, action: 'completed', workflow_run: {
+      path: '.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/master',
+      display_title: `Copilot verification · ${sourceSha}`,
+      head_repository: { id: 17 }, pull_requests: [], head_sha: 'd'.repeat(40),
+    } };
+    (github.getOctokit as jest.Mock).mockReturnValue({ paginate: { iterator: jest.fn(async function* () {
+      yield { data: [{ number: 42, head: { sha: sourceSha, repo: { id: 17 } } }] };
+    }) }, rest: { pulls: { list: jest.fn() } } });
+    await runPullRequestApprovalAction('pat');
+    expect(mockExecute).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
+  });
 });
 
 

@@ -98,7 +98,7 @@ export async function runTrustedBugbotProducerAction(): Promise<void> {
         owner: event.repo.owner, repository: event.repo.repo, token,
         reviewCancellation: new NativeBugbotReviewCancellationAdapter(),
         shadow: { workspace }, verificationAuthority: authority,
-    }).reviewOnly(execution);
+    }).reviewOnly(execution, { verificationOnly: true });
     const current = (await client.rest.pulls.get({ owner: event.repo.owner, repo: event.repo.repo,
         pull_number: target.pullNumber })).data;
     if (current.state !== 'open' || current.head.sha !== target.headSha || current.base.sha !== target.baseSha) {

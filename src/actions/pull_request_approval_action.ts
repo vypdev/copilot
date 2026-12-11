@@ -16,6 +16,7 @@ import { configureApplicationLogger } from '../application/ports/logging_ports';
 import { createLoggerAdapter } from '../infrastructure/logging/logger_adapter';
 import { readInterruptedBugbotReview, settleInterruptedBugbotCheck } from '../infrastructure/github/github_bugbot_interrupted_check';
 import type { ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
+import { isTrustedProducerWorkflowPath } from '../application/policies/bugbot_trusted_producer_target_policy';
 
 /** Dedicated trusted-default-branch route. It never calls the agent or checks out PR code. */
 export async function runPullRequestApprovalAction(
@@ -146,7 +147,7 @@ export async function resolvePullNumbers(token: string, owner: string, repo: str
     if (github.context.eventName !== 'workflow_run' || github.context.payload.action !== 'completed') return [];
     const run = github.context.payload.workflow_run;
     if (!run || run.head_repository?.id !== github.context.payload.repository?.id) return [];
-    const trustedProducer = run.path === '.github/workflows/copilot_bugbot_verification_producer.yml';
+    const trustedProducer = isTrustedProducerWorkflowPath(run.path, github.context.payload.repository?.default_branch ?? '');
     const sourceSha = trustedProducer
         ? /^Copilot verification · ([a-f0-9]{40})$/u.exec(run.display_title ?? '')?.[1]
         : undefined;

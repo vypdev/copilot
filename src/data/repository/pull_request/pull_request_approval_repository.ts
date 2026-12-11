@@ -172,7 +172,8 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             throw approvalEvidenceError('policy', 'invalid-response');
         }
         const verificationScope = { repositoryId: pull.base.repo?.id ?? 0, pullNumber: pull.number, headSha, baseSha, testedMergeSha };
-        const verificationRuns = this.settings.trustedProducerRun ? [this.settings.trustedProducerRun] : [];
+        const verificationRuns = this.settings.trustedProducerRun ? [this.settings.trustedProducerRun]
+            : verification?.mode !== 'enforced' ? workflowRuns : [];
         const verificationRun = verification?.requireReceipt
             ? selectApprovalBugbotVerificationRun(verification, verificationScope, verificationRuns) : undefined;
         const receiptArtifact = verificationRun

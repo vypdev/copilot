@@ -32,6 +32,17 @@ export interface TrustedProducerTarget {
 
 const sha = /^[a-f0-9]{40}$/u;
 const positive = (value: number): boolean => Number.isSafeInteger(value) && value > 0;
+const sourceWorkflowPath = '.github/workflows/copilot_pull_request.yml';
+const trustedWorkflowPath = '.github/workflows/copilot_bugbot_verification_producer.yml';
+
+/** GitHub may report the workflow file alone or qualify it by its exact branch. */
+export function isTrustedProducerWorkflowPath(path: string | undefined, defaultBranch: string): boolean {
+    return path === trustedWorkflowPath || Boolean(defaultBranch && path === `${trustedWorkflowPath}@refs/heads/${defaultBranch}`);
+}
+
+function isSourceWorkflowPath(path: string, headBranch: string): boolean {
+    return path === sourceWorkflowPath || Boolean(headBranch && path === `${sourceWorkflowPath}@refs/heads/${headBranch}`);
+}
 
 /** A candidate workflow is a wakeup only; current PR facts come from authenticated GitHub reads. */
 export function selectTrustedProducerTarget(
@@ -43,7 +54,7 @@ export function selectTrustedProducerTarget(
 ): TrustedProducerTarget | undefined {
     if (!positive(repositoryId) || !positive(eventRunId) || !positive(eventAttempt)
         || run.id !== eventRunId || run.attempt !== eventAttempt || !positive(run.workflowId)
-        || run.path !== '.github/workflows/copilot_pull_request.yml' || run.event !== 'pull_request'
+        || !isSourceWorkflowPath(run.path, run.headBranch) || run.event !== 'pull_request'
         || run.status !== 'completed' || !['success', 'failure'].includes(run.conclusion ?? '')
         || run.repositoryId !== repositoryId || run.headRepositoryId !== repositoryId
         || !sha.test(run.headSha) || !run.headBranch) return undefined;

@@ -71,6 +71,13 @@ describe('exact trusted default-branch producer wakeup', () => {
         });
     });
 
+    it('accepts a producer path qualified by the authenticated default branch only', async () => {
+        getWorkflowRun.mockResolvedValue({ data: native({ path: '.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/master' }) });
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toMatchObject({ runId: 500, sourceSha });
+        getWorkflowRun.mockResolvedValue({ data: native({ path: '.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/feature' }) });
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+    });
+
     it('rejects PR-head, foreign, failed and older producer runs', async () => {
         for (const change of [
             { head_sha: sourceSha }, { head_repository: { id: 999 } },

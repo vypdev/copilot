@@ -184,8 +184,14 @@ workflow; the input alone cannot grant authority. It
 requires the protected `bugbot-verification` Environment. The separate
 approval observer wakes after that producer and admits only its exact current
 run and source-bound receipt. Both paths are inactive while
-`BUGBOT_VERIFICATION_MODE=disabled`. Before admitting a future
-enforced observation, it requires the installer-signed `BUGBOT_ROLLOUT_POLICY`
+`BUGBOT_VERIFICATION_MODE=disabled`. In an enforced run, the producer fixes
+`bugbot-dry-run=true` as a second guard against evaluated-PR mutations. The
+trusted verification-only application route still emits its source-bound
+receipt after complete A/B analysis; ordinary dry runs do not issue receipts.
+The diagnostic `BUGBOT_DRY_RUN` setting still applies outside this path.
+GitHub may report a workflow path bare or qualified
+by its branch; admission accepts only the expected path on the exact branch.
+The enforced observer requires the installer-signed `BUGBOT_ROLLOUT_POLICY`
 and `BUGBOT_ROLLOUT_MIN_GENERATION` from the protected
 `bugbot-verification` GitHub Environment, plus the installer's public key at
 `.copilot/bugbot-rollout-public-key.pem` in that trusted checkout. The private
