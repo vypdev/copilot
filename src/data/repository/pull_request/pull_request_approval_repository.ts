@@ -35,6 +35,8 @@ export interface ApprovalRepositorySettings {
     readonly bugbotSeverity: string;
     readonly bugbotDryRun: boolean;
     readonly readBugbotVerificationPolicy?: (target: ApprovalObservationTarget) => Promise<ApprovalBugbotVerificationPolicy>;
+    /** Exact authenticated wakeup; source_head_sha is never read from a candidate artifact. */
+    readonly trustedProducerRun?: ApprovalBugbotVerificationRun;
     readonly bugbotIgnorePatterns: readonly string[];
     readonly githubToken?: string;
     readonly locale?: string;
@@ -170,12 +172,14 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             throw approvalEvidenceError('policy', 'invalid-response');
         }
         const verificationScope = { repositoryId: pull.base.repo?.id ?? 0, pullNumber: pull.number, headSha, baseSha, testedMergeSha };
+        const verificationRuns = this.settings.trustedProducerRun ? [this.settings.trustedProducerRun]
+            : verification?.mode !== 'enforced' ? workflowRuns : [];
         const verificationRun = verification?.requireReceipt
-            ? selectApprovalBugbotVerificationRun(verification, verificationScope, workflowRuns) : undefined;
+            ? selectApprovalBugbotVerificationRun(verification, verificationScope, verificationRuns) : undefined;
         const receiptArtifact = verificationRun
             ? await this.bugbotVerificationArtifact(target, verificationRun, diagnostics) : undefined;
         const bugbot = verification?.requireReceipt
-            ? readApprovalBugbotVerification(verification, verificationScope, workflowRuns, checkRuns, receiptArtifact)
+            ? readApprovalBugbotVerification(verification, verificationScope, verificationRuns, checkRuns, receiptArtifact)
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
         const reviewFacts: ApprovalReviewFact[] = reviews.map((review: ApprovalGithubReview) => ({
             id: review.id,

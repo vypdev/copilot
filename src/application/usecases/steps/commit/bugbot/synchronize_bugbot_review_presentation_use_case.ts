@@ -163,7 +163,7 @@ async function synchronizeStatusCard(
   ) {
     return statusFailure();
   }
-  const statusBody = renderBugbotStatusCard(projection, catalog, navigation);
+  const statusBody = renderBugbotStatusCard(projection, catalog, navigation, input.target.verificationStatus);
   if (input.ports.statusCard) {
     try {
       const operation = await input.ports.statusCard.publish({

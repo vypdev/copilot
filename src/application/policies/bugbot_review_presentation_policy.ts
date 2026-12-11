@@ -8,6 +8,7 @@ import {
 } from '../../domain/bugbot/review_state';
 import { sanitizeAgentMarkdown } from './github_comment_publication_policy';
 import type { BugbotReviewNavigation } from '../ports/bugbot_review_navigation_ports';
+import type { BugbotVerificationStatus } from '../contracts/bugbot_reconciliation';
 import { buildPublicationMarker } from './publication_identity_policy';
 import { buildBugbotStatusCountMarker } from './bugbot_status_count_marker_policy';
 import {
@@ -49,6 +50,7 @@ export function renderBugbotStatusCard(
   projection: BugbotReviewProjection,
   catalogOrLocale: BugbotMessageCatalog | string,
   links: BugbotPresentationLinks,
+  verification?: BugbotVerificationStatus,
 ): string {
   const catalog = presentationCatalog(catalogOrLocale);
   const actionable = projection.findings.filter((finding) =>
@@ -127,6 +129,15 @@ export function renderBugbotStatusCard(
     `> **${catalog.message('bugbot.status.currentStatus')}:** ${status}`,
   ];
   if (action) lines.push('>', `> **${catalog.message('bugbot.status.actionLabel')}:** ${action}`);
+  if (verification?.mode === 'enforced' && Number.isSafeInteger(verification.generation) && verification.generation > 0) {
+    const identity = (agent: BugbotVerificationStatus['detector']) =>
+      [agent.provider, agent.modelProvider ?? 'default', agent.model, agent.effort ?? 'default']
+        .map(value => value.replace(/[^a-z0-9._/+:-]/giu, '').slice(0, 100)).join('/');
+    lines.push('', `### ${catalog.message('bugbot.status.verificationHeading')}`, '',
+      catalog.message('bugbot.status.verificationMode', { generation: verification.generation }),
+      catalog.message('bugbot.status.verificationPair', { detector: identity(verification.detector), verifier: identity(verification.verifier) }),
+      catalog.message('bugbot.status.verificationNext'));
+  }
   if (findingRows.length > 0) lines.push('', findingsHeading, '', ...findingRows);
   if (partialCoverage) {
     lines.push(

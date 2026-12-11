@@ -3,7 +3,7 @@ run-name: Copilot approval · ${{ github.event_name }}
 
 on:
   workflow_run:
-    workflows: ['Copilot - Pull Request', 'CI Check']
+    workflows: ['Copilot - Pull Request', 'CI Check', 'Copilot - Bugbot Verification Producer']
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -57,7 +57,7 @@ jobs:
           COPILOT_APPROVAL_CHECK_TOKEN: ${{ github.token }}
 
   observe-approval-enforced:
-    if: ${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' }}
+    if: ${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && (github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' || github.event.workflow_run.path == format('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/{0}', github.event.repository.default_branch)) }}
     name: Copilot - Pull Request Approval (enforced)
     runs-on: [self-hosted, codex, Linux]
     timeout-minutes: 15

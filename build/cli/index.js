@@ -58642,6 +58642,10 @@ exports.BUGBOT_MESSAGE_IDS = Object.freeze([
     'bugbot.status.actionLabel',
     'bugbot.status.coverageSummary',
     'bugbot.status.recoverySummary',
+    'bugbot.status.verificationHeading',
+    'bugbot.status.verificationMode',
+    'bugbot.status.verificationPair',
+    'bugbot.status.verificationNext',
     'bugbot.status.nav.pullRequest',
     'bugbot.status.nav.verifiedCommit',
     'bugbot.status.nav.reviewChecks',
@@ -58732,6 +58736,10 @@ const ENGLISH_MESSAGES = Object.freeze({
     'bugbot.status.actionLabel': 'Action',
     'bugbot.status.coverageSummary': 'Incomplete coverage',
     'bugbot.status.recoverySummary': 'Recovery details',
+    'bugbot.status.verificationHeading': 'Two-model verification',
+    'bugbot.status.verificationMode': 'Mode: enforced; policy generation {generation}.',
+    'bugbot.status.verificationPair': 'A: {detector}; B: {verifier}.',
+    'bugbot.status.verificationNext': 'Inspect the Copilot / Review check and trusted run before approval.',
     'bugbot.status.nav.pullRequest': 'Pull request',
     'bugbot.status.nav.verifiedCommit': 'Verified commit',
     'bugbot.status.nav.reviewChecks': 'Current review checks',
@@ -58825,6 +58833,10 @@ const SPANISH_MESSAGES = Object.freeze({
     'bugbot.status.actionLabel': 'Acción',
     'bugbot.status.coverageSummary': 'Cobertura incompleta',
     'bugbot.status.recoverySummary': 'Detalles de recuperación',
+    'bugbot.status.verificationHeading': 'Verificación con dos modelos',
+    'bugbot.status.verificationMode': 'Modo: enforced; generación de política {generation}.',
+    'bugbot.status.verificationPair': 'A: {detector}; B: {verifier}.',
+    'bugbot.status.verificationNext': 'Inspecciona el check Copilot / Review y la ejecución de confianza antes de aprobar.',
     'bugbot.status.nav.pullRequest': 'Pull request',
     'bugbot.status.nav.verifiedCommit': 'Commit verificado',
     'bugbot.status.nav.reviewChecks': 'Checks de la revisión actual',
@@ -59888,7 +59900,7 @@ function isBugbotStatusComment(body) {
         return false;
     return new RegExp(`<!--\\s*${exports.BUGBOT_STATUS_MARKER_PREFIX}\\s+schema="1"\\s+pr="\\d+"\\s+verified_head="[a-fA-F0-9]{7,64}"\\s+digest="[a-f0-9]{8}"\\s*-->`, 'u').test(body);
 }
-function renderBugbotStatusCard(projection, catalogOrLocale, links) {
+function renderBugbotStatusCard(projection, catalogOrLocale, links, verification) {
     const catalog = presentationCatalog(catalogOrLocale);
     const actionable = projection.findings.filter((finding) => (0, review_state_1.isBugbotActionableState)(finding.state));
     const unknown = projection.counts.unknown;
@@ -59965,6 +59977,11 @@ function renderBugbotStatusCard(projection, catalogOrLocale, links) {
     ];
     if (action)
         lines.push('>', `> **${catalog.message('bugbot.status.actionLabel')}:** ${action}`);
+    if (verification?.mode === 'enforced' && Number.isSafeInteger(verification.generation) && verification.generation > 0) {
+        const identity = (agent) => [agent.provider, agent.modelProvider ?? 'default', agent.model, agent.effort ?? 'default']
+            .map(value => value.replace(/[^a-z0-9._/+:-]/giu, '').slice(0, 100)).join('/');
+        lines.push('', `### ${catalog.message('bugbot.status.verificationHeading')}`, '', catalog.message('bugbot.status.verificationMode', { generation: verification.generation }), catalog.message('bugbot.status.verificationPair', { detector: identity(verification.detector), verifier: identity(verification.verifier) }), catalog.message('bugbot.status.verificationNext'));
+    }
     if (findingRows.length > 0)
         lines.push('', findingsHeading, '', ...findingRows);
     if (partialCoverage) {
@@ -84363,7 +84380,7 @@ class PullRequestUseCase {
         });
     }
     /** Used only after a narrowly admitted same-repository PAT-authored PR event. */
-    async reviewOnly(param) {
+    async reviewOnly(param, options) {
         if (param.eventName !== 'pull_request'
             || !['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action)
             || !this.reviewPotentialProblemsUseCase)
@@ -84373,7 +84390,9 @@ class PullRequestUseCase {
             const error = new application_error_1.ApplicationError('workflow.stale', 'Pending linkage requires the normal PR workflow before analysis-only review.');
             return [new result_1.Result({ id: this.taskId, success: false, executed: false, steps: [error.message], errors: [error] })];
         }
-        return this.reviewPotentialProblemsUseCase.invoke((0, bugbot_review_operation_context_1.projectBugbotReviewOperationContext)(param));
+        const operation = (0, bugbot_review_operation_context_1.projectBugbotReviewOperationContext)(param);
+        return this.reviewPotentialProblemsUseCase.invoke(options?.verificationOnly
+            ? { ...operation, verificationOnly: true } : operation);
     }
 }
 exports.PullRequestUseCase = PullRequestUseCase;
@@ -94787,7 +94806,7 @@ async function synchronizeStatusCard(input, projection, navigation, catalog) {
         || input.snapshot.completeness.conversation !== 'verified') {
         return statusFailure();
     }
-    const statusBody = (0, bugbot_review_presentation_policy_1.renderBugbotStatusCard)(projection, catalog, navigation);
+    const statusBody = (0, bugbot_review_presentation_policy_1.renderBugbotStatusCard)(projection, catalog, navigation, input.target.verificationStatus);
     if (input.ports.statusCard) {
         try {
             const operation = await input.ports.statusCard.publish({
@@ -95577,6 +95596,7 @@ exports.DetectPotentialProblemsUseCase = DetectPotentialProblemsUseCase;
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runDetectPotentialProblemsWorkflow = runDetectPotentialProblemsWorkflow;
 const bugbot_mutation_cancellation_policy_1 = __nccwpck_require__(5462);
+const bugbot_shadow_configuration_policy_1 = __nccwpck_require__(37379);
 const git_object_id_1 = __nccwpck_require__(88623);
 const verify_bugbot_publication_policy_1 = __nccwpck_require__(41899);
 const bugbot_candidate_trace_1 = __nccwpck_require__(17302);
@@ -95613,8 +95633,12 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
     let progress;
     const authority = dependencies.verificationAuthority;
     const enforced = authority?.mode === 'enforced';
+    const verificationOnly = reviewContext.verificationOnly === true;
     const requiresReceipt = authority !== undefined;
     const dryRun = reviewContext.analysis.reviewConfiguration.publicationMode === 'dry-run';
+    if (verificationOnly && (!enforced || !dependencies.shadowVerification)) {
+        throw new application_error_1.ApplicationError('configuration.unsupported', 'Verification-only review requires an enforced trusted producer and verifier.');
+    }
     const unavailableShadow = () => dependencies.shadowVerification
         ? { resolvedModel: resolvedAgent.model, provider: resolvedAgent.provider, candidates: [], detectionUnavailable: true,
             detection: trace?.detectionSnapshot(), origins: trace?.snapshot() }
@@ -95645,7 +95669,8 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
         const payload = result.payload && typeof result.payload === 'object' && !Array.isArray(result.payload)
             ? result.payload
             : {};
-        result.payload = { ...payload, ...shadowPayload(), bugbotTelemetry: snapshot, ...(dryRun ? { dryRun: true } : {}),
+        result.payload = { ...payload, ...shadowPayload(), bugbotTelemetry: snapshot,
+            ...(dryRun && !verificationOnly ? { dryRun: true } : {}),
             ...(enforced && (outcome === 'failed' || outcome === 'superseded') ? { bugbotPublicationBlocked: true } : {}) };
         return [result];
     };
@@ -95691,7 +95716,7 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
             return await complete(skippedDraftResult(), 'skipped');
         }
         if (preflight.canonicalPullRequest) {
-            progress = new bugbot_review_progress_1.BugbotReviewProgress(preflight.canonicalPullRequest, dependencies.scm.progress, dryRun, reviewContext.locale.pullRequest);
+            progress = new bugbot_review_progress_1.BugbotReviewProgress(preflight.canonicalPullRequest, dependencies.scm.progress, dryRun || verificationOnly, reviewContext.locale.pullRequest);
             await progress.record('preparing');
         }
         const context = await telemetry.measure('context', () => (0, load_bugbot_context_use_case_1.loadBugbotContext)(contextRequest, dependencies.scm.context, preflight, dependencies.scm.reviewSource, requiresReceipt));
@@ -95749,6 +95774,26 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
         }
         if (shadow)
             verification = (0, verify_bugbot_publication_policy_1.projectVerifiedBugbotPublication)(prepared, shadow, reviewContext.analysis.commentLimit);
+        if (verificationOnly) {
+            if (verification?.status !== 'complete') {
+                return await complete(new result_1.Result({ id: TASK_ID, success: false, executed: true,
+                    errors: [new application_error_1.ApplicationError('validation.evidence-unavailable', 'The independent verification was incomplete.')] }), 'failed');
+            }
+            if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, dependencies.scm.context, 'before-publication', true)) {
+                return await complete(supersededResult(context.prContext?.prHeadSha), 'superseded');
+            }
+            const receipt = authority && buildVerificationOnlyReceipt(authority, reviewContext, context, verification);
+            if (!receipt) {
+                return await complete(new result_1.Result({ id: TASK_ID, success: false, executed: true,
+                    errors: [new application_error_1.ApplicationError('validation.evidence-unavailable', 'A current complete verification receipt could not be formed.')] }), 'failed');
+            }
+            const states = (0, bugbot_finding_status_policy_1.projectBugbotFindingStatuses)(context.existingByFindingId, verification.prepared.activeFindings ?? verification.prepared.toPublish, verification.prepared.resolvedFindingIds, verification.prepared.resolvedFindingResolutions);
+            const result = new result_1.Result({ id: TASK_ID, success: true, executed: true,
+                steps: ['Independent verification completed without evaluated pull-request mutations.'],
+                payload: { findingStates: states.counts, contextCoverage: context.coverage,
+                    bugbotVerificationPublication: receipt } });
+            return await complete(result, 'completed');
+        }
         if (dryRun) {
             return await complete(dryRunResult(prepared, context), 'dry-run');
         }
@@ -95844,7 +95889,8 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
         });
         const snapshot = await publishTelemetry('failed', error instanceof Error ? error.name : 'unknown');
         shadow ?? (shadow = unavailableShadow());
-        result.payload = { ...shadowPayload(), bugbotTelemetry: snapshot, ...(dryRun ? { dryRun: true } : {}),
+        result.payload = { ...shadowPayload(), bugbotTelemetry: snapshot,
+            ...(dryRun && !verificationOnly ? { dryRun: true } : {}),
             ...(enforced ? { bugbotPublicationBlocked: true } : {}) };
         return [result];
     }
@@ -96014,6 +96060,13 @@ async function reconcileReviewState(input) {
     const analyzedHeadSha = input.loadedContext.prContext?.prHeadSha;
     if (!pullRequestNumber || !analyzedHeadSha)
         return undefined;
+    const authority = input.dependencies.verificationAuthority;
+    const shadowConfiguration = input.operation.analysis.reviewConfiguration.shadowVerification;
+    const verificationStatus = authority?.mode === 'enforced' && shadowConfiguration
+        ? { mode: 'enforced', generation: authority.generation,
+            detector: input.operation.analysis.agentConfiguration,
+            verifier: (0, bugbot_shadow_configuration_policy_1.resolveBugbotShadowConfiguration)(input.operation.analysis.agentConfiguration, shadowConfiguration) }
+        : undefined;
     return (0, reconcile_bugbot_review_state_use_case_1.reconcileBugbotReviewState)({
         target: {
             pullRequestNumber,
@@ -96027,6 +96080,7 @@ async function reconcileReviewState(input) {
                 ? { trustedAuthorLogin: input.operation.trustedAuthorLogin }
                 : {}),
             locale: input.operation.locale.pullRequest,
+            ...(verificationStatus ? { verificationStatus } : {}),
         },
         loadedContext: input.loadedContext,
         activeFindings: input.activeFindings,
@@ -96044,6 +96098,24 @@ function resolvePublicationCatalog(operation, dependencies, publishesToPullReque
         ? operation.locale.pullRequest
         : operation.locale.issue ?? operation.locale.pullRequest;
     return (0, bugbot_message_catalog_1.resolveBugbotCatalog)(locale, operation.analysis.agentConfiguration, dependencies.catalogResolver);
+}
+function buildVerificationOnlyReceipt(authority, operation, context, verification) {
+    const pr = context.canonicalPullRequest;
+    const headSha = (0, git_object_id_1.canonicalGitObjectId)(pr?.headSha);
+    const baseSha = (0, git_object_id_1.canonicalGitObjectId)(pr?.baseSha);
+    const repositoryId = pr?.baseRepository.id;
+    if (authority.mode !== 'enforced' || verification.status !== 'complete'
+        || context.coverage.status !== 'complete' || !pr || !headSha || !baseSha
+        || !repositoryId || repositoryId !== operation.repository.id)
+        return undefined;
+    const counts = (0, bugbot_finding_status_policy_1.projectBugbotFindingStatuses)(context.existingByFindingId, verification.prepared.activeFindings ?? verification.prepared.toPublish, verification.prepared.resolvedFindingIds, verification.prepared.resolvedFindingResolutions).counts;
+    return {
+        authority, repositoryId, pullNumber: pr.number, headSha, baseSha,
+        coverage: 'complete', verification: 'complete', publication: 'verified', outcome: 'complete',
+        findingStates: { open: counts.open, reopened: counts.reopened, dismissed: counts.dismissed,
+            unknown: counts.unknown, fixed: counts.fixed, obsolete: counts.obsolete,
+            verificationRequired: counts['verification-required'] },
+    };
 }
 function buildVerificationPublication(authority, operation, context, verification, presentation, errors) {
     // Rollback attests the canonical ordinary review. Shadow observations do
@@ -116113,7 +116185,11 @@ const receiptKeys = ['version', 'repositoryId', 'pullNumber', 'headSha', 'baseSh
     'mode', 'runId', 'attempt', 'coverage', 'verification', 'publication', 'outcome', 'findingStates'];
 function selectApprovalBugbotVerificationRun(policy, scope, runs) {
     const ordered = runs.filter(run => run.workflow_id === policy.workflowId
-        && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha)
+        && (run.source_head_sha === scope.headSha
+            && /^[a-f0-9]{40}$/u.test(run.head_sha)
+            && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
+            || policy.mode !== 'enforced' && run.source_head_sha === undefined
+                && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha))
         && (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0
             || run.pull_requests.some(pr => pr?.number === scope.pullNumber)))
         .sort((left, right) => right.id - left.id || right.run_attempt - left.run_attempt);
@@ -116495,12 +116571,14 @@ class PullRequestApprovalRepository {
             throw (0, approval_evidence_error_1.approvalEvidenceError)('policy', 'invalid-response');
         }
         const verificationScope = { repositoryId: pull.base.repo?.id ?? 0, pullNumber: pull.number, headSha, baseSha, testedMergeSha };
+        const verificationRuns = this.settings.trustedProducerRun ? [this.settings.trustedProducerRun]
+            : verification?.mode !== 'enforced' ? workflowRuns : [];
         const verificationRun = verification?.requireReceipt
-            ? (0, approval_bugbot_verification_1.selectApprovalBugbotVerificationRun)(verification, verificationScope, workflowRuns) : undefined;
+            ? (0, approval_bugbot_verification_1.selectApprovalBugbotVerificationRun)(verification, verificationScope, verificationRuns) : undefined;
         const receiptArtifact = verificationRun
             ? await this.bugbotVerificationArtifact(target, verificationRun, diagnostics) : undefined;
         const bugbot = verification?.requireReceipt
-            ? (0, approval_bugbot_verification_1.readApprovalBugbotVerification)(verification, verificationScope, workflowRuns, checkRuns, receiptArtifact)
+            ? (0, approval_bugbot_verification_1.readApprovalBugbotVerification)(verification, verificationScope, verificationRuns, checkRuns, receiptArtifact)
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
         const reviewFacts = reviews.map((review) => ({
             id: review.id,

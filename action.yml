@@ -8,6 +8,9 @@ inputs:
   pr-approval-observer:
     description: "Run the isolated, trusted-default-branch pull-request approval observer."
     default: "false"
+  trusted-bugbot-producer:
+    description: "Run the signed default-branch A to B verification producer. Requires the protected verification Environment."
+    default: "false"
   pr-approval-pr-number:
     description: "Positive pull-request number for an authorized manual approval recheck."
     default: ""

@@ -825,6 +825,14 @@ function assertDirectEventTriggers(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   const triggers = workflow.on ?? {};
   if (relativeFile.endsWith('/copilot_pull_request_approval.yml')) return;
+  if (relativeFile === '.github/workflows/copilot_bugbot_verification_producer.yml') {
+    if (JSON.stringify(triggers.workflow_run) !== JSON.stringify({
+      workflows: ['Copilot - Pull Request'], types: ['completed'],
+    }) || Object.keys(triggers).length !== 1) {
+      throw new Error(`${relativeFile} must wake only after the completed pull-request workflow.`);
+    }
+    return;
+  }
   if (triggers && typeof triggers === 'object' && Object.prototype.hasOwnProperty.call(triggers, 'workflow_run')) {
     throw new Error(`${relativeFile} must use direct event triggers and must not define workflow_run.`);
   }
@@ -865,6 +873,39 @@ function assertDirectEventTriggers(file, workflow) {
   }
 }
 
+function assertTrustedBugbotProducerWorkflow(file, workflow) {
+  const relativeFile = relativeWorkflow(file);
+  if (relativeFile !== '.github/workflows/copilot_bugbot_verification_producer.yml') return;
+  const jobs = workflow.jobs ?? {};
+  const job = jobs['produce-verification'];
+  const checkout = job?.steps?.[0];
+  const producer = job?.steps?.[1];
+  if (workflow.name !== 'Copilot - Bugbot Verification Producer'
+    || workflow['run-name'] !== 'Copilot verification · ${{ github.event.workflow_run.head_sha }}'
+    || Object.keys(jobs).join(',') !== 'produce-verification'
+    || job?.name !== workflow.name
+    || job?.if !== "${{ vars.BUGBOT_VERIFICATION_MODE == 'enforced' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id }}"
+    || job?.concurrency?.group !== 'copilot-bugbot-producer-${{ github.repository }}-${{ github.event.workflow_run.id }}'
+    || job?.concurrency?.['cancel-in-progress'] !== true
+    || job?.environment?.name !== 'bugbot-verification' || job?.environment?.deployment !== false
+    || JSON.stringify(job?.permissions) !== JSON.stringify({ actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' })
+    || job?.steps?.length !== 2
+    || checkout?.uses !== CHECKOUT_ACTION
+    || checkout?.with?.ref !== '${{ github.sha }}'
+    || checkout?.with?.['fetch-depth'] !== 0
+    || checkout?.with?.['persist-credentials'] !== false
+    || producer?.uses !== './'
+    || producer?.with?.['trusted-bugbot-producer'] !== 'true'
+    || producer?.with?.['bugbot-verification-mode'] !== 'enforced'
+    || producer?.with?.['bugbot-dry-run'] !== 'true'
+    || producer?.with?.token !== '${{ secrets.PAT }}'
+    || producer?.env?.BUGBOT_ROLLOUT_POLICY !== '${{ secrets.BUGBOT_ROLLOUT_POLICY }}'
+    || producer?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
+    || producer?.env?.COPILOT_EVIDENCE_TOKEN !== '${{ github.token }}') {
+    throw new Error(`${relativeFile} must preserve the gated trusted producer, source-run concurrency, protected Environment, exact checkout and evidence credentials.`);
+  }
+}
+
 function assertApprovalObserverWorkflow(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   if (!relativeFile.endsWith('/copilot_pull_request_approval.yml')) return;
@@ -873,7 +914,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
   if (Object.keys(triggers).sort().join(',') !== 'workflow_dispatch,workflow_run'
     || JSON.stringify(triggers.workflow_run?.types) !== JSON.stringify(['completed'])
     || (sourceRepositoryWorkflow
-      ? JSON.stringify(triggers.workflow_run?.workflows) !== JSON.stringify(['Copilot - Pull Request', 'CI Check'])
+      ? JSON.stringify(triggers.workflow_run?.workflows) !== JSON.stringify(['Copilot - Pull Request', 'CI Check', 'Copilot - Bugbot Verification Producer'])
       : triggers.workflow_run?.workflows !== '__PR_APPROVAL_WORKFLOW_NAMES__')
     || triggers.workflow_dispatch?.inputs?.pr?.required !== true
     || Object.keys(workflow.jobs ?? {}).join(',') !== 'observe-approval,observe-approval-enforced') {
@@ -908,7 +949,9 @@ function assertApprovalObserverWorkflow(file, workflow) {
     && enforced.steps[0]?.with?.ref === '${{ github.sha }}'
     && enforced.steps[0]?.with?.['persist-credentials'] === false
     && enforcedStep?.uses === (sourceRepositoryWorkflow ? './' : DISTRIBUTED_COPILOT_ACTION);
-  if (enforced?.if !== "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' }}"
+  if (enforced?.if !== (sourceRepositoryWorkflow
+    ? "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && (github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' || github.event.workflow_run.path == format('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/{0}', github.event.repository.default_branch)) }}"
+    : "${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' }}")
     || enforced?.environment?.name !== 'bugbot-verification' || enforced?.environment?.deployment !== false
     || JSON.stringify(enforced?.permissions) !== JSON.stringify(permissions)
     || enforced?.concurrency?.group !== job.concurrency.group
@@ -1667,6 +1710,7 @@ function validateWorkflow(file, workflow) {
   assertNativeVerificationWorkflow(file, workflow);
   assertManualRepoWiseWorkflow(file, workflow);
   assertDirectEventTriggers(file, workflow);
+  assertTrustedBugbotProducerWorkflow(file, workflow);
   assertApprovalObserverWorkflow(file, workflow);
   assertPullRequestMergeQueueWorkflow(file, workflow);
   assertRunner(file, workflow);
@@ -1739,6 +1783,7 @@ module.exports = {
   assertAgentWorkflowPermissions,
   assertLightweightBranchSyncWorkflow,
   assertDirectEventTriggers,
+  assertTrustedBugbotProducerWorkflow,
   assertMutationWorkflow,
   assertNoConcurrency,
   assertReviewConcurrency,

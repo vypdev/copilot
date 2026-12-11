@@ -431,19 +431,19 @@ A created setup PR is Waiting for merge, not an installed/verified result.
 The signed-policy admission path is implemented separately from production
 activation. `BUGBOT_VERIFICATION_MODE` remains `disabled` by default. In that
 state, the ordinary approval observer runs and no rollout secret is read. A
-future `enforced` observation is routed to a distinct `workflow_run` job that
-uses the `bugbot-verification` Environment. A manual dispatch does not enter
-that job. The observer checks out only the authenticated default-branch SHA;
-it must never execute PR-head code or consume a PR artifact as authority.
-For either a Bugbot or CI wakeup, it resolves the unique current successful
-Bugbot producer with authenticated PR and workflow-run reads and checks the
-producer App through GitHub Checks. A direct Bugbot wakeup must match that exact
-run's check suite. An ambiguous, failed, or stale association blocks admission.
-An unrelated completed workflow with no unambiguous PR receives the ordinary
-read-only no-target summary and does not require rollout authority.
-If an identified Bugbot run fails or is canceled before admission, the observer
-still attempts to close that run's exact in-progress Check. A failed recovery
-does not convert the rejected rollout into an approved review.
+future `enforced` producer wakes only after a completed same-repository PR
+workflow. It checks out the authenticated default-branch SHA, uses the
+`bugbot-verification` Environment, binds the exact current PR head and signed
+policy before model dispatch, fixes its dry-run input to `true`, and emits a
+receipt from a verification-only path without evaluated-PR comment or review
+mutations. Ordinary dry runs cannot issue receipts. It never executes
+PR-head code with credentials. The separate enforced approval observer wakes
+only after this producer. It checks out the trusted default-branch SHA and
+admits the exact current successful producer run and source-bound receipt;
+PR-head artifacts, stale runs, and ambiguous associations are rejected. A
+manual dispatch cannot enter the enforced job. The ordinary observer remains
+active while verification is disabled. Neither route turns a failed or
+canceled verification into an approved review.
 
 Before a later project pilot, the installation owner must review and install
 all of these together:
@@ -456,9 +456,12 @@ all of these together:
    the protected default branch. The signed policy binds the repository,
    observer workflow ref/SHA, producer workflow ID, source App ID, digest,
    generation, mode, and exact effective A/B profiles.
-3. A trusted review producer capable of issuing the source-bound complete B
-   receipt. The source repository's PR workflow deliberately tests `uses: ./`
-   from PR code, so its result alone does not establish this production trust.
+3. The trusted default-branch producer workflow and its source-bound complete
+   B receipt. The source repository's PR workflow deliberately tests `uses: ./`
+   from PR code; its artifact cannot become approval authority. External
+   repositories also require a reviewed release and installation of the
+   distributed producer and observer workflows. This source-only change does
+   not install them.
 4. Prospective evidence and explicit maintainer approval for that exact model
    pair and generation. Installing the admission code or setting a variable is
    not a quality qualification.
