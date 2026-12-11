@@ -96357,6 +96357,11 @@ async function runGitHubAction(verificationAuthority) {
     }
     if ((0, input_boolean_policy_1.isEnabledInput)((0, github_action_input_1.getGithubActionInput)('pr-approval-observer'))) {
         const token = (0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.TOKEN, { required: true });
+        const pullNumbers = await (0, pull_request_approval_action_1.resolvePullNumbers)(token, github.context.repo.owner, github.context.repo.repo);
+        if (pullNumbers.length === 0) {
+            await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, undefined, pullNumbers);
+            return;
+        }
         const authority = verificationAuthority ?? await (0, verification_rollout_authority_adapter_1.readBugbotRolloutAuthority)({
             eventName: github.context.eventName,
             ref: github.context.ref,
@@ -96394,7 +96399,6 @@ async function runGitHubAction(verificationAuthority) {
                 return response.data.app?.id;
             },
             resolveAuthenticatedProducer: async (workflowId) => {
-                const pullNumbers = await (0, pull_request_approval_action_1.resolvePullNumbers)(token, github.context.repo.owner, github.context.repo.repo);
                 if (pullNumbers.length !== 1)
                     return undefined;
                 return (0, github_bugbot_rollout_producer_adapter_1.readCurrentBugbotRolloutProducer)(token, {
@@ -96404,7 +96408,7 @@ async function runGitHubAction(verificationAuthority) {
                 });
             },
         });
-        await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, ...(authority ? [authority] : []));
+        await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, authority, pullNumbers);
         return;
     }
     const eventInputs = (0, github_event_inputs_1.buildGithubActionEventInputs)({
@@ -97988,9 +97992,8 @@ const logging_ports_1 = __nccwpck_require__(6152);
 const logger_adapter_1 = __nccwpck_require__(72762);
 const github_bugbot_interrupted_check_1 = __nccwpck_require__(94512);
 /** Dedicated trusted-default-branch route. It never calls the agent or checks out PR code. */
-async function runPullRequestApprovalAction(token, verificationAuthority) {
+async function runPullRequestApprovalAction(token, verificationAuthority, resolvedPullNumbers) {
     (0, logging_ports_1.configureApplicationLogger)((0, logger_adapter_1.createLoggerAdapter)());
-    (0, bugbot_shadow_configuration_policy_1.readBugbotVerificationMode)(github_action_input_1.getGithubActionInput, verificationAuthority);
     const repository = github.context.payload.repository;
     const repositoryId = repository?.id;
     if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0) {
@@ -98017,11 +98020,12 @@ async function runPullRequestApprovalAction(token, verificationAuthority) {
             core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
         }
     }
-    const targetNumbers = await resolvePullNumbers(token, owner, repo);
+    const targetNumbers = resolvedPullNumbers ?? await resolvePullNumbers(token, owner, repo);
     if (targetNumbers.length === 0) {
         await core.summary.addRaw('Copilot approval: no unambiguous same-repository PR matched this wakeup.').write();
         return;
     }
+    (0, bugbot_shadow_configuration_policy_1.readBugbotVerificationMode)(github_action_input_1.getGithubActionInput, verificationAuthority);
     const port = new pull_request_approval_repository_1.PullRequestApprovalRepository(token, {
         mainBranch: (0, github_action_input_1.getGithubActionInput)('main-branch') || 'master',
         developmentBranch: (0, github_action_input_1.getGithubActionInput)('development-branch') || 'develop',

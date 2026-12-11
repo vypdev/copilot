@@ -439,6 +439,8 @@ For either a Bugbot or CI wakeup, it resolves the unique current successful
 Bugbot producer with authenticated PR and workflow-run reads and checks the
 producer App through GitHub Checks. A direct Bugbot wakeup must match that exact
 run's check suite. An ambiguous, failed, or stale association blocks admission.
+An unrelated completed workflow with no unambiguous PR receives the ordinary
+read-only no-target summary and does not require rollout authority.
 
 Before a later project pilot, the installation owner must review and install
 all of these together:

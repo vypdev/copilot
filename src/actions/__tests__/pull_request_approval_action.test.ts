@@ -161,6 +161,8 @@ describe('trusted PR approval Action route', () => {
 
   it('skips an ambiguous or foreign workflow_run association', async () => {
     context().eventName = 'workflow_run';
+    (getGithubActionInput as jest.Mock).mockImplementation((name: string) =>
+      name === 'bugbot-verification-mode' ? 'enforced' : '');
     context().payload = { repository: { id: 17 }, action: 'completed', workflow_run: {
       head_repository: { id: 17 }, pull_requests: [{ number: 42 }, { number: 43 }], head_sha: 'a'.repeat(40),
     } };

@@ -78,6 +78,11 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
     }
     if (isEnabledInput(getGithubActionInput('pr-approval-observer'))) {
         const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
+        const pullNumbers = await resolvePullNumbers(token, github.context.repo.owner, github.context.repo.repo);
+        if (pullNumbers.length === 0) {
+            await runPullRequestApprovalAction(token, undefined, pullNumbers);
+            return;
+        }
         const authority = verificationAuthority ?? await readBugbotRolloutAuthority({
             eventName: github.context.eventName,
             ref: github.context.ref,
@@ -114,7 +119,6 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
                 return response.data.app?.id;
             },
             resolveAuthenticatedProducer: async workflowId => {
-                const pullNumbers = await resolvePullNumbers(token, github.context.repo.owner, github.context.repo.repo);
                 if (pullNumbers.length !== 1) return undefined;
                 return readCurrentBugbotRolloutProducer(token, {
                     owner: github.context.repo.owner, repo: github.context.repo.repo,
@@ -123,7 +127,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
                 });
             },
         });
-        await runPullRequestApprovalAction(token, ...(authority ? [authority] as const : []));
+        await runPullRequestApprovalAction(token, authority, pullNumbers);
         return;
     }
     const eventInputs = buildGithubActionEventInputs({
