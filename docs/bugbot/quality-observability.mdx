@@ -898,8 +898,12 @@ material premise, the verdict can be inconclusive with that specific gap.
 
 The pull request workflow reads `REVIEWER_PROVIDER`,
 `REVIEWER_MODEL_PROVIDER`, `REVIEWER_MODEL` and `REVIEWER_EFFORT` from
-Actions variables. The effective reviewer profile goes to the detector and
-is inherited by the shadow verifier. `BUGBOT_EFFORT` sets review depth.
+Actions variables. The Commit route uses the corresponding `FINDINGS_*`
+profile. With no verifier override, B inherits the effective detector on its
+route. Setup emits a concrete B provider/backend/model tuple based on its
+shared findings profile; that tuple takes effect when the workflow supplies
+its variables, even if the PR detector uses a different reviewer profile.
+`BUGBOT_EFFORT` sets review depth.
 A trusted dry-run manifest can supply a separate verifier profile for a
 matched comparison. Both arms use the same candidates and evidence access.
 A reported provider mismatch is a technical failure.
@@ -920,7 +924,15 @@ when needed. See [GitHub variable precedence](https://docs.github.com/en/actions
 | `BUGBOT_VERIFIER_PROVIDER` | `bugbot-verifier-provider` | Optional agent: `codex`, `opencode` or `cursor`. Use the provider name without surrounding whitespace. |
 | `BUGBOT_VERIFIER_MODEL_PROVIDER` | `bugbot-verifier-model-provider` | Optional backend: for example, `openai` for Codex or `anthropic` for OpenCode. |
 | `BUGBOT_VERIFIER_MODEL` | `bugbot-verifier-model` | Optional model ID. Required when changing agent or backend. |
-| `BUGBOT_VERIFIER_EFFORT` | `bugbot-verifier-effort` | Optional provider-native setting. On the same backend it inherits the effective reviewer effort when omitted and supported. |
+| `BUGBOT_VERIFIER_EFFORT` | `bugbot-verifier-effort` | Optional provider-native setting. When omitted, it inherits the effective detector effort (`REVIEWER_EFFORT` for PR or `FINDINGS_EFFORT` for Commit) only on a compatible agent and backend. |
+
+Setup defaults to repository Variable storage and can preserve an existing
+organization Variable or select organization scope. Limit a project-specific
+organization B tuple to the intended repositories; repository Variables take
+precedence over organization Variables. The concrete B tuple captures the
+setup-time A selection. If A later changes, rerun setup or update B and its
+model/provider allowlists together. Leaving `BUGBOT_VERIFIER_EFFORT` unset
+preserves route-specific effort inheritance where supported.
 
 For example, a Codex review at `REVIEWER_EFFORT=xhigh` can test a
 different verifier model by setting only `BUGBOT_VERIFIER_MODEL`. To use
