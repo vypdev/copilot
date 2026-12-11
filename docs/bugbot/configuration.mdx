@@ -33,6 +33,9 @@ codex exec --strict-config --ignore-user-config --ignore-rules --ephemeral --san
 
 **Default:** `low`
 
+This is the standalone Action fallback. Setup emits `BUGBOT_SEVERITY=info`;
+its recommendation-only PR approval choice requires that value.
+
 Minimum severity published as a finding comment.
 
 | Value | Findings published |
@@ -140,6 +143,17 @@ for the full profile. The installed Action runs Anthropic models through
 OpenCode. The independent Claude Code agent for review and verification
 is a future runtime task. [Native runtime specification](https://github.com/vypdev/copilot/blob/master/specs/agent-runtime-provider-and-model-routing.md#native-claude-code-runtime)
 
+The setup default is a concrete B tuple captured when the plan is applied;
+changing A later does not automatically change that stored tuple. Rerun setup
+or update B and both allowlists together. Setup targets repository Variables by
+default, can preserve existing organization Variables, and can explicitly
+select organization scope. When maintaining an organization tuple manually,
+limit it to the intended repositories unless all projects should use that B.
+[Repository Variables override organization Variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence).
+Keep the shared verification mode `disabled`; test `shadow` with
+`BUGBOT_DRY_RUN=true` in an isolated evaluation workflow. `DEBUG` controls
+general Action diagnostics separately from verification mode.
+
 The verifier can request official evidence about a dependency whose behavior
 could change a verdict. The installed broker checks the affected workspace
 and its pinned pnpm lockfile before retrieving a source from the reviewed
@@ -222,7 +236,7 @@ Do not expose provider credentials to fork code, untrusted pull requests, or `pu
 | `BUGBOT_VERIFIER_MODEL_PROVIDER` | Effective A backend in setup | B model backend, included in the provider allowlist |
 | `BUGBOT_VERIFIER_MODEL` | Effective A model in setup | B model ID, included in the model allowlist |
 | `BUGBOT_VERIFIER_EFFORT` | Unset | Optional B reasoning effort |
-| `bugbot-severity` | `low` | Minimum published severity |
+| `bugbot-severity` | `low` Action fallback; `info` in setup | Minimum published severity |
 | `bugbot-comment-limit` | `20` | Individual comment limit |
 | `bugbot-fix-verify-commands` | empty | Pre-commit verification |
 | `bugbot-effort` | `smart` recommended | Adaptive review depth |

@@ -547,7 +547,7 @@ inputs:
     description: "Comma-separated commands to run after bugbot autofix (e.g. pnpm run build, pnpm test, pnpm run lint). The selected agent runtime runs these in its workspace; the runner can re-run them before commit. If empty, no additional verification commands are requested."
     default: ""
   bugbot-verification-mode:
-    description: "Bugbot candidate verification rollout. Use disabled or shadow. Enforced requires a qualified profile."
+    description: "Bugbot candidate verification rollout. Use disabled or shadow. Enforced requires trusted installation authority; a variable alone cannot enable it."
     required: false
     default: "disabled"
   bugbot-verifier-provider:
@@ -557,10 +557,10 @@ inputs:
     description: "Optional model provider for shadow verification, such as anthropic with OpenCode."
     required: false
   bugbot-verifier-model:
-    description: "Optional shadow verifier model. Defaults to the resolved Bugbot reviewer model."
+    description: "Optional verifier model. On the same agent/backend, omission inherits the route detector model (reviewer on PR, findings on Commit); changing agent/backend requires an explicit compatible model."
     required: false
   bugbot-verifier-effort:
-    description: "Optional shadow verifier reasoning effort. Defaults to the resolved Bugbot reviewer effort."
+    description: "Optional verifier reasoning effort. When omitted, inherits the route detector effort only on a compatible agent and backend."
     required: false
   bugbot-dry-run:
     description: "Analyze and return findings without publishing comments, resolving threads, updating checks, or performing autofix."

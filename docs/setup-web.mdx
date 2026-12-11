@@ -126,6 +126,15 @@ Supply any requested provider credentials, then review the separate **Apply setu
 
 For a separate verifier B, set `ai.bugbotVerifierModel` in a setup configuration file or the wizard. Set `ai.bugbotVerifierProvider` and `ai.bugbotVerifierModelProvider` too when B uses another runtime or backend. Setup writes the corresponding `BUGBOT_VERIFIER_*` Variables, adds B to both model allowlists, and checks its provider credential when B is explicitly selected or `shadow` is chosen. `ai.bugbotVerifierEffort` may be left blank. Credential values stay in the separate masked flow; doctor reports names and status only. Choosing B does not activate verification. An `enforced` repository Variable alone cannot authorize verified publication.
 
+The default storage target is the repository; setup can preserve existing
+organization Variables or select organization scope. For a project-specific
+B, give an organization Variable access only to the intended repositories.
+A repository Variable with the same name takes precedence. The concrete B
+tuple captures A's values at setup time, so rerun setup or review B and its
+allowlists together if A changes. Setup leaves verifier effort unset unless
+you select it explicitly. Keep the installed mode `disabled` while preparing
+an isolated `shadow` and `BUGBOT_DRY_RUN=true` evaluation.
+
 **Expected result:** an itemized installation receipt. It describes what was prepared or changed; it does not establish that the installed Action has run successfully.
 
 ## Install the generated files
