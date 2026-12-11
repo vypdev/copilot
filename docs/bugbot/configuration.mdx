@@ -191,6 +191,10 @@ receipt after complete A/B analysis; ordinary dry runs do not issue receipts.
 The diagnostic `BUGBOT_DRY_RUN` setting still applies outside this path.
 GitHub may report a workflow path bare or qualified
 by its branch; admission accepts only the expected path on the exact branch.
+The observer searches producer runs from the authenticated run's creation time
+onward; older unrelated workflow history cannot block a current receipt. If
+GitHub's filtered result window is too large to prove that no newer run exists,
+the observer fails closed and the operator should retry on a current PR revision.
 The enforced observer requires the installer-signed `BUGBOT_ROLLOUT_POLICY`
 and `BUGBOT_ROLLOUT_MIN_GENERATION` from the protected
 `bugbot-verification` GitHub Environment, plus the installer's public key at

@@ -9,6 +9,11 @@ import { buildCopilotEvidence } from '../../application/policies/copilot_evidenc
 import { buildGithubActionExecution } from '../github_action_execution';
 import { readGithubActionAiInputs } from '../github_action_ai_inputs';
 import { prepareGithubAgentRuntime } from '../github_action_runtime';
+import { buildAgentTasksFromInputs } from '../agent_input_builder';
+import { resolveBugbotShadowConfiguration } from '../../application/policies/bugbot_shadow_configuration_policy';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 jest.mock('@actions/github', () => ({ context: { eventName: 'workflow_run', ref: 'refs/heads/master',
   actor: 'maintainer', repo: { owner: 'owner', repo: 'repo' }, payload: {} }, getOctokit: jest.fn() }));
@@ -22,6 +27,7 @@ jest.mock('../../application/policies/copilot_evidence_policy', () => ({ buildCo
 jest.mock('../github_action_execution', () => ({ buildGithubActionExecution: jest.fn(), readGithubActionSingleAction: jest.fn() }));
 jest.mock('../github_action_ai_inputs', () => ({ readGithubActionAiInputs: jest.fn() }));
 jest.mock('../github_action_runtime', () => ({ prepareGithubAgentRuntime: jest.fn() }));
+jest.mock('../agent_input_builder', () => ({ buildAgentTasksFromInputs: jest.fn() }));
 jest.mock('../github_event_inputs', () => ({ buildGithubActionEventInputs: jest.fn(() => ({})) }));
 jest.mock('../../infrastructure/composition/project_board_composition_root', () => ({ createProjectBoardCompositionRoot: jest.fn(() => ({ query: {} })) }));
 jest.mock('../../application/policies/bugbot_shadow_configuration_policy', () => ({
@@ -51,6 +57,7 @@ describe('trusted Bugbot producer Action route', () => {
     getPull.mockResolvedValue({ data: pull });
     getAuthenticated.mockResolvedValue({ data: { login: 'bot' } });
     (readTrustedBugbotProducerAuthority as jest.Mock).mockResolvedValue({ mode: 'enforced', generation: 3 });
+    (resolveBugbotShadowConfiguration as jest.Mock).mockImplementation((detector: unknown) => detector);
     (readTrustedProducerTarget as jest.Mock).mockResolvedValue({ repositoryId: 17, pullNumber: 12, headSha: head, baseSha: base });
     (readGithubActionAiInputs as jest.Mock).mockReturnValue({ requestedAgentTasks: { reviewer: pair },
       bugbotReviewConfiguration: { failOnUnresolved: false } });
@@ -107,6 +114,48 @@ describe('trusted Bugbot producer Action route', () => {
     await runTrustedBugbotProducerAction();
     expect(getWorkflowRun).toHaveBeenCalledTimes(1);
     expect(getSuite).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the checked-out public key and effective A/B pair only through signed admission', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'bugbot-producer-test-'));
+    mkdirSync(join(workspace, '.copilot'));
+    writeFileSync(join(workspace, '.copilot', 'bugbot-rollout-public-key.pem'), 'fixture public key');
+    process.env.GITHUB_WORKSPACE = workspace;
+    const verifier = { ...pair, provider: 'claude', modelProvider: 'anthropic', model: 'verifier-fixture' };
+    (buildAgentTasksFromInputs as jest.Mock).mockReturnValue({ reviewer: pair });
+    (resolveBugbotShadowConfiguration as jest.Mock).mockReturnValue(verifier);
+    (readTrustedBugbotProducerAuthority as jest.Mock).mockImplementationOnce(async input => {
+      expect(input.readTrustedPublicKey()).toBe('fixture public key');
+      expect(input.resolveEffectivePair()).toEqual({ detector: pair, verifier });
+      return { mode: 'enforced', generation: 3 };
+    });
+    try {
+      await runTrustedBugbotProducerAction();
+      expect(buildAgentTasksFromInputs).toHaveBeenCalledTimes(1);
+      expect(prepareGithubAgentRuntime).toHaveBeenCalledWith({ findings: verifier, fixer: verifier }, ['findings']);
+      expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('verifier-fixture'));
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects missing or non-file public-key material during signed admission', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'bugbot-producer-test-'));
+    mkdirSync(join(workspace, '.copilot'));
+    process.env.GITHUB_WORKSPACE = workspace;
+    (readTrustedBugbotProducerAuthority as jest.Mock).mockImplementation(async input => {
+      if (!input.readTrustedPublicKey()) throw new Error('Public key unavailable');
+      return { mode: 'enforced', generation: 3 };
+    });
+    try {
+      await expect(runTrustedBugbotProducerAction()).rejects.toThrow();
+      expect(reviewOnly).not.toHaveBeenCalled();
+      mkdirSync(join(workspace, '.copilot', 'bugbot-rollout-public-key.pem'));
+      await expect(runTrustedBugbotProducerAction()).rejects.toThrow();
+      expect(reviewOnly).not.toHaveBeenCalled();
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('runs the admitted review and publishes only the source-bound native evidence', async () => {

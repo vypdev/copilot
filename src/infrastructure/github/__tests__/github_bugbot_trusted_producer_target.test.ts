@@ -37,6 +37,28 @@ describe('authenticated source target for trusted Bugbot producer', () => {
         expect(getPull).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', pull_number: 42 });
     });
 
+    it('uses the single authenticated source-run association without listing unrelated PRs', async () => {
+        getWorkflowRun.mockResolvedValue({ data: run({ pull_requests: [{ number: 42 }] }) });
+        const iterator = jest.fn();
+        jest.mocked(github.getOctokit).mockReturnValue({ rest: { actions: { getWorkflowRun },
+            pulls: { get: getPull, list: 'list-pulls' } }, paginate: { iterator } } as never);
+        await expect(readTrustedProducerTarget('read-token', source)).resolves.toEqual({
+            repositoryId: 123, pullNumber: 42, headSha: head, baseSha: base,
+        });
+        expect(iterator).not.toHaveBeenCalled();
+    });
+
+    it('rejects ambiguous run associations and more than 3000 unassociated open PRs', async () => {
+        getWorkflowRun.mockResolvedValue({ data: run({ pull_requests: [{ number: 42 }, { number: 43 }] }) });
+        await expect(readTrustedProducerTarget('read-token', source)).resolves.toBeUndefined();
+        expect(getPull).not.toHaveBeenCalled();
+        getWorkflowRun.mockResolvedValue({ data: run() });
+        listed = Array.from({ length: 3001 }, (_, index) => pull({ number: index + 100,
+            head: { sha: 'c'.repeat(40), ref: 'other', repo: { id: 123 } } }));
+        await expect(readTrustedProducerTarget('read-token', source)).resolves.toBeUndefined();
+        expect(getPull).not.toHaveBeenCalled();
+    });
+
     it('rejects ambiguous PRs and a head moved between listing and exact read', async () => {
         listed = [pull(), pull({ number: 43 })];
         await expect(readTrustedProducerTarget('read-token', source)).resolves.toBeUndefined();

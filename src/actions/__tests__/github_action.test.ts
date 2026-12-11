@@ -5,6 +5,9 @@
 
 import * as core from '@actions/core';
 import * as github from '@actions/github';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as projectBoardCompositionRoot from '../../infrastructure/composition/project_board_composition_root';
 import * as executionBuilder from '../github_action_execution';
 import * as agentRuntime from '../github_action_runtime';
@@ -19,6 +22,10 @@ const mockResolveApprovalTargets = jest.fn();
 const mockRunApprovalAction = jest.fn();
 const mockSettleInterruptedCheck = jest.fn();
 const mockReadRolloutAuthority = jest.fn();
+const mockReadExactProducer = jest.fn();
+jest.mock('../../infrastructure/github/github_bugbot_rollout_producer_adapter', () => ({
+  readExactTrustedBugbotRolloutProducer: (...args: unknown[]) => mockReadExactProducer(...args),
+}));
 const mockTrustedProducer = jest.fn();
 jest.mock('../trusted_bugbot_producer_action', () => ({
   runTrustedBugbotProducerAction: (...args: unknown[]) => mockTrustedProducer(...args),
@@ -36,6 +43,7 @@ const mockIssueAdmission = jest.fn();
 jest.mock('../issue_event_admission_action', () => ({ runIssueEventAdmissionAction: (...args: unknown[]) => mockIssueAdmission(...args) }));
 
 jest.mock('@actions/github', () => ({
+  getOctokit: jest.fn(),
   context: {
     payload: {},
     eventName: 'workflow_dispatch',
@@ -770,6 +778,85 @@ describe('runGitHubAction', () => {
     expect(mockTrustedProducer).toHaveBeenCalledTimes(1);
     expect(mockMainRun).not.toHaveBeenCalled();
     expect(mockRunApprovalAction).not.toHaveBeenCalled();
+  });
+
+  it('passes only the exact authenticated producer to enforced approval', async () => {
+    const sourceSha = 'a'.repeat(40), defaultSha = 'd'.repeat(40);
+    const producer = { workflowId: 456, checkSuiteId: 789, runId: 500, attempt: 1,
+      defaultSha, sourceSha };
+    const authority = { mode: 'enforced', generation: 3, workflowId: 456,
+      sourceAppId: 12, policyDigest: 'e'.repeat(64) };
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'pr-approval-observer' ? 'true' : key === INPUT_KEYS.TOKEN ? 'fake-token' : '');
+    github.context.eventName = 'workflow_run';
+    github.context.payload = { repository: { id: 17, full_name: 'test-owner/test-repo', default_branch: 'master' },
+      workflow_run: { id: 500, run_attempt: 1, workflow_id: 456, check_suite_id: 789,
+        head_sha: defaultSha, display_title: `Copilot verification · ${sourceSha}` } } as unknown as typeof github.context.payload;
+    process.env.GITHUB_WORKFLOW_SHA = defaultSha;
+    mockResolveApprovalTargets.mockResolvedValue([42]);
+    mockReadExactProducer.mockResolvedValue(producer);
+    mockReadRolloutAuthority.mockImplementationOnce(async input => {
+      expect(await input.resolveAuthenticatedProducer(456)).toBe(producer);
+      return authority;
+    });
+    try {
+      await runGitHubAction();
+      expect(mockReadExactProducer).toHaveBeenCalledWith('fake-token', expect.objectContaining({
+        repositoryId: 17, pullNumber: 42, runId: 500, attempt: 1, defaultSha, sourceSha,
+      }));
+      expect(mockRunApprovalAction).toHaveBeenCalledWith('fake-token', authority, [42], producer);
+      expect(mockMainRun).not.toHaveBeenCalled();
+    } finally { delete process.env.GITHUB_WORKFLOW_SHA; }
+  });
+
+  it('rejects enforced approval when the producer title is not source-bound', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'pr-approval-observer' ? 'true' : key === INPUT_KEYS.TOKEN ? 'fake-token' : '');
+    github.context.eventName = 'workflow_run';
+    github.context.payload = { repository: { id: 17 }, workflow_run: {
+      id: 500, display_title: 'Copilot verification · invalid',
+    } } as unknown as typeof github.context.payload;
+    mockResolveApprovalTargets.mockResolvedValue([42]);
+    mockReadRolloutAuthority.mockImplementationOnce(async input => {
+      expect(await input.resolveAuthenticatedProducer(456)).toBeUndefined();
+      return { mode: 'enforced' };
+    });
+    await expect(runGitHubAction()).rejects.toThrow('exact trusted Bugbot producer run is unavailable');
+    expect(mockReadExactProducer).not.toHaveBeenCalled();
+    expect(mockRunApprovalAction).not.toHaveBeenCalled();
+  });
+
+  it('passes effective model identities, public key and source App from trusted reads', async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-observer-authority-'));
+    const keyDirectory = path.join(workspace, '.copilot');
+    fs.mkdirSync(keyDirectory);
+    fs.writeFileSync(path.join(keyDirectory, 'bugbot-rollout-public-key.pem'), 'fixture-public-key');
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === 'pr-approval-observer' ? 'true' : key === INPUT_KEYS.TOKEN ? 'fake-token' : '');
+    (github.getOctokit as jest.Mock).mockReturnValue({ rest: { checks: { getSuite: jest.fn().mockResolvedValue({
+      data: { app: { id: 12 } },
+    }) } } });
+    github.context.eventName = 'workflow_run';
+    github.context.payload = { repository: { id: 17 } } as unknown as typeof github.context.payload;
+    mockResolveApprovalTargets.mockResolvedValue([42]);
+    mockReadRolloutAuthority.mockImplementationOnce(async input => {
+      const pair = input.resolveEffectivePair();
+      expect(pair.detector.provider).toBe('codex');
+      expect(pair.verifier.model).toBe(pair.detector.model);
+      delete process.env.GITHUB_WORKSPACE;
+      expect(input.readTrustedPublicKey()).toBeUndefined();
+      process.env.GITHUB_WORKSPACE = workspace;
+      expect(input.readTrustedPublicKey()).toBe('fixture-public-key');
+      expect(await input.readSourceAppId(789)).toBe(12);
+      return { mode: 'disabled' };
+    });
+    try {
+      await runGitHubAction();
+      expect(mockRunApprovalAction).toHaveBeenCalledWith('fake-token', { mode: 'disabled' }, [42], undefined);
+    } finally {
+      delete process.env.GITHUB_WORKSPACE;
+      fs.rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('requires rollout admission before observing an identified PR', async () => {

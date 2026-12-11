@@ -47,21 +47,27 @@ describe('exact trusted default-branch producer wakeup', () => {
     const scope = { ...target, runId: 500, attempt: 1, defaultBranch: 'master', defaultSha, sourceSha };
     const native = (change: Record<string, unknown> = {}) => ({
         id: 500, run_attempt: 1, workflow_id: 456, check_suite_id: 200,
+        created_at: '2026-12-11T10:00:00Z',
         event: 'workflow_run', path: '.github/workflows/copilot_bugbot_verification_producer.yml',
         head_repository: { id: 123 }, repository: { id: 123 }, head_branch: 'master', head_sha: defaultSha,
         display_title: `Copilot verification · ${sourceSha}`, status: 'completed', conclusion: 'success', ...change,
     });
     const getWorkflowRun = jest.fn();
     const getPull = jest.fn();
+    const listWorkflowRuns = jest.fn();
     let runs: ReturnType<typeof native>[];
     beforeEach(() => {
         getWorkflowRun.mockReset().mockResolvedValue({ data: native() });
         getPull.mockReset().mockResolvedValue({ data: { number: 42, state: 'open',
             head: { sha: sourceSha, repo: { id: 123 } }, base: { repo: { id: 123 } } } });
         runs = [native()];
+        listWorkflowRuns.mockReset().mockImplementation(async ({ created, page }) => ({ data: {
+            total_count: runs.length,
+            workflow_runs: created === '>=2026-12-11T10:00:00Z' ? runs.slice((page - 1) * 100, page * 100) : [],
+        } }));
         jest.mocked(github.getOctokit).mockReturnValue({ rest: {
-            actions: { getWorkflowRun, listWorkflowRuns: 'list-runs' }, pulls: { get: getPull },
-        }, paginate: { iterator: async function* () { yield { data: runs }; } } } as never);
+            actions: { getWorkflowRun, listWorkflowRuns }, pulls: { get: getPull },
+        } } as never);
     });
 
     it('binds only the completed native producer run and current PR source', async () => {
@@ -69,6 +75,36 @@ describe('exact trusted default-branch producer wakeup', () => {
             workflowId: 456, checkSuiteId: 200, runId: 500, attempt: 1,
             defaultSha, sourceSha,
         });
+        expect(listWorkflowRuns).toHaveBeenCalledWith(expect.objectContaining({ workflow_id: 456,
+            created: '>=2026-12-11T10:00:00Z', page: 1, per_page: 100 }));
+    });
+
+    it('does not scan unrelated workflow history before the authenticated run', async () => {
+        // The API is queried with the producer timestamp, so a repository with
+        // thousands of older runs still returns the bounded current window.
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toMatchObject({ runId: 500 });
+        expect(listWorkflowRuns).toHaveBeenCalledTimes(1);
+        expect(listWorkflowRuns.mock.calls[0][0].created).toBe('>=2026-12-11T10:00:00Z');
+    });
+
+    it('checks every newer page before accepting the authenticated run', async () => {
+        runs = [...Array.from({ length: 100 }, (_, index) => native({ id: 700 + index,
+            display_title: 'Copilot verification · another revision' })), native()];
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toMatchObject({ runId: 500 });
+        expect(listWorkflowRuns).toHaveBeenCalledTimes(2);
+        expect(listWorkflowRuns).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    });
+
+    it('fails closed if the filtered window exceeds GitHub search completeness', async () => {
+        listWorkflowRuns.mockResolvedValue({ data: { total_count: 1001, workflow_runs: [native()] } });
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+        expect(listWorkflowRuns).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails closed when the authenticated producer creation time is unavailable', async () => {
+        getWorkflowRun.mockResolvedValue({ data: native({ created_at: 'invalid' }) });
+        await expect(readExactTrustedBugbotRolloutProducer('read-token', scope)).resolves.toBeUndefined();
+        expect(listWorkflowRuns).not.toHaveBeenCalled();
     });
 
     it('accepts a producer path qualified by the authenticated default branch only', async () => {

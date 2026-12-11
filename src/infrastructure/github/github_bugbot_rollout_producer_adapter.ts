@@ -71,24 +71,32 @@ export async function readExactTrustedBugbotRolloutProducer(
         || pull.state !== 'open' || pull.number !== target.pullNumber
         || pull.head.repo?.id !== target.repositoryId || pull.base.repo?.id !== target.repositoryId
         || pull.head.sha !== target.sourceSha) return undefined;
+    // The authenticated run is the lower time bound. Historical workflow runs
+    // cannot supersede it, and GitHub's created filter keeps them out of the scan.
+    const createdAt = run.created_at;
+    if (typeof createdAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(createdAt)
+        || !Number.isFinite(Date.parse(createdAt))) return undefined;
+    const request = { owner: target.owner, repo: target.repo, workflow_id: target.workflowId,
+        created: `>=${createdAt}`, per_page: 100 };
+    const first = (await client.rest.actions.listWorkflowRuns({ ...request, page: 1 })).data;
+    // GitHub caps filtered searches at 1,000 results. A larger window cannot
+    // prove that no newer matching run was omitted, so it remains unavailable.
+    if (!Number.isSafeInteger(first.total_count) || first.total_count < 1 || first.total_count > 1000) return undefined;
     let seen = false;
     let scanned = 0;
-    for await (const page of client.paginate.iterator(client.rest.actions.listWorkflowRuns, {
-        owner: target.owner, repo: target.repo, workflow_id: target.workflowId,
-        per_page: 100,
-    })) {
-        const data: unknown = page.data;
-        const candidates = Array.isArray(data) ? data
-            : data && typeof data === 'object' && 'workflow_runs' in data ? data.workflow_runs : undefined;
-        if (!Array.isArray(candidates)) return undefined;
+    const pages = Math.ceil(first.total_count / 100);
+    for (let page = 1; page <= pages; page++) {
+        const candidates = page === 1 ? first.workflow_runs
+            : (await client.rest.actions.listWorkflowRuns({ ...request, page })).data.workflow_runs;
+        if (!Array.isArray(candidates) || candidates.length > 100) return undefined;
         for (const candidate of candidates) {
-            if (++scanned > 3000) return undefined;
+            if (++scanned > 1000) return undefined;
             if (candidate.display_title !== run.display_title) continue;
             if (candidate.id > run.id || (candidate.id === run.id && (candidate.run_attempt ?? 0) > target.attempt)) return undefined;
             if (candidate.id === run.id && candidate.run_attempt === target.attempt) seen = true;
         }
     }
-    if (!seen) return undefined;
+    if (!seen || scanned !== first.total_count) return undefined;
     return Object.freeze({ workflowId: run.workflow_id, checkSuiteId: run.check_suite_id,
         runId: run.id, attempt: target.attempt, defaultSha: run.head_sha, sourceSha: target.sourceSha });
 }
