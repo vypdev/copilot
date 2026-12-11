@@ -1107,7 +1107,8 @@
         "specs/setup-runner-profiles-and-installation-parity.md",
         "specs/copilot-comment-workflow-coordinator.md",
         "specs/setup-bugbot-publisher-manifest-route.md",
-        "specs/publisher-inventory-review-authority-v2.md"
+        "specs/publisher-inventory-review-authority-v2.md",
+        "specs/setup-bugbot-verification-workflow-distribution.md"
       ],
       "workflows": [
         "setup/workflows/agent-cli-provisioning.yml",
