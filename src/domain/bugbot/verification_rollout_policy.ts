@@ -40,6 +40,23 @@ export interface BugbotRolloutObservation {
     readonly verifier: Readonly<AgentConfiguration>;
 }
 
+export interface BugbotTrustedProducerObservation {
+    readonly eventName: string;
+    readonly repositoryId: number;
+    readonly repositoryFullName: string;
+    readonly defaultBranch: string;
+    readonly ref: string;
+    readonly workflowRef: string;
+    readonly workflowSha: string;
+    readonly workflowId: number;
+    readonly runHeadRepositoryId: number;
+    readonly runHeadSha: string;
+    readonly sourceAppId: number;
+    readonly minimumGeneration: number;
+    readonly detector: Readonly<AgentConfiguration>;
+    readonly verifier: Readonly<AgentConfiguration>;
+}
+
 const sha = /^[a-f0-9]{40}$/u;
 const digest = /^[a-f0-9]{64}$/u;
 const positive = (value: number): boolean => Number.isSafeInteger(value) && value > 0;
@@ -76,6 +93,32 @@ export function admitBugbotRolloutAuthority(
 
     return Object.freeze({ mode: claims.mode, policyDigest: claims.policyDigest,
         generation: claims.generation, workflowId: claims.workflowId, sourceAppId: claims.sourceAppId });
+}
+
+/** A producer is trusted only when its own executable is the signed default-branch revision. */
+export function admitTrustedBugbotProducer(
+    claims: Readonly<BugbotRolloutClaims>,
+    observation: Readonly<BugbotTrustedProducerObservation>,
+): BugbotVerificationAuthority | undefined {
+    if (observation.workflowRef !== `${observation.repositoryFullName}/.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/${observation.defaultBranch}`
+        || !sha.test(observation.workflowSha)
+        || observation.workflowSha !== observation.runHeadSha
+        || observation.runHeadRepositoryId !== observation.repositoryId) return undefined;
+    return admitBugbotRolloutAuthority(claims, {
+        eventName: observation.eventName,
+        repositoryId: observation.repositoryId,
+        repositoryFullName: observation.repositoryFullName,
+        defaultBranch: observation.defaultBranch,
+        ref: observation.ref,
+        observerWorkflowRef: `${observation.repositoryFullName}/.github/workflows/copilot_pull_request_approval.yml@refs/heads/${observation.defaultBranch}`,
+        observerWorkflowSha: observation.workflowSha,
+        workflowId: observation.workflowId,
+        sourceAppId: observation.sourceAppId,
+        minimumGeneration: observation.minimumGeneration,
+        mode: 'enforced',
+        detector: observation.detector,
+        verifier: observation.verifier,
+    });
 }
 
 function sameIdentity(left: BugbotRolloutModelIdentity, right: BugbotRolloutModelIdentity): boolean {

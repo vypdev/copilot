@@ -117,7 +117,8 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
 }
 
 type VerificationPolicyRead = NonNullable<ConstructorParameters<typeof PullRequestApprovalRepository>[1]['readBugbotVerificationPolicy']>;
-function evidenceFixture(verification?: Awaited<ReturnType<VerificationPolicyRead>>, readVerification?: VerificationPolicyRead) {
+function evidenceFixture(verification?: Awaited<ReturnType<VerificationPolicyRead>>, readVerification?: VerificationPolicyRead,
+    trustedProducerRun?: ConstructorParameters<typeof PullRequestApprovalRepository>[1]['trustedProducerRun']) {
   const pat = evidenceOctokit();
   const original = pat.paginate.iterator.getMockImplementation()!;
   const pages = new Map<unknown, readonly unknown[]>();
@@ -129,6 +130,7 @@ function evidenceFixture(verification?: Awaited<ReturnType<VerificationPolicyRea
   (github.getOctokit as jest.Mock).mockReturnValue(pat);
   return { pat, pages, repository: new PullRequestApprovalRepository('pat', {
     ...settings, readBugbotVerificationPolicy: readVerification ?? (verification ? async () => verification : undefined),
+    trustedProducerRun,
   }) };
 }
 
@@ -829,13 +831,15 @@ describe('description publication and actual approval evidence agree', () => {
 });
 
 describe('issue #950 current-policy Bugbot evidence at the approval consumer', () => {
+  const defaultSha = 'd'.repeat(40);
   const enforced = { mode: 'enforced', requireReceipt: true, generation: 2,
     policyDigest: '1'.repeat(64), workflowId: 110, sourceAppId: 15368 } as const;
   const states = { open: 0, reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0, fixed: 0, obsolete: 0 };
   const legacy = `<!-- copilot-bugbot-status schema="1" pr="42" verified_head="${head}" digest="abcde123" -->
 <!-- copilot-bugbot-approval-evidence schema="1" head="${head}" digest="abcde123" outcome="complete" coverage="complete" open="0" reopened="0" dismissed="0" verification="0" unknown="0" -->`;
   const run = (id: number, conclusion = 'success', association = [{ number: 42 }]) => ({
-    id, workflow_id: 110, name: 'Bugbot', head_sha: head, check_suite_id: id + 100,
+    id, workflow_id: 110, name: 'Bugbot', head_sha: defaultSha, source_head_sha: head,
+    check_suite_id: id + 100,
     run_attempt: 1, status: 'completed', conclusion, pull_requests: association,
   });
   const check = (id: number, override: Record<string, unknown> = {}) => ({
@@ -850,8 +854,8 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
   });
   function evidence(policy: Parameters<typeof evidenceFixture>[0], nativeRuns: ReturnType<typeof run>[] = [],
       checks: ReturnType<typeof check>[] = [], artifactScenario = 'valid') {
-    const f = evidenceFixture(policy);
     const latest = [...nativeRuns].sort((a, b) => b.id - a.id)[0];
+    const f = evidenceFixture(policy, undefined, latest);
     if (latest) {
       const receiptCheck = checks.find(item => item.id === latest.id + 400);
       const attestation = { version: 1, runId: latest.id, attempt: latest.run_attempt,
@@ -929,8 +933,8 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
     expect(decidePullRequestApproval(await approvalPolicy(), fact).code).toBe('bugbot-missing');
   });
 
-  it.each([head, testedMerge])('binds a verified merge execution to the actual review-head check: %s', async checkHead => {
-    const native = { ...run(80), head_sha: testedMerge };
+  it.each([head, testedMerge])('binds a trusted default-branch execution to the actual review-head check: %s', async checkHead => {
+    const native = run(80);
     const fact = await evidence(enforced, [native], [{ ...check(80), head_sha: checkHead }]);
     if (checkHead === head) {
       expect(fact.bugbot?.verificationReceipt?.runId).toBe(80);

@@ -13,6 +13,8 @@ export interface ApprovalBugbotVerificationRun {
     readonly id: number;
     readonly workflow_id?: number;
     readonly head_sha: string;
+    /** Authenticated PR source revision carried by a trusted default-branch producer. */
+    readonly source_head_sha?: string;
     readonly check_suite_id?: number;
     readonly run_attempt: number;
     readonly status: string;
@@ -49,7 +51,9 @@ export function selectApprovalBugbotVerificationRun(
     runs: readonly ApprovalBugbotVerificationRun[],
 ): ApprovalBugbotVerificationRun | undefined {
     const ordered = runs.filter(run => run.workflow_id === policy.workflowId
-        && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha)
+        && run.source_head_sha === scope.headSha
+        && /^[a-f0-9]{40}$/u.test(run.head_sha)
+        && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
         && (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0
             || run.pull_requests.some(pr => pr?.number === scope.pullNumber)))
         .sort((left, right) => right.id - left.id || right.run_attempt - left.run_attempt);

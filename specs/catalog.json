@@ -2470,13 +2470,15 @@
         ".github/workflows/copilot_commit.yml",
         ".github/workflows/copilot_pull_request.yml",
         ".github/workflows/copilot_pull_request_comment.yml",
-        ".github/workflows/copilot_pull_request_approval.yml"
+        ".github/workflows/copilot_pull_request_approval.yml",
+        ".github/workflows/copilot_bugbot_verification_producer.yml"
       ],
       "entrypoints": [
         "src/application/usecases/steps/commit/detect_potential_problems_use_case.ts",
         "src/application/ports/bugbot_shadow_verification_ports.ts",
         "src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts",
-        "src/application/usecases/steps/commit/bugbot/bugbot_autofix_use_case.ts"
+        "src/application/usecases/steps/commit/bugbot/bugbot_autofix_use_case.ts",
+        "src/actions/trusted_bugbot_producer_action.ts"
       ],
       "code": [
         "src/application/policies/bugbot_shadow_configuration_policy.ts",
@@ -2642,7 +2644,9 @@
         "src/infrastructure/bugbot/verification_rollout_signature.ts",
         "src/infrastructure/bugbot/verification_rollout_authority_adapter.ts",
         "src/application/policies/bugbot_rollout_producer_selection.ts",
-        "src/infrastructure/github/github_bugbot_rollout_producer_adapter.ts"
+        "src/infrastructure/github/github_bugbot_rollout_producer_adapter.ts",
+        "src/application/policies/bugbot_trusted_producer_target_policy.ts",
+        "src/infrastructure/github/github_bugbot_trusted_producer_target.ts"
       ],
       "tests": [
         "src/application/policies/__tests__/bugbot_shadow_configuration_policy.test.ts",
@@ -2800,7 +2804,10 @@
         "quality/bugbot/evidence/issue-974/controls/shared-host-worker-fanout/worker-control.cjs",
         "src/infrastructure/bugbot/__tests__/verification_rollout_authority_adapter.test.ts",
         "src/application/policies/__tests__/bugbot_rollout_producer_selection.test.ts",
-        "src/infrastructure/github/__tests__/github_bugbot_rollout_producer_adapter.test.ts"
+        "src/infrastructure/github/__tests__/github_bugbot_rollout_producer_adapter.test.ts",
+        "src/application/policies/__tests__/bugbot_trusted_producer_target_policy.test.ts",
+        "src/infrastructure/github/__tests__/github_bugbot_trusted_producer_target.test.ts",
+        "src/actions/__tests__/trusted_bugbot_producer_action.test.ts"
       ],
       "documentation": [
         "docs/bugbot/how-it-works.mdx",

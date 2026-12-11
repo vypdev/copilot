@@ -1,5 +1,6 @@
 import type { BugbotVerificationAuthority, BugbotVerificationPublication } from '../../../../domain/bugbot/verification_receipt';
 import { guardBugbotMutationPorts } from '../../../policies/bugbot_mutation_cancellation_policy';
+import { resolveBugbotShadowConfiguration } from '../../../policies/bugbot_shadow_configuration_policy';
 import { canonicalGitObjectId } from '../../../../domain/git_object_id';
 import { projectVerifiedBugbotPublication, type BugbotVerificationProjection } from './bugbot/verify_bugbot_publication_policy';
 import type { BoundPublicationSourceQueryPort } from '../../../ports/publication_freshness_ports';
@@ -517,6 +518,13 @@ async function reconcileReviewState(input: {
     const pullRequestNumber = input.loadedContext.canonicalPullRequest?.number;
     const analyzedHeadSha = input.loadedContext.prContext?.prHeadSha;
     if (!pullRequestNumber || !analyzedHeadSha) return undefined;
+    const authority = input.dependencies.verificationAuthority;
+    const shadowConfiguration = input.operation.analysis.reviewConfiguration.shadowVerification;
+    const verificationStatus = authority?.mode === 'enforced' && shadowConfiguration
+        ? { mode: 'enforced' as const, generation: authority.generation,
+            detector: input.operation.analysis.agentConfiguration,
+            verifier: resolveBugbotShadowConfiguration(input.operation.analysis.agentConfiguration, shadowConfiguration) }
+        : undefined;
     return reconcileBugbotReviewState({
         target: {
             pullRequestNumber,
@@ -530,6 +538,7 @@ async function reconcileReviewState(input: {
                 ? { trustedAuthorLogin: input.operation.trustedAuthorLogin }
                 : {}),
             locale: input.operation.locale.pullRequest,
+            ...(verificationStatus ? { verificationStatus } : {}),
         },
         loadedContext: input.loadedContext,
         activeFindings: input.activeFindings,

@@ -15,10 +15,12 @@ import { renderApprovalRunSummary } from '../application/policies/pull_request_a
 import { configureApplicationLogger } from '../application/ports/logging_ports';
 import { createLoggerAdapter } from '../infrastructure/logging/logger_adapter';
 import { readInterruptedBugbotReview, settleInterruptedBugbotCheck } from '../infrastructure/github/github_bugbot_interrupted_check';
+import type { ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
 
 /** Dedicated trusted-default-branch route. It never calls the agent or checks out PR code. */
 export async function runPullRequestApprovalAction(
     token: string, verificationAuthority?: BugbotVerificationAuthority, resolvedPullNumbers?: readonly number[],
+    trustedProducer?: ExactTrustedBugbotProducerRun,
 ): Promise<void> {
     configureApplicationLogger(createLoggerAdapter());
     const repository = github.context.payload.repository;
@@ -57,6 +59,12 @@ export async function runPullRequestApprovalAction(
         ...(verificationAuthority ? {
             readBugbotVerificationPolicy: async () => ({ ...verificationAuthority, requireReceipt: true as const }),
         } : {}),
+        ...(trustedProducer && targetNumbers.length === 1 ? { trustedProducerRun: {
+            id: trustedProducer.runId, workflow_id: trustedProducer.workflowId,
+            head_sha: trustedProducer.defaultSha, source_head_sha: trustedProducer.sourceSha,
+            check_suite_id: trustedProducer.checkSuiteId, run_attempt: trustedProducer.attempt,
+            status: 'completed', conclusion: 'success', pull_requests: [{ number: targetNumbers[0] }],
+        } } : {}),
         locale,
     });
     const useCase = new ObservePullRequestApprovalUseCase(port);
@@ -138,12 +146,17 @@ export async function resolvePullNumbers(token: string, owner: string, repo: str
     if (github.context.eventName !== 'workflow_run' || github.context.payload.action !== 'completed') return [];
     const run = github.context.payload.workflow_run;
     if (!run || run.head_repository?.id !== github.context.payload.repository?.id) return [];
+    const trustedProducer = run.path === '.github/workflows/copilot_bugbot_verification_producer.yml';
+    const sourceSha = trustedProducer
+        ? /^Copilot verification · ([a-f0-9]{40})$/u.exec(run.display_title ?? '')?.[1]
+        : undefined;
+    if (trustedProducer && !sourceSha) return [];
     const associatedPulls = Array.isArray(run.pull_requests) ? run.pull_requests as Array<{ number?: number }> : [];
     const candidates = associatedPulls.filter(pull => Number.isSafeInteger(pull.number) && Number(pull.number) > 0)
         .map(pull => Number(pull.number));
-    if (new Set(candidates).size === 1) return [candidates[0]];
+    if (!trustedProducer && new Set(candidates).size === 1) return [candidates[0]];
     if (candidates.length > 1) return [];
-    const headSha = run.head_sha;
+    const headSha = sourceSha ?? run.head_sha;
     if (!/^[a-f0-9]{40}$/iu.test(headSha ?? '')) return [];
     const matches: number[] = [];
     let scanned = 0;
@@ -151,7 +164,7 @@ export async function resolvePullNumbers(token: string, owner: string, repo: str
         for (const pull of response.data) {
             scanned += 1;
             if (scanned > 3000) return [];
-            if ((pull.head.sha === headSha || pull.merge_commit_sha === headSha)
+            if ((pull.head.sha === headSha || (!trustedProducer && pull.merge_commit_sha === headSha))
                 && pull.head.repo?.id === github.context.payload.repository?.id) matches.push(pull.number);
         }
         if (matches.length > 1) return [];

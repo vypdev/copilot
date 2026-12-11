@@ -11,6 +11,14 @@ import type {
   BugbotReviewProjection,
 } from '../../domain/bugbot/review_projection';
 import type { BugbotContextCoverage } from '../../domain/bugbot/context';
+import type { AgentConfiguration } from '../../domain/agent';
+
+export interface BugbotVerificationStatus {
+  readonly mode: 'enforced';
+  readonly generation: number;
+  readonly detector: Readonly<AgentConfiguration>;
+  readonly verifier: Readonly<AgentConfiguration>;
+}
 
 /** Narrow runtime facts required to reconcile one analyzed pull-request head. */
 export interface BugbotReconciliationTarget {
@@ -21,6 +29,7 @@ export interface BugbotReconciliationTarget {
   readonly baseRefSha?: string;
   readonly trustedAuthorLogin?: string;
   readonly locale: string;
+  readonly verificationStatus?: BugbotVerificationStatus;
 }
 
 export type BugbotSnapshotSurfaceState =

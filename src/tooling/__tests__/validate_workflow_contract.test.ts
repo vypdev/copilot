@@ -13,6 +13,7 @@ interface ContractModule {
   issueAdmissionConfigurationExpression(workflow: Record<string, unknown>): string;
   assertQueueWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertDirectEventTriggers(file: string, workflow: Record<string, unknown>): void;
+  assertTrustedBugbotProducerWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertRunner(file: string, workflow: Record<string, unknown>): void;
   assertPortableRunShell(file: string, workflow: Record<string, unknown>): void;
   assertMajorActionReferences(file: string, workflow: Record<string, unknown>): void;
@@ -41,6 +42,7 @@ const {
   issueAdmissionConfigurationExpression,
   assertQueueWorkflow,
   assertDirectEventTriggers,
+  assertTrustedBugbotProducerWorkflow,
   assertRunner,
   assertPortableRunShell,
   assertMajorActionReferences,
@@ -96,6 +98,22 @@ function expectMutationRejected(
 const validWorkflow = yaml.load(readFileSync(queueFile, 'utf8')) as MutationWorkflow;
 
 describe('workflow contract validator', () => {
+  it('pins the trusted Bugbot producer to the protected default-branch workflow and signed inputs', () => {
+    const file = path.join(process.cwd(), '.github/workflows/copilot_bugbot_verification_producer.yml');
+    const original = yaml.load(readFileSync(file, 'utf8')) as Record<string, any>;
+    expect(() => assertTrustedBugbotProducerWorkflow(file, original)).not.toThrow();
+    const mutate = (change: (workflow: Record<string, any>) => void) => {
+      const workflow = JSON.parse(JSON.stringify(original)) as Record<string, any>;
+      change(workflow);
+      expect(() => assertTrustedBugbotProducerWorkflow(file, workflow)).toThrow('must preserve the gated trusted producer');
+    };
+    mutate(workflow => { workflow.jobs['produce-verification'].environment = undefined; });
+    mutate(workflow => { workflow.jobs['produce-verification'].if = '${{ true }}'; });
+    mutate(workflow => { workflow.jobs['produce-verification'].steps[0].with.ref = '${{ github.event.workflow_run.head_sha }}'; });
+    mutate(workflow => { workflow.jobs['produce-verification'].steps[0].with['persist-credentials'] = true; });
+    mutate(workflow => { workflow.jobs['produce-verification'].steps[1].env.BUGBOT_ROLLOUT_POLICY = '${{ vars.BUGBOT_ROLLOUT_POLICY }}'; });
+    mutate(workflow => { workflow.jobs['produce-verification'].steps[1].with['trusted-bugbot-producer'] = 'false'; });
+  });
   it.each(['.github/workflows', 'setup/workflows'])(
     'rejects an enforced Bugbot observer without its restricted Environment in %s', directory => {
       expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {

@@ -52,7 +52,8 @@ import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/compo
 import { runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
 import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github/github_bugbot_status_card_dispatch';
 import { readBugbotRolloutAuthority } from '../infrastructure/bugbot/verification_rollout_authority_adapter';
-import { readCurrentBugbotRolloutProducer } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
+import { readExactTrustedBugbotRolloutProducer, type ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
+import { runTrustedBugbotProducerAction } from './trusted_bugbot_producer_action';
 
 export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
     if (process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1') {
@@ -76,6 +77,10 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         await runIssueEventAdmissionAction(core.getInput('issue-event-admission-mode', { required: true }));
         return;
     }
+    if (isEnabledInput(getGithubActionInput('trusted-bugbot-producer'))) {
+        await runTrustedBugbotProducerAction();
+        return;
+    }
     if (isEnabledInput(getGithubActionInput('pr-approval-observer'))) {
         const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
         const pullNumbers = await resolvePullNumbers(token, github.context.repo.owner, github.context.repo.repo);
@@ -84,6 +89,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             return;
         }
         let authority: BugbotVerificationAuthority | undefined;
+        let boundProducer: ExactTrustedBugbotProducerRun | undefined;
         try {
             authority = verificationAuthority ?? await readBugbotRolloutAuthority({
             eventName: github.context.eventName,
@@ -98,6 +104,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             producer: {
                 workflowId: github.context.payload.workflow_run?.workflow_id ?? 0,
                 checkSuiteId: github.context.payload.workflow_run?.check_suite_id ?? 0,
+                headSha: github.context.payload.workflow_run?.head_sha ?? '',
             },
             environment: process.env,
             readInput: getGithubActionInput,
@@ -122,11 +129,18 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             },
             resolveAuthenticatedProducer: async workflowId => {
                 if (pullNumbers.length !== 1) return undefined;
-                return readCurrentBugbotRolloutProducer(token, {
+                const eventRun = github.context.payload.workflow_run;
+                const sourceSha = /^Copilot verification · ([a-f0-9]{40})$/u.exec(eventRun?.display_title ?? '')?.[1];
+                if (!eventRun || !sourceSha) return undefined;
+                boundProducer = await readExactTrustedBugbotRolloutProducer(token, {
                     owner: github.context.repo.owner, repo: github.context.repo.repo,
                     repositoryId: github.context.payload.repository?.id ?? 0,
-                    pullNumber: pullNumbers[0], workflowId,
+                    pullNumber: pullNumbers[0], workflowId, runId: eventRun.id,
+                    attempt: eventRun.run_attempt ?? 0,
+                    defaultBranch: github.context.payload.repository?.default_branch ?? '',
+                    defaultSha: process.env.GITHUB_WORKFLOW_SHA ?? '', sourceSha,
                 });
+                return boundProducer;
             },
             });
         } catch (error) {
@@ -135,7 +149,10 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             }
             throw error;
         }
-        await runPullRequestApprovalAction(token, authority, pullNumbers);
+        if (authority?.mode === 'enforced' && !boundProducer) {
+            throw new Error('The exact trusted Bugbot producer run is unavailable.');
+        }
+        await runPullRequestApprovalAction(token, authority, pullNumbers, boundProducer);
         return;
     }
     const eventInputs = buildGithubActionEventInputs({

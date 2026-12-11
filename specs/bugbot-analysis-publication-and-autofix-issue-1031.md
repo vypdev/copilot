@@ -194,7 +194,9 @@ Update the existing user configuration and operator verification documentation a
 
 | Path | Change |
 | --- | --- |
-| specs/bugbot-analysis-publication-and-autofix-issue-1031.md | create |
+| specs/bugbot-analysis-publication-and-autofix-issue-1031.md | define and retain the acceptance contract |
+| docs/bugbot/configuration.mdx | explain the trusted producer, exact receipt admission, and disabled rollout |
+| docs/security-operations/operations/verification.mdx | explain the Environment, signer custody, and recovery path |
 
 [specs/bugbot-analysis-publication-and-autofix-issue-1031.md](bugbot-analysis-publication-and-autofix-issue-1031.md)
 
