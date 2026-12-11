@@ -96362,52 +96362,64 @@ async function runGitHubAction(verificationAuthority) {
             await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, undefined, pullNumbers);
             return;
         }
-        const authority = verificationAuthority ?? await (0, verification_rollout_authority_adapter_1.readBugbotRolloutAuthority)({
-            eventName: github.context.eventName,
-            ref: github.context.ref,
-            observerWorkflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
-            observerWorkflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '',
-            repository: {
-                id: github.context.payload.repository?.id ?? 0,
-                fullName: github.context.payload.repository?.full_name ?? '',
-                defaultBranch: github.context.payload.repository?.default_branch ?? '',
-            },
-            producer: {
-                workflowId: github.context.payload.workflow_run?.workflow_id ?? 0,
-                checkSuiteId: github.context.payload.workflow_run?.check_suite_id ?? 0,
-            },
-            environment: process.env,
-            readInput: github_action_input_1.getGithubActionInput,
-            resolveEffectivePair: () => {
-                const tasks = (0, agent_input_builder_1.buildAgentTasksFromInputs)(github_action_input_1.getGithubActionInput, process.env);
-                const detector = tasks.reviewer ?? tasks.findings;
-                return { detector, verifier: (0, bugbot_shadow_configuration_policy_1.resolveBugbotShadowConfiguration)(detector, (0, bugbot_shadow_configuration_policy_1.readBugbotVerifierOverrides)(github_action_input_1.getGithubActionInput, process.env)) };
-            },
-            readTrustedPublicKey: () => {
-                const workspace = process.env.GITHUB_WORKSPACE;
-                if (!workspace)
-                    return undefined;
-                const path = (0, node_path_1.join)(workspace, '.copilot', 'bugbot-rollout-public-key.pem');
-                if (!(0, node_fs_1.lstatSync)(path).isFile())
-                    return undefined;
-                return (0, node_fs_1.readFileSync)(path, 'utf8');
-            },
-            readSourceAppId: async (checkSuiteId) => {
-                const response = await github.getOctokit(token).rest.checks.getSuite({
-                    owner: github.context.repo.owner, repo: github.context.repo.repo, check_suite_id: checkSuiteId,
-                });
-                return response.data.app?.id;
-            },
-            resolveAuthenticatedProducer: async (workflowId) => {
-                if (pullNumbers.length !== 1)
-                    return undefined;
-                return (0, github_bugbot_rollout_producer_adapter_1.readCurrentBugbotRolloutProducer)(token, {
-                    owner: github.context.repo.owner, repo: github.context.repo.repo,
-                    repositoryId: github.context.payload.repository?.id ?? 0,
-                    pullNumber: pullNumbers[0], workflowId,
-                });
-            },
-        });
+        let authority;
+        try {
+            authority = verificationAuthority ?? await (0, verification_rollout_authority_adapter_1.readBugbotRolloutAuthority)({
+                eventName: github.context.eventName,
+                ref: github.context.ref,
+                observerWorkflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
+                observerWorkflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '',
+                repository: {
+                    id: github.context.payload.repository?.id ?? 0,
+                    fullName: github.context.payload.repository?.full_name ?? '',
+                    defaultBranch: github.context.payload.repository?.default_branch ?? '',
+                },
+                producer: {
+                    workflowId: github.context.payload.workflow_run?.workflow_id ?? 0,
+                    checkSuiteId: github.context.payload.workflow_run?.check_suite_id ?? 0,
+                },
+                environment: process.env,
+                readInput: github_action_input_1.getGithubActionInput,
+                resolveEffectivePair: () => {
+                    const tasks = (0, agent_input_builder_1.buildAgentTasksFromInputs)(github_action_input_1.getGithubActionInput, process.env);
+                    const detector = tasks.reviewer ?? tasks.findings;
+                    return { detector, verifier: (0, bugbot_shadow_configuration_policy_1.resolveBugbotShadowConfiguration)(detector, (0, bugbot_shadow_configuration_policy_1.readBugbotVerifierOverrides)(github_action_input_1.getGithubActionInput, process.env)) };
+                },
+                readTrustedPublicKey: () => {
+                    const workspace = process.env.GITHUB_WORKSPACE;
+                    if (!workspace)
+                        return undefined;
+                    const path = (0, node_path_1.join)(workspace, '.copilot', 'bugbot-rollout-public-key.pem');
+                    if (!(0, node_fs_1.lstatSync)(path).isFile())
+                        return undefined;
+                    return (0, node_fs_1.readFileSync)(path, 'utf8');
+                },
+                readSourceAppId: async (checkSuiteId) => {
+                    const response = await github.getOctokit(token).rest.checks.getSuite({
+                        owner: github.context.repo.owner, repo: github.context.repo.repo, check_suite_id: checkSuiteId,
+                    });
+                    return response.data.app?.id;
+                },
+                resolveAuthenticatedProducer: async (workflowId) => {
+                    if (pullNumbers.length !== 1)
+                        return undefined;
+                    return (0, github_bugbot_rollout_producer_adapter_1.readCurrentBugbotRolloutProducer)(token, {
+                        owner: github.context.repo.owner, repo: github.context.repo.repo,
+                        repositoryId: github.context.payload.repository?.id ?? 0,
+                        pullNumber: pullNumbers[0], workflowId,
+                    });
+                },
+            });
+        }
+        catch (error) {
+            try {
+                await (0, pull_request_approval_action_1.settleInterruptedApprovalCheck)();
+            }
+            catch {
+                core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+            }
+            throw error;
+        }
         await (0, pull_request_approval_action_1.runPullRequestApprovalAction)(token, authority, pullNumbers);
         return;
     }
@@ -97976,6 +97988,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runPullRequestApprovalAction = runPullRequestApprovalAction;
+exports.settleInterruptedApprovalCheck = settleInterruptedApprovalCheck;
 exports.resolvePullNumbers = resolvePullNumbers;
 const bugbot_shadow_configuration_policy_1 = __nccwpck_require__(37379);
 const application_error_presentation_policy_1 = __nccwpck_require__(95067);
@@ -98010,16 +98023,7 @@ async function runPullRequestApprovalAction(token, verificationAuthority, resolv
     }
     const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
     const dryRun = (0, github_action_input_1.getGithubActionInput)('bugbot-dry-run') === 'true';
-    const interrupted = checkToken && !dryRun
-        ? (0, github_bugbot_interrupted_check_1.readInterruptedBugbotReview)(github.context.eventName, github.context.payload, repositoryId) : undefined;
-    if (interrupted && checkToken) {
-        try {
-            await (0, github_bugbot_interrupted_check_1.settleInterruptedBugbotCheck)(github.getOctokit(checkToken).rest.checks, owner, repo, interrupted, locale);
-        }
-        catch {
-            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
-        }
-    }
+    await settleInterruptedApprovalCheck();
     const targetNumbers = resolvedPullNumbers ?? await resolvePullNumbers(token, owner, repo);
     if (targetNumbers.length === 0) {
         await core.summary.addRaw('Copilot approval: no unambiguous same-repository PR matched this wakeup.').write();
@@ -98086,6 +98090,30 @@ async function runPullRequestApprovalAction(token, verificationAuthority, resolv
         throw firstFailure;
     if (failedPulls.length > 0) {
         throw new Error(`Approval observation needs attention for PR(s) ${failedPulls.join(', ')}; inspect the Job Summary and rerun after recovery.`);
+    }
+}
+/** Preserve exact interrupted-check recovery even when rollout admission fails. */
+async function settleInterruptedApprovalCheck() {
+    const repositoryId = github.context.payload.repository?.id;
+    const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
+    if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0 || !checkToken
+        || (0, github_action_input_1.getGithubActionInput)('bugbot-dry-run') === 'true')
+        return;
+    let locale = 'en-US';
+    try {
+        locale = (0, github_action_locale_inputs_1.readGithubActionLocaleInputs)(github_action_input_1.getGithubActionInput).pullRequest;
+    }
+    catch {
+        // A malformed optional locale must not change interrupted-check recovery.
+    }
+    const interrupted = (0, github_bugbot_interrupted_check_1.readInterruptedBugbotReview)(github.context.eventName, github.context.payload, repositoryId);
+    if (interrupted) {
+        try {
+            await (0, github_bugbot_interrupted_check_1.settleInterruptedBugbotCheck)(github.getOctokit(checkToken).rest.checks, github.context.repo.owner, github.context.repo.repo, interrupted, locale);
+        }
+        catch {
+            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+        }
     }
 }
 async function resolvePullNumbers(token, owner, repo) {

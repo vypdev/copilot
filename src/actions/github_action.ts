@@ -46,7 +46,7 @@ import {
     type ApplicationErrorMessageReader,
 } from '../application/policies/application_error_message_catalog';
 import { prepareGithubAgentRuntime } from './github_action_runtime';
-import { resolvePullNumbers, runPullRequestApprovalAction } from './pull_request_approval_action';
+import { resolvePullNumbers, runPullRequestApprovalAction, settleInterruptedApprovalCheck } from './pull_request_approval_action';
 import { isBotPullRequestAnalysisEvent } from '../application/policies/bot_pull_request_analysis_policy';
 import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/composition/pull_request_use_case_composition_root';
 import { runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
@@ -83,7 +83,9 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             await runPullRequestApprovalAction(token, undefined, pullNumbers);
             return;
         }
-        const authority = verificationAuthority ?? await readBugbotRolloutAuthority({
+        let authority: BugbotVerificationAuthority | undefined;
+        try {
+            authority = verificationAuthority ?? await readBugbotRolloutAuthority({
             eventName: github.context.eventName,
             ref: github.context.ref,
             observerWorkflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
@@ -126,7 +128,13 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
                     pullNumber: pullNumbers[0], workflowId,
                 });
             },
-        });
+            });
+        } catch (error) {
+            try { await settleInterruptedApprovalCheck(); } catch {
+                core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+            }
+            throw error;
+        }
         await runPullRequestApprovalAction(token, authority, pullNumbers);
         return;
     }

@@ -34,15 +34,7 @@ export async function runPullRequestApprovalAction(
     }
     const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
     const dryRun = getGithubActionInput('bugbot-dry-run') === 'true';
-    const interrupted = checkToken && !dryRun
-        ? readInterruptedBugbotReview(github.context.eventName, github.context.payload, repositoryId) : undefined;
-    if (interrupted && checkToken) {
-        try {
-            await settleInterruptedBugbotCheck(github.getOctokit(checkToken).rest.checks, owner, repo, interrupted, locale);
-        } catch {
-            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
-        }
-    }
+    await settleInterruptedApprovalCheck();
     const targetNumbers = resolvedPullNumbers ?? await resolvePullNumbers(token, owner, repo);
     if (targetNumbers.length === 0) {
         await core.summary.addRaw('Copilot approval: no unambiguous same-repository PR matched this wakeup.').write();
@@ -105,6 +97,27 @@ export async function runPullRequestApprovalAction(
     if (firstFailure) throw firstFailure;
     if (failedPulls.length > 0) {
         throw new Error(`Approval observation needs attention for PR(s) ${failedPulls.join(', ')}; inspect the Job Summary and rerun after recovery.`);
+    }
+}
+
+/** Preserve exact interrupted-check recovery even when rollout admission fails. */
+export async function settleInterruptedApprovalCheck(): Promise<void> {
+    const repositoryId = github.context.payload.repository?.id;
+    const checkToken = process.env.COPILOT_APPROVAL_CHECK_TOKEN;
+    if (!Number.isSafeInteger(repositoryId) || !repositoryId || repositoryId <= 0 || !checkToken
+        || getGithubActionInput('bugbot-dry-run') === 'true') return;
+    let locale = 'en-US';
+    try { locale = readGithubActionLocaleInputs(getGithubActionInput).pullRequest; } catch {
+        // A malformed optional locale must not change interrupted-check recovery.
+    }
+    const interrupted = readInterruptedBugbotReview(github.context.eventName, github.context.payload, repositoryId);
+    if (interrupted) {
+        try {
+            await settleInterruptedBugbotCheck(github.getOctokit(checkToken).rest.checks,
+                github.context.repo.owner, github.context.repo.repo, interrupted, locale);
+        } catch {
+            core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+        }
     }
 }
 

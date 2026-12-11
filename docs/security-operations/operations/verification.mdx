@@ -441,6 +441,9 @@ producer App through GitHub Checks. A direct Bugbot wakeup must match that exact
 run's check suite. An ambiguous, failed, or stale association blocks admission.
 An unrelated completed workflow with no unambiguous PR receives the ordinary
 read-only no-target summary and does not require rollout authority.
+If an identified Bugbot run fails or is canceled before admission, the observer
+still attempts to close that run's exact in-progress Check. A failed recovery
+does not convert the rejected rollout into an approved review.
 
 Before a later project pilot, the installation owner must review and install
 all of these together:
