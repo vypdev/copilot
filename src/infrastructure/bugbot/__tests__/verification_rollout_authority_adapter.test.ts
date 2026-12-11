@@ -92,13 +92,13 @@ describe('installed Bugbot rollout authority adapter', () => {
         } }))).rejects.toThrow('Trusted Bugbot rollout authority is unavailable or does not match this workflow.');
     });
 
-    it('authenticates the Bugbot producer when a CI run wakes the observer', async () => {
+    it('rejects a CI wakeup even when another producer run succeeded', async () => {
         const resolveAuthenticatedProducer = jest.fn(async () => ({ workflowId: 456, checkSuiteId: 2002 }));
         const readSourceAppId = jest.fn(async (id: number) => id === 2002 ? 789 : undefined);
         await expect(readBugbotRolloutAuthority(fixture({ producer: { workflowId: 999, checkSuiteId: 1001 },
-            resolveAuthenticatedProducer, readSourceAppId }))).resolves.toMatchObject({ workflowId: 456, sourceAppId: 789 });
+            resolveAuthenticatedProducer, readSourceAppId }))).rejects.toThrow(/unavailable/);
         expect(resolveAuthenticatedProducer).toHaveBeenCalledWith(456);
-        expect(readSourceAppId).toHaveBeenCalledWith(2002);
+        expect(readSourceAppId).not.toHaveBeenCalled();
         await expect(readBugbotRolloutAuthority(fixture({ producer: { workflowId: 999, checkSuiteId: 1001 },
             resolveAuthenticatedProducer: async () => undefined }))).rejects.toThrow(/unavailable/);
     });

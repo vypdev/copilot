@@ -18,7 +18,7 @@ export interface BugbotRolloutAdapterInput {
     readonly resolveEffectivePair: () => { readonly detector: Readonly<AgentConfiguration>; readonly verifier: Readonly<AgentConfiguration> };
     /** Authenticated GitHub Checks API read; never trust an App ID from an artifact. */
     readonly readSourceAppId: (checkSuiteId: number) => Promise<number | undefined>;
-    /** Authenticate the current successful Bugbot producer for either wakeup. */
+    /** Authenticate the exact successful producer that woke this observer. */
     readonly resolveAuthenticatedProducer: (expectedWorkflowId: number) => Promise<{
         readonly workflowId: number; readonly checkSuiteId: number;
     } | undefined>;
@@ -44,8 +44,8 @@ export async function readBugbotRolloutAuthority(
     catch { throw unavailable(); }
     if (!producer || producer.workflowId !== claims.workflowId
         || !Number.isSafeInteger(producer.checkSuiteId) || producer.checkSuiteId <= 0
-        || (input.producer.workflowId === claims.workflowId
-            && input.producer.checkSuiteId !== producer.checkSuiteId)) throw unavailable();
+        || input.producer.workflowId !== claims.workflowId
+        || input.producer.checkSuiteId !== producer.checkSuiteId) throw unavailable();
     let sourceAppId: number | undefined;
     try { sourceAppId = await input.readSourceAppId(producer.checkSuiteId); } catch { throw unavailable(); }
     if (!sourceAppId) throw unavailable();
