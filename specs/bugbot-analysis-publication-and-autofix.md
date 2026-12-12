@@ -6427,3 +6427,52 @@ This is a bounded delta to the immutable owner `specs/bugbot-analysis-publicatio
 Decision: use an installation-owned signed, canonical, versioned policy envelope stored as `BUGBOT_ROLLOUT_POLICY` in a GitHub Environment restricted to the default branch. A dedicated trusted `workflow_run` observer validates signature, event and configuration bindings before constructing authority. Missing, mismatched, stale, or unsupported values reject authority; rollback requires a new signed generation. The signing key remains outside the repository and Actions. This mechanism does not authorize provisioning, production enforcement, or privilege changes in this issue; `BUGBOT_VERIFICATION_MODE` remains `disabled`.
 
 The trusted observer’s concrete workflow identity, pinned-key provisioning, and the selected project’s validation invocation and prerequisite remain implementation-time evidence to verify. No particular command, executed check, rollout, or model-pair quality claim is established here.
+
+## Issue #1041: bounded scratch Git initialization
+
+- Status: implementation delta to the retained Bugbot contract
+- Date: 2026-12-12
+- Catalog capability ID: `bugbot-analysis-and-autofix`
+- Owners: Copilot maintainers
+- Scope: keep source-bound B verification reliable when a contended Linux runner delays creation of its owned bare Git scratch repository.
+- Required review gates: source-bound security, adapter tests, documentation, specification validation, full hook and final-head CI.
+- Open decisions blocking readiness: none.
+
+### Problem, journey and fixed behavior
+
+Two public full-CI attempts for release PR #1039 and reconciliation PR #1040 failed in the same installed-verifier test when the bounded `git init` subprocess returned `ETIMEDOUT`. The adapter correctly reported `shadow-source-unavailable`; a same-SHA retry and the production push CI passed. The native Git helper currently applies a 4-second deadline to both source reads and local scratch creation. Runner contention can therefore prevent B from reaching evidence even when the pinned source is valid. These observations do not revise the #975 qualification or activate A→B.
+
+```text
+Pinned PR head -> validate checkout -> create owned bare scratch -> read pinned objects -> B verdict
+                                               |
+                                real failure/timeout -> technical failure
+```
+
+Text equivalent: the installed verifier validates the checkout, creates a private bare scratch, reads only pinned Git objects and then allows B to issue a cited verdict. If any Git operation genuinely fails or exceeds its bound, it returns a technical failure, never a clean or refuted finding. The proposed change gives only `init --bare` on owned scratch a bounded 20-second deadline; all repository source reads retain 4 seconds. A typical successful init is not delayed.
+
+No new GitHub Variable, Action input, secret, persistent state or model choice is introduced. The deadlines are fixed adapter safety limits rather than project tuning knobs. Existing operations and stored findings need no migration. Rollback restores the prior implementation; it must not rewrite earlier CI attempts or qualification records.
+
+### Architecture, trust and operator experience
+
+The application still requests one source-bound verification through `BugbotShadowVerificationPort`. `installed_bugbot_shadow_adapter.ts` owns the temporary bare repository and its cleanup. The infrastructure `shadow/git.cjs` owns subprocess isolation, deadlines, output bounds and error mapping; domain verdict policy and publication authority do not change. Only trusted code may select the wider initialization path. Untrusted PR content, model output and workflow variables cannot alter arguments or deadlines. The scratch remains outside the checkout, uses a constrained Git environment and alternates to pinned objects, and is removed on success or failure. A timed-out process is terminated; there is no automatic replay with unknown effects.
+
+The PR check and Job Summary continue to show a technical failure if source setup fails. The operator reads [verification recovery](../docs/bugbot/failure-scenarios.mdx), waits for a contended runner to recover and rechecks the same head. They must not treat a timeout as a refutation, approval or reason to activate enforced mode. No new comment or UI state is added; pending, failed, retried and completed states retain the existing presentation and one canonical status. Localization, responsive layout and accessibility are unchanged because no rendered content is added by the Action; the documentation uses textual status and links.
+
+### Risk-derived test budget and acceptance
+
+| Area | New distinct cases | Behavior |
+| --- | ---: | --- |
+| Infrastructure budget boundary | 1 | Bare scratch initialization admits a contended start within 20 seconds while source reads retain 4 seconds. |
+| Failure and security | 1 | Other init calls keep the short bound; a real timeout fails closed with no retry. |
+| Domain, application, workflow, presentation, migration | 0 | Existing contracts do not change; the installed-adapter integration suite remains a required regression gate. |
+| **Total** | **2** | Deterministic subprocess fakes; no sleeps, live provider or private case. |
+
+The existing repository coverage thresholds and changed-module expectations remain in force. The new tests validate subprocess options and error behavior; the existing installed-adapter suite verifies the complete source-bound path with real temporary Git objects. Acceptance requires both new cases and that suite to pass, plus typecheck, lint, build, specification/documentation validators, the full hook and final-head CI. Repeated CI timeouts remain visible; a retry is evidence, not a rewrite. Review the public PR and status wording before merge. The new documentation section must explain the failure, same-head recovery and why it cannot count as a verdict.
+
+| Requirement | Owner | Evidence | Documentation |
+| --- | --- | --- | --- |
+| Wider bound only for owned bare init | Git adapter | `shadow_git_budget.test.ts` and installed-adapter suite | `docs/bugbot/failure-scenarios.mdx` |
+| Short source reads and fail-closed timeout | Git adapter and installed adapter | `shadow_git_budget.test.ts`, existing source-bound tests, final CI | `docs/bugbot/failure-scenarios.mdx` |
+| No authority, configuration or evidence rewrite | Existing application and rollout policy | unchanged contract validators and public run history | this retained SDD |
+
+Implementation order: change the single infrastructure budget selection, add deterministic boundary and failure tests, update this SDD, catalog evidence and operator documentation, then run focused and repository validation. Done means the exact reviewed SHA passes the required gates, both historical failed CI attempts remain inspectable, and `BUGBOT_VERIFICATION_MODE` remains disabled until its separate rollout gates are met.
