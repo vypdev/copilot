@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { load } from 'js-yaml';
+import { dump, load } from 'js-yaml';
 import { createDefaultSetupConfiguration } from '../../application/policies/setup_configuration_defaults';
 import { selectSetupRunnerMode } from '../../application/policies/setup_runner_policy';
 import { renderSetupWorkflowUpgrade } from '../setup_workflow_upgrade';
@@ -58,8 +58,121 @@ describe('explicit routing preserves job contracts', () => {
 describe('installation parity and reviewed migration', () => {
   let root: string;
   const write = (path: string, content: string) => { const absolute = join(root, path); mkdirSync(dirname(absolute), { recursive: true }); writeFileSync(absolute, content); };
+  const observerPath = '.github/workflows/copilot_pull_request_approval.yml';
+  const producerPath = '.github/workflows/copilot_bugbot_verification_producer.yml';
+  const sourceObserver = () => readFileSync(join(packageRoot, 'setup/source-workflows/copilot_pull_request_approval.yml'), 'utf8');
+  const sourceWithAdmission = (change: (job: Record<string, unknown>) => void) => {
+    const workflow = load(sourceObserver()) as { jobs: Record<string, Record<string, unknown>> };
+    change(workflow.jobs['observe-approval-enforced']);
+    return dump(workflow);
+  };
+  const blockedSourceObserver = (content: string) => {
+    write(observerPath, content);
+    const config = createDefaultSetupConfiguration();
+    const review = inspectSetupInstallation(root, config);
+    expect(review.blockers).toEqual([expect.stringContaining(observerPath)]);
+    expect(review.blockers[0]).toContain(producerPath);
+    expect(review.blockers[0]).toContain('protected source workflow route');
+    expect(review.changes.some(change => change.path === producerPath)).toBe(false);
+    expect(() => copySetupFiles(root, undefined, config.features, { setupConfiguration: config })).toThrow('protected source workflow route');
+    expect(readFileSync(join(root, observerPath), 'utf8')).toBe(content);
+    expect(existsSync(join(root, producerPath))).toBe(false);
+    return review;
+  };
   beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'copilot-runner-parity-')); });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+  test('SOG-C01 stale source observer blocks preview and Apply before producer installation', () => {
+    const stale = sourceObserver().replace("'CI Check', 'Copilot - Bugbot Verification Producer'", "'CI Check'");
+    expect(stale).not.toBe(sourceObserver());
+    blockedSourceObserver(stale);
+  });
+  test('SOG-C02 producer name without enforced admission cannot pass source review', () => {
+    const incomplete = sourceObserver().replace(/ {2}observe-approval-enforced:[\s\S]*$/u, '');
+    expect(incomplete).toContain('Copilot - Bugbot Verification Producer');
+    blockedSourceObserver(incomplete);
+    const bypassed = sourceObserver().replace(/^ {4}if: \$\{\{ github\.event_name == 'workflow_run'.*$/mu, '    if: ${{ true }}');
+    expect(bypassed).not.toBe(sourceObserver());
+    blockedSourceObserver(bypassed);
+    const dependent = sourceObserver().replace('  observe-approval-enforced:\n', '  observe-approval-enforced:\n    needs: observe-approval\n');
+    blockedSourceObserver(dependent);
+    blockedSourceObserver(sourceWithAdmission(job => { job.steps = null; }));
+    blockedSourceObserver(sourceWithAdmission(job => { job.steps = [{ run: 'echo missing admission' }]; }));
+  });
+  test('SOG-C03 current source observer is preserved while missing producer is proposed', () => {
+    const current = readFileSync(join(packageRoot, observerPath), 'utf8'); write(observerPath, current);
+    const config = createDefaultSetupConfiguration(); const review = inspectSetupInstallation(root, config);
+    expect(review.blockers).toEqual([]);
+    expect(review.changes.some(change => change.path === observerPath)).toBe(false);
+    expect(review.changes).toContainEqual(expect.objectContaining({ path: producerPath, before: null }));
+    copySetupFiles(root, undefined, config.features, { setupConfiguration: config });
+    expect(readFileSync(join(root, observerPath), 'utf8')).toBe(current);
+    expect(existsSync(join(root, producerPath))).toBe(true);
+  });
+  test('a universal workflow_run branch filter preserves the producer wakeup', () => {
+    const universal = sourceObserver().replace('    types: [completed]\n', "    types: [completed]\n    branches: ['**']\n");
+    write(observerPath, universal);
+    const review = inspectSetupInstallation(root, createDefaultSetupConfiguration());
+    expect(review.blockers).toEqual([]);
+    expect(review.changes.some(change => change.path === producerPath)).toBe(true);
+    expect(review.changes.some(change => change.path === observerPath)).toBe(false);
+  });
+  test('SOG-C04 consumer approval off still installs producer and observer together', () => {
+    const config = createDefaultSetupConfiguration(); expect(config.pullRequestApproval.mode).toBe('off');
+    const review = inspectSetupInstallation(root, config);
+    expect(review.blockers).toEqual([]);
+    expect(review.changes.map(change => change.path)).toEqual(expect.arrayContaining([producerPath, observerPath]));
+    ensureGitHubDirs(root);
+    copySetupFiles(root, undefined, config.features, { setupConfiguration: config });
+    expect(existsSync(join(root, producerPath))).toBe(true);
+    expect(existsSync(join(root, observerPath))).toBe(true);
+  });
+  test('SOG-C05 disabled pull-request support selects neither workflow', () => {
+    const config = createDefaultSetupConfiguration(); config.features.pullRequests = false;
+    const review = inspectSetupInstallation(root, config);
+    expect(review.changes.some(change => [producerPath, observerPath].includes(change.path))).toBe(false);
+    ensureGitHubDirs(root);
+    copySetupFiles(root, undefined, config.features, { setupConfiguration: config });
+    expect(existsSync(join(root, producerPath))).toBe(false);
+    expect(existsSync(join(root, observerPath))).toBe(false);
+  });
+  test('SOG-C06 malformed YAML and comment-only producer names fail closed without content disclosure', () => {
+    const sourceAction = single('[self-hosted, native, Linux]').replace('run: echo fixture', 'uses: ./\n        with: {single-action: check_branch_sync_action}');
+    write('.github/workflows/copilot_issue.yml', sourceAction);
+    const malformed = sourceObserver().replace('types: [completed]', 'types: [completed');
+    const malformedReview = blockedSourceObserver(malformed);
+    expect(JSON.stringify(malformedReview)).not.toContain('types: [completed');
+    const decoy = sourceObserver().replace("'CI Check', 'Copilot - Bugbot Verification Producer'", "'CI Check'")
+      + '\n# Copilot - Bugbot Verification Producer is only a comment.\n';
+    const decoyReview = blockedSourceObserver(decoy);
+    expect(JSON.stringify(decoyReview)).not.toContain('only a comment');
+    const filtered = sourceObserver().replace('    types: [completed]\n', '    types: [completed]\n    branches: [feature]\n');
+    blockedSourceObserver(filtered);
+    const excluded = sourceObserver().replace('    types: [completed]\n', "    types: [completed]\n    branches: ['**', '!master']\n");
+    blockedSourceObserver(excluded);
+    blockedSourceObserver(`${sourceObserver()}\n---\nname: second document\n`);
+  });
+  test('incomplete or ambiguous trusted setup templates block the producer proposal', () => {
+    write(observerPath, sourceObserver());
+    const config = createDefaultSetupConfiguration();
+    const distributed = readFileSync(join(packageRoot, 'setup/workflows/copilot_pull_request_approval.yml'), 'utf8');
+    const producer = readFileSync(join(packageRoot, 'setup/workflows/copilot_bugbot_verification_producer.yml'), 'utf8');
+    for (const [name, trusted, consumer] of [
+      ['missing-source', undefined, distributed],
+      ['missing-consumer', sourceObserver(), undefined],
+      ['ambiguous-source', `${sourceObserver()}\n---\nname: second document\n`, distributed],
+      ['ambiguous-consumer', sourceObserver(), `${distributed}\n---\nname: second document\n`],
+    ] as const) {
+      const setup = join(root, name); mkdirSync(join(setup, 'workflows'), { recursive: true });
+      writeFileSync(join(setup, 'workflows', 'copilot_bugbot_verification_producer.yml'), producer);
+      if (consumer !== undefined) writeFileSync(join(setup, 'workflows', 'copilot_pull_request_approval.yml'), consumer);
+      if (trusted !== undefined) { mkdirSync(join(setup, 'source-workflows')); writeFileSync(join(setup, 'source-workflows', 'copilot_pull_request_approval.yml'), trusted); }
+      const review = inspectSetupInstallation(root, config, setup);
+      expect(review.blockers[0]).toContain(observerPath);
+      expect(review.blockers[0]).toContain(producerPath);
+      expect(review.changes.some(change => change.path === producerPath)).toBe(false);
+      expect(JSON.stringify(review)).not.toContain('second document');
+    }
+  });
   test('reviews and applies the same retained runner for compact reusable comment jobs', () => {
     const legacy = single('[self-hosted, reviewed, Linux]').replace('run: echo fixture', 'uses: vypdev/copilot@v3');
     write('.github/workflows/copilot_issue_comment.yml', legacy);

@@ -466,6 +466,20 @@ all of these together:
    pair and generation. Installing the admission code or setting a variable is
    not a quality qualification.
 
+Setup checks a preserved source-owned approval observer before proposing the
+verification producer. If `.github/workflows/copilot_pull_request_approval.yml`
+does not structurally listen for `Copilot - Bugbot Verification Producer` and
+retain the enforced admission job, preview and Apply block before installing
+`.github/workflows/copilot_bugbot_verification_producer.yml`. Review and update
+the observer through the protected source workflow route, then repeat preview.
+Malformed YAML and producer names in comments cannot pass. A sole
+`workflow_run.branches: ['**']` filter remains compatible; narrowing or excluding
+filters block when the producer wakeup cannot be established. This guard reviews
+the installation proposal; source implementation, preview, default-branch
+installation, and pilot qualification remain separate states. Keep
+`BUGBOT_VERIFICATION_MODE=disabled` until the later authority and quality gates
+are explicitly completed.
+
 If the Environment, key, policy, generation, GitHub source identity, or
 effective models do not match, admission fails before approval. The Job Summary
 must report a bounded cause and next action without echoing policy content,

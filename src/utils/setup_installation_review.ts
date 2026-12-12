@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadAll } from 'js-yaml';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { SetupConfiguration } from '../domain/setup';
 import type { SetupInstallationReview } from '../domain/setup_runner';
 import { isSetupWorkflowEnabled } from '../domain/setup_workflow_catalog';
@@ -21,6 +22,42 @@ export const SETUP_RUNNER_SNAPSHOT = '.copilot/runner-profile.json';
 const object = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : undefined;
 const read = (path: string): string | undefined => existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+const VERIFICATION_PRODUCER_FILE = 'copilot_bugbot_verification_producer.yml';
+const APPROVAL_OBSERVER_FILE = 'copilot_pull_request_approval.yml';
+const VERIFICATION_PRODUCER_NAME = 'Copilot - Bugbot Verification Producer';
+const admissionSteps = (value: unknown): unknown => Array.isArray(value) ? value.map(step => {
+  const entry = object(step); const inputs = object(entry?.with);
+  return entry && inputs ? { ...entry, with: Object.fromEntries(Object.entries(inputs).filter(([key]) => key !== 'ai-ignore-files')) } : step;
+}) : value;
+const comparableAdmission = (job: Record<string, unknown>): Record<string, unknown> => ({ ...job, steps: admissionSteps(job.steps) });
+
+/** A preserved source observer must retain the trusted producer admission contract. */
+function sourceObserverAdmitsProducer(content: string, trustedSource?: string, distributedTemplate?: string): boolean {
+  if (!trustedSource || !distributedTemplate) return false;
+  try {
+    const documents = loadAll(content);
+    const trustedDocuments = loadAll(trustedSource);
+    const distributedDocuments = loadAll(distributedTemplate);
+    if (documents.length !== 1 || trustedDocuments.length !== 1 || distributedDocuments.length !== 1) return false;
+    const workflow = object(documents[0]);
+    const trusted = object(trustedDocuments[0]);
+    const distributed = object(distributedDocuments[0]);
+    const trigger = object(object(workflow?.on)?.workflow_run);
+    const trustedTrigger = object(object(trusted?.on)?.workflow_run);
+    const admission = object(object(workflow?.jobs)?.['observe-approval-enforced']);
+    const trustedAdmission = object(object(trusted?.jobs)?.['observe-approval-enforced']);
+    const distributedAdmission = object(object(distributed?.jobs)?.['observe-approval-enforced']);
+    return !!trigger && !!trustedTrigger && Array.isArray(trigger.workflows)
+      && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
+      && trigger.workflows.every(name => typeof name === 'string')
+      && Object.keys(trigger).every(key => key === 'workflows' || key === 'types' || key === 'branches')
+      && (trigger.branches === undefined || isDeepStrictEqual(trigger.branches, ['**']))
+      && isDeepStrictEqual(trigger.types, trustedTrigger.types)
+      && !!admission && !!trustedAdmission && !!distributedAdmission
+      && (isDeepStrictEqual(comparableAdmission(admission), comparableAdmission(trustedAdmission))
+        || isDeepStrictEqual(comparableAdmission(admission), comparableAdmission(distributedAdmission)));
+  } catch { return false; }
+}
 export function renderSetupRunnerSnapshot(configuration: SetupConfiguration): string | undefined {
   if (!configuration.runners || configuration.runners.mode === 'retain') return undefined;
   const errors = validateSetupRunners(configuration.runners);
@@ -90,6 +127,14 @@ export function inspectSetupInstallation(root: string, configuration: SetupConfi
   if ([...existing.values()].reduce((sum, value) => sum + Buffer.byteLength(value), 0) > 2_000_000) throw new Error('Workflow review exceeds its byte budget.');
   const source = [...existing.values()].some(hasRootLocalSetupAction);
   const features = effectiveIssueWorkflowFeatures(configuration);
+  const approvalObserver = existing.get(APPROVAL_OBSERVER_FILE);
+  if (source && approvalObserver !== undefined && sourceFiles.includes(VERIFICATION_PRODUCER_FILE)
+    && isSetupWorkflowEnabled(VERIFICATION_PRODUCER_FILE, features)
+    && !sourceObserverAdmitsProducer(approvalObserver, read(join(setup, 'source-workflows', APPROVAL_OBSERVER_FILE)),
+      read(join(setup, 'workflows', APPROVAL_OBSERVER_FILE)))) {
+    blockers.push(`.github/workflows/${APPROVAL_OBSERVER_FILE} cannot admit .github/workflows/${VERIFICATION_PRODUCER_FILE}. Review and update the source-owned observer through the protected source workflow route before applying setup.`);
+    return { assets, jobs, changes, blockers, verificationSetup };
+  }
   for (const file of sourceFiles) {
     const path = `.github/workflows/${file}`; const before = existing.get(file);
     const enabled = isSetupWorkflowEnabled(file, features);

@@ -182,6 +182,19 @@ describe('isolated setup rendering and private durable receipts', () => {
     const result = await renderer.render(configuration, [{ path: '.github/workflows/copilot_pull_request_approval.yml', content }]);
     expect(result.some(file => file.path === '.github/workflows/copilot_pull_request_approval.yml')).toBe(false);
   });
+  it('blocks a stale source observer in batch review and render before proposing the producer', async () => {
+    const renderer = new SetupBatchWorkspaceAdapter(); const configuration = createDefaultSetupConfiguration();
+    const path = '.github/workflows/copilot_pull_request_approval.yml';
+    const content = readFileSync(join(__dirname, '../../../setup/source-workflows/copilot_pull_request_approval.yml'), 'utf8')
+      .replace("'CI Check', 'Copilot - Bugbot Verification Producer'", "'CI Check'");
+    const existing = [{ path, content }]; const before = JSON.stringify(existing);
+    const review = await renderer.review(configuration, existing);
+    expect(review.blockers[0]).toContain(path);
+    expect(review.blockers[0]).toContain('.github/workflows/copilot_bugbot_verification_producer.yml');
+    expect(review.changes.some(change => change.path === '.github/workflows/copilot_bugbot_verification_producer.yml')).toBe(false);
+    await expect(renderer.render(configuration, existing)).rejects.toThrow('protected source workflow route');
+    expect(JSON.stringify(existing)).toBe(before);
+  });
   it('keeps an exact source approval observer even if the workflow comparator proposes replacing it', async () => {
     const configuration = createDefaultSetupConfiguration();
     configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'recommend' };
