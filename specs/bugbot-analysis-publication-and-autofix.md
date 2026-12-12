@@ -6464,14 +6464,15 @@ The PR check and Job Summary continue to show a technical failure if source setu
 | --- | ---: | --- |
 | Infrastructure budget boundary | 1 | Bare scratch initialization admits a contended start within 20 seconds while source reads retain 4 seconds. |
 | Failure and security | 1 | Other init calls keep the short bound; a real timeout fails closed with no retry. |
-| Domain, application, workflow, presentation, migration | 0 | Existing contracts do not change; the installed-adapter integration suite remains a required regression gate. |
-| **Total** | **2** | Deterministic subprocess fakes; no sleeps, live provider or private case. |
+| Installed-adapter integration | 1 | A real delayed `git init --bare` takes more than four seconds, then the pinned source produces a cited verdict. |
+| Domain, application, workflow, presentation, migration | 0 | Existing contracts do not change. |
+| **Total** | **3** | Two deterministic subprocess controls and one bounded local Git delay; no live provider or private case. |
 
-The existing repository coverage thresholds and changed-module expectations remain in force. The new tests validate subprocess options and error behavior; the existing installed-adapter suite verifies the complete source-bound path with real temporary Git objects. Acceptance requires both new cases and that suite to pass, plus typecheck, lint, build, specification/documentation validators, the full hook and final-head CI. Repeated CI timeouts remain visible; a retry is evidence, not a rewrite. Review the public PR and status wording before merge. The new documentation section must explain the failure, same-head recovery and why it cannot count as a verdict.
+The existing repository coverage thresholds and changed-module expectations remain in force. The budget tests validate subprocess options and error behavior. The new installed-adapter control runs a local Git command delayed by five seconds with the production timeout option, then verifies a cited verdict from real pinned objects. Acceptance requires all three new cases and the existing installed-adapter suite to pass, plus typecheck, lint, build, specification/documentation validators, the full hook and final-head CI. Repeated CI timeouts remain visible; a retry is evidence, not a rewrite. Review the public PR and status wording before merge. The new documentation section must explain the failure, same-head recovery and why it cannot count as a verdict.
 
 | Requirement | Owner | Evidence | Documentation |
 | --- | --- | --- | --- |
-| Wider bound only for owned bare init | Git adapter | `shadow_git_budget.test.ts` and installed-adapter suite | `docs/bugbot/failure-scenarios.mdx` |
+| Wider bound only for owned bare init | Git adapter | `shadow_git_budget.test.ts` and delayed `shadow_verification_adapter.test.ts` control | `docs/bugbot/failure-scenarios.mdx` |
 | Short source reads and fail-closed timeout | Git adapter and installed adapter | `shadow_git_budget.test.ts`, existing source-bound tests, final CI | `docs/bugbot/failure-scenarios.mdx` |
 | No authority, configuration or evidence rewrite | Existing application and rollout policy | unchanged contract validators and public run history | this retained SDD |
 
