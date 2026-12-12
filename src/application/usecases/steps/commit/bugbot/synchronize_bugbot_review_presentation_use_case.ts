@@ -262,19 +262,45 @@ function statusFailure(error?: unknown): {
 
 function toPresentationFailure(diagnostic: BugbotPresentationDiagnostic): PresentationFailure {
   const message = bugbotDiagnosticOperatorMessage(diagnostic);
-  return {
-    diagnostic,
-    error: diagnostic.code === 'finding-mutation-failed'
-      ? new ApplicationError(diagnostic.mutation.errorCode, message)
-      : diagnostic.code === 'review-updates-pending'
-      ? new ApplicationError('workflow.presentation-pending', message, {
-          recovery: {
-            id: 'bugbot-review-blocks-pending',
-            variables: { pendingCount: diagnostic.count },
-          },
-        })
-      : new Error(message),
-  };
+  let error: ApplicationError;
+  switch (diagnostic.code) {
+    case 'finding-mutation-failed':
+      error = new ApplicationError(diagnostic.mutation.errorCode, message);
+      break;
+    case 'review-updates-pending':
+      error = new ApplicationError('workflow.presentation-pending', message, {
+        recovery: {
+          id: 'bugbot-review-blocks-pending',
+          variables: { pendingCount: diagnostic.count },
+        },
+      });
+      break;
+    case 'review-update-failed':
+      error = new ApplicationError('workflow.review-presentation-failed', message);
+      break;
+    case 'status-card-writer-queued':
+      error = new ApplicationError('workflow.status-card-writer-queued', message);
+      break;
+    case 'status-card-update-failed':
+      error = new ApplicationError('workflow.status-card-publication-failed', message);
+      break;
+    case 'identity-unavailable':
+    case 'snapshot-pull-request-comments-failed':
+    case 'snapshot-review-threads-failed':
+    case 'snapshot-reviews-failed':
+    case 'snapshot-conversation-failed':
+    case 'snapshot-linked-issue-comments-failed':
+    case 'snapshot-navigation-failed':
+    case 'marker-malformed':
+    case 'provider-omitted-findings':
+    case 'published-finding-unobservable':
+      error = new ApplicationError('validation.evidence-unavailable', message);
+      break;
+    case 'operation-failed':
+      error = new ApplicationError('workflow.failed', message);
+      break;
+  }
+  return { diagnostic, error };
 }
 
 function report(

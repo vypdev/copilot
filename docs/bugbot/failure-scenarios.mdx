@@ -320,13 +320,25 @@ POST. A native rerun creates a new producer attempt and retains the existing
 source/head/policy fences. This is not a durable exactly-once guarantee across
 arbitrary process restarts.
 
-If the Review Check reports `provider.unavailable` after the analysis partition
-completed, inspect the linked `Publish Bugbot status card` workflow before
-assuming a model failure. A writer run that says “No current Bugbot status card
-publication was authorized” may have started after its producer gave up waiting.
-Preserve both failed runs, confirm the writer installed on trusted default, and
-run `/copilot recheck` on the same PR head after the publisher is repaired. A
-failed publication does not certify a clean review or approve the PR.
+The Review Check now carries the presentation failure category through to its
+public error code. `workflow.status-card-writer-queued` means an exact trusted
+terminal writer remained queued past the acknowledgment window. Use
+`workflow.status-card-publication-failed` for other status-card failures and
+`workflow.review-presentation-failed` for a failed historical review-summary
+write. Evidence or navigation that cannot be verified uses
+`validation.evidence-unavailable`. A finding-comment mutation retains its
+specific provider error and a sanitized publication-stage explanation. These
+codes do not expose model responses, private findings, or credentials.
+
+Older Review runs can still report `provider.unavailable` after the analysis
+partition completed because their application mapped presentation failures to
+that generic code. Inspect the linked `Publish Bugbot status card` workflow
+before assuming a model failure. A writer run that says “No current Bugbot
+status card publication was authorized” may have started after its producer
+gave up waiting. Preserve both failed runs, confirm the writer installed on
+trusted default, and run `/copilot recheck` on the same PR head after the
+publisher is repaired. A failed publication does not certify a clean review
+or approve the PR.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The bounded lookup applies to this short publication acknowledgment;

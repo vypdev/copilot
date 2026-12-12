@@ -3149,11 +3149,26 @@ The diagnostic changes the operator's next action, not the publication or
 approval decision. A later successful writer cannot retroactively turn the
 failed source attempt into a valid Review receipt.
 
+The native Review Check MUST preserve a semantic error code from the
+presentation layer. A queued terminal writer uses
+`workflow.status-card-writer-queued`; another failed status-card publication
+uses `workflow.status-card-publication-failed`; and a failed historical
+review-summary update uses `workflow.review-presentation-failed`. Missing
+verified presentation evidence uses `validation.evidence-unavailable`, while
+a finding mutation retains its own sanitized provider code. No completed
+analysis is described as a failed model invocation merely because a later
+presentation write failed. The existing Check remains failed and the last
+verified card remains authoritative in every case. The published error
+contains the operation and next action without private finding content or
+provider response text.
+
 Test budget: **six new deterministic controls**: four dispatcher controls covering queued
 progress with independent terminal success, no later POST even after writer
 completion or unavailable lookup, lost dispatch response, and concurrent
 progress wakes; one adapter control for an exact terminal run still queued at
-the bound; and one application control for the localized fail-closed diagnostic. Retain the
+the bound; and one application control for the localized fail-closed diagnostic. Add
+**four semantic contract assertions** for queued writer, other card failure,
+review-summary failure, and sanitized end-to-end finding failure. Retain the
 existing 27 dispatch controls and publication integration checks. Acceptance
 requires one progress POST per attempt regardless of writer state, no
 duplicate POST after an uncertain acceptance, and exact

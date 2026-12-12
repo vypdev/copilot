@@ -56191,6 +56191,21 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.review-presentation-failed': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero no pudo actualizar un resumen histórico de revisión.',
+        action: 'Inspecciona la actualización fallida y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.status-card-publication-failed': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero no publicó la tarjeta verificada de estado de la PR.',
+        action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.status-card-writer-queued': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero el publicador confiable de la tarjeta siguió en cola más allá del plazo de acuse.',
+        action: 'Inspecciona la capacidad de los runners propios y reintenta el mismo SHA de la PR cuando el publicador pueda ejecutarse.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     timeout: Object.freeze({
         impact: 'La operación superó su tiempo de ejecución limitado.',
         action: 'Verifica el estado actual antes de reintentarlo.',
@@ -94902,19 +94917,45 @@ function statusFailure(error) {
 }
 function toPresentationFailure(diagnostic) {
     const message = (0, bugbot_message_catalog_1.bugbotDiagnosticOperatorMessage)(diagnostic);
-    return {
-        diagnostic,
-        error: diagnostic.code === 'finding-mutation-failed'
-            ? new application_error_1.ApplicationError(diagnostic.mutation.errorCode, message)
-            : diagnostic.code === 'review-updates-pending'
-                ? new application_error_1.ApplicationError('workflow.presentation-pending', message, {
-                    recovery: {
-                        id: 'bugbot-review-blocks-pending',
-                        variables: { pendingCount: diagnostic.count },
-                    },
-                })
-                : new Error(message),
-    };
+    let error;
+    switch (diagnostic.code) {
+        case 'finding-mutation-failed':
+            error = new application_error_1.ApplicationError(diagnostic.mutation.errorCode, message);
+            break;
+        case 'review-updates-pending':
+            error = new application_error_1.ApplicationError('workflow.presentation-pending', message, {
+                recovery: {
+                    id: 'bugbot-review-blocks-pending',
+                    variables: { pendingCount: diagnostic.count },
+                },
+            });
+            break;
+        case 'review-update-failed':
+            error = new application_error_1.ApplicationError('workflow.review-presentation-failed', message);
+            break;
+        case 'status-card-writer-queued':
+            error = new application_error_1.ApplicationError('workflow.status-card-writer-queued', message);
+            break;
+        case 'status-card-update-failed':
+            error = new application_error_1.ApplicationError('workflow.status-card-publication-failed', message);
+            break;
+        case 'identity-unavailable':
+        case 'snapshot-pull-request-comments-failed':
+        case 'snapshot-review-threads-failed':
+        case 'snapshot-reviews-failed':
+        case 'snapshot-conversation-failed':
+        case 'snapshot-linked-issue-comments-failed':
+        case 'snapshot-navigation-failed':
+        case 'marker-malformed':
+        case 'provider-omitted-findings':
+        case 'published-finding-unobservable':
+            error = new application_error_1.ApplicationError('validation.evidence-unavailable', message);
+            break;
+        case 'operation-failed':
+            error = new application_error_1.ApplicationError('workflow.failed', message);
+            break;
+    }
+    return { diagnostic, error };
 }
 function report(projection, reviewUpdates, pendingReviewUpdates, statusCardOperation, errors) {
     return {
@@ -106683,6 +106724,24 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the review, but historical review summaries are not fully synchronized.',
         action: 'Run a Bugbot recheck to continue the bounded presentation repair.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.review-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but a historical review summary could not be updated.',
+        action: 'Inspect the failed review update and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-publication-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
+        action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-writer-queued': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but its trusted status-card writer remained queued past the acknowledgment window.',
+        action: 'Inspect self-hosted runner capacity and retry the same PR head when the writer can run.',
         retainedState: PRESERVED_STATE,
     },
     timeout: {

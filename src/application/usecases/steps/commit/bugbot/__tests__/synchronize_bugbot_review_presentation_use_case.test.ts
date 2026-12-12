@@ -3,6 +3,7 @@ import type {
   BugbotReconciliationSnapshot,
   BugbotReconciliationTarget,
 } from '../../../../../contracts/bugbot_reconciliation';
+import { ApplicationError } from '../../../../../errors/application_error';
 import { buildMarker } from '../../../../../policies/bugbot_finding_marker_policy';
 import { BugbotStatusCardPublicationError } from '../../../../../ports/bugbot_status_card_publication_error';
 import { synchronizeBugbotReviewPresentation } from '../synchronize_bugbot_review_presentation_use_case';
@@ -124,6 +125,7 @@ describe('synchronizeBugbotReviewPresentation', () => {
       ports: { ...test.ports, statusCard: { publish } },
     });
     expect(result.statusCardOperation).toBe('failed');
+    expect(result.errors.map(error => (error as ApplicationError).code)).toEqual(['workflow.status-card-publication-failed']);
     expect(result.errors.map(error => error.message)).toEqual(['Unable to create or update the canonical Bugbot PR status card.']);
     expect(test.addComment).not.toHaveBeenCalled();
     expect(test.updateComment).not.toHaveBeenCalled();
@@ -137,6 +139,7 @@ describe('synchronizeBugbotReviewPresentation', () => {
       ports: { ...test.ports, statusCard: { publish } },
     });
     expect(result.statusCardOperation).toBe('failed');
+    expect(result.errors.map(error => (error as ApplicationError).code)).toEqual(['workflow.status-card-writer-queued']);
     expect(result.errors.map(error => error.message)).toEqual([
       'The trusted Bugbot status card writer is still queued. The review remains incomplete; inspect the writer run and retry this PR head after runner capacity returns.',
     ]);
@@ -241,6 +244,7 @@ describe('synchronizeBugbotReviewPresentation', () => {
 
     expect(result.reviewUpdates).toBe(0);
     expect(result.projection.outcome).toBe('partial');
+    expect((result.errors[0] as ApplicationError).code).toBe('workflow.review-presentation-failed');
     expect(result.errors[0]?.message).toBe('Unable to update Bugbot review 77.');
     expect(test.addComment).toHaveBeenCalledWith(
       10,

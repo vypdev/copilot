@@ -1721,7 +1721,10 @@ describe("DetectPotentialProblemsUseCase", () => {
     expect(results).toHaveLength(1);
     expect(results[0].success).toBe(false);
     const errors = results[0].errors.map((error) => error.message).join("\n");
-    expect(errors).toContain("Bugbot finding presentation failed.");
+    expect(results[0].errors.map((error) => error.code)).toEqual([
+      "provider.unavailable", "validation.evidence-unavailable",
+    ]);
+    expect(errors).toContain("Finding mutation failed: stage=publication");
     expect(errors).not.toContain("provider rejected");
     expect(errors).not.toContain("secret-token");
   });
