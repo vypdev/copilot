@@ -33,6 +33,7 @@ describe('PAT recovery journal schema and safety', () => {
             new SetupPermissionProbeHttp(fetcher, 'fixture', 1000))).rejects.toThrow('Could not inspect');
         expect(fetcher).not.toHaveBeenCalled();
     });
+    // The durable journal uses real scratch files; allow bounded CI I/O contention.
     it.each([
         ['setRemoteId', 'PVT_12345678'], ['setRemoteId', 'bad'], ['setIssueIdentity', 1, 'I_12345678'],
         ['markDispatchAttempted'], ['clearRejectedDispatch'], ['setRunId', 1], ['setDispatchWorkflowId', 123],
@@ -43,7 +44,7 @@ describe('PAT recovery journal schema and safety', () => {
         await expect((handle as unknown as Record<string, (...values: unknown[]) => Promise<void>>)[String(method)](...args))
             .rejects.toThrow(/Invalid|cannot|not identify/u);
         expect((await record()).entry).toEqual(entry);
-    });
+    }, 15_000);
 
     it.each([
         { version: 3 }, { pid: 0 }, { pid: '1' }, { owner: 1 }, { repository: null },

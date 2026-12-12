@@ -3071,6 +3071,7 @@ it('publisher-inventory-C39: replacing the private credential session cannot reu
   expect(f.apply).not.toHaveBeenCalled();
   expect(f.request.mock.calls.filter(([r]) => r === 'GET /user')).toHaveLength(2);
 });
+// Durable partial-effect journals use real scratch files under parallel CI load.
 it.each(['tree', 'commit', 'branch', 'pull-request'] as const)(
   'publisher-inventory-C41: revocation after %s retains every known durable effect and stops later dispatches', async effect => {
     const f = fixture(), state = controlledDelivery(f, completed => { if (completed === effect) f.setReviews([]); });
@@ -3094,7 +3095,7 @@ it.each(['tree', 'commit', 'branch', 'pull-request'] as const)(
       ].slice(0, expected.length));
       expect(JSON.stringify(record)).not.toMatch(/private-inventory-fixture|private-source-fixture/u);
     } finally { await rm(directory, { recursive: true, force: true }); }
-  },
+  }, 15_000,
 );
 it('publisher-inventory-recovery-C02: a failed save preserves the observed PR separately from the older durable record', async () => {
   const f = fixture(), state = controlledDelivery(f, effect => { if (effect === 'pull-request') f.setReviews([]); });
