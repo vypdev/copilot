@@ -252,6 +252,18 @@ it('reports a queued writer precisely without acknowledging or repeating its acc
     expect(mockRead.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
 });
 
+it('does not report a stale queued status after the exact writer disappears', async () => {
+    jest.useFakeTimers();
+    mockRead.rest.actions.getWorkflowRun.mockResolvedValueOnce({ data: {
+        ...acceptedRun(), status: 'queued', conclusion: null, head_sha: applied.head_sha,
+    } }).mockRejectedValue({ status: 404 });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const result = expect(dispatcher!.terminal.publish(request)).rejects.toThrow('did not acknowledge publication');
+    await jest.runAllTimersAsync(); await result;
+    expect(mockRead.rest.actions.getWorkflowRun.mock.calls.length).toBeGreaterThan(1);
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+});
+
 it('recovers the one matching operation on a later complete page', async () => {
     acceptedWithoutId();
     const other = Array.from({ length: 100 }, (_, index) => acceptedRun(100 + index, { display_title: 'unrelated' }));

@@ -64,6 +64,7 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
                     throw unresolved();
                 });
                 if (!observed) {
+                    writerQueued = false;
                     await new Promise(resolve => setTimeout(resolve, 4_000));
                     continue;
                 }

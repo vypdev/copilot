@@ -166203,6 +166203,7 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                     throw unresolved();
                 });
                 if (!observed) {
+                    writerQueued = false;
                     await new Promise(resolve => setTimeout(resolve, 4000));
                     continue;
                 }
