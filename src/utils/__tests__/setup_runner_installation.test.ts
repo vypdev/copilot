@@ -88,6 +88,8 @@ describe('installation parity and reviewed migration', () => {
     const bypassed = sourceObserver().replace(/^ {4}if: \$\{\{ github\.event_name == 'workflow_run'.*$/mu, '    if: ${{ true }}');
     expect(bypassed).not.toBe(sourceObserver());
     blockedSourceObserver(bypassed);
+    const dependent = sourceObserver().replace('  observe-approval-enforced:\n', '  observe-approval-enforced:\n    needs: observe-approval\n');
+    blockedSourceObserver(dependent);
   });
   test('SOG-C03 current source observer is preserved while missing producer is proposed', () => {
     const current = readFileSync(join(packageRoot, observerPath), 'utf8'); write(observerPath, current);
@@ -128,6 +130,8 @@ describe('installation parity and reviewed migration', () => {
       + '\n# Copilot - Bugbot Verification Producer is only a comment.\n';
     const decoyReview = blockedSourceObserver(decoy);
     expect(JSON.stringify(decoyReview)).not.toContain('only a comment');
+    const filtered = sourceObserver().replace('    types: [completed]\n', '    types: [completed]\n    branches: [feature]\n');
+    blockedSourceObserver(filtered);
   });
   test('reviews and applies the same retained runner for compact reusable comment jobs', () => {
     const legacy = single('[self-hosted, reviewed, Linux]').replace('run: echo fixture', 'uses: vypdev/copilot@v3');

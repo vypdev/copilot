@@ -145453,6 +145453,7 @@ const admissionSteps = (value) => Array.isArray(value) ? value.map(step => {
     const inputs = object(entry?.with);
     return entry && inputs ? { ...entry, with: Object.fromEntries(Object.entries(inputs).filter(([key]) => key !== 'ai-ignore-files')) } : step;
 }) : value;
+const comparableAdmission = (job) => ({ ...job, steps: admissionSteps(job.steps) });
 /** A preserved source observer must retain the trusted producer admission contract. */
 function sourceObserverAdmitsProducer(content, trustedSource, distributedTemplate) {
     if (!trustedSource || !distributedTemplate)
@@ -145467,15 +145468,18 @@ function sourceObserverAdmitsProducer(content, trustedSource, distributedTemplat
         const trusted = object(trustedDocuments[0]);
         const distributed = object(distributedDocuments[0]);
         const trigger = object(object(workflow?.on)?.workflow_run);
+        const trustedTrigger = object(object(trusted?.on)?.workflow_run);
         const admission = object(object(workflow?.jobs)?.['observe-approval-enforced']);
         const trustedAdmission = object(object(trusted?.jobs)?.['observe-approval-enforced']);
         const distributedAdmission = object(object(distributed?.jobs)?.['observe-approval-enforced']);
-        return Array.isArray(trigger?.workflows) && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
-            && Array.isArray(trigger.types) && trigger.types.includes('completed')
+        return !!trigger && !!trustedTrigger && Array.isArray(trigger.workflows)
+            && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
+            && trigger.workflows.every(name => typeof name === 'string')
+            && Object.keys(trigger).every(key => key === 'workflows' || key === 'types')
+            && (0, node_util_1.isDeepStrictEqual)(trigger.types, trustedTrigger.types)
             && !!admission && !!trustedAdmission && !!distributedAdmission
-            && ['if', 'environment', 'permissions'].every(key => (0, node_util_1.isDeepStrictEqual)(admission[key], trustedAdmission[key]))
-            && ((0, node_util_1.isDeepStrictEqual)(admissionSteps(admission.steps), admissionSteps(trustedAdmission.steps))
-                || (0, node_util_1.isDeepStrictEqual)(admissionSteps(admission.steps), admissionSteps(distributedAdmission.steps)));
+            && ((0, node_util_1.isDeepStrictEqual)(comparableAdmission(admission), comparableAdmission(trustedAdmission))
+                || (0, node_util_1.isDeepStrictEqual)(comparableAdmission(admission), comparableAdmission(distributedAdmission)));
     }
     catch {
         return false;

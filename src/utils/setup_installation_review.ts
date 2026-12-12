@@ -29,6 +29,7 @@ const admissionSteps = (value: unknown): unknown => Array.isArray(value) ? value
   const entry = object(step); const inputs = object(entry?.with);
   return entry && inputs ? { ...entry, with: Object.fromEntries(Object.entries(inputs).filter(([key]) => key !== 'ai-ignore-files')) } : step;
 }) : value;
+const comparableAdmission = (job: Record<string, unknown>): Record<string, unknown> => ({ ...job, steps: admissionSteps(job.steps) });
 
 /** A preserved source observer must retain the trusted producer admission contract. */
 function sourceObserverAdmitsProducer(content: string, trustedSource?: string, distributedTemplate?: string): boolean {
@@ -42,15 +43,18 @@ function sourceObserverAdmitsProducer(content: string, trustedSource?: string, d
     const trusted = object(trustedDocuments[0]);
     const distributed = object(distributedDocuments[0]);
     const trigger = object(object(workflow?.on)?.workflow_run);
+    const trustedTrigger = object(object(trusted?.on)?.workflow_run);
     const admission = object(object(workflow?.jobs)?.['observe-approval-enforced']);
     const trustedAdmission = object(object(trusted?.jobs)?.['observe-approval-enforced']);
     const distributedAdmission = object(object(distributed?.jobs)?.['observe-approval-enforced']);
-    return Array.isArray(trigger?.workflows) && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
-      && Array.isArray(trigger.types) && trigger.types.includes('completed')
+    return !!trigger && !!trustedTrigger && Array.isArray(trigger.workflows)
+      && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
+      && trigger.workflows.every(name => typeof name === 'string')
+      && Object.keys(trigger).every(key => key === 'workflows' || key === 'types')
+      && isDeepStrictEqual(trigger.types, trustedTrigger.types)
       && !!admission && !!trustedAdmission && !!distributedAdmission
-      && ['if', 'environment', 'permissions'].every(key => isDeepStrictEqual(admission[key], trustedAdmission[key]))
-      && (isDeepStrictEqual(admissionSteps(admission.steps), admissionSteps(trustedAdmission.steps))
-        || isDeepStrictEqual(admissionSteps(admission.steps), admissionSteps(distributedAdmission.steps)));
+      && (isDeepStrictEqual(comparableAdmission(admission), comparableAdmission(trustedAdmission))
+        || isDeepStrictEqual(comparableAdmission(admission), comparableAdmission(distributedAdmission)));
   } catch { return false; }
 }
 export function renderSetupRunnerSnapshot(configuration: SetupConfiguration): string | undefined {
