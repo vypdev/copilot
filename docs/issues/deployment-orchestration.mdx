@@ -238,11 +238,14 @@ The hotfix origin SHA is the commit behind the selected production version tag,
 not the current development head. If one active release exists, the default
 `prefer-release` policy reconciles the hotfix into it so the release does not
 lose the production fix. An active release has an open release issue bound to an
-existing release branch; a completed operation or a closed historical release
-issue does not make a preserved `release/*` ref active. Without an active release
+existing release branch; a durably completed operation or a closed historical
+release issue does not make a preserved `release/*` ref active. Completion
+requires verified publication, its receipt, and completed reconciliation
+targets; a `completed` phase alone is insufficient. Without an active release
 the hotfix reconciles into development. More than one current release blocks an
 ambiguous decision instead of guessing. A missing bound ref, duplicate owner,
-an incomplete branch-ready signal for a stored binding, or invalid stored release
+an incomplete branch-ready signal for a stored binding, an operation without its
+release branch binding, or invalid stored release
 state blocks reconciliation while retaining the
 published tag and receipt. A temporary GitHub lookup failure is retryable.
 

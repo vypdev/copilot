@@ -1417,6 +1417,15 @@ explicit development policy. Fixtures preserve the actual selection and
 state-transition contracts without live writes or waits. The existing 72-case
 baseline and repository coverage gates remain in force.
 
+The current-issue adapter must reject a stored release operation when its
+release branch binding is absent, even before the `branched` label appears.
+A `completed` phase alone does not make an open release historical: use the
+shared durable completion policy, which also requires verified publication,
+its receipt, and completed reconciliation targets. Three additional adapter
+controls cover missing branch with an operation, unverified publication, and
+pending reconciliation under a completed phase. The original historical
+selection and failure observations remain unchanged.
+
 ### 18.0.1 Recorded reconciliation recovery regression (#520)
 
 The post-publication recovery change has a **minimum 28-case budget**: 21

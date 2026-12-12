@@ -50,6 +50,17 @@ describe('active release issue repository', () => {
     await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([]);
   });
 
+  it.each([
+    ['unverified publication', { ...completedOperation(), publicationVerified: false, publicationReceipt: undefined }],
+    ['pending reconciliation', { ...completedOperation(), reconciliationTargets: [{
+      targetBranch: 'develop', sourceBranch: 'master', sourceSha: productionSha, status: 'pending',
+    }] }],
+  ])('keeps a completed phase with %s active', async (_state, operation) => {
+    const value = harness([{ number: 70, labels: ['release', 'branched'] }],
+      { 70: description({ deploymentOrchestration: operation }) });
+    await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([{ issueNumber: 70, branch }]);
+  });
+
   it('blocks an incomplete stored release binding without a branch-ready projection', async () => {
     const value = harness([{ number: 70 }], { 70: description() });
     await expect(value.repository.listOpenReleaseIssues('release')).rejects.toThrow('Open release issue #70');
@@ -63,6 +74,12 @@ describe('active release issue repository', () => {
   it('skips an issue before its managed branch is ready', async () => {
     const value = harness([{ number: 70 }], { 70: description({ releaseBranch: undefined }) });
     await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([]);
+  });
+
+  it('rejects a stored deployment operation without its release branch binding', async () => {
+    const value = harness([{ number: 70 }],
+      { 70: description({ releaseBranch: undefined, deploymentOrchestration: completedOperation() }) });
+    await expect(value.repository.listOpenReleaseIssues('release')).rejects.toThrow('Open release issue #70');
   });
 
   it('blocks a branch-ready issue whose stored branch binding disappeared', async () => {

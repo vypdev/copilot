@@ -143082,6 +143082,7 @@ const application_error_1 = __nccwpck_require__(75999);
 const config_1 = __nccwpck_require__(90450);
 const configuration_markers_1 = __nccwpck_require__(79318);
 const issue_start_policy_1 = __nccwpck_require__(90332);
+const deployment_issue_completion_1 = __nccwpck_require__(50574);
 /** GitHub's open-issue state is the lifecycle authority; preserved refs are not. */
 class ActiveReleaseIssueRepository {
     constructor(issues, descriptions) {
@@ -143113,16 +143114,16 @@ class ActiveReleaseIssueRepository {
             }
             if (config.branchType !== 'release')
                 throw invalidReleaseIssue(issue.number);
+            const operation = config.deploymentOrchestration;
+            if (operation && (operation.kind !== 'release' || !config.releaseBranch
+                || operation.sourceBranch !== config.releaseBranch))
+                throw invalidReleaseIssue(issue.number);
             if (!config.releaseBranch) {
                 if (branchReady)
                     throw invalidReleaseIssue(issue.number);
                 continue; // Admission has not published a branch yet.
             }
-            const operation = config.deploymentOrchestration;
-            if (operation && (operation.kind !== 'release' || operation.sourceBranch !== config.releaseBranch)) {
-                throw invalidReleaseIssue(issue.number);
-            }
-            if (operation?.phase === 'completed')
+            if ((0, deployment_issue_completion_1.projectDeploymentIssueCompletion)(operation) === 'complete')
                 continue;
             // The label is a readiness projection, not branch ownership evidence. A
             // missing projection with a stored binding is ambiguous, so do not route

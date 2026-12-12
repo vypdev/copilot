@@ -6,6 +6,7 @@ import type { BoundIssueInactivityQueryPort } from '../../../application/ports/i
 import { Config, requireCurrentConfigurationPayload } from '../../model/config';
 import { readConfigurationBlock } from '../../../domain/configuration_markers';
 import { BRANCH_READY_LABEL } from '../../../domain/issue_start_policy';
+import { projectDeploymentIssueCompletion } from '../../../domain/deployment_issue_completion';
 
 /** GitHub's open-issue state is the lifecycle authority; preserved refs are not. */
 export class ActiveReleaseIssueRepository implements BoundActiveReleaseIssueQueryPort {
@@ -34,15 +35,14 @@ export class ActiveReleaseIssueRepository implements BoundActiveReleaseIssueQuer
         throw invalidReleaseIssue(issue.number);
       }
       if (config.branchType !== 'release') throw invalidReleaseIssue(issue.number);
+      const operation = config.deploymentOrchestration;
+      if (operation && (operation.kind !== 'release' || !config.releaseBranch
+        || operation.sourceBranch !== config.releaseBranch)) throw invalidReleaseIssue(issue.number);
       if (!config.releaseBranch) {
         if (branchReady) throw invalidReleaseIssue(issue.number);
         continue; // Admission has not published a branch yet.
       }
-      const operation = config.deploymentOrchestration;
-      if (operation && (operation.kind !== 'release' || operation.sourceBranch !== config.releaseBranch)) {
-        throw invalidReleaseIssue(issue.number);
-      }
-      if (operation?.phase === 'completed') continue;
+      if (projectDeploymentIssueCompletion(operation) === 'complete') continue;
       // The label is a readiness projection, not branch ownership evidence. A
       // missing projection with a stored binding is ambiguous, so do not route
       // a published hotfix to either target until the issue is reconciled.
