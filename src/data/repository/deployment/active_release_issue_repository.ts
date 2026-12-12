@@ -18,11 +18,12 @@ export class ActiveReleaseIssueRepository implements BoundActiveReleaseIssueQuer
     const issues = await this.issues.listOpenIssuesByLabel(releaseLabel);
     const current: ActiveReleaseIssue[] = [];
     for (const issue of issues) {
-      if (issue.isPullRequest || !issue.labels.includes(releaseLabel)) continue;
+      if (issue.isPullRequest || !hasLabel(issue.labels, releaseLabel)) continue;
+      const branchReady = hasLabel(issue.labels, BRANCH_READY_LABEL);
       const description = await this.descriptions.getDescription(issue.number);
       const block = readConfigurationBlock(description);
       if (block.kind === 'absent') {
-        if (issue.labels.includes(BRANCH_READY_LABEL)) throw invalidReleaseIssue(issue.number);
+        if (branchReady) throw invalidReleaseIssue(issue.number);
         continue; // An issue not yet admitted has no branch.
       }
       if (block.kind === 'invalid') throw invalidReleaseIssue(issue.number);
@@ -34,7 +35,7 @@ export class ActiveReleaseIssueRepository implements BoundActiveReleaseIssueQuer
       }
       if (config.branchType !== 'release') throw invalidReleaseIssue(issue.number);
       if (!config.releaseBranch) {
-        if (issue.labels.includes(BRANCH_READY_LABEL)) throw invalidReleaseIssue(issue.number);
+        if (branchReady) throw invalidReleaseIssue(issue.number);
         continue; // Admission has not published a branch yet.
       }
       const operation = config.deploymentOrchestration;
@@ -45,11 +46,16 @@ export class ActiveReleaseIssueRepository implements BoundActiveReleaseIssueQuer
       // The label is a readiness projection, not branch ownership evidence. A
       // missing projection with a stored binding is ambiguous, so do not route
       // a published hotfix to either target until the issue is reconciled.
-      if (!issue.labels.includes(BRANCH_READY_LABEL)) throw invalidReleaseIssue(issue.number);
+      if (!branchReady) throw invalidReleaseIssue(issue.number);
       current.push({ issueNumber: issue.number, branch: config.releaseBranch });
     }
     return current;
   }
+}
+
+function hasLabel(labels: readonly string[], expected: string): boolean {
+  const normalized = expected.trim().toLowerCase();
+  return labels.some(label => label.trim().toLowerCase() === normalized);
 }
 
 function invalidReleaseIssue(issueNumber: number): ApplicationError {

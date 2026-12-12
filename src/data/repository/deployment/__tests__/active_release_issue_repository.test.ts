@@ -55,13 +55,18 @@ describe('active release issue repository', () => {
     await expect(value.repository.listOpenReleaseIssues('release')).rejects.toThrow('Open release issue #70');
   });
 
+  it('recognizes the managed labels regardless of provider capitalization', async () => {
+    const value = harness([{ number: 70, labels: ['RELEASE', 'BRANCHED'] }], { 70: description() });
+    await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([{ issueNumber: 70, branch }]);
+  });
+
   it('skips an issue before its managed branch is ready', async () => {
     const value = harness([{ number: 70 }], { 70: description({ releaseBranch: undefined }) });
     await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([]);
   });
 
   it('blocks a branch-ready issue whose stored branch binding disappeared', async () => {
-    const value = harness([{ number: 70, labels: ['release', 'branched'] }],
+    const value = harness([{ number: 70, labels: ['release', 'BRANCHED'] }],
       { 70: description({ releaseBranch: undefined }) });
     await expect(value.repository.listOpenReleaseIssues('release')).rejects.toThrow('Open release issue #70');
   });

@@ -143092,12 +143092,13 @@ class ActiveReleaseIssueRepository {
         const issues = await this.issues.listOpenIssuesByLabel(releaseLabel);
         const current = [];
         for (const issue of issues) {
-            if (issue.isPullRequest || !issue.labels.includes(releaseLabel))
+            if (issue.isPullRequest || !hasLabel(issue.labels, releaseLabel))
                 continue;
+            const branchReady = hasLabel(issue.labels, issue_start_policy_1.BRANCH_READY_LABEL);
             const description = await this.descriptions.getDescription(issue.number);
             const block = (0, configuration_markers_1.readConfigurationBlock)(description);
             if (block.kind === 'absent') {
-                if (issue.labels.includes(issue_start_policy_1.BRANCH_READY_LABEL))
+                if (branchReady)
                     throw invalidReleaseIssue(issue.number);
                 continue; // An issue not yet admitted has no branch.
             }
@@ -143113,7 +143114,7 @@ class ActiveReleaseIssueRepository {
             if (config.branchType !== 'release')
                 throw invalidReleaseIssue(issue.number);
             if (!config.releaseBranch) {
-                if (issue.labels.includes(issue_start_policy_1.BRANCH_READY_LABEL))
+                if (branchReady)
                     throw invalidReleaseIssue(issue.number);
                 continue; // Admission has not published a branch yet.
             }
@@ -143126,7 +143127,7 @@ class ActiveReleaseIssueRepository {
             // The label is a readiness projection, not branch ownership evidence. A
             // missing projection with a stored binding is ambiguous, so do not route
             // a published hotfix to either target until the issue is reconciled.
-            if (!issue.labels.includes(issue_start_policy_1.BRANCH_READY_LABEL))
+            if (!branchReady)
                 throw invalidReleaseIssue(issue.number);
             current.push({ issueNumber: issue.number, branch: config.releaseBranch });
         }
@@ -143134,6 +143135,10 @@ class ActiveReleaseIssueRepository {
     }
 }
 exports.ActiveReleaseIssueRepository = ActiveReleaseIssueRepository;
+function hasLabel(labels, expected) {
+    const normalized = expected.trim().toLowerCase();
+    return labels.some(label => label.trim().toLowerCase() === normalized);
+}
 function invalidReleaseIssue(issueNumber) {
     return new application_error_1.ApplicationError('configuration.invalid', `Open release issue #${issueNumber} has an invalid, conflicting, or unready branch binding. Review its stored configuration and branch readiness before hotfix reconciliation.`);
 }
