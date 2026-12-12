@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { load } from 'js-yaml';
+import { dump, load } from 'js-yaml';
 import { createDefaultSetupConfiguration } from '../../application/policies/setup_configuration_defaults';
 import { selectSetupRunnerMode } from '../../application/policies/setup_runner_policy';
 import { renderSetupWorkflowUpgrade } from '../setup_workflow_upgrade';
@@ -61,6 +61,11 @@ describe('installation parity and reviewed migration', () => {
   const observerPath = '.github/workflows/copilot_pull_request_approval.yml';
   const producerPath = '.github/workflows/copilot_bugbot_verification_producer.yml';
   const sourceObserver = () => readFileSync(join(packageRoot, 'setup/source-workflows/copilot_pull_request_approval.yml'), 'utf8');
+  const sourceWithAdmission = (change: (job: Record<string, unknown>) => void) => {
+    const workflow = load(sourceObserver()) as { jobs: Record<string, Record<string, unknown>> };
+    change(workflow.jobs['observe-approval-enforced']);
+    return dump(workflow);
+  };
   const blockedSourceObserver = (content: string) => {
     write(observerPath, content);
     const config = createDefaultSetupConfiguration();
@@ -90,6 +95,8 @@ describe('installation parity and reviewed migration', () => {
     blockedSourceObserver(bypassed);
     const dependent = sourceObserver().replace('  observe-approval-enforced:\n', '  observe-approval-enforced:\n    needs: observe-approval\n');
     blockedSourceObserver(dependent);
+    blockedSourceObserver(sourceWithAdmission(job => { job.steps = null; }));
+    blockedSourceObserver(sourceWithAdmission(job => { job.steps = [{ run: 'echo missing admission' }]; }));
   });
   test('SOG-C03 current source observer is preserved while missing producer is proposed', () => {
     const current = readFileSync(join(packageRoot, observerPath), 'utf8'); write(observerPath, current);
@@ -132,6 +139,29 @@ describe('installation parity and reviewed migration', () => {
     expect(JSON.stringify(decoyReview)).not.toContain('only a comment');
     const filtered = sourceObserver().replace('    types: [completed]\n', '    types: [completed]\n    branches: [feature]\n');
     blockedSourceObserver(filtered);
+    blockedSourceObserver(`${sourceObserver()}\n---\nname: second document\n`);
+  });
+  test('incomplete or ambiguous trusted setup templates block the producer proposal', () => {
+    write(observerPath, sourceObserver());
+    const config = createDefaultSetupConfiguration();
+    const distributed = readFileSync(join(packageRoot, 'setup/workflows/copilot_pull_request_approval.yml'), 'utf8');
+    const producer = readFileSync(join(packageRoot, 'setup/workflows/copilot_bugbot_verification_producer.yml'), 'utf8');
+    for (const [name, trusted, consumer] of [
+      ['missing-source', undefined, distributed],
+      ['missing-consumer', sourceObserver(), undefined],
+      ['ambiguous-source', `${sourceObserver()}\n---\nname: second document\n`, distributed],
+      ['ambiguous-consumer', sourceObserver(), `${distributed}\n---\nname: second document\n`],
+    ] as const) {
+      const setup = join(root, name); mkdirSync(join(setup, 'workflows'), { recursive: true });
+      writeFileSync(join(setup, 'workflows', 'copilot_bugbot_verification_producer.yml'), producer);
+      if (consumer !== undefined) writeFileSync(join(setup, 'workflows', 'copilot_pull_request_approval.yml'), consumer);
+      if (trusted !== undefined) { mkdirSync(join(setup, 'source-workflows')); writeFileSync(join(setup, 'source-workflows', 'copilot_pull_request_approval.yml'), trusted); }
+      const review = inspectSetupInstallation(root, config, setup);
+      expect(review.blockers[0]).toContain(observerPath);
+      expect(review.blockers[0]).toContain(producerPath);
+      expect(review.changes.some(change => change.path === producerPath)).toBe(false);
+      expect(JSON.stringify(review)).not.toContain('second document');
+    }
   });
   test('reviews and applies the same retained runner for compact reusable comment jobs', () => {
     const legacy = single('[self-hosted, reviewed, Linux]').replace('run: echo fixture', 'uses: vypdev/copilot@v3');
