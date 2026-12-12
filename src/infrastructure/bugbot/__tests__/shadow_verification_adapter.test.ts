@@ -322,6 +322,36 @@ describe('pinned Bugbot verifier adapter', () => {
         });
         expect(transport).toHaveBeenCalledTimes(1);
     });
+
+    (process.platform === 'win32' ? it.skip : it)('returns a pinned verdict after scratch Git initialization takes over four seconds', async () => {
+        const nativeSpawnSync = jest.requireActual<typeof import('node:child_process')>('node:child_process').spawnSync;
+        let delayed = false;
+        jest.mocked(spawnSync).mockImplementation((command, args, options) => {
+            if (command === 'git' && !delayed && args?.includes('init') && args.includes('--bare')) {
+                delayed = true;
+                return nativeSpawnSync('sh', ['-c', 'sleep 5; exec git "$@"', 'sh', ...args], options);
+            }
+            return nativeSpawnSync(command, args, options);
+        });
+        const transport = jest.fn(async (turn: { prompt: string }) => {
+            const { observations } = JSON.parse(turn.prompt.split('\n').pop()!);
+            const [source] = observations[0].result.sources;
+            return { threadId: 'delayed-git', fact: { failure: null }, response: {
+                action: 'finish', requests: [], verdict: 'refuted', reason: 'The pinned setting is false.', missing: null,
+                dependencies: [], premises: [{ orderRequired: false, claim: 'The pinned setting is false.',
+                    citations: [{ receipt: source.receipt, first: 1, last: 1 }], order: [] }],
+            } };
+        });
+        try {
+            const adapter = createInstalledBugbotShadowVerifier(candidate.repository, repo, transport);
+            await expect(adapter.verify({ candidate, configuration })).resolves.toMatchObject({ status: 'verdict', verdict: 'refuted',
+                citations: [{ sha: candidate.headSha, path: 'setting.ts' }] });
+            expect(delayed).toBe(true);
+            expect(transport).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.mocked(spawnSync).mockImplementation(nativeSpawnSync);
+        }
+    }, 30_000);
 });
 
 

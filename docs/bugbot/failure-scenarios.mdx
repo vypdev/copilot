@@ -109,6 +109,18 @@ Issue #950 distinguishes a candidate evidence gap from an invalid review. The pr
 
 [Specification and pilot status](https://github.com/vypdev/copilot/issues/950)
 
+## The verifier cannot initialize its isolated Git source
+
+`shadow-source-unavailable` is a technical failure: the second model has not
+verified or refuted the finding, and an enforced review cannot treat it as clean.
+Check the run for a bounded Git startup failure on the same PR head. If the
+runner was contended and the owned bare scratch initialization timed out, retry
+the same head after the runner recovers. Scratch initialization has a bounded
+20-second allowance; source reads keep their shorter 4-second bound. Other Git
+failures and a repeated timeout still fail closed. Do not change the model,
+source pin or verification mode to turn this result into a verdict. See
+[the independent reliability issue](https://github.com/vypdev/copilot/issues/1041).
+
 ## A valid self-repository Action reference is reported as invalid
 
 Record the authored `uses` value, containing workflow/action revision, host and
