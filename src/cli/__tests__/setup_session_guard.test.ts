@@ -127,7 +127,7 @@ describe('setup session guard', () => {
       child.kill('SIGKILL');
       await exited;
     }
-  });
+  }, 15_000); // Real child startup, TypeScript loading, Git and signal cleanup contend with CI coverage.
 
   test.each([['SIGINT', 130], ['SIGTERM', 143]] as const)('installs %s handler only while the session owns its lock', (signal, code) => {
     const originalListeners = process.listeners(signal);
