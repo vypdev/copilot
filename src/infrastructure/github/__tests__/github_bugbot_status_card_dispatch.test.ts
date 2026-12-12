@@ -155,7 +155,20 @@ it('fails safely when an accepted dispatch has no matching run', async () => {
     mockRead.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
     await failAcknowledgment(dispatcher!);
-    expect(mockRead.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(6);
+    expect(mockRead.rest.actions.listWorkflowRuns.mock.calls.length).toBeGreaterThan(6);
+});
+
+it('waits for an accepted run to appear in the complete workflow inventory without redispatching', async () => {
+    jest.useFakeTimers(); acceptedWithoutId();
+    let inventoryReads = 0;
+    mockRead.rest.actions.listWorkflowRuns.mockImplementation(async () => ++inventoryReads <= 65
+        ? { data: { total_count: 0, workflow_runs: [] } }
+        : { data: { total_count: 1, workflow_runs: [acceptedRun()] } });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const result = expect(dispatcher!.terminal.publish(request)).resolves.toBe('published');
+    await jest.runAllTimersAsync(); await result;
+    expect(mockRead.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(66);
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
 });
 
 it('never adopts ambiguous accepted operations', async () => {
@@ -208,6 +221,19 @@ it('rejects a direct ID for a different handoff even when workflow and ref match
     mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...acceptedRun(), display_title: 'foreign', status: 'completed', conclusion: 'success' } });
     await expect(dispatcher!.terminal.publish(request)).rejects.toThrow('retry acknowledgment');
     expect(mockRead.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+});
+
+it('waits for a directly identified queued writer to expose its exact correlation title', async () => {
+    jest.useFakeTimers();
+    mockRead.rest.actions.getWorkflowRun.mockResolvedValueOnce({ data: { ...acceptedRun(), display_title: 'queued',
+        status: 'queued', conclusion: null, head_sha: applied.head_sha } }).mockResolvedValue({ data: {
+        ...acceptedRun(), status: 'completed', conclusion: 'success', head_sha: applied.head_sha,
+    } });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const result = expect(dispatcher!.terminal.publish(request)).resolves.toBe('published');
+    await jest.runAllTimersAsync(); await result;
+    expect(mockRead.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(2);
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
 });
 
 it('recovers the one matching operation on a later complete page', async () => {

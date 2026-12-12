@@ -272,6 +272,14 @@ default ref and producer attempt. A recent run on the same PR is insufficient.
 The matching source workflow must be installed on trusted default; preparing a
 PR or merging develop does not establish installation.
 
+After the writer is installed, a terminal dispatch may be accepted while its
+run is still absent from GitHub's listing or has a provisional queued title.
+Progress wakes wait up to 30 seconds for an exact inventory match. Terminal
+publication shares one seven-minute window across inventory visibility, queued
+run metadata and the exact writer job. It accepts no
+provisional title as a receipt. A queued job may still fail closed after those
+bounds; the last verified card remains intact.
+
 If acknowledgment remains unavailable, inspect the native writer run and retry
 acknowledgment. The previous verified card and Review check remain authoritative;
 no completed publication receipt or unqueued card fallback is issued. A retry in
@@ -279,6 +287,14 @@ the same producer adapter reads the accepted operation instead of repeating its
 POST. A native rerun creates a new producer attempt and retains the existing
 source/head/policy fences. This is not a durable exactly-once guarantee across
 arbitrary process restarts.
+
+If the Review Check reports `provider.unavailable` after the analysis partition
+completed, inspect the linked `Publish Bugbot status card` workflow before
+assuming a model failure. A writer run that says “No current Bugbot status card
+publication was authorized” may have started after its producer gave up waiting.
+Preserve both failed runs, confirm the writer installed on trusted default, and
+run `/copilot recheck` on the same PR head after the publisher is repaired. A
+failed publication does not certify a clean review or approve the PR.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The bounded lookup applies to this short publication acknowledgment;

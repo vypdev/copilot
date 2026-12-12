@@ -2792,8 +2792,9 @@ full operation title, repository, workflow ID/path, event, branch, first worker
 attempt and a creation time no earlier than the origin. Enumerate up to ten pages
 of 100 unique runs and require a consistent complete count before adopting one
 match. A truncated, repeated, inconsistent or ambiguous listing is unresolved.
-Six lookup passes with 500 ms between passes cover eventual visibility and
-transient reads; 401/403 or invalid identity fails closed. These fixed bounds
+Progress wakes use a 30-second lookup window; terminal publication shares one
+seven-minute deadline across inventory visibility, queued run identity and writer
+completion. Both poll inventory every 500 ms. A 401/403 or invalid identity fails closed. These fixed bounds
 apply only to short acknowledgment reads. They impose no verifier research
 cutoff, token budget, turn count or read quota.
 
@@ -2807,7 +2808,10 @@ ordinary worker source/attempt fences continue to apply.
 
 Even a directly returned ID MUST match the expected native title, repository,
 workflow path/ref/event and first worker attempt before its one successful
-publishing job/step can acknowledge completion. Failure leaves the last verified
+publishing job/step can acknowledge completion. A queued accepted run may expose
+a provisional title; the adapter waits within its existing seven-minute writer
+window for the exact correlation title and never treats that provisional value
+as publication. Failure leaves the last verified
 comment and existing Check/Job Summary authoritative, performs no unqueued card
 fallback and issues no completed publication receipt. Operator guidance is:
 “Publication acknowledgment unavailable. Inspect the native writer run and retry
@@ -2839,6 +2843,48 @@ pilot artifacts and all qualification gates unchanged. Primary API behavior is
 specified by [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
 [workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)
 and [native run names](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#run-name).
+
+### Hotfix #1043: queued terminal writer after default-branch installation
+
+- Status: implementation delta to the retained review-state contract.
+- Date: 2026-12-12. Owners: Copilot maintainers.
+- Scope: accepted terminal dispatch acknowledgment on the installed trusted writer; no change to model analysis, finding policy, authority or publication bytes.
+- Review gates: trust boundary, deterministic races, generated bundle, full CI, native same-head status recovery.
+- Open decisions blocking readiness: none.
+
+The public PR #1042 review completed analysis but returned `provider.unavailable` three times, while the terminal writer dispatch accepted during the PR run later started after that run had closed and rejected its own authority. Progress dispatches succeeded. The sender's publication phase lasted about four seconds although its terminal writer window is seven minutes. The exact unresolved subcase may be delayed run-list visibility or a provisional queued run title; both are tested and the same exact-operation fence remains required. Earlier failed runs remain failed and the most recent verified card, if any, remains the only verified review.
+
+```text
+PR review -> one terminal dispatch -> accepted run becomes visible -> exact worker writes card -> sender accepts exact completed job
+                  | delayed/queued          | foreign/ambiguous/stale                  | failure/timeout
+                  v                         v                                           v
+            wait within bounds         no adoption/no write                     Check remains failed
+```
+
+Text equivalent: the sender issues one dispatch, waits for the accepted run to appear, then waits for its exact correlated workflow/job/step before marking the review complete. A delayed or queued writer stays pending. Wrong identity, ambiguous inventory, stale comparison, denied permission, worker failure or expired bound leaves the Check failed and the previous verified card unchanged. The operator inspects the linked native writer and rechecks the same PR head after the fault is corrected. Cancellation or a newer head still stops publication under the existing guards; no automatic replay is introduced.
+
+The infrastructure acknowledgment adapter owns inventory polling, run metadata and the one-POST rule. The dispatcher owns the finite wait for the exact worker job. The pure status-card policy, application reconciliation use case, semantic ports, trusted default workflow and presentation stay unchanged. No producer callback, untrusted PR text, model output or workflow variable may assert that a provisional title is valid. The worker must still revalidate origin run/attempt, repository, branch, PR head/base, policy, canonical card and current native evidence immediately before its only write. The sender must still require the exact correlated title and successful `Publish canonical comment` step. Existing architecture/import and workflow contract validators remain applicable.
+
+No new configuration, secret, permission, persistent schema or migration exists. The 30-second progress lookup and shared seven-minute terminal publication window are fixed safety bounds, not project knobs or model-investigation limits. A native rerun is a new attempt; the adapter never repeats a POST for an accepted operation within one attempt. Rollback restores the previous sender and leaves the historical failures intact. Rollout requires publishing the reviewed hotfix on trusted `master`, then a native same-head recheck on an ordinary PR. A local fake-provider test or a hotfix PR by itself does not demonstrate installation.
+
+The existing PR card, Check and Job Summary are the UI. Representative states: pending — “Review in progress · Waiting for the trusted status writer; no action required”; blocked — “Review failed · Publication acknowledgment unavailable; inspect the native writer run and recheck this head”; complete — “Review complete · Current head verified”. The pending view retains the previous verified review, and a failure never displays a new verified result. These are semantic examples, not new strings or a new comment. Existing English/Spanish localization, text links, headings, narrow-screen readability, sanitization and one-card notification budget remain in force.
+
+| Area | New distinct cases | Acceptance |
+| --- | ---: | --- |
+| Adapter replay and eventual visibility | 1 | The run appears after more than 30 seconds of complete listings; one dispatch and one exact completed writer acknowledge it. |
+| Queued direct-ID metadata | 1 | A provisional queued title becomes the exact title before completion; no early receipt and one dispatch. |
+| Existing security, failure and integration matrix | 0 new | Wrong/ambiguous/incomplete runs, foreign completed title, permissions, replaced attempts, failed job step and status-card worker guards remain failing controls. |
+| **Total** | **2** | Fake clock and provider; no live service, private case or real wait. |
+
+Acceptance requires both new cases and the existing status-card dispatch/worker/policy matrix, typecheck, lint, build/bundle, documentation/specification validators, full hook and final-head CI. The native hotfix and subsequent #1042 recheck must show a completed trusted writer and current-head Review Check before #1042 can merge. Codecov must cover changed executable branches. Update `docs/bugbot/failure-scenarios.mdx` and the existing capability catalog evidence; regenerate `specs/CATALOG.md`. This delta does not qualify A→B, change #975, or erase the three failed #1042 attempts.
+
+| Requirement | Owner | Evidence | Operator documentation |
+| --- | --- | --- | --- |
+| One dispatch survives delayed inventory | acknowledgment adapter | `github_bugbot_status_card_dispatch.test.ts` delayed-listing control | `docs/bugbot/failure-scenarios.mdx` |
+| Provisional queued title is never a receipt | dispatcher and exact worker fence | queued-title and foreign-title controls plus writer workflow tests | same page |
+| Historical failures and trust are retained | existing review policy and native workflow | final-head CI, writer run, same-head recheck and unchanged prior runs | #1043 and #1042 |
+
+Implementation order: reproduce both races with fake clocks, change only acknowledgment and direct-ID polling, retain foreign/ambiguous rejection controls, update SDD/catalog/docs and generated bundle, run all gates, then use the official hotfix workflow and native same-head recovery. Done means exact reviewed bytes are installed on trusted default, the terminal writer acknowledges without a second POST, the status card is current for the rechecked head, and all prior failures remain inspectable.
 
 ## Proposed change: Pin current-head Bugbot findings on replacement lines with both diff sides
 

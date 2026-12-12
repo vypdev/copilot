@@ -32,10 +32,11 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
     if (installation === 'absent') return undefined;
     const pullRequests = new PullRequestLifecycleRepository(createPullRequestLifecycleClient());
     const acknowledge = createGithubBugbotStatusCardAcknowledgment({ read, write, scope, ref, runId, attempt, repositoryId });
-    const dispatch = async (request: Parameters<typeof encodeGithubBugbotStatusCardHandoff>[0], sequence?: number) => {
+    const dispatch = async (request: Parameters<typeof encodeGithubBugbotStatusCardHandoff>[0], sequence?: number,
+        publicationUntil?: number) => {
         const inputs = encodeGithubBugbotStatusCardHandoff(request);
         if (installation !== 'installed' || !inputs) throw unresolved();
-        return acknowledge(inputs, sequence);
+        return acknowledge(inputs, sequence, publicationUntil);
     };
     const terminal: BugbotStatusCardTerminalPort = {
         async publish(input) {
@@ -47,11 +48,12 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
                 || source.state !== 'open' || source.baseRepository.id !== repositoryId
                 || source.headRepositoryOwner !== binding.owner || source.headRepositoryName !== binding.repository
                 || source.headSha !== input.headSha) throw unresolved();
+            // Inventory visibility, queued run metadata and the writer share one deadline.
+            const until = Date.now() + 7 * 60_000;
             const effect = await dispatch({ kind: binding.event === 'pull_request' ? 'analysis-result' : 'state-refresh',
                 runId, attempt, source: { repositoryId, pullNumber: source.number, base, baseRef, head: source.headSha, policy: binding.policy },
-                verifiedBody: input.body });
+                verifiedBody: input.body }, undefined, until);
             // This deadline is only for acknowledging the short comment job.
-            const until = Date.now() + 7 * 60_000;
             while (Date.now() < until) {
                 const observed = await read.rest.actions.getWorkflowRun({ ...scope, run_id: effect.id }).catch((error: unknown) => {
                     if (statusCardGithubErrorStatus(error) === 404) return undefined;
@@ -62,8 +64,15 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
                     continue;
                 }
                 const { data } = observed;
-                if (data.id !== effect.id || data.display_title !== effect.title || data.run_attempt !== 1 || data.repository.id !== repositoryId || data.path !== bugbotStatusCardPath
+                if (data.id !== effect.id || data.run_attempt !== 1 || data.repository.id !== repositoryId || data.path !== bugbotStatusCardPath
                     || data.event !== 'workflow_dispatch' || data.head_branch !== ref) throw unresolved();
+                // GitHub may expose the accepted run before its dynamic title settles.
+                // The exact correlation title is still required before acknowledging any write.
+                if (data.display_title !== effect.title) {
+                    if (!['queued', 'waiting', 'pending', 'requested', 'in_progress'].includes(data.status ?? '')) throw unresolved();
+                    await new Promise(resolve => setTimeout(resolve, 4_000));
+                    continue;
+                }
                 if (data.status === 'completed') {
                     if (data.conclusion !== 'success') throw unresolved();
                     const { data: jobs } = await read.rest.actions.listJobsForWorkflowRun({ ...scope, run_id: effect.id, per_page: 20, filter: 'latest' });
