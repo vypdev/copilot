@@ -33,18 +33,21 @@ describe('PAT recovery journal schema and safety', () => {
             new SetupPermissionProbeHttp(fetcher, 'fixture', 1000))).rejects.toThrow('Could not inspect');
         expect(fetcher).not.toHaveBeenCalled();
     });
-    // The durable journal uses real scratch files; allow bounded CI I/O contention.
-    it.each([
-        ['setRemoteId', 'PVT_12345678'], ['setRemoteId', 'bad'], ['setIssueIdentity', 1, 'I_12345678'],
-        ['markDispatchAttempted'], ['clearRejectedDispatch'], ['setRunId', 1], ['setDispatchWorkflowId', 123],
-        ['markPullAttempted'], ['clearRejectedPull'], ['setReferenceSha', 'a'.repeat(40)], ['markSecretCollision'],
-    ])('rejects an update for the wrong resource family: %s', async (method, ...args) => {
+    // Exercise every invalid update against the same real scratch journal so CI load does not
+    // multiply directory creation and cleanup across otherwise identical contract checks.
+    it('rejects every wrong-resource update without changing the journal', async () => {
         const handle = await start();
         const { entry } = await record();
-        await expect((handle as unknown as Record<string, (...values: unknown[]) => Promise<void>>)[String(method)](...args))
-            .rejects.toThrow(/Invalid|cannot|not identify/u);
-        expect((await record()).entry).toEqual(entry);
-    }, 15_000);
+        for (const [method, ...args] of [
+            ['setRemoteId', 'PVT_12345678'], ['setRemoteId', 'bad'], ['setIssueIdentity', 1, 'I_12345678'],
+            ['markDispatchAttempted'], ['clearRejectedDispatch'], ['setRunId', 1], ['setDispatchWorkflowId', 123],
+            ['markPullAttempted'], ['clearRejectedPull'], ['setReferenceSha', 'a'.repeat(40)], ['markSecretCollision'],
+        ]) {
+            await expect((handle as unknown as Record<string, (...values: unknown[]) => Promise<void>>)[String(method)](...args))
+                .rejects.toThrow(/Invalid|cannot|not identify/u);
+            expect((await record()).entry).toEqual(entry);
+        }
+    }, 30_000);
 
     it.each([
         { version: 3 }, { pid: 0 }, { pid: '1' }, { owner: 1 }, { repository: null },
