@@ -32537,6 +32537,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.status-card-source-unverified': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero no se pudo verificar la fuente de la tarjeta frente a la PR y la rama destino actuales.',
+        action: 'Inspecciona el head y la rama destino de la PR, sincroniza la rama gestionada y reintenta el nuevo SHA.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.status-card-writer-queued': Object.freeze({
         impact: 'Bugbot completó el análisis, pero el publicador confiable de la tarjeta siguió en cola más allá del plazo de acuse.',
         action: 'Inspecciona la capacidad de los runners propios y reintenta el mismo SHA de la PR cuando el publicador pueda ejecutarse.',
@@ -34334,6 +34339,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-source-unverified': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the status card source could not be verified against the current PR and target branch.',
+        action: 'Inspect the PR head and target branch, synchronize the managed branch, and retry the new head.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-writer-queued': {

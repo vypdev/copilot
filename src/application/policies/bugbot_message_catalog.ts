@@ -105,6 +105,7 @@ export const BUGBOT_MESSAGE_IDS = Object.freeze([
   'bugbot.diagnostic.reviewUpdateFailed',
   'bugbot.diagnostic.reviewUpdatesPending',
   'bugbot.diagnostic.statusCardWriterQueued',
+  'bugbot.diagnostic.statusCardSourceUnverified',
   'bugbot.diagnostic.statusCardUpdateFailed',
 ] as const);
 
@@ -204,6 +205,7 @@ const ENGLISH_MESSAGES: Readonly<Record<BugbotMessageId, CatalogMessage>> = Obje
   'bugbot.diagnostic.reviewUpdateFailed': 'Unable to update Bugbot review {reviewIdentity}.',
   'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: '{count} Bugbot review status block remains pending; run {command}.', other: '{count} Bugbot review status blocks remain pending; run {command}.' }),
   'bugbot.diagnostic.statusCardWriterQueued': 'The trusted Bugbot status card writer is still queued. The review remains incomplete; inspect the writer run and retry this PR head after runner capacity returns.',
+  'bugbot.diagnostic.statusCardSourceUnverified': 'The Bugbot status card source could not be verified against the current PR head and target branch. Synchronize the branch and retry the new PR head.',
   'bugbot.diagnostic.statusCardUpdateFailed': 'Unable to create or update the canonical Bugbot PR status card.',
 });
 
@@ -303,6 +305,7 @@ const SPANISH_MESSAGES: Readonly<Record<BugbotMessageId, CatalogMessage>> = Obje
   'bugbot.diagnostic.reviewUpdateFailed': 'No se pudo actualizar la revisión de Bugbot {reviewIdentity}.',
   'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: 'Queda {count} bloque de estado de revisión de Bugbot pendiente; ejecuta {command}.', many: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.', other: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.' }),
   'bugbot.diagnostic.statusCardWriterQueued': 'El publicador de la tarjeta de Bugbot sigue en cola. La revisión está incompleta; consulta esa ejecución y reintenta este SHA cuando vuelva a haber capacidad.',
+  'bugbot.diagnostic.statusCardSourceUnverified': 'No se pudo verificar la fuente de la tarjeta de Bugbot frente al head y la rama destino actuales. Sincroniza la rama y reintenta el nuevo SHA de la PR.',
   'bugbot.diagnostic.statusCardUpdateFailed': 'No se pudo crear o actualizar la tarjeta canónica de estado de Bugbot en el PR.',
 });
 
@@ -375,6 +378,7 @@ export function renderBugbotDiagnostic(
         command: '/copilot recheck',
       }, diagnostic.count);
     case 'status-card-writer-queued': return catalog.message('bugbot.diagnostic.statusCardWriterQueued');
+    case 'status-card-source-unverified': return catalog.message('bugbot.diagnostic.statusCardSourceUnverified');
     case 'status-card-update-failed': return catalog.message('bugbot.diagnostic.statusCardUpdateFailed');
   }
 }

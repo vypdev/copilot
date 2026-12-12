@@ -50,7 +50,7 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
             if (!base || !baseRef || base !== input.baseSha || baseRef !== (input.baseRefSha ?? input.baseSha)
                 || source.state !== 'open' || source.baseRepository.id !== repositoryId
                 || source.headRepositoryOwner !== binding.owner || source.headRepositoryName !== binding.repository
-                || source.headSha !== input.headSha) throw unresolved();
+                || source.headSha !== input.headSha) throw new BugbotStatusCardPublicationError('source-unverified');
             // Inventory visibility, queued run metadata and the writer share one deadline.
             const until = Date.now() + 7 * 60_000;
             const effect = await dispatch({ kind: binding.event === 'pull_request' ? 'analysis-result' : 'state-refresh',

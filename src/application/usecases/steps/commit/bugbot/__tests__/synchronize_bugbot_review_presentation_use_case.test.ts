@@ -147,6 +147,22 @@ describe('synchronizeBugbotReviewPresentation', () => {
     expect(test.updateComment).not.toHaveBeenCalled();
   });
 
+  it('reports an unverified PR source before dispatch without exposing provider details', async () => {
+    const test = harness();
+    const publish = jest.fn().mockRejectedValue(new BugbotStatusCardPublicationError('source-unverified'));
+    const result = await synchronizeBugbotReviewPresentation({
+      target: target(), snapshot: snapshot(), plan: plan(),
+      ports: { ...test.ports, statusCard: { publish } },
+    });
+    expect(result.statusCardOperation).toBe('failed');
+    expect(result.errors.map(error => (error as ApplicationError).code))
+      .toEqual(['workflow.status-card-source-unverified']);
+    expect(result.errors.map(error => error.message)).toEqual([
+      'The Bugbot status card source could not be verified against the current PR head and target branch. Synchronize the branch and retry the new PR head.',
+    ]);
+    expect(test.addComment).not.toHaveBeenCalled();
+  });
+
   it('does not let a legacy producer bypass the installed shared writer', async () => {
     const test = harness();
     const allowLegacyStatusCardWrite = jest.fn().mockResolvedValue(false);

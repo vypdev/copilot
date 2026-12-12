@@ -292,6 +292,17 @@ run metadata and the exact writer job. It accepts no
 provisional title as a receipt. A queued job may still fail closed after those
 bounds; the last verified card remains intact.
 
+A PR's stored base SHA can lag behind the current target branch. A normal
+published review now reads and pins the live target SHA before analysis,
+including when double verification is disabled. The trusted terminal writer
+checks both values again before accepting the card. If the target moves after
+the pin, `workflow.status-card-source-unverified` identifies the failed
+source comparison. Preserve the failed Review and last verified card,
+synchronize the PR through its managed branch, and recheck the new head. A
+progress card alone is not a terminal publication. Bug #1064 records the
+earlier failure where the ordinary path omitted the live-target pin and the
+terminal writer was never dispatched.
+
 If the native Review run finishes analysis but waits in “Reconciling and
 publishing,” inspect the `Copilot - Bugbot Status Card` runs for that PR. The
 dispatcher sends at most one progress writer per review attempt; a queued
@@ -322,7 +333,9 @@ arbitrary process restarts.
 
 The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted
-terminal writer remained queued past the acknowledgment window. Use
+terminal writer remained queued past the acknowledgment window.
+`workflow.status-card-source-unverified` means the checked PR head or target
+branch changed or could not be verified before dispatch. Use
 `workflow.status-card-publication-failed` for other status-card failures and
 `workflow.review-presentation-failed` for a failed historical review-summary
 write. Evidence or navigation that cannot be verified uses

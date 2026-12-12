@@ -58,6 +58,7 @@ export type ApplicationErrorCode =
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
     | 'workflow.status-card-publication-failed'
+    | 'workflow.status-card-source-unverified'
     | 'workflow.status-card-writer-queued'
     | 'timeout'
     | 'unexpected';
@@ -338,6 +339,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-source-unverified': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the status card source could not be verified against the current PR and target branch.',
+        action: 'Inspect the PR head and target branch, synchronize the managed branch, and retry the new head.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-writer-queued': {

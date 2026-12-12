@@ -96,8 +96,9 @@ it('does not acknowledge a successful run when the publishing step was skipped',
 
 it('does not wake a writer with a stale head or an unrecognized workflow installation', async () => {
     const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
-    await expect(dispatcher!.terminal.publish({ ...request, headSha: baseSha })).rejects.toThrow('did not acknowledge publication');
-    await expect(dispatcher!.terminal.publish({ ...request, baseRefSha: baseSha })).rejects.toThrow('did not acknowledge publication');
+    await expect(dispatcher!.terminal.publish({ ...request, headSha: baseSha })).rejects.toMatchObject({ reason: 'source-unverified' });
+    await expect(dispatcher!.terminal.publish({ ...request, baseRefSha: baseSha })).rejects.toMatchObject({ reason: 'source-unverified' });
+    await expect(dispatcher!.terminal.publish({ ...request, baseRefSha: undefined })).rejects.toMatchObject({ reason: 'source-unverified' });
     mockRead.rest.repos.getContent.mockRejectedValue({ status: 403 });
     const unknown = await createGithubBugbotStatusCardDispatcher(binding, environment);
     await expect(unknown!.terminal.publish(request)).rejects.toThrow('did not acknowledge publication');

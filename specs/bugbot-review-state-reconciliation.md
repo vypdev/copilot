@@ -3151,8 +3151,9 @@ failed source attempt into a valid Review receipt.
 
 The native Review Check MUST preserve a semantic error code from the
 presentation layer. A queued terminal writer uses
-`workflow.status-card-writer-queued`; another failed status-card publication
-uses `workflow.status-card-publication-failed`; and a failed historical
+`workflow.status-card-writer-queued`; a source comparison rejected before
+dispatch uses `workflow.status-card-source-unverified`; another failed
+status-card publication uses `workflow.status-card-publication-failed`; and a failed historical
 review-summary update uses `workflow.review-presentation-failed`. Missing
 verified presentation evidence uses `validation.evidence-unavailable`, while
 a finding mutation retains its own sanitized provider code. No completed
@@ -3181,3 +3182,46 @@ starts when unrelated runner capacity remains unavailable beyond seven minutes;
 that state still fails closed. The separate runner-capacity fault remains open
 for operational recovery and an explicitly reviewed placement decision; no
 writer trust boundary or runner privilege changes in this correction.
+
+### Bug #1064: pin the live target for ordinary published PR reviews
+
+A PR can retain a stored `baseSha` after `develop` advances. The observed
+ordinary #1058 run completed the analysis, published progress, then failed
+`workflow.status-card-publication-failed` before any terminal writer was
+dispatched. With verification authority disabled, the ordinary context loader
+did not request `baseRefSha`; the trusted terminal adapter independently read
+the live target and rejected the fallback to the older stored `baseSha`.
+Treat that as a missing source comparison, not as a model failure.
+
+```mermaid
+flowchart LR
+  P[PR stored base and head] --> L[Read live target before analysis]
+  L --> A[Analyze the pinned PR revision]
+  A --> T[Terminal adapter rereads PR and live target]
+  T -->|same identities| W[Dispatch trusted writer and await exact receipt]
+  T -->|changed or incomplete| F[Fail Review; retain verified card]
+```
+
+For every ordinary published PR review with a valid stored base, the application
+MUST pin the live target before invoking the detector. It carries the stored
+PR base and live target SHA separately to the terminal adapter. A dry-run or
+branch-only review does not acquire a new live-target read. The adapter MUST
+continue to reject stale head, changed target, foreign repository, and missing
+identity; no fallback to an unpinned base may grant publication or approval.
+The public Check reports `workflow.status-card-source-unverified` when the
+pre-dispatch comparison fails and `workflow.status-card-publication-failed`
+for another unacknowledged card. Both give an operator action without private
+finding text. The issue and PR UI link the native source and writer runs; an
+absent terminal run is evidence of a pre-dispatch failure, not a clean review.
+
+Test budget: **four new deterministic controls**: two integration controls
+prove that an ordinary published PR with different stored and live base SHAs
+reads the live target before the detector, while isolated dry-run does not;
+an adapter control rejects missing, stale, or changed source identity before
+dispatch; and a presentation control preserves the distinct public error
+without provider details. Retain the existing stale-head and writer-identity
+negative controls. Update this SDD, the catalog, and
+`docs/bugbot/failure-scenarios.mdx`; run focused Jest, typecheck, build,
+specification validation, and the complete repository hook. Acceptance also
+requires a native PR review with different stored and live target SHAs to
+publish the terminal card and pass on its final head before #1064 can close.

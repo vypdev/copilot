@@ -253,10 +253,12 @@ function statusFailure(error?: unknown): {
   readonly operation: 'failed';
   readonly failures: readonly PresentationFailure[];
 } {
+  const code = error instanceof BugbotStatusCardPublicationError
+    ? error.reason === 'writer-queued' ? 'status-card-writer-queued' : 'status-card-source-unverified'
+    : 'status-card-update-failed';
   return {
     operation: 'failed',
-    failures: [toPresentationFailure({ code: error instanceof BugbotStatusCardPublicationError
-      ? 'status-card-writer-queued' : 'status-card-update-failed' })],
+    failures: [toPresentationFailure({ code })],
   };
 }
 
@@ -280,6 +282,9 @@ function toPresentationFailure(diagnostic: BugbotPresentationDiagnostic): Presen
       break;
     case 'status-card-writer-queued':
       error = new ApplicationError('workflow.status-card-writer-queued', message);
+      break;
+    case 'status-card-source-unverified':
+      error = new ApplicationError('workflow.status-card-source-unverified', message);
       break;
     case 'status-card-update-failed':
       error = new ApplicationError('workflow.status-card-publication-failed', message);

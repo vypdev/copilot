@@ -101153,6 +101153,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.status-card-source-unverified': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero no se pudo verificar la fuente de la tarjeta frente a la PR y la rama destino actuales.',
+        action: 'Inspecciona el head y la rama destino de la PR, sincroniza la rama gestionada y reintenta el nuevo SHA.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.status-card-writer-queued': Object.freeze({
         impact: 'Bugbot completó el análisis, pero el publicador confiable de la tarjeta siguió en cola más allá del plazo de acuse.',
         action: 'Inspecciona la capacidad de los runners propios y reintenta el mismo SHA de la PR cuando el publicador pueda ejecutarse.',
@@ -103659,6 +103664,7 @@ exports.BUGBOT_MESSAGE_IDS = Object.freeze([
     'bugbot.diagnostic.reviewUpdateFailed',
     'bugbot.diagnostic.reviewUpdatesPending',
     'bugbot.diagnostic.statusCardWriterQueued',
+    'bugbot.diagnostic.statusCardSourceUnverified',
     'bugbot.diagnostic.statusCardUpdateFailed',
 ]);
 const ENGLISH_MESSAGES = Object.freeze({
@@ -103754,6 +103760,7 @@ const ENGLISH_MESSAGES = Object.freeze({
     'bugbot.diagnostic.reviewUpdateFailed': 'Unable to update Bugbot review {reviewIdentity}.',
     'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: '{count} Bugbot review status block remains pending; run {command}.', other: '{count} Bugbot review status blocks remain pending; run {command}.' }),
     'bugbot.diagnostic.statusCardWriterQueued': 'The trusted Bugbot status card writer is still queued. The review remains incomplete; inspect the writer run and retry this PR head after runner capacity returns.',
+    'bugbot.diagnostic.statusCardSourceUnverified': 'The Bugbot status card source could not be verified against the current PR head and target branch. Synchronize the branch and retry the new PR head.',
     'bugbot.diagnostic.statusCardUpdateFailed': 'Unable to create or update the canonical Bugbot PR status card.',
 });
 // Current Node.js Intl/CLDR cardinal rules expose `one`, `many`, and `other`
@@ -103852,6 +103859,7 @@ const SPANISH_MESSAGES = Object.freeze({
     'bugbot.diagnostic.reviewUpdateFailed': 'No se pudo actualizar la revisión de Bugbot {reviewIdentity}.',
     'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: 'Queda {count} bloque de estado de revisión de Bugbot pendiente; ejecuta {command}.', many: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.', other: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.' }),
     'bugbot.diagnostic.statusCardWriterQueued': 'El publicador de la tarjeta de Bugbot sigue en cola. La revisión está incompleta; consulta esa ejecución y reintenta este SHA cuando vuelva a haber capacidad.',
+    'bugbot.diagnostic.statusCardSourceUnverified': 'No se pudo verificar la fuente de la tarjeta de Bugbot frente al head y la rama destino actuales. Sincroniza la rama y reintenta el nuevo SHA de la PR.',
     'bugbot.diagnostic.statusCardUpdateFailed': 'No se pudo crear o actualizar la tarjeta canónica de estado de Bugbot en el PR.',
 });
 exports.ENGLISH_BUGBOT_DEFINITION = Object.freeze({
@@ -103900,6 +103908,7 @@ function renderBugbotDiagnostic(diagnostic, catalog) {
                 command: '/copilot recheck',
             }, diagnostic.count);
         case 'status-card-writer-queued': return catalog.message('bugbot.diagnostic.statusCardWriterQueued');
+        case 'status-card-source-unverified': return catalog.message('bugbot.diagnostic.statusCardSourceUnverified');
         case 'status-card-update-failed': return catalog.message('bugbot.diagnostic.statusCardUpdateFailed');
     }
 }
@@ -117560,7 +117569,9 @@ exports.BugbotStatusCardPublicationError = void 0;
 /** A publication failure that operators can distinguish without provider DTOs. */
 class BugbotStatusCardPublicationError extends Error {
     constructor(reason) {
-        super('The trusted Bugbot status card writer remained queued before publication acknowledgment.');
+        super(reason === 'writer-queued'
+            ? 'The trusted Bugbot status card writer remained queued before publication acknowledgment.'
+            : 'The Bugbot status card source could not be verified against the current pull request and target branch.');
         this.reason = reason;
     }
 }
@@ -132358,10 +132369,12 @@ function buildProjection(input, failures, catalog) {
     });
 }
 function statusFailure(error) {
+    const code = error instanceof bugbot_status_card_publication_error_1.BugbotStatusCardPublicationError
+        ? error.reason === 'writer-queued' ? 'status-card-writer-queued' : 'status-card-source-unverified'
+        : 'status-card-update-failed';
     return {
         operation: 'failed',
-        failures: [toPresentationFailure({ code: error instanceof bugbot_status_card_publication_error_1.BugbotStatusCardPublicationError
-                    ? 'status-card-writer-queued' : 'status-card-update-failed' })],
+        failures: [toPresentationFailure({ code })],
     };
 }
 function toPresentationFailure(diagnostic) {
@@ -132384,6 +132397,9 @@ function toPresentationFailure(diagnostic) {
             break;
         case 'status-card-writer-queued':
             error = new application_error_1.ApplicationError('workflow.status-card-writer-queued', message);
+            break;
+        case 'status-card-source-unverified':
+            error = new application_error_1.ApplicationError('workflow.status-card-source-unverified', message);
             break;
         case 'status-card-update-failed':
             error = new application_error_1.ApplicationError('workflow.status-card-publication-failed', message);
@@ -133234,7 +133250,11 @@ async function runDetectPotentialProblemsWorkflow(reviewContext, dependencies) {
             progress = new bugbot_review_progress_1.BugbotReviewProgress(preflight.canonicalPullRequest, dependencies.scm.progress, dryRun || verificationOnly, reviewContext.locale.pullRequest);
             await progress.record('preparing');
         }
-        const context = await telemetry.measure('context', () => (0, load_bugbot_context_use_case_1.loadBugbotContext)(contextRequest, dependencies.scm.context, preflight, dependencies.scm.reviewSource, requiresReceipt));
+        // The trusted terminal card compares the live target branch independently
+        // of the PR's stored base SHA. Pin it for ordinary published reviews too.
+        const pinLiveBase = requiresReceipt || (reviewContext.analysis.reviewConfiguration.publicationMode === 'publish'
+            && Boolean(preflight.canonicalPullRequest?.baseSha));
+        const context = await telemetry.measure('context', () => (0, load_bugbot_context_use_case_1.loadBugbotContext)(contextRequest, dependencies.scm.context, preflight, dependencies.scm.reviewSource, pinLiveBase));
         telemetry.observeContext(context);
         if (reviewContext.signal?.aborted)
             return await canceled();
@@ -138814,6 +138834,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-source-unverified': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the status card source could not be verified against the current PR and target branch.',
+        action: 'Inspect the PR head and target branch, synchronize the managed branch, and retry the new head.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-writer-queued': {
@@ -166162,7 +166188,7 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                 || source.state !== 'open' || source.baseRepository.id !== repositoryId
                 || source.headRepositoryOwner !== binding.owner || source.headRepositoryName !== binding.repository
                 || source.headSha !== input.headSha)
-                throw unresolved();
+                throw new bugbot_status_card_publication_error_1.BugbotStatusCardPublicationError('source-unverified');
             // Inventory visibility, queued run metadata and the writer share one deadline.
             const until = Date.now() + 7 * 60000;
             const effect = await dispatch({ kind: binding.event === 'pull_request' ? 'analysis-result' : 'state-refresh',
