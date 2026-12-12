@@ -3098,6 +3098,14 @@ That source review reached the same acknowledgment bound. Preserve this failed
 native attempt and the earlier local pass; it rules out “one outstanding” as
 a sufficient fix under the observed runner load.
 
+A second #1058 attempt dispatched only one progress writer, which completed
+before the terminal dispatch. Nevertheless, the terminal writer remained queued
+on the occupied Linux `codex` pool until after the producer's seven-minute
+window had elapsed. When it finally started, it correctly rejected the stale
+producer with “No current Bugbot status card publication was authorized.” This
+failed attempt shows that coalescing cannot guarantee runner capacity. Preserve
+the failed producer and writer runs; neither is a successful review receipt.
+
 The infrastructure dispatcher MUST dispatch at most one progress writer for
 the entire producer attempt, even after that writer completes. It loads the
 latest native observation when it runs; later progress remains available in
@@ -3139,4 +3147,6 @@ catalog view. Update `docs/bugbot/failure-scenarios.mdx` with queue diagnosis
 and recovery, then observe at least one native PR review before calling the
 operational defect resolved. The fixed code cannot guarantee a terminal writer
 starts when unrelated runner capacity remains unavailable beyond seven minutes;
-that state still fails closed.
+that state still fails closed. The separate runner-capacity fault remains open
+for operational recovery and an explicitly reviewed placement decision; no
+writer trust boundary or runner privilege changes in this correction.

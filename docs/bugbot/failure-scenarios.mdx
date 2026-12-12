@@ -303,6 +303,12 @@ that case, preserve the failed Review run and last verified card, clear the
 operational queue fault, and rerun the same head once. A queued or merely
 accepted writer is never a successful publication or approval receipt.
 
+If the terminal writer starts only after the source review has failed, its
+“No current Bugbot status card publication was authorized” error is the
+expected stale-source guard. Inspect both native runs and the Linux runner
+queue; do not treat the late writer as a successful review or retry while the
+same capacity fault persists.
+
 If acknowledgment remains unavailable, inspect the native writer run and retry
 acknowledgment. The previous verified card and Review check remain authoritative;
 no completed publication receipt or unqueued card fallback is issued. A retry in
