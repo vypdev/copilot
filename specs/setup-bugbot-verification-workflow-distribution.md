@@ -327,3 +327,198 @@ Trace missing, unchanged, and changed-file handling and source preservation to `
 - Distribution and installation evidence: `src/domain/setup_workflow_catalog.ts`, `src/domain/setup_approval_workflow.ts`, `src/application/policies/setup_runner_policy.ts`, `src/utils/setup_files.ts`, and `scripts/validate-npm-package.cjs`. Related tests: `src/domain/__tests__/setup_workflow_catalog.test.ts`, `src/domain/__tests__/setup_approval_workflow.test.ts`, `src/application/policies/__tests__/setup_runner_policy.test.ts`, `src/application/policies/__tests__/setup_configuration_policy.test.ts`, `src/tooling/__tests__/validate_workflow_contract.test.ts`, and `src/utils/__tests__/setup_files.test.ts`.
 - Catalog, documentation, and operations evidence: `specs/catalog.json`, `specs/CATALOG.md`, `docs/how-to-use.mdx`, `docs/pull-requests/workflow-setup.mdx`, `docs/bugbot/configuration.mdx`, and `docs/security-operations/operations/verification.mdx`. The prospective documentation and catalog updates must make evidence and ownership agree with the generated view.
 - Decision: preserve disabled mode and the reviewed release and installation boundaries. Do not promote all of `develop`, enable enforcement to compensate for missing workflows, or let an ordinary variable or PR artifact mint authority. Missing or stale signed authority blocks qualification. Release, default-branch installation, project activation, protection or runner privilege changes, latency work, historical reproduction, and overturning #975’s negative result remain outside this issue.
+
+## Proposed change: Block partial source-owned Bugbot verification setup
+
+- Status: Draft
+- Catalog capability: setup-and-doctor
+
+### 1. Executive summary
+
+This delta adds a fail-closed setup guard for a selected verification producer paired with a preserved source-owned observer that cannot both receive the producer’s completion and admit its workflow. Preview and Apply must stop before proposing producer installation, identify both affected paths, and direct the operator to review an update through the protected source workflow route. The existing contract and cases in `specs/setup-bugbot-verification-workflow-distribution.md` remain in force; this change adds only the partial source-owned setup guard and its status distinction.
+
+### 2. Problem, current behavior, and evidence
+
+Issue #1035 reports a read-only preview against a separate `master` checkout that proposed the producer while retaining a source-owned observer lacking the producer wakeup and enforced job. The report says no files or GitHub resources changed: https://github.com/vypdev/copilot/issues/1035. Treat that reproduction as retrospective issue evidence, not proof of the selected source’s current installation behavior. In this immutable source view, `.github/workflows/copilot_pull_request_approval.yml` contains the producer in its `workflow_run` filter and an enforced path condition, and both `setup/workflows/copilot_bugbot_verification_producer.yml` and `setup/workflows/copilot_pull_request_approval.yml` are present. `src/utils/setup_installation_review.ts` marks preserved source workflows as source-only and retains their existing contents during review, but it does not establish the requested producer-observer compatibility gate. The regression therefore requires controlled fixtures for stale, decoy, malformed, and current observer states. The existing setup owner establishes preview and changed-file approval boundaries in `specs/setup-configuration-credentials-and-doctor.md`.
+
+### 3. Actors, surfaces, and terminology
+
+The setup operator reviews the plan and chooses whether to proceed; the repository maintainer owns changes to a source-owned observer through the protected source workflow route. The setup implementation owns the compatibility decision before producer installation is proposed. The affected surfaces are setup preview and Apply, the producer and observer workflow files, and their operator guidance. A **producer** is the verification workflow whose completion must wake the observer. An **observer** is the workflow that receives that completion and admits eligible verification. **Source-owned** means setup preserves the repository’s reviewed workflow instead of replacing it with a setup template. **Compatible observer** means its workflow structure contains both the exact producer wakeup and the enforced admission condition. Preview is not installation or pilot qualification.
+
+### 4. Goals, non-goals, and fixed invariants
+
+**Goals.** When PR support selects a producer and the observer is source-owned, setup must validate the observer’s workflow structure before proposing producer installation. A missing exact wakeup or enforced admission blocks both preview and Apply, identifies both affected paths, and gives the reviewed source-workflow update action. A compatible source-owned observer remains unchanged and permits the missing producer to be proposed. Consumer-template setup continues to install producer and observer together, including with approval mode off; disabled PR support selects neither. Malformed or ambiguous YAML and comment-only or arbitrary-text producer-name decoys fail closed without exposing workflow contents. Status distinguishes source implementation, preview, installation, and pilot qualification.
+
+**Non-goals.** This delta does not revise the producer’s verification semantics, replace source-owned workflows, change protected source workflow routes, release or activate verification, or alter the broader setup contract and its retained cases.
+
+**Fixed invariants.** Verification remains disabled; a preview, source merge, or Variable does not establish installation or pilot qualification. The guard performs no provider call, release, or evaluated-PR write. Existing source files are preserved. Setup’s established approval and backup protections remain authoritative for changed managed files. Publication requires that the specification satisfy the required format, internal and cross-document consistency is checked, and reciprocal catalog ownership, paths, and evidence agree with the generated view; the concrete invocation and prerequisites remain unverified in this consumer context.
+
+| Requirement | Behavior |
+| --- | --- |
+| SOG-R01 | A source-owned observer lacking the exact producer wakeup or enforced job blocks preview and Apply before the producer is installed, naming both affected paths and the reviewed source-workflow update action. |
+| SOG-R02 | A source-owned observer with the current producer wakeup and enforced admission is preserved and permits a missing producer to be proposed; the guard never overwrites existing source files. |
+| SOG-R03 | Consumer-template setup installs the producer and observer together, including with approval mode off; disabled pull-request support selects neither. |
+| SOG-R04 | The guard parses workflow structure rather than accepting producer names in comments or arbitrary text; malformed or ambiguous YAML fails closed without exposing workflow contents. |
+| SOG-R05 | Status distinguishes source implementation, preview, installation, and pilot qualification; verification stays disabled, with no release, provider call, or evaluated-PR write. |
+
+### 5. Current versus proposed product journey
+
+This delta adds a pre-installation guard to the existing setup preview and Apply journey; the retained owner `specs/setup-bugbot-verification-workflow-distribution.md` continues to define producer distribution and observer behavior.
+
+| Stage | Current | Proposed | User/operator effect |
+|---|---|---|---|
+| Preview | `src/utils/setup_installation_review.ts` inventories selected setup workflows, marks preserved source workflows `source-only`, and reports installation blockers. It does not validate that a preserved observer can receive and admit the selected producer. | When pull-request support selects the producer and the observer is source-owned, inspect the observer’s workflow structure for the exact producer wakeup and enforced admission. | A stale or invalid observer blocks preview before producer installation. Identify `.github/workflows/copilot_bugbot_verification_producer.yml` and `.github/workflows/copilot_pull_request_approval.yml`, then direct the operator to review and update the source-owned observer through the protected source workflow route. |
+| Apply | `src/utils/setup_files.ts` obtains the installation review and throws on reported blockers before copying setup workflows. Existing source workflows are preserved during source installation. | Apply uses the same guard and stops before installing the producer whenever the source-owned observer fails review. A passing observer remains preserved while the missing producer may be proposed. | The operator cannot install a producer that its preserved observer cannot wake. The guard does not overwrite source workflows. |
+| Consumer template or disabled feature | The checked-in setup workflow templates provide the producer and observer; workflow selection is controlled by setup features. | Keep selecting the producer and observer together for consumer-template setup, including when approval mode is `off`; with pull-request support disabled, select neither. | Preserve the supported paired installation path and the disabled-feature boundary. |
+
+Text equivalent: setup preview -> inspect a selected producer/source-owned observer pair -> either block with both paths and a reviewed source-workflow action, or allow the producer proposal while preserving the observer. Apply repeats the guard before file installation. This is an installation guard; it does not install or qualify a pilot.
+
+### 6. Functional behavior and state model
+
+#### Proposed behavior
+
+When pull-request support selects `copilot_bugbot_verification_producer.yml` and an existing source-owned `copilot_pull_request_approval.yml` is preserved, setup MUST validate that the observer has both the exact producer completion wakeup and an enforced job admitting that producer. A missing wakeup or enforced job blocks preview and Apply before the producer is installed. The blocked result MUST name both affected workflow paths and tell the operator to review and update the source-owned observer through the protected source workflow route. It MUST NOT expose workflow contents.
+
+The review MUST parse workflow structure. A producer name in a comment or unrelated text is not evidence of a wakeup. Malformed or ambiguous YAML fails closed and cannot produce a producer installation proposal. A valid current observer remains unchanged, and setup may propose the missing producer. This guard never overwrites existing source workflow files. These outcomes refine the blocked, preservation, and parse-failure scenarios in SOG-C01, SOG-C02, SOG-C03, and SOG-C06.
+
+Consumer-template setup continues to select and install the producer and observer together when approval mode is `off`; disabling pull-request support selects neither, as covered by SOG-C04 and SOG-C05. The installed observer template already has a `workflow_run` trigger and an enforced-job path condition for the producer in `setup/workflows/copilot_pull_request_approval.yml`; the source observer has corresponding configuration in `setup/source-workflows/copilot_pull_request_approval.yml`. These files establish workflow configuration, not the proposed guard’s behavior.
+
+#### State and status
+
+| Review state | Meaning shown to operator | Next action |
+|---|---|---|
+| Source implementation | The source contains the proposed behavior; this does not establish consumer installation. | Review source changes through the repository’s protected workflow route. |
+| Preview blocked | The preserved source observer lacks a required wakeup/admission condition, or its YAML cannot be reviewed safely. No producer installation is proposed. | Inspect both named paths and review an observer update through the protected source workflow route. |
+| Preview ready | The observer review passes, or consumer-template setup selects the pair. This is a proposal, not installation. | Review the complete file change and use the existing Apply approval flow. |
+| Installed | Apply completed the reviewed setup changes. | Keep pilot qualification as a separate decision. |
+| Pilot qualification | Separate project authority and qualification state. Installation or source merge alone does not establish it. | Verification remains disabled unless separately authorized. |
+
+A blocked review retains the diagnostic paths and safe action, not the workflow text. Preview does not install files; Apply must revalidate before copying to prevent a stale preview from bypassing the guard. Status MUST distinguish source implementation, preview, installation, and pilot qualification. Verification remains disabled; this delta performs no release, provider call, or evaluated-PR write (SOG-C01 and SOG-C05).
+
+### 7. User-facing configuration
+
+This delta adds no user-configurable setting. The guard is a fixed setup safety rule whenever pull-request support selects the producer and an existing source-owned observer is preserved. Approval mode `off` does not bypass paired consumer-template installation or source-observer validation. Disabling pull-request support excludes both workflows.
+
+The check uses the selected workflow files and setup feature configuration at preview time, then repeats against current files before Apply. Operators cannot configure the guard to accept a missing producer wakeup or enforced job, treat comments as workflow structure, or overwrite a source-owned observer. Malformed or ambiguous YAML is a blocking review result. Existing verification mode remains `disabled`; a source merge, setup preview, or ordinary repository Variable does not mark the installation or pilot as qualified.
+
+### 8. Clean Architecture design
+
+#### Responsibilities and dependency direction
+
+`src/utils/setup_installation_review.ts` is the existing read-only installation review that inventories workflow assets, renders observer content, and returns blockers. Extend this review boundary to produce a structured pass/block result for the preserved source observer and selected producer. Keep YAML parsing and the exact wakeup/admission decision in a focused pure policy or review helper that receives parsed workflow structure and the relevant feature/ownership facts; it must not write files or call providers.
+
+`src/utils/setup_files.ts` already calls the installation review and rejects blockers before copying workflow files. Preserve that ordering and make Apply repeat the same review against current workspace contents. Keep file copying, backup, and approval behavior in the existing installation boundary. Presentation should render safe blocker text with both affected paths and the reviewed source-workflow action; it must not include parsed workflow contents or duplicate the policy decision.
+
+The relevant source workflow declarations are in `setup/source-workflows/copilot_pull_request_approval.yml` and `setup/workflows/copilot_pull_request_approval.yml`. Focused regression evidence belongs in `src/utils/__tests__/setup_runner_installation.test.ts` and `src/infrastructure/__tests__/setup_batch_local_adapters.test.ts`; preserve deterministic fixtures and exercise stale wakeup, missing enforced job despite a producer-name decoy, current observer preservation, malformed YAML, comment-only decoy, paired consumer setup with approval mode off, and disabled pull-request support. These are prospective validation outcomes, not claims that tests have run.
+
+The trust boundary is the untrusted workflow file: parse it as data, never execute it, and fail closed on parser errors or ambiguous structure without returning its contents. The review is read-only. Installation remains governed by existing preview, approval, and source-preservation controls; this delta introduces no provider operation, release, or pilot activation.
+
+### 9. UI/UX and content contract
+
+When pull-request support selects a source-owned observer that cannot receive and admit the producer, preview and Apply MUST stop before producer installation. The result names both affected workflow paths and gives the safe next action: review and update the source-owned observer through the repository’s protected source workflow route. It MUST distinguish preview from installation and pilot qualification, state that no changes have been applied before Apply, and remain understandable without color or at narrow terminal widths. The existing setup journey and credential presentation remain governed by `specs/setup-configuration-credentials-and-doctor.md`.
+
+For a valid source-owned observer, setup preserves the source file and may propose the missing producer. Consumer-template setup continues to select and install producer and observer together, including when approval mode is `off`; disabled pull-request support selects neither. Status text identifies the producer and observer decisions separately. A source change, preview, or source merge is not evidence of installation or pilot qualification.
+
+### 10. Failure, recovery, and cleanup
+
+If the source-owned observer lacks the exact producer wakeup or its enforced admission job, setup fails closed before installing the producer. This applies when the producer name is present but the enforced job is missing. The blocked result identifies both affected paths and directs the maintainer to review and update the source-owned observer through the protected source workflow route. It does not expose workflow contents.
+
+Malformed or ambiguous workflow YAML and comment-only or arbitrary-text producer-name decoys also fail closed; they must not result in a producer installation proposal. A valid current observer remains unchanged while setup may propose the missing producer. Existing source-owned files are never overwritten by this guard. Preview and Apply must make the block and the safe recovery action clear; no retry or partial setup action may bypass the guard.
+
+### 11. Security, permissions, and privacy
+
+The guard MUST determine observer wakeup and enforced admission from parsed workflow structure. Producer-name text in comments or elsewhere in arbitrary text is insufficient. Malformed or ambiguous YAML fails closed, and diagnostics identify affected paths and the reviewed source-workflow update action without printing workflow contents or untrusted provider payloads.
+
+The source-owned observer remains source-owned and is not silently rewritten by setup. Updating it requires review through the repository’s protected source workflow route. Verification remains disabled. This guard grants no release, provider-call, evaluated-PR-write, pilot-qualification, or activation authority; preserve the credential and secret-handling requirements in `specs/setup-configuration-credentials-and-doctor.md`.
+
+### 12. Observability and operational UX
+
+Setup status distinguishes source implementation, preview, installation, and pilot qualification. For a blocked source-owned observer, report that preview or Apply is blocked before producer installation, name both affected paths, and provide the protected source workflow review/update action. For a current observer, report that it is preserved and distinguish a proposed producer from an installed producer. Do not describe a source merge or preview as installation, or installation as pilot qualification.
+
+Operational and regression evidence uses deterministic controlled workflow fixtures, including malformed YAML and comment-only decoys. The issue’s read-only preview is retrospective evidence only; it does not prove installation or replace regression coverage. Keep verification disabled and make no release, provider call, or evaluated-PR write. Logs and diagnostics must not disclose workflow contents.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This is a bounded fail-closed guard in the existing setup preview and Apply path. Preserve the existing setup owner and cases in `specs/setup-configuration-credentials-and-doctor.md` and the retained companion contract in `specs/setup-bugbot-verification-workflow-distribution.md`. Consumer-template setup continues to install producer and observer together, including with approval mode `off`; disabled pull-request support selects neither. A valid source-owned observer is preserved, and the guard never overwrites existing source files.
+
+The update applies to the source observer through its protected review route before setup can install a producer against it. A reviewed source update is not itself an installed or qualified pilot. Keep verification disabled; do not perform a release, provider call, evaluated-PR write, or pilot activation as part of this delta. Preserve the existing setup approval and file-preservation behavior.
+
+Publication requires observable outcomes: the specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisites remain unverified in this selected project context; these outcomes do not claim that checks ran or passed.
+
+### 14. Testing strategy and numeric budget
+
+Retain the immutable owner’s existing validation and add deterministic controlled workflow fixtures for the six supplied behaviors. The fixtures must cover stale source-owned observer blocking, a producer-name decoy without the enforced job, a current observer that stays unchanged while a missing producer is proposed, consumer-template selection with approval mode off, disabled pull-request support, and malformed or comment-only workflow input. Exercise preview and Apply blocking before producer installation where the source observer is stale or invalid. Inspect workflow structure and assert that failures do not expose workflow contents. Preserve the existing setup and workflow validators, package check, complete hook, and final-SHA CI/review as validation evidence; their concrete invocations and the scope of each check remain unverified in this selected source view. Treat the reported default-branch preview as retrospective read-only evidence, not as a substitute for controlled regression cases or evidence of installation. Do not make provider calls, remote or evaluated-PR writes, a release, or production activation.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| setup-and-doctor | 6 | Observable scenarios in the case inventory. |
+| Total | 6 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| SOG-C01 | setup-and-doctor | SOG-R01, SOG-R05 | With a stale source-owned observer, preview and Apply block before producer installation, name both affected paths and the reviewed source-workflow update action, and distinguish preview from installation and pilot qualification while keeping verification disabled and performing no release, provider call, or evaluated-PR write. |
+| SOG-C02 | setup-and-doctor | SOG-R01 | A source-owned observer containing the producer name but missing the enforced job blocks preview and Apply before producer installation and names both affected paths and the reviewed source-workflow update action. |
+| SOG-C03 | setup-and-doctor | SOG-R02 | A current source-owned observer with producer wakeup and enforced admission remains unchanged, while setup proposes the missing producer. |
+| SOG-C04 | setup-and-doctor | SOG-R03 | Consumer-template setup with approval mode off selects and installs both producer and observer. |
+| SOG-C05 | setup-and-doctor | SOG-R03 | With pull-request support disabled, setup selects and installs neither producer nor observer. |
+| SOG-C06 | setup-and-doctor | SOG-R01, SOG-R04 | Malformed YAML and a comment-only producer-name decoy fail closed without exposing workflow contents or proposing producer installation, and identify the affected paths and reviewed source-workflow update action. |
+
+### 15. Documentation and discoverability
+
+Update setup guidance to explain that a preserved source-owned observer must listen for the exact producer wakeup and enforce admission before setup can propose installing that producer. On failure, identify both affected workflow paths and direct maintainers to review and update the observer through the protected source-workflow route before applying setup. Explain that consumer-template setup selects producer and observer together even when approval mode is off, while disabled pull-request support selects neither. Clarify that preview, source merge, and a Variable do not establish installation or pilot qualification. Update verification guidance to keep verification disabled. The exact publication and discoverability targets are retained in the host’s path inventory; this update does not add a second navigation list.
+
+| Path | Change |
+| --- | --- |
+| specs/setup-bugbot-verification-workflow-distribution.md | update |
+| src/utils/setup_installation_review.ts | update |
+| src/utils/setup_files.ts | reference |
+| src/utils/__tests__/setup_runner_installation.test.ts | update |
+| src/infrastructure/__tests__/setup_batch_local_adapters.test.ts | update |
+| docs/pull-requests/workflow-setup.mdx | update |
+| docs/security-operations/operations/verification.mdx | update |
+| specs/catalog.json | reference |
+| specs/CATALOG.md | reference |
+
+[specs/setup-bugbot-verification-workflow-distribution.md](setup-bugbot-verification-workflow-distribution.md) · [src/utils/setup\_installation\_review.ts](../src/utils/setup_installation_review.ts) · [src/utils/setup\_files.ts](../src/utils/setup_files.ts) · [src/utils/\_\_tests\_\_/setup\_runner\_installation.test.ts](../src/utils/__tests__/setup_runner_installation.test.ts) · [src/infrastructure/\_\_tests\_\_/setup\_batch\_local\_adapters.test.ts](../src/infrastructure/__tests__/setup_batch_local_adapters.test.ts) · [docs/pull-requests/workflow-setup.mdx](../docs/pull-requests/workflow-setup.mdx) · [docs/security-operations/operations/verification.mdx](../docs/security-operations/operations/verification.mdx) · [specs/catalog.json](catalog.json) · [specs/CATALOG.md](CATALOG.md)
+
+### 16. Acceptance scenarios
+
+The supplied scenarios require observable coverage for a stale source-owned observer blocking preview and Apply before producer installation, with both affected paths, the reviewed update action, and status distinctions; for an observer that names the producer but lacks the enforced job, producing the same block; and for a current source-owned observer with the producer wakeup and enforced admission remaining unchanged while setup proposes the missing producer. They also require consumer-template setup to install both workflows with approval mode off, disabled pull-request support to select and install neither, and malformed YAML or a comment-only producer-name decoy to fail closed without exposing workflow contents or proposing installation, while identifying the affected paths and reviewed update action. All scenarios preserve disabled verification and avoid release, provider calls, and evaluated-PR writes. The immutable owner retains existing case definitions and references; the six new supplied identities and their assertions remain defined in the host inventory.
+
+### 17. Requirements traceability
+
+Keep the supplied requirement-to-case mappings in the host inventory: the blocking behavior is exercised by the stale observer, missing enforced job, and malformed or decoy workflow cases; preservation and producer proposal by the current observer case; paired consumer-template installation and disabled-support selection by their respective setup cases; and status distinctions and prohibited side effects by the stale-observer case. The malformed and decoy case also exercises structural parsing and fail-closed handling. These mappings describe intended coverage, not executed acceptance. In section 19, retain the explicit publication outcomes: the specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisites for checking those outcomes remain unverified here.
+
+| Requirement | Cases |
+|---|---|
+| SOG-R01 | SOG-C01, SOG-C02, SOG-C06 |
+| SOG-R02 | SOG-C03 |
+| SOG-R03 | SOG-C04, SOG-C05 |
+| SOG-R04 | SOG-C06 |
+| SOG-R05 | SOG-C01 |
+
+### 18. Implementation sequence
+
+1. Keep the immutable retained setup owner and its cases intact; implement this bounded guard in setup’s existing preview and Apply path. Define workflow-structure admission so a preserved source-owned observer is accepted only when it has the exact producer wakeup and enforced job. Malformed or ambiguous YAML, a comment-only producer name, a missing wakeup, or a missing enforced job blocks before producer installation. The existing read-only YAML inspection in `src/utils/setup_installation_review.ts` is relevant implementation context, not evidence that this new guard exists.
+2. Integrate the guard with installation planning and file preservation. A blocked result names the observer and producer paths and directs the operator to review and update the source-owned observer through the protected source workflow route. Preserve a current source-owned observer and allow the missing producer to be proposed; never overwrite source files through this guard. `src/utils/setup_files.ts` is the existing setup-file boundary to retain.
+3. Preserve paired consumer-template selection: with pull-request support enabled, select and install producer and observer together even when approval mode is `off`; with pull-request support disabled, select neither. Add deterministic regression coverage for all six supplied behaviors in `src/utils/__tests__/setup_runner_installation.test.ts` and `src/infrastructure/__tests__/setup_batch_local_adapters.test.ts`, mapping each case only to the goals it exercises.
+4. Update setup guidance in `docs/pull-requests/workflow-setup.mdx` and status and operational guidance in `docs/security-operations/operations/verification.mdx`. Keep verification disabled and distinguish source implementation, preview, installation, and pilot qualification. Retain the issue’s preview only as retrospective read-only evidence; it does not establish installation or replace fixture-based regression coverage.
+5. Reconcile `specs/catalog.json` and its generated `specs/CATALOG.md` view with the retained owner and evidence, then complete publication review and final-SHA CI/review. The selected `package.json` declares pnpm 10.12.4, Node >=24, and `validate:specifications` / `generate:specifications` scripts; the concrete execution prerequisites and outcomes for this delta remain unverified. Do not treat script declarations as execution or acceptance.
+
+### 19. Definition of Done
+
+- [ ] Each goal is covered by its concrete supplied case: stale observer blocks before producer installation with both paths and the reviewed source-workflow update action; producer-name-only observer lacking the enforced job also blocks; current observer is preserved while a missing producer may be proposed; consumer-template setup selects and installs both workflows with approval mode `off`; disabled pull-request support selects neither; malformed YAML and comment-only decoys fail closed without exposing workflow contents or proposing producer installation. Cases list only the goals they exercise.
+- [ ] Preview and Apply block before producer installation for an invalid source-owned observer. The result identifies both affected paths and the action to review and update the observer through the protected source workflow route. The guard preserves existing source files.
+- [ ] Workflow validation examines structure, not arbitrary text. Malformed or ambiguous YAML fails closed and diagnostics do not reveal workflow contents.
+- [ ] Status clearly separates source implementation, preview, installation, and pilot qualification. Verification remains disabled; this work performs no release, provider call, or evaluated-PR write.
+- [ ] The numeric test budget is at least six distinct deterministic cases and all six supplied behaviors are represented. Preserve existing setup and workflow validators, package check, complete hook, and final-SHA CI/review as required evidence; use controlled workflow fixtures, not a live preview, as regression tests. No check is considered passed merely because it is declared.
+- [ ] User and operator documentation describes the blocked action and state distinctions. Catalog ownership, paths, and evidence agree reciprocally with the generated catalog view.
+- [ ] Publication records all three observable outcomes: the specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The selected `package.json` declares the SDK maintenance script names, but invocation prerequisites and execution outcomes for this publication remain unverified; record those limitations explicitly rather than claiming checks ran.
+
+### 20. References and decisions
+
+- Issue #1035: https://github.com/vypdev/copilot/issues/1035. Its preview report is retrospective evidence only; it does not establish installation or qualification.
+- Retain the existing owning contract and cases in `specs/setup-configuration-credentials-and-doctor.md` and the other existing owners. This update adds only the partial source-owned producer/observer setup guard and its six supplied observable regressions.
+- Relevant selected-source context: `src/utils/setup_installation_review.ts` parses workflow YAML for its existing read-only installation review; `src/utils/setup_files.ts` owns setup file handling; `src/utils/__tests__/setup_runner_installation.test.ts` and `src/infrastructure/__tests__/setup_batch_local_adapters.test.ts` are the supplied regression-test targets. These citations establish context and target locations, not implementation of the proposed guard.
+- The selected `package.json` declares package manager pnpm 10.12.4, Node >=24, and the `validate:specifications` and `generate:specifications` script entries. `scripts/validate-specification-catalog.cjs` delegates to `src/infrastructure/specification_catalog_validator.cjs`; declarations do not establish execution or acceptance. Concrete prerequisite and invocation status for the required specification, consistency, catalog, and generated-view outcomes remains unverified.
+- Decision: keep approval mode `off` compatible with paired consumer-template installation, and keep disabled pull-request support from selecting either workflow. A source-owned observer that cannot receive and admit the producer blocks setup before producer installation; updating it remains a reviewed protected source-workflow action.
