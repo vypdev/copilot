@@ -165929,7 +165929,7 @@ function createGithubBugbotStatusCardAcknowledgment(binding) {
     const workflow = { ...scope, workflow_id: github_bugbot_status_card_installation_1.bugbotStatusCardWorkflow };
     const unresolved = exports.statusCardUnacknowledged;
     const acknowledgments = new Map();
-    return async (inputs, sequence) => {
+    return async (inputs, sequence, publicationUntil) => {
         const operation = (0, github_bugbot_status_card_handoff_1.githubBugbotStatusCardOperation)(inputs.work, sequence);
         const title = 'Bugbot status · PR ' + inputs.pull_number + ' · ' + operation;
         let acknowledgment = acknowledgments.get(operation);
@@ -165953,7 +165953,10 @@ function createGithubBugbotStatusCardAcknowledgment(binding) {
                 if (direct)
                     return state.id = direct;
             }
-            for (let lookup = 0; lookup < 6; lookup += 1) {
+            // A successful dispatch can precede its appearance in the workflow inventory.
+            // Keep the accepted operation live while GitHub indexes that exact run.
+            const lookupUntil = publicationUntil ?? Date.now() + 30000;
+            for (;;) {
                 try {
                     const expected = await read.rest.actions.getWorkflow(workflow);
                     const origin = await read.rest.actions.getWorkflowRun({ ...scope, run_id: runId });
@@ -166001,13 +166004,13 @@ function createGithubBugbotStatusCardAcknowledgment(binding) {
                 catch (error) {
                     if ([401, 403].includes(Number((0, github_bugbot_status_card_installation_1.statusCardGithubErrorStatus)(error))) || error instanceof StatusCardAcknowledgmentError)
                         throw unresolved();
-                    if (lookup === 5)
+                    if (Date.now() >= lookupUntil)
                         throw unresolved();
                 }
-                if (lookup < 5)
-                    await new Promise(resolve => setTimeout(resolve, 500));
+                if (Date.now() >= lookupUntil)
+                    throw unresolved();
+                await new Promise(resolve => setTimeout(resolve, 500));
             }
-            throw unresolved();
         })().catch(() => { throw unresolved(); });
         try {
             return { id: await state.pending, title };
@@ -166057,11 +166060,11 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
         return undefined;
     const pullRequests = new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)());
     const acknowledge = (0, github_bugbot_status_card_acknowledgment_1.createGithubBugbotStatusCardAcknowledgment)({ read, write, scope, ref, runId, attempt, repositoryId });
-    const dispatch = async (request, sequence) => {
+    const dispatch = async (request, sequence, publicationUntil) => {
         const inputs = (0, github_bugbot_status_card_handoff_1.encodeGithubBugbotStatusCardHandoff)(request);
         if (installation !== 'installed' || !inputs)
             throw unresolved();
-        return acknowledge(inputs, sequence);
+        return acknowledge(inputs, sequence, publicationUntil);
     };
     const terminal = {
         async publish(input) {
@@ -166073,11 +166076,12 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                 || source.headRepositoryOwner !== binding.owner || source.headRepositoryName !== binding.repository
                 || source.headSha !== input.headSha)
                 throw unresolved();
+            // Inventory visibility, queued run metadata and the writer share one deadline.
+            const until = Date.now() + 7 * 60000;
             const effect = await dispatch({ kind: binding.event === 'pull_request' ? 'analysis-result' : 'state-refresh',
                 runId, attempt, source: { repositoryId, pullNumber: source.number, base, baseRef, head: source.headSha, policy: binding.policy },
-                verifiedBody: input.body });
+                verifiedBody: input.body }, undefined, until);
             // This deadline is only for acknowledging the short comment job.
-            const until = Date.now() + 7 * 60000;
             while (Date.now() < until) {
                 const observed = await read.rest.actions.getWorkflowRun({ ...scope, run_id: effect.id }).catch((error) => {
                     if ((0, github_bugbot_status_card_installation_1.statusCardGithubErrorStatus)(error) === 404)
@@ -166089,9 +166093,17 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                     continue;
                 }
                 const { data } = observed;
-                if (data.id !== effect.id || data.display_title !== effect.title || data.run_attempt !== 1 || data.repository.id !== repositoryId || data.path !== github_bugbot_status_card_installation_1.bugbotStatusCardPath
+                if (data.id !== effect.id || data.run_attempt !== 1 || data.repository.id !== repositoryId || data.path !== github_bugbot_status_card_installation_1.bugbotStatusCardPath
                     || data.event !== 'workflow_dispatch' || data.head_branch !== ref)
                     throw unresolved();
+                // GitHub may expose the accepted run before its dynamic title settles.
+                // The exact correlation title is still required before acknowledging any write.
+                if (data.display_title !== effect.title) {
+                    if (!['queued', 'waiting', 'pending', 'requested', 'in_progress'].includes(data.status ?? ''))
+                        throw unresolved();
+                    await new Promise(resolve => setTimeout(resolve, 4000));
+                    continue;
+                }
                 if (data.status === 'completed') {
                     if (data.conclusion !== 'success')
                         throw unresolved();
