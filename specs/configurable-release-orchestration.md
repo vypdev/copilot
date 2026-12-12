@@ -272,8 +272,10 @@ with the configured release label, a current stored `releaseBranch` matching an
 existing ref under the configured release tree, and no completed deployment operation. A
 stored operation, when present, MUST identify that same release branch.
 Historical refs whose release issues are closed or whose operations completed
-MUST remain untouched and MUST NOT count as active candidates. An issue whose
-managed branch is not yet ready contributes no candidate. A missing referenced
+MUST remain untouched and MUST NOT count as active candidates. An issue without
+a stored branch or branch-ready projection contributes no candidate. A stored
+branch without that projection MUST block target selection until readiness is
+reconciled; the projection alone cannot establish branch ownership. A missing referenced
 branch, duplicate ownership, malformed configuration, or conflicting operation
 MUST block target selection. A provider lookup failure after publication MUST
 retain the publication receipt and produce a retryable reconciliation block.

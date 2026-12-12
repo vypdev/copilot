@@ -38,7 +38,7 @@ function harness(records: readonly { number: number; labels?: string[]; isPullRe
 
 describe('active release issue repository', () => {
   it('uses only current open release issues and their stored branch bindings', async () => {
-    const value = harness([{ number: 70 }, { number: 71, labels: ['other'] }, { number: 72, isPullRequest: true }],
+    const value = harness([{ number: 70, labels: ['release', 'branched'] }, { number: 71, labels: ['other'] }, { number: 72, isPullRequest: true }],
       { 70: description(), 71: description(), 72: description() });
     await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([{ issueNumber: 70, branch }]);
     expect(value.issues.listOpenIssuesByLabel).toHaveBeenCalledWith('release');
@@ -48,6 +48,11 @@ describe('active release issue repository', () => {
   it('does not count an open issue whose durable release operation completed', async () => {
     const value = harness([{ number: 70 }], { 70: description({ deploymentOrchestration: completedOperation() }) });
     await expect(value.repository.listOpenReleaseIssues('release')).resolves.toEqual([]);
+  });
+
+  it('blocks an incomplete stored release binding without a branch-ready projection', async () => {
+    const value = harness([{ number: 70 }], { 70: description() });
+    await expect(value.repository.listOpenReleaseIssues('release')).rejects.toThrow('Open release issue #70');
   });
 
   it('skips an issue before its managed branch is ready', async () => {

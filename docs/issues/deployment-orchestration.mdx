@@ -242,7 +242,8 @@ existing release branch; a completed operation or a closed historical release
 issue does not make a preserved `release/*` ref active. Without an active release
 the hotfix reconciles into development. More than one current release blocks an
 ambiguous decision instead of guessing. A missing bound ref, duplicate owner,
-or invalid stored release state blocks reconciliation while retaining the
+an incomplete branch-ready signal for a stored binding, or invalid stored release
+state blocks reconciliation while retaining the
 published tag and receipt. A temporary GitHub lookup failure is retryable.
 
 ## Configuration reference

@@ -110839,16 +110839,21 @@ class ActiveReleaseIssueRepository {
             if (operation && (operation.kind !== 'release' || operation.sourceBranch !== config.releaseBranch)) {
                 throw invalidReleaseIssue(issue.number);
             }
-            if (operation?.phase !== 'completed') {
-                current.push({ issueNumber: issue.number, branch: config.releaseBranch });
-            }
+            if (operation?.phase === 'completed')
+                continue;
+            // The label is a readiness projection, not branch ownership evidence. A
+            // missing projection with a stored binding is ambiguous, so do not route
+            // a published hotfix to either target until the issue is reconciled.
+            if (!issue.labels.includes(issue_start_policy_1.BRANCH_READY_LABEL))
+                throw invalidReleaseIssue(issue.number);
+            current.push({ issueNumber: issue.number, branch: config.releaseBranch });
         }
         return current;
     }
 }
 exports.ActiveReleaseIssueRepository = ActiveReleaseIssueRepository;
 function invalidReleaseIssue(issueNumber) {
-    return new application_error_1.ApplicationError('configuration.invalid', `Open release issue #${issueNumber} has an invalid or conflicting branch binding. Review its stored configuration before hotfix reconciliation.`);
+    return new application_error_1.ApplicationError('configuration.invalid', `Open release issue #${issueNumber} has an invalid, conflicting, or unready branch binding. Review its stored configuration and branch readiness before hotfix reconciliation.`);
 }
 
 
