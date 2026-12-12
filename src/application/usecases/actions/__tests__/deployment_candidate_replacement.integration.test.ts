@@ -25,7 +25,7 @@ const oldCandidate = (overrides: Partial<DeploymentOperationSnapshot> = {}): Dep
 function input(current: DeploymentOperationSnapshot): DeploymentOrchestrationContext {
   return { owner: 'owner', repo: 'project', branches: { defaultBranch: 'master', development: 'develop', releaseTree: 'release', hotfixTree: 'hotfix' },
     workflows: { release: 'release.yml', hotfix: 'hotfix.yml' }, locale: current.locale,
-    labels: { isRelease: true, isHotfix: false, deploy: 'deploy', deployed: 'deployed', lifecycle: DEFAULT_COPILOT_LIFECYCLE_LABELS },
+    labels: { isRelease: true, isHotfix: false, release: 'release', deploy: 'deploy', deployed: 'deployed', lifecycle: DEFAULT_COPILOT_LIFECYCLE_LABELS },
     deployment: { ...DEFAULT_DEPLOYMENT_CONFIGURATION },
     singleAction: { issue: 170, version: '1.5.2', title: '', changelog: '', operationId: oldId, message: '',
       isReplaceDeploymentAction: true, isPrepareDeploymentAction: false, isContinueDeploymentAction: false,
@@ -62,6 +62,7 @@ function harness(initial = oldCandidate()) {
     git: { getBranchSha: jest.fn().mockImplementation(async branch => branch === 'master' ? baseSha : candidateSha),
       getMergeBaseSha: jest.fn(), isCommitReachable: jest.fn().mockResolvedValue(true),
       createOrVerifyBranch: jest.fn(), mergeCommitIntoBranch: jest.fn(), deleteBranch: jest.fn(), listBranches: jest.fn().mockResolvedValue([]) },
+    activeReleaseIssues: { listOpenReleaseIssues: jest.fn().mockResolvedValue([]) },
     pullRequests: {
       findManagedPullRequests: jest.fn().mockImplementation(async command => created.filter(pr => pr.body.includes(`operation-id="${command.operationId}"`))),
       createManagedPullRequest: jest.fn().mockImplementation(async command => {

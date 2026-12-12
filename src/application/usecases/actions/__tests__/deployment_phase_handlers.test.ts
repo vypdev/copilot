@@ -87,6 +87,7 @@ function context(
     labels: {
       isRelease: true,
       isHotfix: false,
+      release: "release",
       deploy: "deploy",
       deployed: "deployed",
       lifecycle: DEFAULT_COPILOT_LIFECYCLE_LABELS,
@@ -142,6 +143,7 @@ function runtimeHarness() {
       deleteBranch: jest.fn(),
       listBranches: jest.fn().mockResolvedValue([]),
     },
+    activeReleaseIssues: { listOpenReleaseIssues: jest.fn().mockResolvedValue([]) },
     pullRequests: {
       findManagedPullRequests: jest.fn().mockResolvedValue([]),
       createManagedPullRequest: jest.fn().mockResolvedValue(managedPullRequest({ state: "open", merged: false })),

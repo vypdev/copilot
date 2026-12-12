@@ -151,6 +151,7 @@ describe('push and single-action context projection', () => {
     }
     expect(projected.labels).toEqual({
       isRelease: kind === 'release', isHotfix: kind === 'hotfix',
+        release: 'release',
       deploy: 'deploy', deployed: 'deployed', lifecycle: DEFAULT_COPILOT_LIFECYCLE_LABELS,
       completionProtectedLabels: labels.completionProtectedLabels,
     });

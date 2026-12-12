@@ -1,7 +1,9 @@
-import { ApplicationError } from "../../../errors/application_error";
+import { ApplicationError, toApplicationError } from "../../../errors/application_error";
 import type { DeploymentOrchestrationContext } from "../../../ports/deployment_orchestration_ports";
+import type { ActiveReleaseIssue } from '../../../policies/deployment_plan_policy';
 import {
   buildReconciliationTarget,
+  selectActiveReleaseBranches,
   selectReconciliationTargetBranches,
 } from "../../../policies/deployment_plan_policy";
 import {
@@ -102,11 +104,26 @@ export class ConfirmPublicationHandler {
     context: DeploymentOrchestrationContext,
     published: DeploymentOperationSnapshot,
   ): Promise<Result> {
-    const activeReleases = published.kind === "hotfix"
-      ? (await this.runtime.dependencies.git.listBranches(
-          context.branches.releaseTree,
-        )).filter((branch) => branch !== published.sourceBranch)
-      : [];
+    let activeReleases: readonly string[] = [];
+    if (published.kind === 'hotfix' && published.strategy !== 'manual'
+      && published.hotfixActiveReleasePolicy !== 'development') {
+      let releaseRefs: readonly string[];
+      let issues: readonly ActiveReleaseIssue[];
+      try {
+        releaseRefs = await this.runtime.dependencies.git.listBranches(context.branches.releaseTree);
+        issues = await this.runtime.dependencies.activeReleaseIssues.listOpenReleaseIssues(context.labels.release);
+      } catch (cause) {
+        const error = toApplicationError(cause, 'provider.unavailable',
+          'Current release issue state could not be inspected for hotfix reconciliation. Retry after restoring the issue query.');
+        return await this.runtime.block(context, published, 'reconciliation', error.message,
+          error.code !== 'configuration.invalid', error);
+      }
+      const selection = selectActiveReleaseBranches(releaseRefs, issues, context.branches.releaseTree);
+      if (selection.kind === 'blocked') {
+        return await this.runtime.block(context, published, 'reconciliation', selection.reason, false);
+      }
+      activeReleases = selection.branches.filter((branch) => branch !== published.sourceBranch);
+    }
     const decision = selectReconciliationTargetBranches(published, activeReleases);
     if (decision.kind === "blocked") {
       return await this.runtime.block(context, published, "reconciliation", decision.reason, false);

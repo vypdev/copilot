@@ -7,6 +7,7 @@ import {
   mergeQueueReadinessFailureMessage,
   reconciliationSource,
   selectBackmergeMode,
+  selectActiveReleaseBranches,
   selectPullRequestMode,
   selectReconciliationTargetBranches,
   validateInitialDeploymentInput,
@@ -224,6 +225,34 @@ describe("deployment plan policy", () => {
 
   it("reconciles every release into development", () => {
     expect(selectReconciliationTargetBranches(operation(), [])).toEqual({ kind: "targets", targetBranches: ["develop"] });
+  });
+
+  it("ignores preserved refs without a current open release owner", () => {
+    expect(selectActiveReleaseBranches(["release/3.3.1", "release/3.3.2"], [], "release"))
+      .toEqual({ kind: "branches", branches: [] });
+  });
+
+  it("keeps one current release while excluding historical refs", () => {
+    expect(selectActiveReleaseBranches(["release/3.3.1", "release/3.5.0"],
+      [{ issueNumber: 70, branch: "release/3.5.0" }], "release"))
+      .toEqual({ kind: "branches", branches: ["release/3.5.0"] });
+  });
+
+  it("keeps concurrent current releases for the existing ambiguity gate", () => {
+    const active = selectActiveReleaseBranches(["release/3.3.1", "release/3.5.0", "release/3.6.0"],
+      [{ issueNumber: 70, branch: "release/3.5.0" }, { issueNumber: 71, branch: "release/3.6.0" }], "release");
+    expect(active).toEqual({ kind: "branches", branches: ["release/3.5.0", "release/3.6.0"] });
+    if (active.kind === "branches") {
+      expect(selectReconciliationTargetBranches(operation({ kind: "hotfix" }), active.branches).kind).toBe("blocked");
+    }
+  });
+
+  it.each([
+    { issues: [{ issueNumber: 70, branch: "release/3.5.0" }] },
+    { issues: [{ issueNumber: 70, branch: "release/3.3.1" }, { issueNumber: 71, branch: "release/3.3.1" }] },
+    { issues: [{ issueNumber: 70, branch: "other/3.3.1" }] },
+  ])("blocks missing, duplicate, or foreign active release bindings", ({ issues }) => {
+    expect(selectActiveReleaseBranches(["release/3.3.1"], issues, "release").kind).toBe("blocked");
   });
 
   it("leaves manual releases published without targets", () => {

@@ -200,6 +200,36 @@ export function selectBackmergeMode(
   return { kind: "mode", mode: "direct", reason: "The exact source can be reconciled directly into this target." };
 }
 
+export interface ActiveReleaseIssue {
+  readonly issueNumber: number;
+  readonly branch: string;
+}
+
+export type ActiveReleaseBranchDecision =
+  | { readonly kind: 'branches'; readonly branches: readonly string[] }
+  | { readonly kind: 'blocked'; readonly reason: string };
+
+/** A preserved release ref is active only when a current open release issue owns it. */
+export function selectActiveReleaseBranches(
+  releaseRefs: readonly string[],
+  openReleaseIssues: readonly ActiveReleaseIssue[],
+  releaseTree: string,
+): ActiveReleaseBranchDecision {
+  const refs = new Set(releaseRefs);
+  const owners = new Map<string, number>();
+  for (const issue of openReleaseIssues) {
+    if (!issue.branch.startsWith(`${releaseTree}/`) || issue.branch.length <= releaseTree.length + 1
+      || !refs.has(issue.branch)) {
+      return { kind: 'blocked', reason: `Open release issue #${issue.issueNumber} does not own an available release branch. Review its stored branch binding.` };
+    }
+    if (owners.has(issue.branch)) {
+      return { kind: 'blocked', reason: 'Multiple open release issues claim the same release branch. Resolve the ownership ambiguity before hotfix reconciliation.' };
+    }
+    owners.set(issue.branch, issue.issueNumber);
+  }
+  return { kind: 'branches', branches: [...owners.keys()].sort() };
+}
+
 export type ReconciliationTargetDecision =
   | { readonly kind: "targets"; readonly targetBranches: readonly string[] }
   | { readonly kind: "manual" }

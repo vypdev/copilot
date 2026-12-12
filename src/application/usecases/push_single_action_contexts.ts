@@ -247,6 +247,7 @@ export function projectDeploymentOrchestrationContext(
     labels: Object.freeze({
       isRelease: source.labels.isRelease,
       isHotfix: source.labels.isHotfix,
+      release: source.labels.release,
       deploy: source.labels.deploy,
       deployed: source.labels.deployed,
       lifecycle: Object.freeze({ ...source.labels.lifecycle }),

@@ -3,7 +3,7 @@
 - Status: Implemented; live rollout, human UX validation, and concurrency
   conformance hardening pending
 - Date: 2026-09-09
-- Last updated: 2026-10-16
+- Last updated: 2026-12-12
 - Owners: Copilot maintainers
 - Scope: release and hotfix promotion, publication, reconciliation, and cleanup
 - Related proposals:
@@ -266,6 +266,19 @@ Allowed values:
 If more than one active release is detected and the policy needs an active
 release, orchestration MUST enter `blocked` and request an explicit maintainer
 decision. It MUST NOT guess.
+
+For hotfix reconciliation, an active release MUST have an open release issue
+with the configured release label, a current stored `releaseBranch` matching an
+existing ref under the configured release tree, and no completed deployment operation. A
+stored operation, when present, MUST identify that same release branch.
+Historical refs whose release issues are closed or whose operations completed
+MUST remain untouched and MUST NOT count as active candidates. An issue whose
+managed branch is not yet ready contributes no candidate. A missing referenced
+branch, duplicate ownership, malformed configuration, or conflicting operation
+MUST block target selection. A provider lookup failure after publication MUST
+retain the publication receipt and produce a retryable reconciliation block.
+The explicit `development` and `manual` policies do not require this lookup.
+This correction does not change the persisted failure or history of #1043.
 
 ### 6.3 Lifecycle and cleanup inputs
 
@@ -1390,6 +1403,18 @@ merges, their actors, the required CI results, publication receipt, moving major
 tag, and completed launcher state; no manual PR merge may be presented as proof
 of unattended completion. Existing broad UI acceptance gates are unchanged.
 
+### Historical release ref selection regression (#1049)
+
+The minimum budget is **18 distinct cases**: six pure selection cases for
+historical, single-current, concurrent-current, missing, duplicate, and foreign
+branch bindings; six issue-adapter cases for open issue/PR filtering, completed
+state, pre-admission, malformed configuration, wrong kind, and conflicting
+operation; and six orchestration cases for historical-only, one current,
+concurrent current, missing ref, provider failure after publication, and the
+explicit development policy. Fixtures preserve the actual selection and
+state-transition contracts without live writes or waits. The existing 72-case
+baseline and repository coverage gates remain in force.
+
 ### 18.0.1 Recorded reconciliation recovery regression (#520)
 
 The post-publication recovery change has a **minimum 28-case budget**: 21
@@ -1780,6 +1805,15 @@ readability, cover at least the following scenarios.
 46. In a ten-second comprehension review, a maintainer unfamiliar with the run
     can identify the operation kind, current phase, published/not-published fact,
     branch transition, and whether human action is required without opening logs.
+
+For #1049, given only closed historical release issues and preserved refs,
+publication selects development and retains the original publication receipt.
+Given one open release issue bound to an existing current ref among historical
+refs, publication selects that release. Given two such current issues, it
+blocks before a reconciliation PR. Given a missing ref, duplicate owner,
+invalid operation, or unavailable issue query, it blocks with the published
+receipt intact; the unavailable query is retryable. These are additional
+acceptance scenarios under the 18-case increment in section 18.
 
 ## 23. Implementation sequence
 

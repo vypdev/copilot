@@ -1,5 +1,6 @@
 import type { ManagedPullRequestPhase } from "../../domain/deployment_operation";
 import type { TargetMergeCapabilities } from "../policies/deployment_plan_policy";
+import type { ActiveReleaseIssue } from "../policies/deployment_plan_policy";
 import type { DeploymentOperationSnapshot, DeploymentPublicationReceipt } from "../../domain/deployment_operation";
 import type {
   DeploymentStateLoadOutcome,
@@ -117,6 +118,10 @@ export interface BoundDeploymentGitPort {
   listBranches(prefix: string): Promise<readonly string[]>;
 }
 
+export interface BoundActiveReleaseIssueQueryPort {
+  listOpenReleaseIssues(releaseLabel: string): Promise<readonly ActiveReleaseIssue[]>;
+}
+
 export interface DeploymentContinuationPort {
   dispatch(
     owner: string,
@@ -232,6 +237,7 @@ export interface DeploymentOrchestrationContext {
   readonly labels: {
     readonly isRelease: boolean;
     readonly isHotfix: boolean;
+    readonly release: string;
     readonly deploy: string;
     readonly deployed: string;
     readonly lifecycle: CopilotLifecycleLabels;

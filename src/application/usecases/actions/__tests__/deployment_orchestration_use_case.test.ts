@@ -107,6 +107,7 @@ function execution(action: "prepare" | "continue" | "published" | "failed", curr
     labels: {
       isRelease: true,
       isHotfix: false,
+      release: "release",
       deploy: "deploy",
       deployed: "deployed",
       lifecycle: DEFAULT_COPILOT_LIFECYCLE_LABELS,
@@ -196,10 +197,12 @@ function harness() {
   const stateFactory = { bind: jest.fn(() => state) };
   const labels = { getLabels: jest.fn().mockResolvedValue(["release", "deploy"]), setLabels: jest.fn() };
   const issues = { reconcileCompletion: jest.fn().mockResolvedValue([new Result({ id: 'ReconcileClosedIssueMetadataUseCase', success: true, executed: false, payload: { issueCompletion: { nativeClosed: true, reconciled: true, outcome: 'already-converged' } } })]), closeIssue: jest.fn().mockResolvedValue(true), addComment: jest.fn() };
+  const activeReleaseIssues = { listOpenReleaseIssues: jest.fn().mockResolvedValue([]) };
   const useCase = new DeploymentOrchestrationUseCase({
     pullRequests,
     targetRules,
     git,
+    activeReleaseIssues,
     continuation,
     presentation,
     publication,
@@ -214,6 +217,7 @@ function harness() {
     pullRequests,
     targetRules,
     git,
+    activeReleaseIssues,
     continuation,
     presentation,
     publication,
@@ -921,7 +925,8 @@ describe("DeploymentOrchestrationUseCase", () => {
 
   it("prefers an active release as the hotfix reconciliation target", async () => {
     const value = harness();
-    value.git.listBranches.mockResolvedValue(["release/3.5.0"]);
+    value.git.listBranches.mockResolvedValue(["release/3.3.1", "release/3.5.0"]);
+    value.activeReleaseIssues.listOpenReleaseIssues.mockResolvedValue([{ issueNumber: 70, branch: "release/3.5.0" }]);
     value.pullRequests.createManagedPullRequest.mockResolvedValue(pr({ number: 41, body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->', headBranch: "master", headSha: productionSha, baseBranch: "release/3.5.0" }));
     const input = execution("published", operation("publishing", { kind: "hotfix", sourceBranch: "hotfix/3.4.1", publicationWorkflow: "hotfix_workflow.yml" }));
     await value.useCase.invoke(input);
@@ -930,11 +935,58 @@ describe("DeploymentOrchestrationUseCase", () => {
 
   it("blocks a hotfix when multiple active releases are ambiguous", async () => {
     const value = harness();
-    value.git.listBranches.mockResolvedValue(["release/3.5.0", "release/3.6.0"]);
+    value.git.listBranches.mockResolvedValue(["release/3.3.1", "release/3.5.0", "release/3.6.0"]);
+    value.activeReleaseIssues.listOpenReleaseIssues.mockResolvedValue([
+      { issueNumber: 70, branch: "release/3.5.0" },
+      { issueNumber: 71, branch: "release/3.6.0" },
+    ]);
     const input = execution("published", operation("publishing", { kind: "hotfix", sourceBranch: "hotfix/3.4.1" }));
     const result = await value.useCase.invoke(input);
     expect(result[0].success).toBe(false);
     expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("blocked");
+  });
+
+  it("reconciles into development when only completed historical release refs remain", async () => {
+    const value = harness();
+    value.git.listBranches.mockResolvedValue(["release/3.3.1", "release/3.3.2", "release/3.4.0"]);
+    const input = execution("published", operation("publishing", { kind: "hotfix", sourceBranch: "hotfix/3.11.1" }));
+    await value.useCase.invoke(input);
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].targetBranch).toBe("develop");
+    expect(value.activeReleaseIssues.listOpenReleaseIssues).toHaveBeenCalledWith("release");
+  });
+
+  it("blocks an open release issue whose bound branch is missing", async () => {
+    const value = harness();
+    value.git.listBranches.mockResolvedValue(["release/3.3.1"]);
+    value.activeReleaseIssues.listOpenReleaseIssues.mockResolvedValue([{ issueNumber: 70, branch: "release/3.5.0" }]);
+    const input = execution("published", operation("publishing", { kind: "hotfix", sourceBranch: "hotfix/3.11.1" }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("blocked");
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("retains the published receipt and marks a failed release lookup retryable", async () => {
+    const value = harness();
+    value.activeReleaseIssues.listOpenReleaseIssues.mockRejectedValue(new Error("unavailable"));
+    const input = execution("published", operation("publishing", { kind: "hotfix", sourceBranch: "hotfix/3.11.1" }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration).toMatchObject({
+      phase: "blocked", publicationVerified: true, lastFailure: { category: "reconciliation", retryable: true },
+    });
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("does not query release issues when the hotfix policy explicitly targets development", async () => {
+    const value = harness();
+    const input = execution("published", operation("publishing", {
+      kind: "hotfix", sourceBranch: "hotfix/3.11.1", hotfixActiveReleasePolicy: "development",
+    }));
+    await value.useCase.invoke(input);
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].targetBranch).toBe("develop");
+    expect(value.activeReleaseIssues.listOpenReleaseIssues).not.toHaveBeenCalled();
+    expect(value.git.listBranches).not.toHaveBeenCalled();
   });
 
   it("creates a unique sync branch for a strict advanced target", async () => {

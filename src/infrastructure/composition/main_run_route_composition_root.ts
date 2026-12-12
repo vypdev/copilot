@@ -88,6 +88,9 @@ import { DeploymentContinuationRepository } from "../../data/repository/deployme
 import { DeploymentPresentationRepository } from "../../data/repository/deployment/deployment_presentation_repository";
 import { DeploymentStateRepositoryFactory } from "../../data/repository/deployment/deployment_state_repository";
 import { OctokitDeploymentClientAdapter } from "../github/octokit_deployment_adapter";
+import { ActiveReleaseIssueRepository } from '../../data/repository/deployment/active_release_issue_repository';
+import { IssueInactivityRepository } from '../../data/repository/issue/issue_inactivity_repository';
+import { createIssueInactivityClient } from './github_issue_client_factory';
 import { WorkflowDispatchRepository } from "../../data/repository/workflow/workflow_dispatch_repository";
 import { createWorkflowDispatchClient } from "./github_workflow_client_factory";
 import { randomUUID } from "node:crypto";
@@ -116,6 +119,7 @@ import {
   bindIssueCommentPublication,
   bindBranchSyncRetirementComments,
   bindIssueReopen,
+  bindIssueInactivityQuery,
   bindManagedPullRequests,
   bindPullRequestBranchQuery,
   bindRepositoryRelease,
@@ -197,6 +201,10 @@ function createDeploymentOrchestrationUseCase(
     pullRequests: bindManagedPullRequests(new GithubManagedPullRequestRepository(deploymentClient), binding),
     targetRules: bindDeploymentTargetRules(new GithubTargetMergeCapabilitiesInspector(deploymentClient), binding),
     git: bindDeploymentGit(new GithubDeploymentGitRepository(deploymentClient), binding),
+    activeReleaseIssues: new ActiveReleaseIssueRepository(
+      bindIssueInactivityQuery(new IssueInactivityRepository(createIssueInactivityClient()), binding),
+      bindIssueDescriptionQuery(issueDescriptionQueryPort, binding),
+    ),
     continuation: bindDeploymentContinuation(new DeploymentContinuationRepository(
       new WorkflowDispatchRepository(createWorkflowDispatchClient()),
     ), binding),

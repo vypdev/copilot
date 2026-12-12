@@ -1,0 +1,55 @@
+import { ApplicationError } from '../../../application/errors/application_error';
+import type { BoundActiveReleaseIssueQueryPort } from '../../../application/ports/deployment_orchestration_ports';
+import type { ActiveReleaseIssue } from '../../../application/policies/deployment_plan_policy';
+import type { BoundIssueDescriptionQueryPort } from '../../../application/ports/issue_description_ports';
+import type { BoundIssueInactivityQueryPort } from '../../../application/ports/issue_inactivity_ports';
+import { Config, requireCurrentConfigurationPayload } from '../../model/config';
+import { readConfigurationBlock } from '../../../domain/configuration_markers';
+import { BRANCH_READY_LABEL } from '../../../domain/issue_start_policy';
+
+/** GitHub's open-issue state is the lifecycle authority; preserved refs are not. */
+export class ActiveReleaseIssueRepository implements BoundActiveReleaseIssueQueryPort {
+  constructor(
+    private readonly issues: BoundIssueInactivityQueryPort,
+    private readonly descriptions: BoundIssueDescriptionQueryPort,
+  ) {}
+
+  async listOpenReleaseIssues(releaseLabel: string): Promise<readonly ActiveReleaseIssue[]> {
+    const issues = await this.issues.listOpenIssuesByLabel(releaseLabel);
+    const current: ActiveReleaseIssue[] = [];
+    for (const issue of issues) {
+      if (issue.isPullRequest || !issue.labels.includes(releaseLabel)) continue;
+      const description = await this.descriptions.getDescription(issue.number);
+      const block = readConfigurationBlock(description);
+      if (block.kind === 'absent') {
+        if (issue.labels.includes(BRANCH_READY_LABEL)) throw invalidReleaseIssue(issue.number);
+        continue; // An issue not yet admitted has no branch.
+      }
+      if (block.kind === 'invalid') throw invalidReleaseIssue(issue.number);
+      let config: Config;
+      try {
+        config = new Config(requireCurrentConfigurationPayload(JSON.parse(block.content)));
+      } catch {
+        throw invalidReleaseIssue(issue.number);
+      }
+      if (config.branchType !== 'release') throw invalidReleaseIssue(issue.number);
+      if (!config.releaseBranch) {
+        if (issue.labels.includes(BRANCH_READY_LABEL)) throw invalidReleaseIssue(issue.number);
+        continue; // Admission has not published a branch yet.
+      }
+      const operation = config.deploymentOrchestration;
+      if (operation && (operation.kind !== 'release' || operation.sourceBranch !== config.releaseBranch)) {
+        throw invalidReleaseIssue(issue.number);
+      }
+      if (operation?.phase !== 'completed') {
+        current.push({ issueNumber: issue.number, branch: config.releaseBranch });
+      }
+    }
+    return current;
+  }
+}
+
+function invalidReleaseIssue(issueNumber: number): ApplicationError {
+  return new ApplicationError('configuration.invalid',
+    `Open release issue #${issueNumber} has an invalid or conflicting branch binding. Review its stored configuration before hotfix reconciliation.`);
+}

@@ -61377,6 +61377,7 @@ exports.selectPullRequestMode = selectPullRequestMode;
 exports.pullRequestModeDecisionMessage = pullRequestModeDecisionMessage;
 exports.mergeQueueReadinessFailureMessage = mergeQueueReadinessFailureMessage;
 exports.selectBackmergeMode = selectBackmergeMode;
+exports.selectActiveReleaseBranches = selectActiveReleaseBranches;
 exports.selectReconciliationTargetBranches = selectReconciliationTargetBranches;
 exports.reconciliationSource = reconciliationSource;
 exports.buildReconciliationTarget = buildReconciliationTarget;
@@ -61488,6 +61489,22 @@ function selectBackmergeMode(configured, requiresStrictStatusChecks, directHeadI
         };
     }
     return { kind: "mode", mode: "direct", reason: "The exact source can be reconciled directly into this target." };
+}
+/** A preserved release ref is active only when a current open release issue owns it. */
+function selectActiveReleaseBranches(releaseRefs, openReleaseIssues, releaseTree) {
+    const refs = new Set(releaseRefs);
+    const owners = new Map();
+    for (const issue of openReleaseIssues) {
+        if (!issue.branch.startsWith(`${releaseTree}/`) || issue.branch.length <= releaseTree.length + 1
+            || !refs.has(issue.branch)) {
+            return { kind: 'blocked', reason: `Open release issue #${issue.issueNumber} does not own an available release branch. Review its stored branch binding.` };
+        }
+        if (owners.has(issue.branch)) {
+            return { kind: 'blocked', reason: 'Multiple open release issues claim the same release branch. Resolve the ownership ambiguity before hotfix reconciliation.' };
+        }
+        owners.set(issue.branch, issue.issueNumber);
+    }
+    return { kind: 'branches', branches: [...owners.keys()].sort() };
 }
 function selectReconciliationTargetBranches(operation, activeReleaseBranches) {
     if (operation.strategy === "manual")
@@ -78600,9 +78617,25 @@ class ConfirmPublicationHandler {
         return resumed.operation;
     }
     async beginReconciliation(context, published) {
-        const activeReleases = published.kind === "hotfix"
-            ? (await this.runtime.dependencies.git.listBranches(context.branches.releaseTree)).filter((branch) => branch !== published.sourceBranch)
-            : [];
+        let activeReleases = [];
+        if (published.kind === 'hotfix' && published.strategy !== 'manual'
+            && published.hotfixActiveReleasePolicy !== 'development') {
+            let releaseRefs;
+            let issues;
+            try {
+                releaseRefs = await this.runtime.dependencies.git.listBranches(context.branches.releaseTree);
+                issues = await this.runtime.dependencies.activeReleaseIssues.listOpenReleaseIssues(context.labels.release);
+            }
+            catch (cause) {
+                const error = (0, application_error_1.toApplicationError)(cause, 'provider.unavailable', 'Current release issue state could not be inspected for hotfix reconciliation. Retry after restoring the issue query.');
+                return await this.runtime.block(context, published, 'reconciliation', error.message, error.code !== 'configuration.invalid', error);
+            }
+            const selection = (0, deployment_plan_policy_1.selectActiveReleaseBranches)(releaseRefs, issues, context.branches.releaseTree);
+            if (selection.kind === 'blocked') {
+                return await this.runtime.block(context, published, 'reconciliation', selection.reason, false);
+            }
+            activeReleases = selection.branches.filter((branch) => branch !== published.sourceBranch);
+        }
         const decision = (0, deployment_plan_policy_1.selectReconciliationTargetBranches)(published, activeReleases);
         if (decision.kind === "blocked") {
             return await this.runtime.block(context, published, "reconciliation", decision.reason, false);
@@ -84670,6 +84703,7 @@ function projectDeploymentOrchestrationContext(source) {
         labels: Object.freeze({
             isRelease: source.labels.isRelease,
             isHotfix: source.labels.isHotfix,
+            release: source.labels.release,
             deploy: source.labels.deploy,
             deployed: source.labels.deployed,
             lifecycle: Object.freeze({ ...source.labels.lifecycle }),
@@ -110755,6 +110789,71 @@ async function completeProgressDiff(client, initial, baseSha, headSha, owner, re
 
 /***/ }),
 
+/***/ 84999:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.ActiveReleaseIssueRepository = void 0;
+const application_error_1 = __nccwpck_require__(75999);
+const config_1 = __nccwpck_require__(90450);
+const configuration_markers_1 = __nccwpck_require__(79318);
+const issue_start_policy_1 = __nccwpck_require__(90332);
+/** GitHub's open-issue state is the lifecycle authority; preserved refs are not. */
+class ActiveReleaseIssueRepository {
+    constructor(issues, descriptions) {
+        this.issues = issues;
+        this.descriptions = descriptions;
+    }
+    async listOpenReleaseIssues(releaseLabel) {
+        const issues = await this.issues.listOpenIssuesByLabel(releaseLabel);
+        const current = [];
+        for (const issue of issues) {
+            if (issue.isPullRequest || !issue.labels.includes(releaseLabel))
+                continue;
+            const description = await this.descriptions.getDescription(issue.number);
+            const block = (0, configuration_markers_1.readConfigurationBlock)(description);
+            if (block.kind === 'absent') {
+                if (issue.labels.includes(issue_start_policy_1.BRANCH_READY_LABEL))
+                    throw invalidReleaseIssue(issue.number);
+                continue; // An issue not yet admitted has no branch.
+            }
+            if (block.kind === 'invalid')
+                throw invalidReleaseIssue(issue.number);
+            let config;
+            try {
+                config = new config_1.Config((0, config_1.requireCurrentConfigurationPayload)(JSON.parse(block.content)));
+            }
+            catch {
+                throw invalidReleaseIssue(issue.number);
+            }
+            if (config.branchType !== 'release')
+                throw invalidReleaseIssue(issue.number);
+            if (!config.releaseBranch) {
+                if (issue.labels.includes(issue_start_policy_1.BRANCH_READY_LABEL))
+                    throw invalidReleaseIssue(issue.number);
+                continue; // Admission has not published a branch yet.
+            }
+            const operation = config.deploymentOrchestration;
+            if (operation && (operation.kind !== 'release' || operation.sourceBranch !== config.releaseBranch)) {
+                throw invalidReleaseIssue(issue.number);
+            }
+            if (operation?.phase !== 'completed') {
+                current.push({ issueNumber: issue.number, branch: config.releaseBranch });
+            }
+        }
+        return current;
+    }
+}
+exports.ActiveReleaseIssueRepository = ActiveReleaseIssueRepository;
+function invalidReleaseIssue(issueNumber) {
+    return new application_error_1.ApplicationError('configuration.invalid', `Open release issue #${issueNumber} has an invalid or conflicting branch binding. Review its stored configuration before hotfix reconciliation.`);
+}
+
+
+/***/ }),
+
 /***/ 77509:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -131227,6 +131326,9 @@ const deployment_continuation_repository_1 = __nccwpck_require__(77509);
 const deployment_presentation_repository_1 = __nccwpck_require__(91985);
 const deployment_state_repository_1 = __nccwpck_require__(3182);
 const octokit_deployment_adapter_1 = __nccwpck_require__(46819);
+const active_release_issue_repository_1 = __nccwpck_require__(84999);
+const issue_inactivity_repository_1 = __nccwpck_require__(28868);
+const github_issue_client_factory_1 = __nccwpck_require__(95883);
 const workflow_dispatch_repository_1 = __nccwpck_require__(29509);
 const github_workflow_client_factory_1 = __nccwpck_require__(29839);
 const node_crypto_1 = __nccwpck_require__(6005);
@@ -131262,6 +131364,7 @@ function createDeploymentOrchestrationUseCase(issueDescriptionQueryPort, publica
         pullRequests: (0, push_single_action_capability_port_binding_1.bindManagedPullRequests)(new github_managed_pull_request_repository_1.GithubManagedPullRequestRepository(deploymentClient), binding),
         targetRules: (0, push_single_action_capability_port_binding_1.bindDeploymentTargetRules)(new github_target_merge_capabilities_inspector_1.GithubTargetMergeCapabilitiesInspector(deploymentClient), binding),
         git: (0, push_single_action_capability_port_binding_1.bindDeploymentGit)(new github_deployment_git_repository_1.GithubDeploymentGitRepository(deploymentClient), binding),
+        activeReleaseIssues: new active_release_issue_repository_1.ActiveReleaseIssueRepository((0, push_single_action_capability_port_binding_1.bindIssueInactivityQuery)(new issue_inactivity_repository_1.IssueInactivityRepository((0, github_issue_client_factory_1.createIssueInactivityClient)()), binding), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)(issueDescriptionQueryPort, binding)),
         continuation: (0, push_single_action_capability_port_binding_1.bindDeploymentContinuation)(new deployment_continuation_repository_1.DeploymentContinuationRepository(new workflow_dispatch_repository_1.WorkflowDispatchRepository((0, github_workflow_client_factory_1.createWorkflowDispatchClient)())), binding),
         presentation: (0, push_single_action_capability_port_binding_1.bindDeploymentPresentation)(new deployment_presentation_repository_1.DeploymentPresentationRepository(issueDescriptionQueryPort), binding),
         publication: (0, push_single_action_capability_port_binding_1.bindDeploymentPublicationReceipt)(publication, binding),

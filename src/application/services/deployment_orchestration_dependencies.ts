@@ -1,6 +1,7 @@
 import type { BoundDeploymentCandidateInspectionPort } from '../ports/deployment_candidate_inspection_ports';
 import type {
   BoundDeploymentContinuationPort,
+  BoundActiveReleaseIssueQueryPort,
   BoundDeploymentGitPort,
   BoundDeploymentPresentationPort,
   BoundDeploymentPublicationReceiptPort,
@@ -18,6 +19,7 @@ export interface DeploymentOrchestrationDependencies {
   readonly pullRequests: BoundManagedPullRequestPort;
   readonly targetRules: BoundTargetMergePolicyInspectionPort;
   readonly git: BoundDeploymentGitPort;
+  readonly activeReleaseIssues: BoundActiveReleaseIssueQueryPort;
   readonly continuation: BoundDeploymentContinuationPort;
   readonly presentation: BoundDeploymentPresentationPort;
   readonly publication: BoundDeploymentPublicationReceiptPort;

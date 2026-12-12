@@ -14,6 +14,15 @@ The specification remains in live-validation state until AC-40 and the human
 portion of AC-46 have reviewed screenshots and the ten-second comprehension
 result from a real end-to-end operation.
 
+## Historical release ref selection (#1049)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Historical `release/*` refs do not count as active without an open current release issue | `ActiveReleaseIssueRepository`, `selectActiveReleaseBranches` | issue-adapter, pure-policy, and orchestration regression tests | Deployment orchestration, hotfix guide |
+| One current release is selected; two current releases retain the ambiguity block | current-issue query and existing `selectReconciliationTargetBranches` | mixed historical/current and concurrent-current tests | Hotfix policy reference |
+| Invalid ownership, missing refs, and provider failures block after publication without losing receipts | current-issue adapter and `ConfirmPublicationHandler` | malformed binding, missing-ref, and retryable lookup tests | Deployment recovery guide |
+| Explicit development and manual policies do not query release state | `ConfirmPublicationHandler` | development and manual orchestration tests | Hotfix policy reference |
+
 A 2026-09-11 architecture audit identified a separate concurrency conformance
 gap: the current state test simulates a changed phase but does not admit two
 simultaneous invocations, and not every mutation workflow shares one
