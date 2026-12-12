@@ -308,6 +308,14 @@ Preserve both failed runs, confirm the writer installed on trusted default, and
 run `/copilot recheck` on the same PR head after the publisher is repaired. A
 failed publication does not certify a clean review or approve the PR.
 
+A managed branch sync can leave the ordinary PR workflow `skipped` because the
+sync commit is bot-authored. A current `/copilot recheck` is then the review
+source. If its writer rejects the handoff, check that the installed trusted
+default includes the recheck-after-sync admission fix (#1061), and inspect the
+source and writer runs before retrying once on the same head. A commit on the
+managed branch by a contributor also triggers the ordinary PR workflow, but
+does not erase the failed recheck or make its Check successful.
+
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The bounded lookup applies to this short publication acknowledgment;
 it imposes no model investigation deadline or token/turn/read limit. Operation

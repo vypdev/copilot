@@ -2886,6 +2886,27 @@ Acceptance requires both new cases and the existing status-card dispatch/worker/
 
 Implementation order: reproduce both races with fake clocks, change only acknowledgment and direct-ID polling, retain foreign/ambiguous rejection controls, update SDD/catalog/docs and generated bundle, run all gates, then use the official hotfix workflow and native same-head recovery. Done means exact reviewed bytes are installed on trusted default, the terminal writer acknowledges without a second POST, the status card is current for the rechecked head, and all prior failures remain inspectable.
 
+### Bugfix #1061: explicit recheck after a managed branch sync
+
+- Status: implementation delta to the retained review-state contract.
+- Date: 2026-12-12. Owners: Copilot maintainers.
+- Scope: admission of the current status-card refresh after a bot-authored branch sync. No model, approval, runner, permission, or configuration change.
+- Open decisions blocking readiness: none.
+
+PR #1055 supplied the counterexample: its managed sync correctly skipped the ordinary `pull_request` workflow. The subsequent authenticated `/copilot recheck` completed analysis, but the writer rejected the terminal handoff because it treated that skipped PR workflow as disqualifying. The source Review Check failed and the earlier failed run remains evidence. The expected operator flow is:
+
+```text
+managed sync -> native PR workflow skipped -> /copilot recheck on current head
+                                            -> trusted issue-comment source run
+                                            -> exact writer admission -> current status card
+```
+
+Text equivalent: a maintainer synchronizes the managed branch, then requests a recheck on the same head. The default-branch writer verifies its authenticated issue-comment source run and attempt, repository, current PR head/base, policy, verified card head, and canonical comment. If the newest native PR workflow for this comparison is completed and skipped, that explicit recheck may refresh the card. A push or other event cannot use the skipped-workflow exception; a newer active PR run, stale comparison, wrong source identity, or incomplete native inventory still blocks publication. The sender still requires the exact successful writer job before completing its Review Check. No failed run is reclassified as successful.
+
+The PR card, Review Check, and Actions runs are the UI: while rejected, the Check reports a publication failure and the last verified card remains; after a valid recheck, the current-head card and Check become authoritative. No new text, navigation, localization, or persistent state is introduced. The change is confined to the GitHub adapter admission rule; the domain publication policy, application port, and single-writer boundary remain unchanged. Trusted default must receive the reviewed code before a live recheck can prove the repair; a PR branch alone does not install it.
+
+The new test budget is two distinct cases: one current issue-comment recheck with a skipped native PR run must update the card, and one non-recheck source with the same skipped run must be rejected. Existing workflow tests continue to cover exact run/attempt, head/base/policy, complete pagination, active review, and partial conversation evidence. Acceptance requires these tests, typecheck, lint, build/bundle, specification and documentation validators, full local hook, final-head CI, and a live same-head recheck after trusted-default installation. Update the operator failure guide and catalog evidence in the same change; rollback restores the old admission rule and leaves the failed source/writer runs visible.
+
 ## Proposed change: Pin current-head Bugbot findings on replacement lines with both diff sides
 
 - Status: Draft

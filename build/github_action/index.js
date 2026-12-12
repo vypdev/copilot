@@ -166459,7 +166459,13 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
         const current = (0, github_bugbot_status_card_observation_1.readNativeBugbotStatusCardReview)(currentWork, repositoryUrl, active, { total_count: checks.length, check_runs: checks });
         if (current)
             return current;
-        return kind === 'state-refresh' && active.status === 'completed' && active.conclusion === 'success'
+        // A managed branch sync is bot-authored, so its native PR workflow is
+        // skipped. An explicit issue-comment recheck is still an authenticated
+        // current source run and may refresh the verified card for that head.
+        const skippedAfterRecheck = active.conclusion === 'skipped'
+            && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        return kind === 'state-refresh' && active.status === 'completed'
+            && (active.conclusion === 'success' || skippedAfterRecheck)
             ? { runId, attempt, state: 'complete' } : undefined;
     };
     const observed = await readReview();
