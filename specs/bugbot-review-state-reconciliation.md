@@ -3134,10 +3134,26 @@ approval input. Operators inspect the linked status-writer run and retry the
 same head after the queue or writer fault is resolved. No migration of
 historical cards or private review evidence is needed.
 
-Test budget: **four new deterministic dispatcher controls** covering queued
+If the exact admitted terminal run remains `queued`, `waiting`, `pending`, or
+`requested` when the bound expires, the application MUST report a distinct
+queued-writer diagnostic. A missing, foreign, ambiguous, failed, or running
+writer retains the generic publication failure; neither state may complete the
+Review Check. The adapter owns the GitHub status mapping, while the application
+owns the semantic failure and the English/Spanish message. No provider DTO or
+credential crosses that port. The queued view reads, for example:
+
+> **Review incomplete:** The trusted Bugbot status card writer is still queued.
+> Inspect the writer run and retry this PR head after runner capacity returns.
+
+The diagnostic changes the operator's next action, not the publication or
+approval decision. A later successful writer cannot retroactively turn the
+failed source attempt into a valid Review receipt.
+
+Test budget: **six new deterministic controls**: four dispatcher controls covering queued
 progress with independent terminal success, no later POST even after writer
 completion or unavailable lookup, lost dispatch response, and concurrent
-progress wakes. Retain the
+progress wakes; one adapter control for an exact terminal run still queued at
+the bound; and one application control for the localized fail-closed diagnostic. Retain the
 existing 27 dispatch controls and publication integration checks. Acceptance
 requires one progress POST per attempt regardless of writer state, no
 duplicate POST after an uncertain acceptance, and exact

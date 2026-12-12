@@ -6,6 +6,7 @@ import type {
   BugbotReconciliationTarget,
 } from '../../../../contracts/bugbot_reconciliation';
 import type { BugbotPresentationMutationPorts } from '../../../../ports/bugbot_reconciliation_ports';
+import { BugbotStatusCardPublicationError } from '../../../../ports/bugbot_status_card_publication_error';
 import type { BugbotReviewNavigation } from '../../../../ports/bugbot_review_navigation_ports';
 import { ApplicationError } from '../../../../errors/application_error';
 import {
@@ -174,8 +175,8 @@ async function synchronizeStatusCard(
         body: statusBody,
       });
       return { operation, failures: [] };
-    } catch {
-      return statusFailure();
+    } catch (error) {
+      return statusFailure(error);
     }
   }
   if (input.ports.allowLegacyStatusCardWrite && !await input.ports.allowLegacyStatusCardWrite()) return statusFailure();
@@ -248,13 +249,14 @@ function buildProjection(
   });
 }
 
-function statusFailure(): {
+function statusFailure(error?: unknown): {
   readonly operation: 'failed';
   readonly failures: readonly PresentationFailure[];
 } {
   return {
     operation: 'failed',
-    failures: [toPresentationFailure({ code: 'status-card-update-failed' })],
+    failures: [toPresentationFailure({ code: error instanceof BugbotStatusCardPublicationError
+      ? 'status-card-writer-queued' : 'status-card-update-failed' })],
   };
 }
 

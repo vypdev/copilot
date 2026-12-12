@@ -86,6 +86,7 @@ export type BugbotPresentationDiagnostic =
   | { readonly code: 'published-finding-unobservable'; readonly findingId: string }
   | { readonly code: 'review-update-failed'; readonly reviewIdentity: string }
   | { readonly code: 'review-updates-pending'; readonly count: number }
+  | { readonly code: 'status-card-writer-queued' }
   | { readonly code: 'status-card-update-failed' };
 
 export interface BugbotReconciliationPlan {

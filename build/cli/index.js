@@ -58716,6 +58716,7 @@ exports.BUGBOT_MESSAGE_IDS = Object.freeze([
     'bugbot.diagnostic.publishedFindingUnobservable',
     'bugbot.diagnostic.reviewUpdateFailed',
     'bugbot.diagnostic.reviewUpdatesPending',
+    'bugbot.diagnostic.statusCardWriterQueued',
     'bugbot.diagnostic.statusCardUpdateFailed',
 ]);
 const ENGLISH_MESSAGES = Object.freeze({
@@ -58810,6 +58811,7 @@ const ENGLISH_MESSAGES = Object.freeze({
     'bugbot.diagnostic.publishedFindingUnobservable': 'Published finding {findingId} is not yet observable from GitHub.',
     'bugbot.diagnostic.reviewUpdateFailed': 'Unable to update Bugbot review {reviewIdentity}.',
     'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: '{count} Bugbot review status block remains pending; run {command}.', other: '{count} Bugbot review status blocks remain pending; run {command}.' }),
+    'bugbot.diagnostic.statusCardWriterQueued': 'The trusted Bugbot status card writer is still queued. The review remains incomplete; inspect the writer run and retry this PR head after runner capacity returns.',
     'bugbot.diagnostic.statusCardUpdateFailed': 'Unable to create or update the canonical Bugbot PR status card.',
 });
 // Current Node.js Intl/CLDR cardinal rules expose `one`, `many`, and `other`
@@ -58907,6 +58909,7 @@ const SPANISH_MESSAGES = Object.freeze({
     'bugbot.diagnostic.publishedFindingUnobservable': 'El hallazgo publicado {findingId} todavía no se puede observar en GitHub.',
     'bugbot.diagnostic.reviewUpdateFailed': 'No se pudo actualizar la revisión de Bugbot {reviewIdentity}.',
     'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: 'Queda {count} bloque de estado de revisión de Bugbot pendiente; ejecuta {command}.', many: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.', other: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.' }),
+    'bugbot.diagnostic.statusCardWriterQueued': 'El publicador de la tarjeta de Bugbot sigue en cola. La revisión está incompleta; consulta esa ejecución y reintenta este SHA cuando vuelva a haber capacidad.',
     'bugbot.diagnostic.statusCardUpdateFailed': 'No se pudo crear o actualizar la tarjeta canónica de estado de Bugbot en el PR.',
 });
 exports.ENGLISH_BUGBOT_DEFINITION = Object.freeze({
@@ -58954,6 +58957,7 @@ function renderBugbotDiagnostic(diagnostic, catalog) {
                 count: diagnostic.count,
                 command: '/copilot recheck',
             }, diagnostic.count);
+        case 'status-card-writer-queued': return catalog.message('bugbot.diagnostic.statusCardWriterQueued');
         case 'status-card-update-failed': return catalog.message('bugbot.diagnostic.statusCardUpdateFailed');
     }
 }
@@ -77116,6 +77120,25 @@ exports.AssignmentProviderError = AssignmentProviderError;
 
 /***/ }),
 
+/***/ 21404:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.BugbotStatusCardPublicationError = void 0;
+/** A publication failure that operators can distinguish without provider DTOs. */
+class BugbotStatusCardPublicationError extends Error {
+    constructor(reason) {
+        super('The trusted Bugbot status card writer remained queued before publication acknowledgment.');
+        this.reason = reason;
+    }
+}
+exports.BugbotStatusCardPublicationError = BugbotStatusCardPublicationError;
+
+
+/***/ }),
+
 /***/ 85930:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -94721,6 +94744,7 @@ function meetsMinSeverity(findingSeverity, minSeverity) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.synchronizeBugbotReviewPresentation = synchronizeBugbotReviewPresentation;
+const bugbot_status_card_publication_error_1 = __nccwpck_require__(21404);
 const application_error_1 = __nccwpck_require__(75999);
 const bugbot_review_presentation_policy_1 = __nccwpck_require__(43799);
 const bugbot_review_ownership_policy_1 = __nccwpck_require__(83288);
@@ -94818,8 +94842,8 @@ async function synchronizeStatusCard(input, projection, navigation, catalog) {
             });
             return { operation, failures: [] };
         }
-        catch {
-            return statusFailure();
+        catch (error) {
+            return statusFailure(error);
         }
     }
     if (input.ports.allowLegacyStatusCardWrite && !await input.ports.allowLegacyStatusCardWrite())
@@ -94869,10 +94893,11 @@ function buildProjection(input, failures, catalog) {
         errors: failures.map(({ diagnostic }) => (0, bugbot_message_catalog_1.renderBugbotDiagnostic)(diagnostic, catalog).slice(0, 500)),
     });
 }
-function statusFailure() {
+function statusFailure(error) {
     return {
         operation: 'failed',
-        failures: [toPresentationFailure({ code: 'status-card-update-failed' })],
+        failures: [toPresentationFailure({ code: error instanceof bugbot_status_card_publication_error_1.BugbotStatusCardPublicationError
+                    ? 'status-card-writer-queued' : 'status-card-update-failed' })],
     };
 }
 function toPresentationFailure(diagnostic) {

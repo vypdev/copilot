@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createGithubBugbotStatusCardDispatcher } from '../github_bugbot_status_card_dispatch';
+import { BugbotStatusCardPublicationError } from '../../../application/ports/bugbot_status_card_publication_error';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
 
@@ -234,6 +235,20 @@ it('waits for a directly identified queued writer to expose its exact correlatio
     await jest.runAllTimersAsync(); await result;
     expect(mockRead.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(2);
     expect(mockWrite.request).toHaveBeenCalledTimes(1);
+});
+
+it('reports a queued writer precisely without acknowledging or repeating its accepted dispatch', async () => {
+    jest.useFakeTimers();
+    mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...acceptedRun(), status: 'queued', conclusion: null, head_sha: applied.head_sha,
+    } });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const result = expect(dispatcher!.terminal.publish(request)).rejects.toMatchObject({
+        reason: 'writer-queued',
+    } satisfies Partial<BugbotStatusCardPublicationError>);
+    await jest.runAllTimersAsync(); await result;
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+    expect(mockRead.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
 });
 
 it('recovers the one matching operation on a later complete page', async () => {

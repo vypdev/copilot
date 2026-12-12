@@ -665,7 +665,7 @@
       "id": "bugbot-review-state-reconciliation",
       "title": "Bugbot review-state reconciliation",
       "status": "implemented",
-      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt while requiring an exact acknowledged trusted-default terminal writer before treating a review as published.",
+      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish an exact queued terminal writer from other publication failures, and require an acknowledged trusted-default terminal writer before treating a review as published.",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-12",
       "specs": [
@@ -727,6 +727,7 @@
         "src/infrastructure/github/github_bugbot_interrupted_check.ts",
         "src/application/policies/bugbot_progress_check_observation_policy.ts",
         "src/application/policies/bugbot_status_card_publication_policy.ts",
+        "src/application/ports/bugbot_status_card_publication_error.ts",
         "src/infrastructure/github/github_bugbot_status_card_workflow.ts",
         "src/infrastructure/github/github_bugbot_status_card_dispatch.ts",
         "src/infrastructure/github/native_list_pagination.ts",

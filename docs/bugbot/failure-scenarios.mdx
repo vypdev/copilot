@@ -299,8 +299,11 @@ writer reads the latest progress when it starts. Later observations remain
 visible in the native Check and do not add jobs ahead of the terminal result.
 Runner or GitHub queue
 delays can still outlast the seven-minute terminal acknowledgment window. In
-that case, preserve the failed Review run and last verified card, clear the
-operational queue fault, and rerun the same head once. A queued or merely
+that case, the Review diagnostic identifies an observed queued trusted writer;
+inspect its native run, preserve the failed Review and last verified card, clear
+the operational queue fault, and rerun the same head once. If no exact queued
+writer was observed, use the generic publication diagnostic and inspect the
+writer identity and permissions before retrying. A queued or merely
 accepted writer is never a successful publication or approval receipt.
 
 If the terminal writer starts only after the source review has failed, its
