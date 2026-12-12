@@ -3077,3 +3077,59 @@ This is a bounded update to the immutable retained owner, `specs/bugbot-review-s
 Decision: when an ordinary current-head finding has exact same-number locations on both diff sides, choose RIGHT as the current-head anchor. Keep LEFT for an exact deleted-only location. Missing/inexact locations and stale source/head identity remain inconclusive, and historical resolutions retain their distinct base-comparison semantics. The frozen candidate remains immutable through investigation.
 
 This SDK repository declares and executes its own maintenance commands: `pnpm run generate:specifications` after catalog edits and `pnpm run validate:specifications` after specification edits. Focused Jest controls and related shadow, type, lint, and coverage checks supply implementation evidence. Record their outcomes for the final source revision; command declarations alone do not prove acceptance. Issue context: https://github.com/vypdev/copilot/issues/1018.
+
+## Status-writer queue correction (#1057)
+
+On [PR #1055](https://github.com/vypdev/copilot/pull/1055) and
+[PR #1056](https://github.com/vypdev/copilot/pull/1056), the analysis and
+finding reconciliation completed, but multiple accepted progress jobs waited
+in the shared status-writer queue ahead of the terminal job. The terminal
+producer reached its existing seven-minute acknowledgment bound and reported
+`provider.unavailable`. After the stale writer queue was cleared, one bounded
+rerun of each unchanged source revision completed. This is a publication queue
+defect, not evidence that the model failed; retain the failed and successful
+native runs as separate observations.
+
+The infrastructure dispatcher MUST keep at most one outstanding progress
+writer per producer attempt. Each writer loads the latest native observation
+when it runs, so a newer progress sequence while that writer is queued or
+running needs no second job. Once an exact identified progress run completes,
+the next observation may dispatch a new sequence. If its identity or state
+cannot be read, or its dispatch may have been accepted without a recoverable
+ID, further progress wakes stop for that attempt. Terminal publication remains
+independent and MUST still obtain its exact successful writer job and publish
+step within the existing finite acknowledgment window. This change adds no
+runner privilege, provider investigation limit, public configuration variable,
+or new approval authority.
+
+```mermaid
+flowchart LR
+  O[New progress observation] --> Q{Previous progress writer complete and identified?}
+  Q -->|no or unknown| S[Keep native Check and existing card]
+  Q -->|yes or none| W[Dispatch one progress writer]
+  T[Terminal result] --> A[Dispatch terminal writer and await exact acknowledgment]
+```
+
+In words, progress observations may coalesce while one writer is outstanding;
+the terminal result always follows its separate authenticated handoff. A
+maintainer sees the latest native Check while the card is pending. On a
+successful terminal write, the card shows the verified result and the Review
+check may pass. If the bounded acknowledgment still fails, the previous
+verified card remains and the Review check fails; it must not become an
+approval input. Operators inspect the linked status-writer run and retry the
+same head after the queue or writer fault is resolved. No migration of
+historical cards or private review evidence is needed.
+
+Test budget: **four new deterministic dispatcher controls** covering queued
+progress coalescing with independent terminal success, unavailable progress
+identity, lost dispatch response, and concurrent progress wakes. Retain the
+existing 27 dispatch controls and publication integration checks. Acceptance
+requires one progress POST while its writer is queued, a later POST only after
+exact completion, no duplicate POST after an uncertain acceptance, and exact
+terminal job/step acknowledgment. Run focused Jest, type/lint/build and the
+repository verification hook at the delivered SHA; validate this SDD and its
+catalog view. Update `docs/bugbot/failure-scenarios.mdx` with queue diagnosis
+and recovery, then observe at least one native PR review before calling the
+operational defect resolved. The fixed code cannot guarantee a terminal writer
+starts when unrelated runner capacity remains unavailable beyond seven minutes;
+that state still fails closed.

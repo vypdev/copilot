@@ -166066,6 +166066,34 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
             throw unresolved();
         return acknowledge(inputs, sequence, publicationUntil);
     };
+    let progressRun;
+    let progressIdentityUnknown = false;
+    let progressWake;
+    const wakeProgress = async (observation) => {
+        if (progressIdentityUnknown)
+            return;
+        if (progressRun) {
+            // The writer reads the latest projection when it runs. Further queued
+            // progress jobs only delay the terminal publication for this PR.
+            const observed = await read.rest.actions.getWorkflowRun({ ...scope, run_id: progressRun.id }).catch(() => undefined);
+            const data = observed?.data;
+            if (!data || data.id !== progressRun.id || data.run_attempt !== 1 || data.repository?.id !== repositoryId
+                || data.path !== github_bugbot_status_card_installation_1.bugbotStatusCardPath || data.event !== 'workflow_dispatch' || data.head_branch !== ref
+                || data.status !== 'completed' || data.display_title !== progressRun.title)
+                return;
+            progressRun = undefined;
+        }
+        try {
+            progressRun = await dispatch({ kind: 'progress', runId, attempt, source: { repositoryId, pullNumber: observation.pullNumber,
+                    base: observation.baseSha, baseRef: observation.baseRefSha ?? observation.baseSha, head: observation.headSha, policy: binding.policy } }, observation.sequence);
+        }
+        catch (error) {
+            // A lost dispatch response may still have queued a writer. Keep this
+            // attempt from sending another progress job with a new sequence.
+            progressIdentityUnknown = true;
+            throw error;
+        }
+    };
     const terminal = {
         async publish(input) {
             const source = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository, input.pullRequestNumber, binding.token);
@@ -166124,8 +166152,17 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
         async wake(observation) {
             if (installation !== 'installed' || !observation.baseSha)
                 return;
-            await dispatch({ kind: 'progress', runId, attempt, source: { repositoryId, pullNumber: observation.pullNumber,
-                    base: observation.baseSha, baseRef: observation.baseRefSha ?? observation.baseSha, head: observation.headSha, policy: binding.policy } }, observation.sequence);
+            if (progressWake)
+                return progressWake;
+            const wake = wakeProgress(observation);
+            progressWake = wake;
+            try {
+                await wake;
+            }
+            finally {
+                if (progressWake === wake)
+                    progressWake = undefined;
+            }
         },
     };
 }

@@ -292,6 +292,16 @@ run metadata and the exact writer job. It accepts no
 provisional title as a receipt. A queued job may still fail closed after those
 bounds; the last verified card remains intact.
 
+If the native Review run finishes analysis but waits in “Reconciling and
+publishing,” inspect the `Copilot - Bugbot Status Card` runs for that PR. The
+dispatcher keeps one outstanding progress writer per review attempt; a queued
+writer reads the latest progress when it starts. A later progress observation
+does not add another job ahead of the terminal result. Runner or GitHub queue
+delays can still outlast the seven-minute terminal acknowledgment window. In
+that case, preserve the failed Review run and last verified card, clear the
+operational queue fault, and rerun the same head once. A queued or merely
+accepted writer is never a successful publication or approval receipt.
+
 If acknowledgment remains unavailable, inspect the native writer run and retry
 acknowledgment. The previous verified card and Review check remain authoritative;
 no completed publication receipt or unqueued card fallback is issued. A retry in
