@@ -108,6 +108,14 @@ describe('installation parity and reviewed migration', () => {
     expect(readFileSync(join(root, observerPath), 'utf8')).toBe(current);
     expect(existsSync(join(root, producerPath))).toBe(true);
   });
+  test('a universal workflow_run branch filter preserves the producer wakeup', () => {
+    const universal = sourceObserver().replace('    types: [completed]\n', "    types: [completed]\n    branches: ['**']\n");
+    write(observerPath, universal);
+    const review = inspectSetupInstallation(root, createDefaultSetupConfiguration());
+    expect(review.blockers).toEqual([]);
+    expect(review.changes.some(change => change.path === producerPath)).toBe(true);
+    expect(review.changes.some(change => change.path === observerPath)).toBe(false);
+  });
   test('SOG-C04 consumer approval off still installs producer and observer together', () => {
     const config = createDefaultSetupConfiguration(); expect(config.pullRequestApproval.mode).toBe('off');
     const review = inspectSetupInstallation(root, config);
@@ -139,6 +147,8 @@ describe('installation parity and reviewed migration', () => {
     expect(JSON.stringify(decoyReview)).not.toContain('only a comment');
     const filtered = sourceObserver().replace('    types: [completed]\n', '    types: [completed]\n    branches: [feature]\n');
     blockedSourceObserver(filtered);
+    const excluded = sourceObserver().replace('    types: [completed]\n', "    types: [completed]\n    branches: ['**', '!master']\n");
+    blockedSourceObserver(excluded);
     blockedSourceObserver(`${sourceObserver()}\n---\nname: second document\n`);
   });
   test('incomplete or ambiguous trusted setup templates block the producer proposal', () => {

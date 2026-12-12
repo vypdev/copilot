@@ -145475,7 +145475,8 @@ function sourceObserverAdmitsProducer(content, trustedSource, distributedTemplat
         return !!trigger && !!trustedTrigger && Array.isArray(trigger.workflows)
             && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
             && trigger.workflows.every(name => typeof name === 'string')
-            && Object.keys(trigger).every(key => key === 'workflows' || key === 'types')
+            && Object.keys(trigger).every(key => key === 'workflows' || key === 'types' || key === 'branches')
+            && (trigger.branches === undefined || (0, node_util_1.isDeepStrictEqual)(trigger.branches, ['**']))
             && (0, node_util_1.isDeepStrictEqual)(trigger.types, trustedTrigger.types)
             && !!admission && !!trustedAdmission && !!distributedAdmission
             && ((0, node_util_1.isDeepStrictEqual)(comparableAdmission(admission), comparableAdmission(trustedAdmission))

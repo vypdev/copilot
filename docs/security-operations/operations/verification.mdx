@@ -472,7 +472,9 @@ does not structurally listen for `Copilot - Bugbot Verification Producer` and
 retain the enforced admission job, preview and Apply block before installing
 `.github/workflows/copilot_bugbot_verification_producer.yml`. Review and update
 the observer through the protected source workflow route, then repeat preview.
-Malformed YAML and producer names in comments cannot pass. This guard verifies
+Malformed YAML and producer names in comments cannot pass. A sole
+`workflow_run.branches: ['**']` filter remains compatible; narrowing or excluding
+filters block when the producer wakeup cannot be established. This guard reviews
 the installation proposal; source implementation, preview, default-branch
 installation, and pilot qualification remain separate states. Keep
 `BUGBOT_VERIFICATION_MODE=disabled` until the later authority and quality gates

@@ -50,7 +50,8 @@ function sourceObserverAdmitsProducer(content: string, trustedSource?: string, d
     return !!trigger && !!trustedTrigger && Array.isArray(trigger.workflows)
       && trigger.workflows.includes(VERIFICATION_PRODUCER_NAME)
       && trigger.workflows.every(name => typeof name === 'string')
-      && Object.keys(trigger).every(key => key === 'workflows' || key === 'types')
+      && Object.keys(trigger).every(key => key === 'workflows' || key === 'types' || key === 'branches')
+      && (trigger.branches === undefined || isDeepStrictEqual(trigger.branches, ['**']))
       && isDeepStrictEqual(trigger.types, trustedTrigger.types)
       && !!admission && !!trustedAdmission && !!distributedAdmission
       && (isDeepStrictEqual(comparableAdmission(admission), comparableAdmission(trustedAdmission))
