@@ -724,7 +724,7 @@ posixDescribe('native adapter with modeled release/process ports and real privat
         if (previous === undefined) delete process.env.CONTROL_DIAGNOSTIC_SECRET; else process.env.CONTROL_DIAGNOSTIC_SECRET = previous;
       }
     }
-  });
+  }, 15_000); // Native child startup and private-home cleanup can contend with Linux coverage workers.
 
   it('keeps the native download path fixed and records failed transport before extraction', async () => {
     const fetch = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('controlled transport failure'));
