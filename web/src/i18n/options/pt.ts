@@ -1,7 +1,7 @@
 import type { optionLabelsEs } from './es';
 
 export const optionLabelsPt: Record<keyof typeof optionLabelsEs, string> = {
-  All: 'Todos', prompt: 'Perguntar antes de criar o apontador', 'create-if-missing': 'Criar o apontador se faltar', disabled: 'Desativado',
+  All: 'Todos', prompt: 'Perguntar antes de criar o apontador', 'create-if-missing': 'Criar o apontador se faltar', disabled: 'Desativado', shadow: 'Diagnóstico sem aplicar os veredictos',
   replace: 'Substituir', append: 'Acrescentar', preserve: 'Conservar',
   info: 'Informação', low: 'Baixa', medium: 'Média', high: 'Alta',
   smart: 'Adaptativo', default: 'Predefinido', auto: 'Automático', always: 'Reinstalar sempre',

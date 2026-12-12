@@ -67,6 +67,7 @@ const requiredRepositoryFiles = [
   'build/api/index.js',
   'build/api/src/api.d.ts',
   'setup/workflows/copilot_issue.yml',
+  'setup/workflows/copilot_bugbot_verification_producer.yml',
   'setup/actions/copilot-verification-setup/action.yml',
   'setup/ISSUE_TEMPLATE/config.yml',
   'setup/ISSUE_TEMPLATE/feature_request.yml',

@@ -1,0 +1,174 @@
+{
+  "status": "controlled-source-correction",
+  "publishedParent": "ed189dcd97ebfb345b050c9192efd94f3da52147",
+  "finding": "https://github.com/vypdev/copilot/pull/1007#discussion_r4730363042",
+  "findingBodySha256": "155fde295096a2c66e7bcef81e5ce7122d34e0d02fbd9bc528a83abe21cc014c",
+  "semanticCases": [
+    "publisher-inventory-C27",
+    "publisher-inventory-C29"
+  ],
+  "newDistinctSdkRows": 35,
+  "inventoryRiskRows": 798,
+  "inventorySemanticFloor": 63,
+  "beforeLfsAndInputNames": {
+    "passed": 7,
+    "failed": 13,
+    "frozenFullTestSha256": "2d6cbf741de3f64248ee63d7c9c39ebb4aea95ae58e45ae4ea7eabf22c78676a"
+  },
+  "beforeAttributesAgainstLfsOnlyCorrection": {
+    "passed": 5,
+    "failed": 10,
+    "readerSha256": "453557e906928c0a8d9b62230e89224359051c32eba1ece070795ee21b1c5de2",
+    "frozenFullTestSha256": "e8e27b1e9e554767bb00776418d9c71d62b5c5d61f2e35e7786ae9af3cb800ff"
+  },
+  "afterCombined": {
+    "passed": 35,
+    "failed": 0,
+    "frozenFullTestSha256": "e8e27b1e9e554767bb00776418d9c71d62b5c5d61f2e35e7786ae9af3cb800ff"
+  },
+  "realControlledGitLfs": {
+    "state": "DONE_DO_NOT_REPEAT_CONTROLLED_REAL_GIT_LFS",
+    "source": "ed189dcd97ebfb345b050c9192efd94f3da52147",
+    "toolVersion": "git-lfs/3.7.1 (GitHub; darwin arm64; go 1.25.3)",
+    "toolSha256": "8a62ba6b8bc9ab15cae4b2704c434568b2d8bd4bda9468a0d48fb70131191501",
+    "gitBlob": "e11164509568bc9afddfb6617411061b98c9bb51",
+    "pointerBytes": 127,
+    "pointerSha256": "d6359e5efd31c57766b2f087d937ea96caee49ecdc5e62e10b68b9891e04fe8d",
+    "lfsObjectBytes": 18,
+    "lfsObjectSha256": "7187d1e8e2a4d61b1dc5dfedb22d703a462df21470e0c145365b20fb3ed467c3",
+    "disabledRetainsGitPointer": true,
+    "enabledMaterializesDifferentObject": true,
+    "sameGitBlobThroughout": true,
+    "remoteConfigured": false,
+    "objectFetchFromNetworkRequired": false,
+    "producerProgramsExecuted": 0,
+    "modelQueries": 0,
+    "GitHubWrites": 0,
+    "sourceWorktreeUnchanged": true,
+    "actualActionsCheckoutExecutionClaimed": false,
+    "at": "2026-11-29T10:47:07.035067+00:00"
+  },
+  "realControlledGitEncoding": {
+    "state": "DONE_DO_NOT_REPEAT_CONTROLLED_REAL_GIT_ENCODING",
+    "sameGitBlobThroughout": true,
+    "gitBlob": "caaa35fe63b74729d8d6d3a06ee64a77be90d3e5",
+    "boundUtf8Bytes": 15,
+    "boundSha256": "4de305e13898b9b3d0c26d62bff36fe5e41f59dacb8d0dd6912831169410c8b5",
+    "workingEncodedBytes": 14,
+    "workingSha256": "b9d806806cc825cba177592a7de8311315986f0d05432f1dd254867561d2cc2c",
+    "actualNodeJsonValueDiffers": true,
+    "controlledParserProbeExecutions": 1,
+    "collectedProducerProgramsExecuted": 0,
+    "remoteConfigured": false,
+    "modelQueries": 0,
+    "GitHubWrites": 0,
+    "at": "2026-11-29T11:04:16.045834+00:00"
+  },
+  "preparationNegative": {
+    "executedAssertions": 0,
+    "reason": "TypeScript heterogeneous table optional-key inference",
+    "preserved": true,
+    "correction": "helper static type only; runtime rows and assertions unchanged"
+  },
+  "notEstablished": [
+    "actual actions/checkout execution",
+    "real platform observations",
+    "personal inventory review",
+    "producer compatibility",
+    "installation",
+    "qualification"
+  ],
+  "modelQueries": 0,
+  "collectedProducerProgramsExecuted": 0,
+  "productionVerificationMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "focusedRegression": {
+    "suites": 26,
+    "passed": 1962,
+    "failed": 0,
+    "skipped": 0,
+    "purePolicy": {
+      "lines": {
+        "total": 267,
+        "covered": 267,
+        "skipped": 0,
+        "pct": 100
+      },
+      "functions": {
+        "total": 84,
+        "covered": 84,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 441,
+        "covered": 441,
+        "skipped": 0,
+        "pct": 100
+      },
+      "branches": {
+        "total": 448,
+        "covered": 448,
+        "skipped": 0,
+        "pct": 100
+      }
+    },
+    "gitReader": {
+      "lines": {
+        "total": 53,
+        "covered": 53,
+        "skipped": 0,
+        "pct": 100
+      },
+      "functions": {
+        "total": 11,
+        "covered": 11,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 69,
+        "covered": 69,
+        "skipped": 0,
+        "pct": 100
+      },
+      "branches": {
+        "total": 83,
+        "covered": 83,
+        "skipped": 0,
+        "pct": 100
+      }
+    },
+    "inventoryReader": {
+      "lines": {
+        "total": 830,
+        "covered": 828,
+        "skipped": 0,
+        "pct": 99.75
+      },
+      "functions": {
+        "total": 125,
+        "covered": 125,
+        "skipped": 0,
+        "pct": 100
+      },
+      "statements": {
+        "total": 1229,
+        "covered": 1183,
+        "skipped": 0,
+        "pct": 96.25
+      },
+      "branches": {
+        "total": 1267,
+        "covered": 1214,
+        "skipped": 0,
+        "pct": 95.81
+      }
+    }
+  },
+  "styleNegativeRetained": {
+    "reason": "Redundant initial assignment after adding an assigning catch",
+    "fix": "Removed unused initialization; all paths already assign the local boolean",
+    "thresholdsChanged": false
+  }
+}

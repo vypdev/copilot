@@ -6,6 +6,8 @@ import { createDefaultSetupConfiguration } from '../../application/policies/setu
 import { createHash } from 'node:crypto';
 import { inspectRepositoryAgentGuidance, reconcileRepositoryAgentGuidance } from '../repository_agent_guidance';
 import {
+  REPOSITORY_AGENT_GUIDE_PATH, REPOSITORY_AGENT_SKILL_PATH, REPOSITORY_AGENT_PROFILE_PATH, REPOSITORY_AGENT_MANIFEST_PATH,
+  parseRepositoryAgentGuidanceManifest,
   REPOSITORY_AGENT_POINTER_END,
   REPOSITORY_AGENT_POINTER_START,
   renderRepositoryAgentArtifacts,
@@ -46,6 +48,34 @@ describe('setup_files', () => {
   beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup_files_test_')); });
   afterEach(() => { if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true }); });
 
+  it.each([REPOSITORY_AGENT_PROFILE_PATH, REPOSITORY_AGENT_GUIDE_PATH, REPOSITORY_AGENT_SKILL_PATH, 'all'])(
+    'publisher977-C115: incomplete guidance inventory %s cannot make the actual doctor report healthy', omitted => {
+      reconcileRepositoryAgentGuidance(tmpDir, createDefaultSetupConfiguration());
+      const manifestPath = path.join(tmpDir, REPOSITORY_AGENT_MANIFEST_PATH);
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+        profileDigest: string; artifacts: Record<string, { role: string; sha256: string }>;
+      };
+      expect(parseRepositoryAgentGuidanceManifest(JSON.stringify(manifest))).toBeDefined();
+      expect(inspectRepositoryAgentGuidance(tmpDir)).toContainEqual(expect.objectContaining({ id: 'agent-profile-runtime-parity', status: 'pass' }));
+      for (const target of [REPOSITORY_AGENT_PROFILE_PATH, REPOSITORY_AGENT_GUIDE_PATH, REPOSITORY_AGENT_SKILL_PATH]) {
+        if (omitted !== 'all' && target !== omitted) continue;
+        delete manifest.artifacts[target];
+        if (target === REPOSITORY_AGENT_PROFILE_PATH) {
+          const invalidProfile = '{"schemaVersion":99}';
+          fs.writeFileSync(path.join(tmpDir, target), invalidProfile);
+          manifest.profileDigest = createHash('sha256').update(invalidProfile).digest('hex');
+        } else fs.unlinkSync(path.join(tmpDir, target));
+      }
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+      const parsed = parseRepositoryAgentGuidanceManifest(JSON.stringify(manifest));
+      const checks = inspectRepositoryAgentGuidance(tmpDir);
+      expect({ parsed: parsed !== undefined,
+        schemaPass: checks.some(check => check.id === 'agent-guidance-manifest' && check.status === 'pass'),
+        parityPass: checks.some(check => check.id === 'agent-profile-runtime-parity' && check.status === 'pass'),
+      }).toEqual({ parsed: false, schemaPass: false, parityPass: false });
+    },
+  );
+
   it('creates the GitHub directories used by setup', () => {
     ensureGitHubDirs(tmpDir);
     expect(fs.existsSync(path.join(tmpDir, '.github', 'workflows'))).toBe(true);
@@ -80,6 +110,42 @@ describe('setup_files', () => {
     const observer = compareSetupWorkflows(sourceRoot, configuration.features, undefined, configuration)
       .find(item => item.file === 'copilot_pull_request_approval.yml');
     expect(observer?.status).toBe('unchanged');
+  });
+
+  it('installs a dormant producer and a matching observer only with PR support', () => {
+    const setupDir = path.resolve(__dirname, '../../../setup');
+    const configuration = createDefaultSetupConfiguration();
+    expect(configuration.pullRequestApproval.mode).toBe('off');
+    ensureGitHubDirs(tmpDir);
+    copySetupFiles(tmpDir, setupDir, configuration.features, { setupConfiguration: configuration });
+    const producer = fs.readFileSync(path.join(tmpDir, '.github/workflows/copilot_bugbot_verification_producer.yml'), 'utf8');
+    const observer = fs.readFileSync(path.join(tmpDir, '.github/workflows/copilot_pull_request_approval.yml'), 'utf8');
+    expect(producer).toContain('uses: vypdev/copilot@v3');
+    expect(producer).toContain("vars.BUGBOT_VERIFICATION_MODE == 'enforced'");
+    expect(observer).toContain('Copilot - Bugbot Verification Producer');
+    expect(observer).toContain("github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml'");
+    expect(compareSetupWorkflows(tmpDir, configuration.features, setupDir, configuration)
+      .find(item => item.file === 'copilot_bugbot_verification_producer.yml')?.status).toBe('unchanged');
+    expect(compareSetupWorkflows(tmpDir, configuration.features, setupDir, configuration)
+      .find(item => item.file === 'copilot_pull_request_approval.yml')?.status).toBe('unchanged');
+
+    const withoutPr = createDefaultSetupConfiguration();
+    withoutPr.features = { ...withoutPr.features, pullRequests: false };
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'setup_files_no_pr_'));
+    try {
+      ensureGitHubDirs(other);
+      copySetupFiles(other, setupDir, withoutPr.features, { setupConfiguration: withoutPr });
+      expect(fs.existsSync(path.join(other, '.github/workflows/copilot_bugbot_verification_producer.yml'))).toBe(false);
+      expect(fs.existsSync(path.join(other, '.github/workflows/copilot_pull_request_approval.yml'))).toBe(false);
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
+  });
+
+  it('preserves the source repository producer during setup comparison', () => {
+    const sourceRoot = path.resolve(__dirname, '../../..');
+    const configuration = createDefaultSetupConfiguration();
+    const producer = compareSetupWorkflows(sourceRoot, configuration.features, undefined, configuration)
+      .find(item => item.file === 'copilot_bugbot_verification_producer.yml');
+    expect(producer?.status).toBe('unchanged');
   });
 
   it('copies only selected Issue Forms and generates agent guidance', () => {
@@ -447,6 +513,15 @@ describe('setup_files', () => {
     expect(inspectRepositoryAgentGuidance(tmpDir)).toEqual([
       expect.objectContaining({ id: 'agent-guidance-manifest', status: 'warn' }),
     ]);
+  });
+  it('reports an unreadable manifest as unknown ownership and preserves the existing guidance', () => {
+    const manifest = path.join(tmpDir, '.copilot/setup-manifest.json');
+    fs.mkdirSync(manifest, { recursive: true });
+    const guide = path.join(tmpDir, '.copilot/AGENT_GUIDE.md'); fs.writeFileSync(guide, '# Unowned guide\n');
+    expect(inspectRepositoryAgentGuidance(tmpDir)).toEqual([
+      expect.objectContaining({ id: 'agent-guidance-manifest', status: 'warn' }),
+    ]);
+    expect(fs.statSync(manifest).isDirectory()).toBe(true); expect(fs.readFileSync(guide, 'utf8')).toBe('# Unowned guide\n');
   });
 
   it('supports guidance without a generic AGENTS.md discovery pointer', () => {

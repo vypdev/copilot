@@ -33,6 +33,9 @@ codex exec --strict-config --ignore-user-config --ignore-rules --ephemeral --san
 
 **Default:** `low`
 
+This is the standalone Action fallback. Setup emits `BUGBOT_SEVERITY=info`;
+its recommendation-only PR approval choice requires that value.
+
 Minimum severity published as a finding comment.
 
 | Value | Findings published |
@@ -103,6 +106,127 @@ The same values are managed as Repository Variables by `copilot setup`. One revi
 /copilot review effort=high dry-run=true trace-rules=true suggested-changes=false
 ```
 
+## Evidence verification in shadow
+
+Set `BUGBOT_VERIFICATION_MODE=shadow` in an evaluation workflow to observe
+verification. It defaults to `disabled`. Set `BUGBOT_DRY_RUN=true` as well
+when testing without ordinary Bugbot writes. Shadow verdicts do not change
+publication or approval.
+
+The normal findings configuration selects model **A** for the project.
+`BUGBOT_VERIFIER_*` selects model **B** independently from the providers and
+models supported by the installed runtime and allowlists. B tests each
+source-pinned candidate for a refutation; a confirmed, refuted, inconclusive,
+or technical-failure outcome has a different effect on a future verified
+publication plan. A repository variable cannot enable that plan by itself:
+`enforced` requires a separate trusted authority that is not installed for
+production. Model-pair quality and rollout approval are separate from
+implementing this mechanism.
+
+When no verifier override is supplied directly to the Action, the PR route
+inherits `REVIEWER_*` and the commit route inherits `FINDINGS_*`. Setup emits
+a concrete B provider/backend/model tuple based on its shared A profile
+(`AGENT_*`, sourced from findings in setup);
+this keeps the proposed GitHub Variables inspectable even while verification
+is disabled. If a PR uses a separate `REVIEWER_*` model, that route keeps its
+detector A while the setup default B remains the shared A model. A project can
+select B with `BUGBOT_VERIFIER_MODEL` on the same
+backend, or also set `BUGBOT_VERIFIER_PROVIDER` and
+`BUGBOT_VERIFIER_MODEL_PROVIDER` when changing runtime/backend. The selected
+backend/model must appear in `AGENT_ALLOWED_MODEL_PROVIDERS` and
+`AGENT_ALLOWED_MODELS`. `BUGBOT_VERIFIER_EFFORT` is optional and inherits
+the detector's provider effort only when compatible. `BUGBOT_EFFORT` controls
+detection depth; `REVIEWER_EFFORT` or `FINDINGS_EFFORT` controls provider
+reasoning on its respective route. See
+[verifier variables and provider settings](/bugbot/quality-observability#finding-lifecycle-in-a-shadow-diagnostic)
+for the full profile. The installed Action runs Anthropic models through
+OpenCode. The independent Claude Code agent for review and verification
+is a future runtime task. [Native runtime specification](https://github.com/vypdev/copilot/blob/master/specs/agent-runtime-provider-and-model-routing.md#native-claude-code-runtime)
+
+The setup default is a concrete B tuple captured when the plan is applied;
+changing A later does not automatically change that stored tuple. Rerun setup
+or update B and both allowlists together. Setup targets repository Variables by
+default, can preserve existing organization Variables, and can explicitly
+select organization scope. When maintaining an organization tuple manually,
+limit it to the intended repositories unless all projects should use that B.
+[Repository Variables override organization Variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence).
+Keep the shared verification mode `disabled`; test `shadow` with
+`BUGBOT_DRY_RUN=true` in an isolated evaluation workflow. `DEBUG` controls
+general Action diagnostics separately from verification mode.
+
+The verifier can request official evidence about a dependency whose behavior
+could change a verdict. The installed broker checks the affected workspace
+and its pinned pnpm lockfile before retrieving a source from the reviewed
+release catalog. If a version or source is unavailable, the verifier can
+report the specific gap. An installed repository token with Actions read
+permission can also supply metadata for a named workflow, job and step on
+the reviewed SHA. Step metadata describes the reported run. Claims about
+the exact checkout, runtime or an individual test require separate proof.
+
+Shadow records the proposed publication after verification and emits a
+diagnostic receipt with `approvalEligible: false`. The current review and
+approval policy still governs the PR.
+A provider interruption is recorded as a technical failure. Usage and cost
+are optional telemetry and have no effect on the verdict.
+Production enforcement stays disabled. Any later project-specific model pair
+needs prospective quality and safety evidence, a trusted rollout policy, and
+explicit maintainer approval. The negative #975 campaign remains unchanged;
+its fixed model-pair result does not qualify another configuration.
+
+### Trusted admission for a future rollout
+
+The source workflow `copilot_bugbot_verification_producer.yml` wakes after a
+completed `Copilot - Pull Request` run. It is gated by
+`BUGBOT_VERIFICATION_MODE=enforced`, checks out the trusted default-branch
+revision with no persisted credentials, and reads the PR revision as data. It
+passes the Action input `trusted-bugbot-producer` as `true` only from this trusted
+workflow; the input alone cannot grant authority. It
+requires the protected `bugbot-verification` Environment. The separate
+approval observer wakes after that producer and admits only its exact current
+run and source-bound receipt. Both paths are inactive while
+`BUGBOT_VERIFICATION_MODE=disabled`. In an enforced run, the producer fixes
+`bugbot-dry-run=true` as a second guard against evaluated-PR mutations. The
+trusted verification-only application route still emits its source-bound
+receipt after complete A/B analysis; ordinary dry runs do not issue receipts.
+The diagnostic `BUGBOT_DRY_RUN` setting still applies outside this path.
+GitHub may report a workflow path bare or qualified
+by its branch; admission accepts only the expected path on the exact branch.
+The observer searches producer runs from the authenticated run's creation time
+onward; older unrelated workflow history cannot block a current receipt. If
+GitHub's filtered result window is too large to prove that no newer run exists,
+the observer fails closed and the operator should retry on a current PR revision.
+Producer concurrency uses the authenticated source run ID, so two PRs sharing a
+head branch cannot cancel each other's verification. A rerun of the same source
+run may supersede its earlier producer attempt.
+The enforced observer requires the installer-signed `BUGBOT_ROLLOUT_POLICY`
+and `BUGBOT_ROLLOUT_MIN_GENERATION` from the protected
+`bugbot-verification` GitHub Environment, plus the installer's public key at
+`.copilot/bugbot-rollout-public-key.pem` in that trusted checkout. The private
+signing key stays outside the repository and Actions. The Environment must be
+restricted to the default branch by the installation owner; a missing or
+unprotected installation is not rollout approval.
+
+The producer checks the signature, repository and workflow identities, source
+App, policy digest and generation, and the exact effective A and B
+provider/backend/model/effort choices before model dispatch. The observer
+rechecks the signed policy and the exact successful trusted producer run;
+ordinary PR-head workflow artifacts cannot substitute for its receipt. Missing,
+ambiguous, stale, or mismatched facts block admission without creating a clean
+result. A policy change or rollback needs a new signed generation. The PR
+workflow cannot use the Environment to grant itself authority. The installed
+mechanism alone does not qualify a model pair; that requires a separate
+reviewed pilot before changing the mode. The distributable setup package now
+includes a disabled-by-default producer template and an observer filter for its
+completed run. This source change is not a published release or an installed
+project workflow; each external project still needs a reviewed release and
+default-branch installation before it can use the producer.
+During an admitted run, the canonical PR status card, native Check, and Job
+Summary show the policy generation, effective A/B identities, and where to
+inspect the result. A missing or incomplete receipt still blocks approval;
+status text alone never grants authority.
+
+[Specification and pilot status](https://github.com/vypdev/copilot/issues/950)
+
 ## Hierarchical review rules
 
 Bugbot loads rules in deterministic precedence order:
@@ -158,7 +282,13 @@ Do not expose provider credentials to fork code, untrusted pull requests, or `pu
 | `agent-model` | `gpt-6-luna` | Selects the model name |
 | `AGENT_ALLOWED_MODEL_PROVIDERS` | `openai` | Provider allowlist |
 | `AGENT_ALLOWED_MODELS` | `openai/gpt-6-luna` | Exact qualified-model allowlist |
-| `bugbot-severity` | `low` | Minimum published severity |
+| `DEBUG` | `false` in setup | Action-wide diagnostic logging |
+| `BUGBOT_VERIFICATION_MODE` | `disabled` in setup | `shadow` evaluates B without controlling publication; `enforced` needs separate trusted admission |
+| `BUGBOT_VERIFIER_PROVIDER` | Effective A provider in setup | B agent runtime, independently selectable |
+| `BUGBOT_VERIFIER_MODEL_PROVIDER` | Effective A backend in setup | B model backend, included in the provider allowlist |
+| `BUGBOT_VERIFIER_MODEL` | Effective A model in setup | B model ID, included in the model allowlist |
+| `BUGBOT_VERIFIER_EFFORT` | Unset | Optional B reasoning effort |
+| `bugbot-severity` | `low` Action fallback; `info` in setup | Minimum published severity |
 | `bugbot-comment-limit` | `20` | Individual comment limit |
 | `bugbot-fix-verify-commands` | empty | Pre-commit verification |
 | `bugbot-effort` | `smart` recommended | Adaptive review depth |

@@ -141,6 +141,21 @@ observer after fresh CI completes for the current base and PR head.
 
 The PR gets one editable “Copilot approval” assessment card. It says whether the bot is waiting, a human must review, a prerequisite blocks approval, a submission is uncertain, or a native review was confirmed. `Copilot / Approval` is a supplemental Check, not a prerequisite for itself. The native GitHub `APPROVE` review is the actual approval record and is tied to the head commit.
 
+When verification requires a receipt, Bugbot also publishes the immutable
+`copilot-bugbot-verification-v1-<runId>-<attempt>` Actions artifact. Approval
+checks its native run, repository, revision and attempt, and matches the
+recorded custom Review check ID and exact receipt. The custom Review check
+and the workflow job can belong to different check suites. A missing, expired
+or incompatible artifact keeps approval waiting. The artifact contains only
+the closed receipt and its native identities. The Actions artifact service
+must be available to the producer.
+
+When a trusted rollout policy requires a receipt after a Bugbot rollback,
+approval waits for a complete ordinary review under the new policy generation.
+Run that review on the current PR comparison. Its receipt attests the observed
+publication and finding state. An older receipt, even at the same SHA, leaves
+approval pending. Shadow observations and dry runs do not furnish this evidence.
+
 If the card says “waiting”, let the named CI or Bugbot producer finish. If it says “blocked”, fix the named check, coverage source, Bugbot finding, PAT permission, or branch rule, then rerun the observer. Bot-authored PRs require a human reviewer. A dismissed bot approval on the same revision is not automatically reposted. After an ambiguous API timeout, a recheck reads GitHub's existing reviews before attempting any new submission.
 
 ## Diagnose and recover
@@ -201,6 +216,7 @@ check alone does not prove access to that endpoint.
 | `http-404` | Verify resource identity and visibility under that same credential. A private resource can be hidden by authorization. |
 | `http-429`, supported 5xx or `transport-unavailable` | Wait for provider recovery or rate-limit reset, then make a bounded new observation. |
 | `invalid-response`, `invalid-page` or `page-limit` | Inspect the integration or bounded inventory; repeating the same invalid evidence does not authorize approval. |
+| `bugbot-artifacts`, `bugbot-download`, `bugbot-parse` | Inspect the attempt-scoped Bugbot receipt artifact, its native source and custom check identity. An ordinary check summary alone cannot replace it. |
 | `coverage-artifacts`, `coverage-download`, `coverage-parse` | Inspect the fixed `copilot-diff-coverage-v1` producer artifact, download access, ZIP/schema and current PR/run provenance. Ordinary JUnit or coverage XML does not replace this attestation. |
 
 The error code, retryability and correlation ID survive the Action error boundary.
@@ -232,3 +248,24 @@ Without a job-local token, the historical PAT-only path remains available for
 credentials that support Checks; it cannot convert a denied read into approval.
 GitHub documents the fine-grained PAT limitation in
 [Managing personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations).
+
+## Receipt producer trust
+
+The receipt consumer authenticates the run, repository, attempt, SHA, App,
+artifact and recorded custom check ID. A matching artifact is data provenance;
+it does not independently establish which executable producer ran or whether a
+fabricated clean result is truthful. The existing operator producer declaration
+is a trust assumption, not an independent code attestation.
+
+The [#980 packaged audit](https://github.com/vypdev/copilot/issues/980) keeps the
+head current and fabricates clean current receipts. Fixed exclusions still
+return `protected-path` for bundle, workflow and `action.yml` edits, with zero
+approval attempts; foreign and stale receipt contexts also withhold approval.
+Human decisions and same-SHA policy/rollback fences remain in force. These are
+local fake-provider observations, not live approvals or profile qualification.
+
+Before any future enforced profile, the operator must establish the exact
+reviewed workflow/executable revision and acceptable producer trust outside
+candidate-controlled artifact assertions. That prerequisite is not supplied by
+this audit. A stronger attestation design would need its own SDD review; none is
+automatically introduced or enabled. Production verification remains disabled.

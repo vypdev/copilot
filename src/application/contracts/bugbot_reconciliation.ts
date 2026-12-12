@@ -11,14 +11,25 @@ import type {
   BugbotReviewProjection,
 } from '../../domain/bugbot/review_projection';
 import type { BugbotContextCoverage } from '../../domain/bugbot/context';
+import type { AgentConfiguration } from '../../domain/agent';
+
+export interface BugbotVerificationStatus {
+  readonly mode: 'enforced';
+  readonly generation: number;
+  readonly detector: Readonly<AgentConfiguration>;
+  readonly verifier: Readonly<AgentConfiguration>;
+}
 
 /** Narrow runtime facts required to reconcile one analyzed pull-request head. */
 export interface BugbotReconciliationTarget {
   readonly pullRequestNumber: number;
   readonly linkedIssueNumber?: number;
   readonly analyzedHeadSha: string;
+  readonly baseSha?: string;
+  readonly baseRefSha?: string;
   readonly trustedAuthorLogin?: string;
   readonly locale: string;
+  readonly verificationStatus?: BugbotVerificationStatus;
 }
 
 export type BugbotSnapshotSurfaceState =
@@ -87,6 +98,6 @@ export interface BugbotPresentationReport {
   readonly projection: BugbotReviewProjection;
   readonly reviewUpdates: number;
   readonly pendingReviewUpdates: number;
-  readonly statusCardOperation: 'created' | 'updated' | 'unchanged' | 'failed';
+  readonly statusCardOperation: 'created' | 'updated' | 'unchanged' | 'published' | 'failed';
   readonly errors: readonly Error[];
 }

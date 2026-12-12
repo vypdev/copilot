@@ -8,6 +8,7 @@ import {
 } from '../../domain/bugbot/review_state';
 import { sanitizeAgentMarkdown } from './github_comment_publication_policy';
 import type { BugbotReviewNavigation } from '../ports/bugbot_review_navigation_ports';
+import type { BugbotVerificationStatus } from '../contracts/bugbot_reconciliation';
 import { buildPublicationMarker } from './publication_identity_policy';
 import { buildBugbotStatusCountMarker } from './bugbot_status_count_marker_policy';
 import {
@@ -49,6 +50,7 @@ export function renderBugbotStatusCard(
   projection: BugbotReviewProjection,
   catalogOrLocale: BugbotMessageCatalog | string,
   links: BugbotPresentationLinks,
+  verification?: BugbotVerificationStatus,
 ): string {
   const catalog = presentationCatalog(catalogOrLocale);
   const actionable = projection.findings.filter((finding) =>
@@ -93,10 +95,16 @@ export function renderBugbotStatusCard(
   const navigation = [
     `[${catalog.message('bugbot.status.nav.pullRequest')}](${links.pullRequestUrl})`,
     `[${catalog.message('bugbot.status.nav.verifiedCommit')}](${links.commitUrl})`,
+    ...(links.reviewChecksUrl ? [`[${catalog.message('bugbot.status.nav.reviewChecks')}](${links.reviewChecksUrl})`] : []),
     ...(links.runUrl
       ? [`[${catalog.message('bugbot.status.nav.workflowRun')}](${links.runUrl})`]
       : []),
   ].join(' · ');
+  const { commitProgress } = links;
+  const progressLink = commitProgress
+    ? `[${catalog.message(commitProgress.assessedHeadSha === projection.verifiedHeadSha
+      ? 'bugbot.status.nav.commitProgress' : 'bugbot.status.nav.previousCommitProgress')}](${commitProgress.url}) · \`${commitProgress.assessedHeadSha.slice(0, 8)}\``
+    : undefined;
   const coverageRows = projection.coverage.sources.map((source) => {
     const facts = [catalog.message('bugbot.coverage.retained', { count: source.itemsRetained })];
     if (source.omittedItems > 0) facts.push(catalog.message('bugbot.coverage.omitted', { count: source.omittedItems }));
@@ -121,6 +129,15 @@ export function renderBugbotStatusCard(
     `> **${catalog.message('bugbot.status.currentStatus')}:** ${status}`,
   ];
   if (action) lines.push('>', `> **${catalog.message('bugbot.status.actionLabel')}:** ${action}`);
+  if (verification?.mode === 'enforced' && Number.isSafeInteger(verification.generation) && verification.generation > 0) {
+    const identity = (agent: BugbotVerificationStatus['detector']) =>
+      [agent.provider, agent.modelProvider ?? 'default', agent.model, agent.effort ?? 'default']
+        .map(value => value.replace(/[^a-z0-9._/+:-]/giu, '').slice(0, 100)).join('/');
+    lines.push('', `### ${catalog.message('bugbot.status.verificationHeading')}`, '',
+      catalog.message('bugbot.status.verificationMode', { generation: verification.generation }),
+      catalog.message('bugbot.status.verificationPair', { detector: identity(verification.detector), verifier: identity(verification.verifier) }),
+      catalog.message('bugbot.status.verificationNext'));
+  }
   if (findingRows.length > 0) lines.push('', findingsHeading, '', ...findingRows);
   if (partialCoverage) {
     lines.push(
@@ -145,6 +162,7 @@ export function renderBugbotStatusCard(
     );
   }
   lines.push('', navigation);
+  if (progressLink) lines.push('', progressLink);
   return lines.join('\n');
 }
 
@@ -216,15 +234,20 @@ export function buildNewBugbotReviewSnapshotHeader(
   ].join('\n');
 }
 
+/** Stable report content excludes the host-owned, mutable review status. */
+export function bugbotReviewHistoricalContent(originalBody: string): string {
+  return originalBody
+    .replace(new RegExp(`<!--\\s*${BUGBOT_REVIEW_MARKER_PREFIX}\\s+schema="1"[^>]*-->\\s*`, 'gu'), '')
+    .replace(new RegExp(`${escapeRegExp(BUGBOT_REVIEW_STATUS_START)}[\\s\\S]*?${escapeRegExp(BUGBOT_REVIEW_STATUS_END)}\\s*`, 'gu'), '')
+    .trim();
+}
+
 function normalizeHistoricalSnapshot(
   originalBody: string,
   analyzedHeadSha: string,
   catalog: BugbotMessageCatalog,
 ): string {
-  let body = originalBody
-    .replace(new RegExp(`<!--\\s*${BUGBOT_REVIEW_MARKER_PREFIX}\\s+schema="1"[^>]*-->\\s*`, 'gu'), '')
-    .replace(new RegExp(`${escapeRegExp(BUGBOT_REVIEW_STATUS_START)}[\\s\\S]*?${escapeRegExp(BUGBOT_REVIEW_STATUS_END)}\\s*`, 'gu'), '')
-    .trim();
+  let body = bugbotReviewHistoricalContent(originalBody);
   if (!/^## 🤖 .+$/mu.test(body)) {
     const heading = `## 🤖 ${catalog.message('bugbot.snapshot.heading')}`;
     body = `${heading}\n\n${body}`;

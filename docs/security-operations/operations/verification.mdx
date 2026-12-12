@@ -34,7 +34,7 @@ Source adoption requires the new coordinator and runtime bundles on the default 
 
 On Windows, the isolated verification environment preserves the fixed non-secret operating-system metadata `SystemRoot`, `WINDIR`, `OS`, `ComSpec` and `PATHEXT`. Tests must provide their own workflow identity; production credentials and live workflow identity are not passed to repository commands.
 
-The source workflow validator accepts the setup's literal `runs-on: {group: vypdev, labels: [self-hosted, codex, Linux]}` route. Object routes allow only `group` (optional, nonempty) and `labels` (a string or 1–10 unique strings), with literal values of at most 100 characters and no expressions or control characters. Required source role labels, Bash and pnpm isolation still apply. Group objects cannot replace hosted credential verification or the reviewed fork/merge-group quality routing. This validates configuration shape; it does not prove runner access or capacity.
+The source workflow validator accepts the setup's literal `runs-on: {group: vypdev, labels: [self-hosted, codex, Linux]}` route. Object routes allow only `group` (optional, nonempty) and `labels` (a string or 1–10 unique strings), with literal values of at most 100 characters and no expressions or control characters. Required source role labels, Bash and pnpm isolation still apply. The source repository requires the literal `vypdev` CI route and excludes forks before runner allocation. This validates configuration shape; it does not prove runner access or capacity.
 
 ## Repository verification prerequisites
 
@@ -371,9 +371,11 @@ pinned trusted SHA, never copied raw setup output.
 Setup must install dependencies without changing publishable code or lockfiles.
 Copilot compares HEAD, branch, index, tracked edits and publishable untracked file
 contents, types and executable modes before allowing the verifier to continue. Executable lookup uses that verifier's
-validated PATH, so its private Python/pnpm takes precedence over the worker tools. Observations are bounded to
-16 MiB, 256 untracked files and 16 MiB aggregate untracked contents. Ignore dependency
-caches and keep source changes within these bounds. Failure, changed candidate,
+validated PATH, so its private Python/pnpm takes precedence over the worker tools. Git metadata
+observations remain bounded to 16 MiB. Tracked binary diffs stream into the identity digest,
+so a large changed tree need not fit in that buffer. There may be at most 256 publishable
+untracked files and 16 MiB aggregate untracked contents. Ignore dependency caches.
+A failed or timed-out Git observation, changed candidate,
 invalid runtime output, timeout or cancellation withholds verification and push;
 branch synchronization follows its existing abort/recovery.
 
@@ -423,3 +425,65 @@ five minutes. Reads have a 15-second request and 30-second overall health budget
 Stale, missing or rotated evidence remains pending; a trusted failed check blocks
 that binding. PAT authentication alone never certifies runtime Write grants.
 A created setup PR is Waiting for merge, not an installed/verified result.
+
+## Bugbot two-model rollout authority
+
+The signed-policy admission path is implemented separately from production
+activation. `BUGBOT_VERIFICATION_MODE` remains `disabled` by default. In that
+state, the ordinary approval observer runs and no rollout secret is read. A
+future `enforced` producer wakes only after a completed same-repository PR
+workflow. It checks out the authenticated default-branch SHA, uses the
+`bugbot-verification` Environment, binds the exact current PR head and signed
+policy before model dispatch, fixes its dry-run input to `true`, and emits a
+receipt from a verification-only path without evaluated-PR comment or review
+mutations. Ordinary dry runs cannot issue receipts. It never executes
+PR-head code with credentials. The separate enforced approval observer wakes
+only after this producer. It checks out the trusted default-branch SHA and
+admits the exact current successful producer run and source-bound receipt;
+PR-head artifacts, stale runs, and ambiguous associations are rejected. A
+manual dispatch cannot enter the enforced job. The ordinary observer remains
+active while verification is disabled. Neither route turns a failed or
+canceled verification into an approved review.
+
+Before a later project pilot, the installation owner must review and install
+all of these together:
+
+1. A separately held Ed25519 signing key, with only its public key committed
+   as `.copilot/bugbot-rollout-public-key.pem` through the reviewed installation
+   route. Never store the private key in GitHub or repository content.
+2. The signed, canonical `BUGBOT_ROLLOUT_POLICY` secret and monotonic
+   `BUGBOT_ROLLOUT_MIN_GENERATION` secret in a GitHub Environment restricted to
+   the protected default branch. The signed policy binds the repository,
+   observer workflow ref/SHA, producer workflow ID, source App ID, digest,
+   generation, mode, and exact effective A/B profiles.
+3. The trusted default-branch producer workflow and its source-bound complete
+   B receipt. The source repository's PR workflow deliberately tests `uses: ./`
+   from PR code; its artifact cannot become approval authority. External
+   repositories also require a reviewed release and installation of the
+   distributed producer and observer workflows. The setup package includes
+   their dormant templates, but this source-only change does not install them.
+4. Prospective evidence and explicit maintainer approval for that exact model
+   pair and generation. Installing the admission code or setting a variable is
+   not a quality qualification.
+
+Setup checks a preserved source-owned approval observer before proposing the
+verification producer. If `.github/workflows/copilot_pull_request_approval.yml`
+does not structurally listen for `Copilot - Bugbot Verification Producer` and
+retain the enforced admission job, preview and Apply block before installing
+`.github/workflows/copilot_bugbot_verification_producer.yml`. Review and update
+the observer through the protected source workflow route, then repeat preview.
+Malformed YAML and producer names in comments cannot pass. A sole
+`workflow_run.branches: ['**']` filter remains compatible; narrowing or excluding
+filters block when the producer wakeup cannot be established. This guard reviews
+the installation proposal; source implementation, preview, default-branch
+installation, and pilot qualification remain separate states. Keep
+`BUGBOT_VERIFICATION_MODE=disabled` until the later authority and quality gates
+are explicitly completed.
+
+If the Environment, key, policy, generation, GitHub source identity, or
+effective models do not match, admission fails before approval. The Job Summary
+must report a bounded cause and next action without echoing policy content,
+source, prompts, or model output. A rollback uses a newly signed generation;
+old positive receipts cannot become current again. Correct the installation
+and trigger a new authorized producer run. Do not repair a blocked observation
+by changing PR content, ordinary Variables, or historic review records.

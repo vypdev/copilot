@@ -58,6 +58,21 @@ function mockContext(overrides: Partial<BugbotContext> = {}): BugbotContext {
 }
 
 describe("buildBugbotPrompt", () => {
+    it('points to same-file assignments without copying their source or widening ownership', () => {
+        const assigned = { id: 'owned-3', ordinal: 3, total: 4, headSha: 'a'.repeat(40),
+            block: 'assigned source at line 149', fragmentCount: 1, files: ['src/navigation.ts'], ownsResolution: false };
+        const sibling = { ...assigned, id: 'owned-4', ordinal: 4, block: 'other source at line 282' };
+        const stale = { ...assigned, id: 'other-revision', ordinal: 2, headSha: 'b'.repeat(40) };
+        const unrelated = { ...assigned, id: 'unrelated', ordinal: 1, files: ['src/unrelated.ts'] };
+        const prompt = buildBugbotPrompt(mockExecution(), mockContext(), { partition: assigned, related: [assigned, sibling, stale, unrelated] });
+        expect(prompt).toContain('[{"file":"src/navigation.ts","partition":4}]');
+        expect(prompt).toContain('report only from this assignment');
+        expect(prompt).toContain(assigned.block);
+        expect(prompt).not.toContain(sibling.block);
+        expect(prompt).not.toContain(unrelated.files[0]);
+        expect(prompt).not.toContain('"partition":2');
+    });
+
     it.each([
         ['canonical Python', 'owned.py', '+raise', undefined, [], true],
         ['uppercase Python', 'owned.PY', '+raise', undefined, [], true],
@@ -127,14 +142,15 @@ describe("buildBugbotPrompt", () => {
         expect(prompt).toContain("build/*");
     });
 
-    it("truncates ignore block when total length exceeds limit", () => {
+    it("bounds the ignore block independently of the fixed prompt instructions", () => {
         const longPatterns = Array.from({ length: 100 }, (_, i) => `pattern-${i}-${"x".repeat(50)}`);
         const prompt = buildBugbotPrompt(
             mockExecution({ ignorePatterns: longPatterns }),
             mockContext()
         );
+        const promptWithoutIgnores = buildBugbotPrompt(mockExecution({ ignorePatterns: [] }), mockContext());
         expect(prompt).toContain("Files to ignore");
-        expect(prompt.length).toBeLessThan(15000);
+        expect(prompt.length - promptWithoutIgnores.length).toBeLessThan(2100);
         expect(prompt).toContain("...");
     });
 

@@ -103,11 +103,12 @@ export function setupRunnerRole(file: string, job: string): SetupRunnerRole | un
   const agentJobs: Readonly<Record<string, string>> = {
     'copilot_issue.yml': 'copilot-issues', 'copilot_issue_comment.yml': 'copilot-issues',
     'copilot_pull_request.yml': 'copilot-pull-requests', 'copilot_pull_request_comment.yml': 'copilot-pull-requests',
+    'copilot_bugbot_verification_producer.yml': 'produce-verification',
     'copilot_commit.yml': 'copilot-commits', 'agent-cli-provisioning.yml': 'verify-agent-clis',
   };
   if (file === 'copilot_issue.yml' && job === 'issue-admission') return 'isolated';
   if (agentJobs[file] === job) return 'agent';
-  if (file === 'copilot_pull_request_approval.yml' && job === 'observe-approval') return 'observer';
+  if (file === 'copilot_pull_request_approval.yml' && ['observe-approval', 'observe-approval-enforced'].includes(job)) return 'observer';
   if (file === 'copilot_pull_request_merge_queue.yml' && job === 'copilot-pull-request-required-check') return 'isolated';
   if (['release_workflow.yml', 'hotfix_workflow.yml'].includes(file)) {
     if (job === 'candidate-preflight') return 'isolated';

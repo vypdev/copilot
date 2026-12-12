@@ -1,4 +1,5 @@
 import { issueWorkflowHeading } from '../domain/issue_workflow_profile';
+import { isSetupTokenValueValid } from '../application/policies/setup_token_value_policy';
 import * as fs from 'fs';
 import * as path from 'path';
 import { copySetupDirectory, copySetupFile } from './setup_file_copy';
@@ -103,11 +104,12 @@ export function copySetupFiles(
         options.setupConfiguration && file ? { file, runners: options.setupConfiguration.runners, source: sourceInstallation } : undefined),
     },
   );
-  const approvalWorkflow = sourceInstallation && fs.existsSync(path.join(cwd, '.github/workflows/copilot_pull_request_approval.yml'))
-    ? { copied: 0, skipped: 1 }
-    : options.setupConfiguration?.pullRequestApproval.mode !== 'off' && options.setupConfiguration
-    ? copyApprovalObserverWorkflow(cwd, setupDir, options.setupConfiguration, options.updateExistingWorkflows === true, approvedWorkflowFiles, backupDirectory)
-    : { copied: 0, skipped: 0 };
+  let approvalWorkflow = { copied: 0, skipped: 0 };
+  if (options.setupConfiguration && isSetupWorkflowEnabled('copilot_pull_request_approval.yml', effectiveFeatures)) {
+    approvalWorkflow = sourceInstallation && fs.existsSync(path.join(cwd, '.github/workflows/copilot_pull_request_approval.yml'))
+      ? { copied: 0, skipped: 1 }
+      : copyApprovalObserverWorkflow(cwd, setupDir, options.setupConfiguration, options.updateExistingWorkflows === true, approvedWorkflowFiles, backupDirectory);
+  }
   const issueTemplates = options.setupConfiguration
     ? copySelectedIssueForms(cwd, setupDir, options.setupConfiguration)
     : copySetupDirectory(
@@ -299,7 +301,7 @@ export function compareSetupWorkflows(
     .some(asset => asset.path.startsWith('.github/workflows/') && asset.status === 'source-only');
   return fs.readdirSync(sourceDirectory)
     .filter(file => (file.endsWith('.yml') || file.endsWith('.yaml')) && isSetupWorkflowEnabled(file, features)
-      && (file !== 'copilot_pull_request_approval.yml' || (configuration && configuration.pullRequestApproval.mode !== 'off')))
+      && (file !== 'copilot_pull_request_approval.yml' || configuration !== undefined))
     .filter(file => fs.statSync(path.join(sourceDirectory, file)).isFile())
     .map(file => {
       const source = path.join(sourceDirectory, file);
@@ -326,15 +328,6 @@ function isLocalSourceApprovalObserver(cwd: string, destination: string): boolea
 }
 
 const ENV_TOKEN_KEY = 'PERSONAL_ACCESS_TOKEN';
-const ENV_PLACEHOLDER_VALUE = 'github_pat_11..';
-/** Minimum length for a token to be considered "defined" (not placeholder). */
-const MIN_VALID_TOKEN_LENGTH = 20;
-
-function isTokenValueValid(token: string): boolean {
-  const t = token.trim();
-  return t.length >= MIN_VALID_TOKEN_LENGTH && t !== ENV_PLACEHOLDER_VALUE;
-}
-
 /**
  * Resolves the PERSONAL_ACCESS_TOKEN for setup from a single priority order:
  * 1. override (e.g. CLI --token) if provided and valid,
@@ -343,9 +336,9 @@ function isTokenValueValid(token: string): boolean {
  */
 export function getSetupToken(_cwd: string, override?: string): string | undefined {
   const overrideTrimmed = override?.trim();
-  if (overrideTrimmed && isTokenValueValid(overrideTrimmed)) return overrideTrimmed;
+  if (overrideTrimmed && isSetupTokenValueValid(overrideTrimmed)) return overrideTrimmed;
   const fromEnv = process.env[ENV_TOKEN_KEY]?.trim();
-  if (fromEnv && isTokenValueValid(fromEnv)) return fromEnv;
+  if (fromEnv && isSetupTokenValueValid(fromEnv)) return fromEnv;
   return undefined;
 }
 

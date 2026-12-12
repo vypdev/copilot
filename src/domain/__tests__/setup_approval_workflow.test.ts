@@ -18,7 +18,7 @@ const policy: PullRequestApprovalPolicy = {
 describe('setup approval observer workflow', () => {
   it('renders exact producer names into a parseable trusted workflow', () => {
     const rendered = yaml.load(renderApprovalObserverWorkflow(template, policy)) as Record<string, any>;
-    expect(rendered.on.workflow_run.workflows).toEqual(['Copilot - Pull Request', 'CI Check']);
+    expect(rendered.on.workflow_run.workflows).toEqual(['Copilot - Pull Request', 'CI Check', 'Copilot - Bugbot Verification Producer']);
     expect(rendered.on.workflow_run.types).toEqual(['completed']);
     expect(rendered.jobs['observe-approval'].steps).toHaveLength(1);
     expect(rendered.jobs['observe-approval'].steps[0].uses).toBe('vypdev/copilot@v3');
@@ -28,7 +28,11 @@ describe('setup approval observer workflow', () => {
   it('deduplicates workflow names and rejects expression or newline injection', () => {
     expect((yaml.load(renderApprovalObserverWorkflow(template, { ...policy,
       testChecks: [...policy.testChecks, { name: 'Other', sourceAppId: 15368, workflowName: 'CI Check' }],
-    })) as Record<string, any>).on.workflow_run.workflows).toHaveLength(2);
+    })) as Record<string, any>).on.workflow_run.workflows).toHaveLength(3);
+    const installed = yaml.load(renderApprovalObserverWorkflow(template, policy)) as Record<string, any>;
+    expect(installed.jobs['observe-approval-enforced'].if).toContain(
+      "github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml'",
+    );
     expect(() => renderApprovalObserverWorkflow(template, { ...policy,
       testChecks: [{ ...policy.testChecks[0], workflowName: '${{ secrets.PAT }}' }],
     })).toThrow('safe');
@@ -40,9 +44,17 @@ describe('setup approval observer workflow', () => {
     expect(() => renderApprovalObserverWorkflow('on: workflow_run', policy)).toThrow('missing');
   });
   it('tests unreleased code only from the trusted default-branch commit in this source repository', () => {
-    expect(sourceWorkflow).toBe(sourceTemplate);
+    const reviewPath = join(__dirname, '..', '..', '..', '.github', 'workflows', 'copilot_pull_request.yml');
+    const review = yaml.load(readFileSync(reviewPath, 'utf8')) as Record<string, any>;
+    const reviewIgnores = review.jobs['copilot-pull-requests'].steps.find(
+      (step: { uses?: string }) => step.uses === './',
+    ).with['ai-ignore-files'];
+    expect(typeof reviewIgnores).toBe('string');
+    expect(sourceWorkflow).toBe(sourceTemplate.split(
+      "ai-ignore-files: ${{ vars.AI_IGNORE_FILES || 'build/*' }}",
+    ).join('ai-ignore-files: ' + reviewIgnores + ",${{ vars.AI_IGNORE_FILES || '' }}"));
     const workflow = yaml.load(sourceWorkflow) as Record<string, any>;
-    expect(workflow.on.workflow_run.workflows).toEqual(['Copilot - Pull Request', 'CI Check']);
+    expect(workflow.on.workflow_run.workflows).toEqual(['Copilot - Pull Request', 'CI Check', 'Copilot - Bugbot Verification Producer']);
     expect(workflow.jobs['observe-approval'].concurrency.group).toBe('copilot-approval-${{ github.repository }}');
     const steps = workflow.jobs['observe-approval'].steps;
     expect(steps[0]).toMatchObject({ uses: 'actions/checkout@v5',

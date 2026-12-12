@@ -55,6 +55,20 @@ describe('Bugbot review presentation', () => {
     expect(isBugbotStatusComment(body)).toBe(true);
   });
 
+  it.each([['en-US', 'Two-model verification', 'policy generation 3'],
+    ['es-ES', 'Verificación con dos modelos', 'generación de política 3']] as const)(
+    'shows the admitted A/B identities and next action in %s without model markup', (locale, heading, generation) => {
+      const body = renderBugbotStatusCard(projection(), locale, links, { mode: 'enforced', generation: 3,
+        detector: { provider: 'codex', modelProvider: 'openai', model: 'detector<script>', effort: 'high' },
+        verifier: { provider: 'codex', modelProvider: 'openai', model: 'verifier', effort: 'low' } });
+      expect(body).toContain(heading);
+      expect(body).toContain(generation);
+      expect(body).toContain('codex/openai/detectorscript/high');
+      expect(body).toContain('codex/openai/verifier/low');
+      expect(body).toContain('Copilot / Review');
+      expect(body).not.toContain('<script>');
+    });
+
   it('renders actionable and verification-required states without relying on emoji', () => {
     const body = renderBugbotStatusCard(
       projection(['open', 'verification-required']),

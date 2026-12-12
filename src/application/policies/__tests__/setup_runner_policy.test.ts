@@ -105,10 +105,12 @@ describe('job roles and explicit replacement', () => {
   test.each([
     ['copilot_issue.yml', 'copilot-issues'], ['copilot_issue_comment.yml', 'copilot-issues'],
     ['copilot_pull_request.yml', 'copilot-pull-requests'], ['copilot_pull_request_comment.yml', 'copilot-pull-requests'],
+    ['copilot_bugbot_verification_producer.yml', 'produce-verification'],
     ['copilot_commit.yml', 'copilot-commits'], ['agent-cli-provisioning.yml', 'verify-agent-clis'],
   ])('routes an agent job %s/%s', (file, job) => expect(setupRunnerRole(file, job)).toBe('agent'));
   test.each([
     ['copilot_pull_request_approval.yml', 'observe-approval', 'observer'],
+    ['copilot_pull_request_approval.yml', 'observe-approval-enforced', 'observer'],
     ['copilot_pull_request_merge_queue.yml', 'copilot-pull-request-required-check', 'isolated'],
     ['release_workflow.yml', 'publish', 'publication'], ['hotfix_workflow.yml', 'publish-npm', 'publication'],
     ['release_workflow.yml', 'prepare-version-files', 'validation'], ['hotfix_workflow.yml', 'validate', 'validation'],

@@ -8,6 +8,9 @@ import * as setupFiles from '../../utils/setup_files';
 import type { SetupBatchOperation } from '../../domain/setup_batch';
 import type { Dirent } from 'node:fs';
 import { load } from 'js-yaml';
+// Preserve phase evidence if the unchanged CI test deadline expires.
+jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
+
 const id = 'a67c8e40-93be-43ed-a7ed-e07378c7e773';
 const operation: SetupBatchOperation = { schemaVersion: 1, operationId: id, organization: 'acme', targets: [{ repositoryId: 7,
   repository: 'repo', defaultBranch: 'master', baseSha: 'a'.repeat(40), planDigest: 'b'.repeat(64), status: 'ready', effects: [] }] };
@@ -39,7 +42,9 @@ describe('isolated setup rendering and private durable receipts', () => {
     } finally { stat.mockRestore(); }
   });
   it('removes an uncommitted temporary receipt after an atomic rename failure and retains the old receipt', async () => {
-    const journal = new SetupBatchJournalAdapter(root); await journal.save(operation);
+    // The previous receipt is input; real-file barriers separately verify save durability.
+    writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
+    const journal = new SetupBatchJournalAdapter(root);
     const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const rename = jest.spyOn(filesystem, 'rename').mockRejectedValueOnce(new Error('fixture rename failure'));
     try {
@@ -49,7 +54,8 @@ describe('isolated setup rendering and private durable receipts', () => {
     } finally { rename.mockRestore(); }
   });
   it('retains the previous receipt and the original failure if temporary-file cleanup also fails', async () => {
-    const journal = new SetupBatchJournalAdapter(root); await journal.save(operation);
+    writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
+    const journal = new SetupBatchJournalAdapter(root);
     const fs = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const failure = new Error('fixture atomic rename failure');
     const rename = jest.spyOn(fs, 'rename').mockRejectedValueOnce(failure);
@@ -165,12 +171,29 @@ describe('isolated setup rendering and private durable receipts', () => {
       expect.objectContaining({ path: 'AGENTS.md', content: expect.stringContaining('# Human instructions') }),
     ]));
     expect(result.every(file => !file.path.startsWith('/') && !file.path.includes('..'))).toBe(true);
+    expect(result.map(file => file.path)).toEqual(expect.arrayContaining([
+      '.github/workflows/copilot_bugbot_verification_producer.yml',
+      '.github/workflows/copilot_pull_request_approval.yml',
+    ]));
   });
   it('preserves the exact reviewed source Action approval observer when configuring this source repository', async () => {
     const renderer = new SetupBatchWorkspaceAdapter(); const configuration = createDefaultSetupConfiguration();
     const content = readFileSync(join(__dirname, '..', '..', '..', 'setup', 'source-workflows', 'copilot_pull_request_approval.yml'), 'utf8');
     const result = await renderer.render(configuration, [{ path: '.github/workflows/copilot_pull_request_approval.yml', content }]);
     expect(result.some(file => file.path === '.github/workflows/copilot_pull_request_approval.yml')).toBe(false);
+  });
+  it('blocks a stale source observer in batch review and render before proposing the producer', async () => {
+    const renderer = new SetupBatchWorkspaceAdapter(); const configuration = createDefaultSetupConfiguration();
+    const path = '.github/workflows/copilot_pull_request_approval.yml';
+    const content = readFileSync(join(__dirname, '../../../setup/source-workflows/copilot_pull_request_approval.yml'), 'utf8')
+      .replace("'CI Check', 'Copilot - Bugbot Verification Producer'", "'CI Check'");
+    const existing = [{ path, content }]; const before = JSON.stringify(existing);
+    const review = await renderer.review(configuration, existing);
+    expect(review.blockers[0]).toContain(path);
+    expect(review.blockers[0]).toContain('.github/workflows/copilot_bugbot_verification_producer.yml');
+    expect(review.changes.some(change => change.path === '.github/workflows/copilot_bugbot_verification_producer.yml')).toBe(false);
+    await expect(renderer.render(configuration, existing)).rejects.toThrow('protected source workflow route');
+    expect(JSON.stringify(existing)).toBe(before);
   });
   it('keeps an exact source approval observer even if the workflow comparator proposes replacing it', async () => {
     const configuration = createDefaultSetupConfiguration();

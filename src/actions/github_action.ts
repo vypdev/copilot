@@ -1,3 +1,9 @@
+import type { BugbotVerificationAuthority } from '../domain/bugbot/verification_receipt';
+import { lstatSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { NativeBugbotReviewCancellationAdapter } from '../infrastructure/bugbot/native_review_cancellation_adapter';
+import { readBugbotVerifierOverrides, resolveBugbotShadowConfiguration } from '../application/policies/bugbot_shadow_configuration_policy';
+import { buildAgentTasksFromInputs } from './agent_input_builder';
 import { runIssueEventAdmissionAction } from './issue_event_admission_action';
 import { runNativeVerificationEntry } from '../infrastructure/native_verification_controller';
 import { createNativeStatusReadPort } from '../infrastructure/composition/issue_completion_composition_root';
@@ -7,7 +13,7 @@ import { ConfigurationHandler } from '../manager/description/configuration_handl
 import { GitCliRepository } from '../data/repository/git_cli_repository';
 import { createIssueContentCompositionRoot } from '../infrastructure/composition/issue_content_composition_root';
 import { createProjectBoardCompositionRoot } from '../infrastructure/composition/project_board_composition_root';
-import { finishGithubAction } from './github_action_completion';
+import { emitBugbotShadowSummary, finishGithubAction } from './github_action_completion';
 import { getGithubActionInput } from './github_action_input';
 import { isEnabledInput, parseIssueWorkflowBoolean } from './input_boolean_policy';
 import { buildGithubActionExecution, hydrateGithubActionExecutionProjects, readGithubActionSingleAction } from './github_action_execution';
@@ -19,6 +25,7 @@ import { createGithubExecutionAdmissionUseCase } from '../infrastructure/composi
 import { createSynchronizeLifecycleStateUseCase } from '../infrastructure/composition/lifecycle_state_composition_root';
 import { createCopilotEvidenceCompositionRoot } from '../infrastructure/composition/copilot_evidence_composition_root';
 import { createGithubActionSummaryCompositionRoot } from '../infrastructure/composition/github_action_summary_composition_root';
+import { createGithubBugbotReviewProgress } from '../infrastructure/composition/bugbot_review_progress_composition_root';
 import { createSynchronizeAgentActivityUseCase } from '../infrastructure/composition/agent_activity_composition_root';
 import { readGithubActionAiInputs } from './github_action_ai_inputs';
 import { activeAgentTasks, isUnaddressedCommentEvent } from '../application/policies/agent_task_activation_policy';
@@ -39,19 +46,113 @@ import {
     type ApplicationErrorMessageReader,
 } from '../application/policies/application_error_message_catalog';
 import { prepareGithubAgentRuntime } from './github_action_runtime';
-import { runPullRequestApprovalAction } from './pull_request_approval_action';
+import { resolvePullNumbers, runPullRequestApprovalAction, settleInterruptedApprovalCheck } from './pull_request_approval_action';
 import { isBotPullRequestAnalysisEvent } from '../application/policies/bot_pull_request_analysis_policy';
 import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/composition/pull_request_use_case_composition_root';
+import { runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
+import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github/github_bugbot_status_card_dispatch';
+import { readBugbotRolloutAuthority } from '../infrastructure/bugbot/verification_rollout_authority_adapter';
+import { readExactTrustedBugbotRolloutProducer, type ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
+import { runTrustedBugbotProducerAction } from './trusted_bugbot_producer_action';
 
-export async function runGitHubAction(): Promise<void> {
+export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+    if (process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1') {
+        const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
+        const { repo, eventName, payload, ref, actor, serverUrl } = github.context;
+        const effect = await runGithubBugbotStatusCardWorkflow({
+            owner: repo.owner, repository: repo.repo, token,
+            evidenceToken: process.env.COPILOT_EVIDENCE_TOKEN ?? token,
+            event: eventName, ref, actor, server: serverUrl, workflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
+            locale: readGithubActionLocaleInputs(getGithubActionInput).pullRequest,
+            policy: verificationAuthority?.policyDigest ?? 'default',
+            inputs: { pullNumber: payload.inputs?.pull_number, work: payload.inputs?.work, operation: payload.inputs?.operation },
+        });
+        if (effect === 'skipped') core.setFailed('No current Bugbot status card publication was authorized.');
+        else logInfo('Bugbot status card publication ' + effect + '.');
+        return;
+    }
     if (process.env.COPILOT_ISSUE_ADMISSION_BOOTSTRAP === '1') {
         // Only the isolated bootstrap owns this input; ordinary JSON input maps
         // must not redirect the mutation entry into a successful read-only no-op.
         await runIssueEventAdmissionAction(core.getInput('issue-event-admission-mode', { required: true }));
         return;
     }
+    if (isEnabledInput(getGithubActionInput('trusted-bugbot-producer'))) {
+        await runTrustedBugbotProducerAction();
+        return;
+    }
     if (isEnabledInput(getGithubActionInput('pr-approval-observer'))) {
-        await runPullRequestApprovalAction(getGithubActionInput(INPUT_KEYS.TOKEN, { required: true }));
+        const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
+        const pullNumbers = await resolvePullNumbers(token, github.context.repo.owner, github.context.repo.repo);
+        if (pullNumbers.length === 0) {
+            await runPullRequestApprovalAction(token, undefined, pullNumbers);
+            return;
+        }
+        let authority: BugbotVerificationAuthority | undefined;
+        let boundProducer: ExactTrustedBugbotProducerRun | undefined;
+        try {
+            authority = verificationAuthority ?? await readBugbotRolloutAuthority({
+            eventName: github.context.eventName,
+            ref: github.context.ref,
+            observerWorkflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
+            observerWorkflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '',
+            repository: {
+                id: github.context.payload.repository?.id ?? 0,
+                fullName: github.context.payload.repository?.full_name ?? '',
+                defaultBranch: github.context.payload.repository?.default_branch ?? '',
+            },
+            producer: {
+                workflowId: github.context.payload.workflow_run?.workflow_id ?? 0,
+                checkSuiteId: github.context.payload.workflow_run?.check_suite_id ?? 0,
+                headSha: github.context.payload.workflow_run?.head_sha ?? '',
+            },
+            environment: process.env,
+            readInput: getGithubActionInput,
+            resolveEffectivePair: () => {
+                const tasks = buildAgentTasksFromInputs(getGithubActionInput, process.env);
+                const detector = tasks.reviewer ?? tasks.findings;
+                return { detector, verifier: resolveBugbotShadowConfiguration(detector,
+                    readBugbotVerifierOverrides(getGithubActionInput, process.env)) };
+            },
+            readTrustedPublicKey: () => {
+                const workspace = process.env.GITHUB_WORKSPACE;
+                if (!workspace) return undefined;
+                const path = join(workspace, '.copilot', 'bugbot-rollout-public-key.pem');
+                if (!lstatSync(path).isFile()) return undefined;
+                return readFileSync(path, 'utf8');
+            },
+            readSourceAppId: async checkSuiteId => {
+                const response = await github.getOctokit(token).rest.checks.getSuite({
+                    owner: github.context.repo.owner, repo: github.context.repo.repo, check_suite_id: checkSuiteId,
+                });
+                return response.data.app?.id;
+            },
+            resolveAuthenticatedProducer: async workflowId => {
+                if (pullNumbers.length !== 1) return undefined;
+                const eventRun = github.context.payload.workflow_run;
+                const sourceSha = /^Copilot verification · ([a-f0-9]{40})$/u.exec(eventRun?.display_title ?? '')?.[1];
+                if (!eventRun || !sourceSha) return undefined;
+                boundProducer = await readExactTrustedBugbotRolloutProducer(token, {
+                    owner: github.context.repo.owner, repo: github.context.repo.repo,
+                    repositoryId: github.context.payload.repository?.id ?? 0,
+                    pullNumber: pullNumbers[0], workflowId, runId: eventRun.id,
+                    attempt: eventRun.run_attempt ?? 0,
+                    defaultBranch: github.context.payload.repository?.default_branch ?? '',
+                    defaultSha: process.env.GITHUB_WORKFLOW_SHA ?? '', sourceSha,
+                });
+                return boundProducer;
+            },
+            });
+        } catch (error) {
+            try { await settleInterruptedApprovalCheck(); } catch {
+                core.info('The interrupted Bugbot progress check could not be closed. See its native run for the final status.');
+            }
+            throw error;
+        }
+        if (authority?.mode === 'enforced' && !boundProducer) {
+            throw new Error('The exact trusted Bugbot producer run is unavailable.');
+        }
+        await runPullRequestApprovalAction(token, authority, pullNumbers, boundProducer);
         return;
     }
     const eventInputs = buildGithubActionEventInputs({
@@ -98,7 +199,7 @@ export async function runGitHubAction(): Promise<void> {
     }
 
     const localeInputs = readGithubActionLocaleInputs(getGithubActionInput);
-    const aiInputs = readGithubActionAiInputs(getGithubActionInput);
+    const aiInputs = readGithubActionAiInputs(getGithubActionInput, undefined, verificationAuthority);
     const activeRuntimeAgentTasks = activeAgentTasks(
         eventInputs,
         singleAction,
@@ -132,20 +233,54 @@ export async function runGitHubAction(): Promise<void> {
         agentRuntimeAuthorized: memberOnlyAgentTasksAuthorized,
         localeInputs,
     });
+    const shadowSettings = aiInputs.bugbotReviewConfiguration.shadowVerification;
+    const prepareShadowRuntime = () => {
+        if (!shadowSettings || (!botAnalysisOnly && !requestedActiveAgentTasks.some(task => task === 'reviewer' || task === 'findings'))) return;
+        const detection = execution.ai.getAgentConfiguration(execution.isPullRequest ? 'reviewer' : 'findings');
+        const verifier = resolveBugbotShadowConfiguration(detection, shadowSettings);
+        if (verifier.provider === detection.provider && verifier.modelProvider === detection.modelProvider) return;
+        try {
+            prepareGithubAgentRuntime({ findings: verifier, fixer: verifier }, ['findings']);
+        } catch {
+            logInfo('The shadow verifier runtime could not be prepared. The ordinary review can still complete.');
+        }
+    };
+    const repositoryBinding = {
+        owner: execution.owner,
+        repository: execution.repo,
+        token: execution.tokens.token,
+    };
+    const reviewMode = aiInputs.bugbotReviewConfiguration.publicationMode;
+    const dispatcher = reviewMode === 'publish' ? await createGithubBugbotStatusCardDispatcher({
+        ...repositoryBinding,
+        repositoryId: github.context.payload.repository?.id,
+        defaultBranch: github.context.payload.repository?.default_branch,
+        evidenceToken: process.env.COPILOT_EVIDENCE_TOKEN?.trim() || token,
+        event: github.context.eventName,
+        policy: verificationAuthority?.policyDigest ?? 'default',
+    }) : undefined;
     if (botAnalysisOnly) {
         // Bypass the normal lifecycle/issue route entirely. The only permitted
         // side effect is Bugbot's PR analysis and its own bounded presentation.
         execution.issueNumber = execution.pullRequest.number;
         prepareGithubAgentRuntime(aiInputs.requestedAgentTasks, ['reviewer']);
+        prepareShadowRuntime();
         const results = await createPullRequestUseCaseCompositionRoot({
             owner: execution.owner,
             repository: execution.repo,
             token,
+            reviewCancellation: new NativeBugbotReviewCancellationAdapter(),
+            ...(shadowSettings ? { shadow: { workspace: process.env.GITHUB_WORKSPACE } } : {}),
+            ...(verificationAuthority ? { verificationAuthority } : {}),
+            ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
         if (results.some(result => !result.success)) {
             throw new Error('Bot-authored pull-request analysis did not complete.');
         }
-        await core.summary.addRaw('Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.').write();
+        const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,
+            execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
+        await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+            shadowSummary].filter(Boolean).join('\n\n')).write();
         return;
     }
     logDebugInfo(
@@ -153,11 +288,14 @@ export async function runGitHubAction(): Promise<void> {
         `AI PR description mode: ${execution.ai.getPullRequestDescriptionMode()}, bugbot min severity: ${execution.ai.getBugbotMinSeverity()}.`,
     );
 
-    const repositoryBinding = {
-        owner: execution.owner,
-        repository: execution.repo,
-        token: execution.tokens.token,
-    };
+    const evidence = createCopilotEvidenceCompositionRoot();
+    const summary = createGithubActionSummaryCompositionRoot();
+    const reviewProgress = createGithubBugbotReviewProgress({
+        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number), expectedHead: execution.inputs?.pull_request?.head?.sha,
+        expectedBase: execution.inputs?.pull_request?.base?.sha,
+        policy: verificationAuthority?.policyDigest,
+        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
+    }, evidence, summary);
     const results = await mainRun(
         execution,
         projectBoard.command,
@@ -192,9 +330,14 @@ export async function runGitHubAction(): Promise<void> {
             }
             if (!singleAction.isCloseInactiveIssuesAction && requestedActiveAgentTasks.length > 0) {
                 prepareGithubAgentRuntime(aiInputs.requestedAgentTasks, requestedActiveAgentTasks);
+                prepareShadowRuntime();
                 languageRuntimeAvailable = requestedActiveAgentTasks.includes('planner');
             }
         },
+        undefined,
+        verificationAuthority,
+        reviewProgress,
+        ...(dispatcher ? [dispatcher.terminal] as const : []),
     );
     const issueContentPort = createIssueContentCompositionRoot();
     const configurationHandler = new ConfigurationHandler(issueContentPort);
@@ -208,8 +351,8 @@ export async function runGitHubAction(): Promise<void> {
                 issueNumber: context.issueNumber,
             }, context),
         },
-        createCopilotEvidenceCompositionRoot(),
-        createGithubActionSummaryCompositionRoot(),
+        evidence,
+        summary,
         new ResolveMessageCatalogUseCase(
             languageRuntimeAvailable ? createLanguageQueryPort() : undefined,
         ),
@@ -218,6 +361,7 @@ export async function runGitHubAction(): Promise<void> {
             repositoryBinding,
             createNativeStatusReadPort(repositoryBinding),
         ),
+        verificationAuthority,
     );
 }
 

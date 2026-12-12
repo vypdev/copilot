@@ -1,0 +1,69 @@
+{
+  "sourceIdentities": {
+    "src/application/policies/setup_publisher_inventory_review_policy.ts": "803369574716590d8d24f4192f6fe759e9fb8de2e93c00011264ded8761b42c4",
+    "src/application/policies/__tests__/setup_publisher_inventory_review_policy.test.ts": "4ec303ecb61bc4804a5fa5fb2ea5b541323213772af8900c6d47d8ce1ff05805",
+    "src/infrastructure/setup_publisher_inventory_review_adapter.ts": "35cf5b41d24815a94671b0c6443467bfe578080c40ef134e745358596ee45493",
+    "src/infrastructure/__tests__/setup_publisher_inventory_review_adapter.test.ts": "c06e749f0d0086566c088460b61ac26409df74aaac7c94538176c81e42ab79d7"
+  },
+  "retainedPrivateOriginals": [
+    {
+      "name": "checkout-paired12-receipt.json",
+      "bytes": 343,
+      "sha256": "c15ac062f46d71e2a6250f35128f3ee1e3c8ea0cbd4ca419a2b63297633001bb"
+    },
+    {
+      "name": "attestation-paired8-receipt.json",
+      "bytes": 594,
+      "sha256": "3247111302ed10ee59839d89c88398feba6e0b867e62d4c69a0a0b1c06826af0"
+    },
+    {
+      "name": "attestation-input-equivalence-receipt.json",
+      "bytes": 371,
+      "sha256": "7cf1156b877cdc5a62f77387767baf1d40c1c1ff95e2497765729f8afd453d63"
+    },
+    {
+      "name": "attestation-reader-fixture-debt.json",
+      "bytes": 646,
+      "sha256": "ea7272642daaf88cc03f9b6465ae4ef67978de6c924f10e1c45f73b762c7bd70"
+    },
+    {
+      "name": "attestation-reader-corrected-paired4-receipt.json",
+      "bytes": 697,
+      "sha256": "e7049f7fd33d669649d9e26eb938d734898c65f198918cf4caba66a7922a057c"
+    },
+    {
+      "name": "input-projection-reachability-receipt.json",
+      "bytes": 1039,
+      "sha256": "e404f4b50217cd173ca7c7e1a21e775325c92f92da6caa7faa2311fbc5ec9b2a"
+    },
+    {
+      "name": "canonical-vectors-independent-python.json",
+      "bytes": 2695,
+      "sha256": "99f2cbe17d24f6dabb1bf57608576d5f7b0c75c15c3581e48f9ba48fece0ef35"
+    },
+    {
+      "name": "canonical12-and-C22-receipt.json",
+      "bytes": 222,
+      "sha256": "297cf9c3a252cd1942bffbc22dc1136fea1f9fe5d9830dcd5c3b4107eaace5a6"
+    },
+    {
+      "name": "focal24.json",
+      "bytes": 1477018,
+      "sha256": "879cc813b4758b13b608333a627cb249a733fe9389b262acde924375e6ff8b1c"
+    },
+    {
+      "name": "focal24-coverage-assessment.json",
+      "bytes": 29097,
+      "sha256": "5200c4704b9510bcacc013aaee85765ab2871f8c489ff3eee88e9cefe09a4d8b"
+    }
+  ],
+  "inputEquivalence": {
+    "argumentTuples": 8,
+    "bytes": 34182,
+    "sha256": "82a63dd7330dc98665d53e3c3606cd8406e62cad226a98d886283e85c6886a09"
+  },
+  "retainedFixtureDebt": "The first complete-reader attestation pair had mismatched review/permission actor IDs (before0/4, after1/4). Those originals remain negative preparation evidence. Matching authenticated DTOs, with all assertions preserved, produced the separate valid2/4 to4/4 pair.",
+  "immutableActionCompanionSha256": "932adcae5f69d035f7fe49a614b62bd8a22f2a4f3d370b7ccac32d282b54bd99",
+  "trustBoundary": "Authenticated account-bound personal-review attestation by a trusted independent maintainer; GitHub User type is not proof of a physical human or an actual manual review. The real operational human review remains required.",
+  "scope": "Controlled source reader and serialization evidence only; no actual collected producer execution, real inventory approval, source qualification, installation, activation or pilot write."
+}

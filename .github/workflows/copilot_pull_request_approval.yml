@@ -3,7 +3,7 @@ run-name: Copilot approval · ${{ github.event_name }}
 
 on:
   workflow_run:
-    workflows: ['Copilot - Pull Request', 'CI Check']
+    workflows: ['Copilot - Pull Request', 'CI Check', 'Copilot - Bugbot Verification Producer']
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -14,6 +14,7 @@ on:
 
 jobs:
   observe-approval:
+    if: ${{ vars.BUGBOT_VERIFICATION_MODE != 'enforced' }}
     name: Copilot - Pull Request Approval
     runs-on: [self-hosted, codex, Linux]
     timeout-minutes: 15
@@ -47,9 +48,73 @@ jobs:
           chore-tree: ${{ vars.CHORE_TREE || 'chore' }}
           bugbot-severity: ${{ vars.BUGBOT_SEVERITY || 'low' }}
           bugbot-dry-run: ${{ vars.BUGBOT_DRY_RUN || 'false' }}
-          ai-ignore-files: ${{ vars.AI_IGNORE_FILES || 'build/*' }}
+          bugbot-verification-mode: ${{ vars.BUGBOT_VERIFICATION_MODE || 'disabled' }}
+          ai-ignore-files: build/*,specs/CATALOG.md,quality/bugbot/evidence/issue-*/*.jsonl,quality/bugbot/evidence/issue-*/*.log.gz,${{ vars.AI_IGNORE_FILES || '' }}
           repository-locale: ${{ vars.REPOSITORY_LOCALE || 'en-US' }}
           pull-requests-locale: ${{ vars.PULL_REQUESTS_LOCALE || '' }}
           token: ${{ secrets.PAT }}
         env:
           COPILOT_APPROVAL_CHECK_TOKEN: ${{ github.token }}
+
+  observe-approval-enforced:
+    if: ${{ github.event_name == 'workflow_run' && vars.BUGBOT_VERIFICATION_MODE == 'enforced' && (github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml' || github.event.workflow_run.path == format('.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/{0}', github.event.repository.default_branch)) }}
+    name: Copilot - Pull Request Approval (enforced)
+    runs-on: [self-hosted, codex, Linux]
+    timeout-minutes: 15
+    concurrency:
+      group: copilot-approval-${{ github.repository }}
+      cancel-in-progress: false
+    environment:
+      name: bugbot-verification
+      deployment: false
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted default-branch revision
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Observe signed policy and current PR evidence
+        uses: ./
+        with:
+          pr-approval-observer: 'true'
+          pr-approval-policy: ${{ vars.PR_APPROVAL_POLICY || '' }}
+          main-branch: ${{ vars.MAIN_BRANCH || 'master' }}
+          development-branch: ${{ vars.DEVELOPMENT_BRANCH || 'develop' }}
+          feature-tree: ${{ vars.FEATURE_TREE || 'feature' }}
+          bugfix-tree: ${{ vars.BUGFIX_TREE || 'bugfix' }}
+          docs-tree: ${{ vars.DOCS_TREE || 'docs' }}
+          chore-tree: ${{ vars.CHORE_TREE || 'chore' }}
+          bugbot-severity: ${{ vars.BUGBOT_SEVERITY || 'low' }}
+          bugbot-dry-run: ${{ vars.BUGBOT_DRY_RUN || 'false' }}
+          bugbot-verification-mode: enforced
+          bugbot-verifier-provider: ${{ vars.BUGBOT_VERIFIER_PROVIDER }}
+          bugbot-verifier-model-provider: ${{ vars.BUGBOT_VERIFIER_MODEL_PROVIDER }}
+          bugbot-verifier-model: ${{ vars.BUGBOT_VERIFIER_MODEL }}
+          bugbot-verifier-effort: ${{ vars.BUGBOT_VERIFIER_EFFORT }}
+          agent-provider: ${{ vars.AGENT_PROVIDER || 'codex' }}
+          agent-model-provider: ${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}
+          agent-model: ${{ vars.AGENT_MODEL || 'gpt-6-luna' }}
+          agent-effort: ${{ vars.AGENT_EFFORT }}
+          findings-provider: ${{ vars.FINDINGS_PROVIDER }}
+          findings-model-provider: ${{ vars.FINDINGS_MODEL_PROVIDER }}
+          findings-model: ${{ vars.FINDINGS_MODEL }}
+          findings-effort: ${{ vars.FINDINGS_EFFORT }}
+          reviewer-provider: ${{ vars.REVIEWER_PROVIDER }}
+          reviewer-model-provider: ${{ vars.REVIEWER_MODEL_PROVIDER }}
+          reviewer-model: ${{ vars.REVIEWER_MODEL }}
+          reviewer-effort: ${{ vars.REVIEWER_EFFORT }}
+          ai-ignore-files: build/*,specs/CATALOG.md,quality/bugbot/evidence/issue-*/*.jsonl,quality/bugbot/evidence/issue-*/*.log.gz,${{ vars.AI_IGNORE_FILES || '' }}
+          repository-locale: ${{ vars.REPOSITORY_LOCALE || 'en-US' }}
+          pull-requests-locale: ${{ vars.PULL_REQUESTS_LOCALE || '' }}
+          token: ${{ secrets.PAT }}
+        env:
+          COPILOT_APPROVAL_CHECK_TOKEN: ${{ github.token }}
+          BUGBOT_ROLLOUT_POLICY: ${{ secrets.BUGBOT_ROLLOUT_POLICY }}
+          BUGBOT_ROLLOUT_MIN_GENERATION: ${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}
+          AGENT_ALLOWED_MODEL_PROVIDERS: ${{ vars.AGENT_ALLOWED_MODEL_PROVIDERS || 'openai' }}
+          AGENT_ALLOWED_MODELS: ${{ vars.AGENT_ALLOWED_MODELS || 'openai/gpt-6-luna' }}

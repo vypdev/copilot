@@ -7,6 +7,34 @@ description: Measure Bugbot accuracy, latency, outcomes, feedback, and regressio
 
 Bugbot separates deterministic evaluator checks from optional, cost-bearing model benchmarks. The versioned corpus at `quality/bugbot/corpus.v1.json` contains 174 positive and negative synthetic cases across TypeScript/TSX, Python, Go, SQL, Java, Rust, YAML workflows, shell, Terraform, C#, Kotlin, and Markdown. Ground truth is never included in the model prompt.
 
+## Repository evidence pilot
+
+The #950 pilot measures source-and-native-CI verification without repository
+probes. It freezes paired repository cases, model settings and repeated dry-run
+attempts. Expected verdicts stay with the evaluator. V4 adds four historical
+pairs, logs the verifier deadline and bounded retry separately, and checks the
+causal anchor against the reviewed diff. The two experimental arms share the
+detector response and tool policy. One also receives exact-head source and
+eligible CI evidence. The current arm retains the production review route.
+V4 did not qualify either profile. The separate Sol supplement supplied
+known missing source in replay. It measured whether the extra source supported
+the verdict and left evidence discovery untested.
+
+The on-demand diagnostic freezes the candidate and anchor, then compares a
+fixed packet, a second call with the same evidence, and a second call after a
+typed application read. A held-out original and mutation test whether the
+verifier can identify and cite decisive source at the reviewed revision.
+Local probes establish the evaluator's expected behavior. Each model must
+qualify independently in full review with historical reproduction, exact
+positive controls, intact provenance, bounded latency and usage, and the
+separate 174-case detection corpus. Maintainer approval is required to enable
+a qualified profile.
+
+[Issue and published design](https://github.com/vypdev/copilot/issues/950) ·
+[Expanded pilot and results](https://github.com/vypdev/copilot/blob/9e9f1536f38dec12d330ac631c786a9625548833/quality/bugbot/evidence/issue-950/v4/results.md) ·
+[Sol source supplement](https://github.com/vypdev/copilot/blob/9e9f1536f38dec12d330ac631c786a9625548833/quality/bugbot/evidence/issue-950/v4/sol-source-supplement/results.md) ·
+[On-demand diagnostic](https://github.com/vypdev/copilot/blob/9e9f1536f38dec12d330ac631c786a9625548833/quality/bugbot/evidence/issue-950/on-demand/results.md)
+
 ## JSON value regression
 
 The separate `quality/bugbot/json-value-corpus.v1.json` group has twelve frozen
@@ -57,6 +85,13 @@ The 174-case main corpus, earlier groups and their references remain unchanged.
 This group preserves the 200-case invocation ceiling and adds no production query,
 executor, permission or automatic finding disposition. A bounded sample cannot
 certify population accuracy or explain the historical model's internal cause.
+
+An interrupted analysis check can be closed by the trusted approval observer
+after GitHub reports failure, cancellation or timeout for the matching attempt.
+The last recorded progress remains visible. The native check can carry a
+versioned observation bound to its repository, PR comparison and attempt
+for a publisher to read after admission to the shared comment writer. If the observer cannot establish
+the attempt identity, open the native workflow run for the terminal status.
 
 ## Asynchronous statement regression
 
@@ -326,6 +361,19 @@ reliability claim. Existing exact-source consumer CI and
 read-only source provenance remain separate evidence. All 114 earlier corpus
 inputs/verdicts and quality thresholds remain unchanged.
 
+## Evidence verifier usage
+
+For the #950 shadow verifier, providers may report input and output usage.
+Resumed Codex turns report session totals. Record these as cumulative
+observations and retain absent values as unknown. The verifier continues
+investigating in either case. Usage and cost can inform operator review while
+verdicts and profile qualification depend on the evidence and the declared
+quality, integrity and latency criteria. An actual provider context error
+can start a fresh thread with the same investigation and receipt inventory.
+
+The [real-PR shadow report](https://github.com/vypdev/copilot/blob/335ffe46b352024981f7c1fae409234cb7661e50/quality/bugbot/evidence/issue-950/shadow-real-prs/results.md)
+records the historical metering incident and its offline audit.
+
 ## Python exception syntax evidence
 
 The #831 family contains twelve frozen synthetic inputs: six safe or unknown
@@ -409,6 +457,22 @@ The evaluator reports precision, recall, F1, exact-location accuracy, severity a
 
 ## Runtime telemetry
 
+The live `[bugbot.progress]` events expose the analyzed head, stage and
+validated counts. Frame and partition totals appear after planning, and a
+retried assignment counts once after validation. Phase changes are reported
+immediately. Within a phase, changed counts are coalesced to one update per
+five minutes. Check updates are optional and the workflow run shows native
+cancellation or runner loss. Dry-run records the same observations in logs and
+the Job Summary with zero GitHub writes from this path.
+
+In Copilot's own repository, the short default-branch status-card workflow
+also shows this progress in the canonical PR comment. It displays the current
+SHA, the last observed stage and the remaining validated work when a count
+is known. The last verified result stays visible under its own SHA. A
+successful terminal publication replaces that progress block. If the
+publisher is unavailable or the update is stale, open the Review check for
+the latest native progress. These updates have no effect on approval.
+
 When `bugbot-telemetry` is enabled, each review records only identifiers and
 aggregates: repository/event identity, outcome, stage timings, changed file/line counts, rule count, finding
 counts and states, provider/model names, character counts, and rough token
@@ -425,6 +489,14 @@ failure category, never its patch or model prose. These facts let operators
 distinguish a complete multi-request review from a failed or provider-partial run. Prompt text, branches, diffs, source,
 comments, responses, credentials, authors, and rule contents are never stored in
 telemetry.
+
+For a failure in generated-source verification, check the failed partition
+ordinal and the sanitized provider diagnosis in the run log. Codex's
+`reported-invalid-output-schema` identifies a rejection before response
+generation. Multiline snippets are compared against the full local schema
+even when Codex's native schema cannot express their exact enum. If the
+evidence prompt itself exceeds 128,000 bytes, the review retains the previous
+result and reports the prompt limit.
 
 The Action exports all review snapshots as the `bugbot-telemetry` JSON output and includes the current outcome/effort/latency in the Job Summary. Logs also contain one `[bugbot.telemetry]` JSON record per review. The `Copilot / Review` Check is created only when the result set owns exactly one structurally valid snapshot for the current head. The shared telemetry-set projection distinguishes absent, invalid, and valid evidence. Duplicate telemetry—or valid telemetry beside a malformed owned snapshot—is invalid: it creates no Review Check and also invalidates finding-state decisions in Action exit, lifecycle, `/copilot status`, and Job Summary.
 
@@ -775,3 +847,665 @@ limitations, all predictions and the earlier candidate remain in the evidence.
 This is a small controlled observation, not a guarantee or statistically established
 improvement. Explicit LF checkout attributes preserve the probe's measured bytes
 on Windows and other platforms.
+
+## Repository evidence attribution prototype (#950)
+
+The common Git adapter searches and reads bounded fragments from the pinned
+tree, regardless of language. Receipts identify the exact source and review
+operation. A receipt can prove where text came from. Establishing which
+implementation the reviewed call reaches requires separate wiring evidence.
+The experimental Python analyzer follows supported assignment, factory and
+constructor paths at the argument evaluation point. An unproved origin is
+`unresolved`. Competing proved origins are `ambiguous` when the review cannot
+select a route. If either leaves the decisive premise unproved, verification
+is inconclusive. A separate auxiliary gap can coexist with a verdict backed
+by decisive receipts.
+
+The #918 SQLite control, pinned replay and simulated verifier exchanges are
+deterministic evidence. Model evaluation of the corrected prototype and a
+reserved non-Python original/mutation pair remain pending. Each production
+profile requires independent qualification and explicit maintainer approval.
+[Deterministic report](https://github.com/vypdev/copilot/pull/951)
+
+
+## Finding lifecycle in a shadow diagnostic
+
+The normal review entrypoint prepares findings before opening independent
+verifier sessions. The review result includes a `bugbotShadowVerification`
+record when the harness supplies a verifier. Each origin identifies the diff
+partition and position, explains its disposition and links to the prepared
+identity when one was retained. Follow that ID into the candidate's anchor,
+ordinary publication decision, verification verdict or technical failure.
+A finding can be verified even when it would only appear in the summary.
+For an ordinary finding on an in-place replacement, the exact RIGHT diff
+location identifies the current-head line even when the deleted LEFT line has
+the same number. A deleted-only changed line retains its exact LEFT anchor.
+Missing exact locations or stale head identity remain inconclusive without a
+verifier call. Historical resolutions keep their separate base comparison.
+The selected candidate is frozen before investigation; source integrity,
+citations and write blocking still apply. The earlier detector corpus pass and
+full-review qualification failure remain separate frozen results. Implementation
+of the generic A→B mechanism does not require that profile to improve recall or
+latency. A future rollout of a project-specific model pair needs its own
+prospective evidence.
+
+The collector records why each read was requested, its status and the exact
+ranges delivered. A verifier uses a short evidence alias. The diagnostic
+record preserves its canonical receipt, operation, revision and range for
+audit. A delivered official source also records the accredited version and
+the scope in which it was proved. If the version or source is missing for a
+material premise, the verdict can be inconclusive with that specific gap.
+
+The pull request workflow reads `REVIEWER_PROVIDER`,
+`REVIEWER_MODEL_PROVIDER`, `REVIEWER_MODEL` and `REVIEWER_EFFORT` from
+Actions variables. The Commit route uses the corresponding `FINDINGS_*`
+profile. With no verifier override, B inherits the effective detector on its
+route. Setup emits a concrete B provider/backend/model tuple based on its
+shared findings profile; that tuple takes effect when the workflow supplies
+its variables, even if the PR detector uses a different reviewer profile.
+`BUGBOT_EFFORT` sets review depth.
+A trusted dry-run manifest can supply a separate verifier profile for a
+matched comparison. Both arms use the same candidates and evidence access.
+A reported provider mismatch is a technical failure.
+
+| Review agent | Model selection | Reasoning configuration |
+|---|---|---|
+| Codex | OpenAI model ID | `REVIEWER_EFFORT` passes the model's supported `model_reasoning_effort` value. |
+| OpenCode | Backend such as `anthropic` or `openai` and the selected model ID | `REVIEWER_EFFORT` passes the model's named variant. |
+| Cursor | Cursor catalog model ID | The current adapter selects the model through `--model`. Choose a variant ID if it is listed in the catalog. |
+
+The installed workflows read the following optional Actions variables. Set
+shared defaults at organization level and override them per repository
+when needed. See [GitHub variable precedence](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence).
+
+| Actions variable | Action input | Use |
+|---|---|---|
+| `BUGBOT_VERIFICATION_MODE` | `bugbot-verification-mode` | Defaults to `disabled`. Set `shadow` for diagnostics. Use the exact value without surrounding whitespace. Shadow observations do not change which findings publish or whether the PR is approved. |
+| `BUGBOT_VERIFIER_PROVIDER` | `bugbot-verifier-provider` | Optional agent: `codex`, `opencode` or `cursor`. Use the provider name without surrounding whitespace. |
+| `BUGBOT_VERIFIER_MODEL_PROVIDER` | `bugbot-verifier-model-provider` | Optional backend: for example, `openai` for Codex or `anthropic` for OpenCode. |
+| `BUGBOT_VERIFIER_MODEL` | `bugbot-verifier-model` | Optional model ID. Required when changing agent or backend. |
+| `BUGBOT_VERIFIER_EFFORT` | `bugbot-verifier-effort` | Optional provider-native setting. When omitted, it inherits the effective detector effort (`REVIEWER_EFFORT` for PR or `FINDINGS_EFFORT` for Commit) only on a compatible agent and backend. |
+
+Setup defaults to repository Variable storage and can preserve an existing
+organization Variable or select organization scope. Limit a project-specific
+organization B tuple to the intended repositories; repository Variables take
+precedence over organization Variables. The concrete B tuple captures the
+setup-time A selection. If A later changes, rerun setup or update B and its
+model/provider allowlists together. Leaving `BUGBOT_VERIFIER_EFFORT` unset
+preserves route-specific effort inheritance where supported.
+
+For example, a Codex review at `REVIEWER_EFFORT=xhigh` can test a
+different verifier model by setting only `BUGBOT_VERIFIER_MODEL`. To use
+Claude models, select `BUGBOT_VERIFIER_PROVIDER=opencode` and
+`BUGBOT_VERIFIER_MODEL_PROVIDER=anthropic`, then use a model and, optionally,
+a reasoning variant listed by that OpenCode runtime. A future runtime
+task will add the independent `claude-code` agent with an `anthropic`
+model provider.
+[Native runtime specification](https://github.com/vypdev/copilot/blob/ca75978d65875aa83c0ff8bb809d537b401f25b7/specs/agent-runtime-provider-and-model-routing.md#native-claude-code-runtime)
+
+For Cursor, choose the model or variant in `BUGBOT_VERIFIER_MODEL` and
+leave the separate effort empty. Both selected profiles must satisfy
+`AGENT_ALLOWED_MODEL_PROVIDERS` and `AGENT_ALLOWED_MODELS` if configured.
+The setup workflow templates carry the same bindings.
+
+For a no-write pilot, also set `BUGBOT_DRY_RUN=true` in an isolated
+evaluation workflow. The Action reports counts and profile identities in
+`bugbot-shadow-summary` and the general `bugbot-verification-summary` output,
+and counts in the Job Summary. Both outputs omit candidate text and raw model
+responses; the shadow output is never approval evidence. A future trusted
+`enforced` operation uses only the general output and labels its projection as
+verified, without claiming that the output itself is an approval receipt. The
+verifier can request official sources and read the full pinned repository tree. An initial
+excerpt shows the anchored code with a citable receipt when available.
+The installed source/CI profile does not launch a host interpreter to measure
+SQLite. A Python version pin alone cannot establish the linked SQLite release.
+A missing accredited runtime version keeps a material SQLite premise
+inconclusive. Registered isolated probes require their own trusted opt-in and
+qualification. Historical local measurements retain their original scope and
+do not establish the version linked by historical CI. An incomplete official release download is unavailable
+and can be retried. A search reports no match only after every registered source
+for the accredited release is authenticated. When verifying a proposed
+historical close, the session may also read the pinned base to compare the
+previous behavior. A material version or source gap produces an
+inconclusive verdict with the missing fact. [Official evidence contract](https://github.com/vypdev/copilot/blob/ca75978d65875aa83c0ff8bb809d537b401f25b7/specs/bugbot-analysis-publication-and-autofix.md#official-evidence-in-the-installed-review)
+
+For example, a review can report one individual finding and one summary-only
+finding, with one confirmed and one inconclusive shadow outcome. Inspect the
+inconclusive candidate's missing fact and delivered receipts before deciding
+whether to rerun the experiment. Review wall time, detection and preparation
+time, and verification wall time appear separately. Each candidate records
+turn durations, repairs and optional usage. Usage has no effect on acceptance.
+A superseded result is explicitly marked and its citations stay attached to
+the earlier revision. The evaluated PR receives no mutations in dry-run.
+See the [lifecycle SDD](https://github.com/vypdev/copilot/blob/ca75978d65875aa83c0ff8bb809d537b401f25b7/specs/bugbot-analysis-publication-and-autofix.md#finding-lifecycle-and-experimental-profiles).
+
+The installed verifier labels each material premise with `orderRequired`.
+A premise that depends on execution order must cite both operations and the
+code that determines their order. Missing roles keep the same session open
+for evidence completion. A remaining material gap produces an inconclusive
+result.
+
+When the trusted verification policy requires an approval receipt, inspect
+the attempt-scoped `copilot-bugbot-verification-v1-<runId>-<attempt>` artifact
+alongside the Review check. The artifact binds the exact custom check to the
+native run and attempt. A failed upload or unavailable artifact keeps approval
+waiting. Live progress remains informational.
+
+
+### Qualification provenance
+
+Treat scorer FP/FN labels separately from independently checked causal defects.
+The [EV-07 failure audit](https://github.com/vypdev/copilot/issues/971) reproduces
+the frozen current and prior negative results. Its eleven rejected category
+matches contain detected hypotheses, rather than eleven absent hypotheses.
+Every unmatched prediction and expectation retains an evidence row; unresolved
+premises remain unresolved. Neither a taxonomy diagnostic nor a supported
+fixture inconsistency changes a completed campaign's labels, calibration,
+thresholds or qualification decision. A new campaign requires its own committed
+implementation, driver and runtime identities. Production remains disabled.
+
+The full-review qualification runner rederives the independent corpus score from the recorded predictions and checks the complete per-case ledger against the frozen plan, source, compiler configuration, CLI and invocation profile. A passing summary copied from another run cannot open full review. The CLI version must match before measured work starts. Historical campaigns remain reproducible from their preregistration commits with their original runner and rubric; stricter admission in a later revision does not rewrite their results. This local evaluation control adds no repository or organization setting and does not qualify a profile by itself.
+Freeze the implementation, lockfile, shipping compiler configuration and all
+eight evaluator driver hashes before measurement. The current runners reject
+missing or changed drivers and a prepared CLI version different from the plan,
+even if a stored corpus summary claims success. Reproduce historical campaigns
+from their preregistration commits; new safeguards do not rewrite old results.
+Diagnostic lab paths are resolved before entering the isolated checkout, so
+relative paths preserve the same repository and official-source directory.
+
+The full-review scheduler and each slot record the selected plan digest. Scoring
+checks that digest, the implementation, subject and repetition before applying
+the frozen thresholds or writing the public record. Selecting a different plan
+to rescore existing trials is rejected. Interrupted, correctly bound slots stay
+visible as incomplete results.
+
+### Qualification-image read policy
+
+The contained qualification image installs the committed fixed read-denial
+policy at `/etc/codex/requirements.toml` for pinned Codex0.171.0. Before loading
+credentials or application modules, the bootstrap requires canonical protected
+root-owned parents and an unlinked root-owned0444 file whose physical descriptor
+has the exact committed bytes and stable metadata. A mismatch prevents startup.
+Retain the negative diagnostic and prepare matching reviewed source/image bytes;
+editing user configuration cannot repair this admission.
+
+The policy covers process metadata, SDK and private scratch source, private auth
+and invocation inputs, independent corpus oracles, and output evidence. It adds
+no consumer setting. The normal read-only subject workspace, tool and credential
+rules still apply. A different CLI or policy needs a new reviewed runtime and
+plan; historical campaigns retain their original identities.
+
+The private `managed-requirements.json` receipt records file admission with
+`enforcementObserved:false`. It establishes that the image file matched, while
+actual CLI/model-tool denial, credential/oracle exclusion and the common native
+controls remain separate prerequisites. The 14 Git/filesystem component controls
+model protected Linux metadata and make no model calls. Three additional
+fixture controls discard ambient Git bindings and require exactly one executed
+child PASS with zero skips before confirming that separate owned repositories
+stay unchanged (17 component cases total). Neither their PASS nor the installed
+file qualifies a profile. See the
+[qualification packet](https://github.com/vypdev/copilot/tree/develop/quality/bugbot/evidence/issue974)
+for the fixed artifact, controls and retained evidence. Production remains
+disabled and evaluated-pilot write attempts remain zero.
+
+### Live source and cancellation
+
+Receipt-bearing reviews pin the live target ref independently of GitHub's
+cached PR base. They check both again at publication. A moved or unverified ref
+preserves the previous verified result. Initial preparation can show progress
+using a trusted live identity before the comparison is fully pinned.
+
+Native cancellation handlers are active only during Bugbot's actual invocation.
+Other Action routes keep normal process-signal handling. Detector calls,
+retries, literal follow-ups and verification share the linked cancellation
+signal. Observed cancellation stops new model calls and retries; when observed
+before publication it preserves the last verified result without a new publication.
+Research time and tokens remain telemetry rather than investigation limits.
+
+Official dependency evidence also checks the resolved release against the
+declared importer range. An inconsistent lock entry or unsupported selector
+leaves the version unaccredited. Catalogs, workspace aliases or overrides need
+their own effective-resolution proof; a repeated manifest specifier alone is
+insufficient. This conservative boundary can produce an inconclusive verdict,
+with the missing version evidence identified.
+
+### Committed qualification plans
+
+Select a plan committed before measurement. Current admission records its Git
+commit, relative path, blob and SHA-256 and requires the same provenance in
+the corpus, scheduler and slot records. An untracked or edited plan cannot
+launch model work, and a different plan cannot rescore existing attempts.
+Changing profiles needs a new committed plan; it does not permit dropping
+subjects, positive controls or the independent corpus, or weakening the
+published score and latency criteria. These criteria evaluate the completed
+campaign and do not interrupt an investigation. Replay older campaigns from
+their original preregistration commits.
+
+### Ordinary results while shadow verification runs
+
+Shadow findings remain diagnostic. The fresh authoritative receipt, when
+required by the current policy or rollback, attests the ordinary observed
+review. A shadow refutation cannot erase an ordinary open finding, and a
+simulated publication cannot authorize approval. A genuinely clean ordinary
+review retains its usual approval path after the current-policy receipt.
+
+The short status publisher uses its ordinary publication credential for private
+PR identity. Its separate native evidence token keeps the existing narrower
+permissions. Cursor credential routing covers an explicitly selected verifier
+in shadow or enforced mode; this does not enable enforcement. Runner placement
+and installation-template runner defaults are unchanged. Git paths in finding
+evidence render as literal code so filenames cannot create Markdown links.
+
+### Cancellation during publication
+
+Cancellation stops later finding, resolution and status operations. A request
+already issued may finish; the result identifies interrupted publication and
+does not claim those effects were rolled back. The previous verified result
+is retained and no completed verification receipt is produced. The native
+Check remains available for diagnostics. No research deadline, token ceiling
+or turn limit is added.
+
+Duplicate publication checks use the authenticated publisher's identity.
+A matching human or different bot review cannot suppress a Bugbot review.
+The aggregate status comment is generated in full; keep human discussion in
+separate conversation comments. Historical review content and the structured
+last verified result keep their existing preservation rules.
+
+Future qualification plans also pin the actual prepared executable's digest
+and any launcher artifact. A version string alone cannot admit a model call.
+Record and check the runtime proof for every corpus invocation; frozen
+campaigns continue to replay through their own preregistration commits.
+
+## Producer identity and receipt truth
+
+A native receipt's matching run/App/SHA/artifact context is distinct from
+independent evidence of the producer's executed code. The bounded #980 audit
+runs the real packaged approval consumer with fabricated current receipts. Three
+protected edits remain `protected-path` with no approval attempts while every
+head read stays current; invalid run/SHA/App/policy/attempt and human/rollback
+controls retain their existing decisions. Its positive cases use only a local
+fake service, with no real GitHub write or qualification model call.
+
+Establish the reviewed producer revision and acceptable independent trust before
+any future enforced adoption. An artifact match or passing fake receipt case
+cannot qualify a model profile or authorize activation. No new attestation
+system or production policy is enabled here.
+
+## Corpus revision 2
+
+The #971 audit found malformed complete-workflow context in the frozen
+`actions-readonly-metadata` input. The repository's `corpus.v2.json` supplies a
+complete read-only metadata job for that case. All 174 IDs/order and labels stay
+unchanged; `corpus.v1.json` and every historical score and prediction retain
+their original bytes. The derivation and historical hashes are recorded under
+`quality/bugbot/evidence/issue-985` with six deterministic controls.
+
+This is a new input identity for independent review. It neither changes the
+current CLI/driver default nor retrospectively rescales a completed campaign.
+Before #974 measures anything, merge the prerequisites and reviewed correction,
+then commit exact drivers/preregistration that select and hash v2. The threshold
+and production-disabled policies remain in force. No v2 qualification result is
+claimed by the fixture correction.
+
+## Preregistered v2 detector investigation
+
+The #974 qualification delivery adds explicit v2 selection while retaining v1 as
+the default. It does not record a new qualification result by itself. The
+[qualification packet](https://github.com/vypdev/copilot/tree/develop/quality/bugbot/evidence/issue974)
+separates the exact committed preregistration, deterministic controls and actual
+measurement outcome. An unstarted or incomplete result has no passing score.
+
+```text
+Exact committed tuple -> authenticated bootstrap -> detector corpus and calls
+  -> failed/incomplete: keep evidence and leave full reviews unstarted
+  -> genuine pass: admit only the identical frozen paired-phase tuple
+```
+
+The detector keeps the ordinary benchmark/provider path and every actual
+generated-literal follow-up. The synthetic corpus uses its existing remote-free
+Git workspace with evaluator expectations excluded from prompts; full review
+keeps the real pinned subject source workspace. An internal authenticated
+findings lifecycle removes only the investigation timer and retains explicit
+cancellation, descendant cleanup and ordinary read-only integrity controls.
+Ordinary consumer and immutable SDD source deadlines keep their existing scope.
+
+New attempt ledgers and request/response artifacts synchronize their file contents,
+then the containing directory and its parent before dispatch or completion is
+acknowledged. Appends require the existing ledger; a lost ledger cannot silently
+restart its history. A failed write or synchronization prevents the next step and
+retains the first error even if closing that descriptor also fails. These controls
+exercise actual private filesystem calls with injected faults; they do not prove
+survival of a host power loss or qualify another filesystem/runtime. Component
+coverage captures test hashes before imports and refuses a receipt if those bytes
+change before exit.
+
+The private SDK worker reserves an operation identity and its namespace before
+entering preparation. Reusing either one rejects before the callback, including
+parallel calls and copied ports after success or failure. Retain the first attempt
+and inspect its known or uncertain outcome; a copied authorization cannot restart
+it. Distinct authorized operations remain independent. This source-level replay
+guard is separate from real namespace-stop proof, credential/read-scope admission
+and the scientific preregistration and result gates.
+
+Each application CLI call has a durable start, delivered prompt/schema hashes,
+ordinary observer facts, actual response or bounded failure, and terminal state.
+Preparation/admission is distinct from proof that a process spawned. Configured
+and resolved model/runtime identities are distinct from provider-reported
+identity; unavailable model identity and usage stay unknown. Usage never stops
+research or changes its verdict. Private prompt/response artifacts remain local;
+public evidence leads with outcomes and links, without credentials or raw stderr.
+
+The complete gate checks every outer case and actual call and independently
+rescores the retained predictions. Artifact/run identity relies on the reviewed
+producer; it is not independent attestation of malicious producer code. Failed,
+interrupted, duplicate, missing or unterminated attempts block full-review
+admission even when a summary claims completion. Keep the first failure and all
+unstarted slots; do not retry a campaign to chase a pass. A repeat requires a
+causal correction and a new preregistration.
+
+The unchanged corpus thresholds and all existing paired-phase gates still apply.
+No corpus pass establishes that Sol ran, qualifies a verifier profile, enables
+production, installs a default or authorizes evaluated PR writes.
+
+### Whole-operation qualification evidence
+
+Each complete corpus case or paired review uses one admitted immutable SDK
+image and PID namespace, including every real follow-up. Source/lock/compiler,
+closed drivers, image/configuration, host/worker runtime and CLI/interpreter/native
+bytes are frozen before measurement. Engine/kernel versions are observed facts,
+not independent byte attestation. The complete 42-review driver/admission closure
+is frozen before the 174-case campaign starts.
+
+All 174/42 slots are written before dispatch. Detector calls retain their
+ordinary SDK observer/preparation chain. Every verifier transport call has its
+own durable start, exact delivered prompt/schema/session artifacts, admitted
+runtime/invocation and actual result or failure. Context restarts remain actual
+calls; configured and provider-reported identities remain separate. Zero actual
+candidates means zero verifiers.
+
+The scorer checks the host scheduler, each `.scopes.jsonl` sidecar, actual call
+artifacts, immutable tuples and confirmed namespace stop. Copied passing
+summaries, missing terminals, reused/orphaned scopes and an interrupted scheduler
+cannot become completed research. Collection failure aborts siblings and waits
+for every dispatched operation. Unknown effects stay retained without replay.
+
+Cancellation remains live through the last awaited cleanup callback. A physical
+namespace stop can be followed by interrupted delivery: a late abort returns an
+interrupted outcome and appends a durable `operation-incomplete` record. The
+normalizer retains that record even after an earlier completed stop, so the
+complete inventory cannot admit the next phase. Preflight records keep their
+marker; raw negative prefixes remain unchanged. Component tests using actual
+Unix HTTP transport establish source behavior with a modeled Engine. Updated
+native C35 must separately prove the three late-cleanup cancellations, five
+removed owned scopes and the untouched unrelated sentinel on the frozen tuple.
+
+The explicit `pnpm run test:bugbot-native-containment` command requires four
+committed model-free native-control plans in the actual SDK image. Missing
+plans/capability fail rather than skip. It tests escaped descendants, inherited
+pipes, actual outer SIGKILL/EOF and completion/cancellation races while another
+owned sentinel remains running. Test cleanup is separate from acceptance proof.
+The fixed scope uses daemon automatic removal. Before start, the outer adapter
+inspects ownership/configuration and registers both exit and removal observations.
+Headers acknowledge registration; a terminal result is a separate event. An
+acknowledged start or an actual owned running observation is required before a
+wait result can prove execution. A404 or removal-woken wait alone cannot do so.
+Started scopes finish only after matching exit/removal evidence and exact-ID
+absence; created-only cleanup uses its separately inspected path. Owner loss
+leaves an incomplete operation even when the daemon removes its namespace.
+Private host evidence/staging remains retained when the outer owner cannot
+establish complete delivery. Unknown start effects are not replayed.
+
+Malformed/truncated metadata, runtime errors and failed registration retain
+uncertainty. `Owned wait terminal evidence is invalid or reports a runtime
+failure` means that completion was not proven. Preserve the private negative
+receipt and inspect the exact tuple before a new attempt. The adapter closes its
+owned observation and lifetime callbacks before finalization. C34's independent
+host observer must confirm actual exit/removal after owner SIGKILL with no test
+DELETE; fallback test cleanup cannot supply that proof.
+
+Preparation and current evidence are in the
+[qualification packet](https://github.com/vypdev/copilot/tree/develop/quality/bugbot/evidence/issue974).
+These controls make no model calls and establish no Desktop Setup or human
+acceptance or profile qualification.
+
+The C03 POSIX SDK fixture now retains its actual spawned child for cleanup. A
+missing startup file or failed graceful marker cannot skip force termination.
+The test retains the first failure, settles each captured fixture and restores
+its spawn observer before removing private files. These test-support controls
+do not establish namespace, Windows or scientific acceptance.
+
+The native-control manifest's bootstrap must match the public bootstrap in the
+reviewed host Git revision, with the executing harness bound to that revision.
+Changing local bootstrap files does not change this reference. Supplying a
+program together with its own hash does not
+authorize it. Preparation verifies a bounded regular-file snapshot, closes its
+descriptor on failure and retains the verified bytes privately. Each actual
+launch uses its own read-only copy in the private operation directory; changing
+or deleting the supplied input afterward cannot change that executable.
+`bootstrap must match the independently trusted source pin` means that native
+controls did not start. Retain the negative input and receipt, prepare matching
+reviewed source/plan bytes, and freeze a fresh common tuple before another
+explicit native attempt. The Git/filesystem component controls use a modeled
+process port and do not execute the bootstrap or establish native acceptance.
+
+### Qualification sandbox readiness
+
+The qualification runtime uses a fixed seccomp profile for the pinned CLI's
+private bubblewrap namespaces. The immutable profile is admitted with the
+driver inventory and sent by the existing container adapter; operators cannot
+select arbitrary filters through flags, environment or plan fields. The adapter
+rejects missing, changed or unconfined inspected filters before start.
+
+```text
+Source/image preparation -> exact runtime review -> CLI exclusion and SDK cleanup
+ -> committed scientific plan ->174 -> same-tuple PASS ->42
+```
+
+Text equivalent: a prepared runtime needs a separately reviewed per-container
+exception and actual CLI/SDK proof before scientific preregistration. A previous
+single-syscall diagnostic authorization cannot authorize the full profile.
+The filter preserves the Moby baseline and adds only the fixed namespace and
+filesystem setup operations documented in the
+[qualification packet](https://github.com/vypdev/copilot/tree/develop/quality/bugbot/evidence/issue974).
+It widens that container's kernel surface, without adding host capabilities,
+privileged mode, SUID helpers or persistent runner/daemon settings.
+
+`The fixed filter is prepared` means no campaign has started. Follow the exact
+review link in the existing canonical issue comment when authorization is
+required. `CLI isolation was not established` blocks174: retain the private
+negative and investigate its demonstrated cause. Do not repeat an uncertain
+create/start or broaden the filter. `CLI exclusion passed; SDK containment is
+still pending` is partial runtime evidence. Only separate same-tuple receipts
+and the committed scientific plan can admit174. Runtime acceptance does not
+mean a qualified profile or production activation.
+
+The deterministic filter controls use actual local Unix HTTP with a modeled
+Engine. They do not execute Docker or prove isolation. Actual CLI controls must
+show positive workspace access and denial of all fixed private roots, symlink
+aliases, writes and tool network access, using dummy canaries. Actual ordinary
+SDK/model-tool credential/oracle exclusion remains required. Native C32 also
+holds a live nested USER/MNT/PID/IPC/NET workload during cancellation; C33–C35
+retain inherited-pipe, owner-loss, race and unrelated-sentinel checks. A killed
+namespace and a completed investigation remain different facts.
+
+Keep earlier failed attempts and original source/runtime identities. Rollback
+uses the preceding immutable image and implementation, never an edited old
+plan. Host-local execution on a machine running self-hosted listeners must be
+identified as local execution; it is not a GitHub Actions job. These Linux
+runtime checks establish no Desktop Setup or human/platform acceptance.
+
+The previous image's actual CLI controls retained12PASS/1FAIL: a directory glob
+left private controller content readable. The worker now exclusively creates
+`/tmp/bugbot-contained-worker` inside each operation's private tmpfs, and the
+system requirements literally mask its source directory and auth file. Existing
+paths, symlinks or a redirected/linked temporary parent reject startup without
+adoption. Actual acceptance includes both private file denial and masking its
+original directory entries. Real subject workspaces remain separate.
+
+Five component cases model these paths over real owned files; fresh14-case CLI
+and C32–C35 native proof remain required on a new image and committed tuple.
+Owned Node witnesses use raw `fs.writeSync` descriptors: restricted socket
+introspection can make ordinary streams discard output. This does not prove
+Node stream or ordinary SDK/model-tool compatibility. Preserve the original
+TOML-reader, missing-marker, refuted helper-home and private-source negatives.
+
+After independent same-tuple CLI14 and nativeC32–C35 acceptance, use only the
+committed immutable bootstrap `runtime-admission` plan for the one ordinary
+Luna/xhigh SDK control. It reads a withheld innocuous workspace nonce and runs
+a frozen open/close witness for nine existing protected files. Protected
+contents are never read; the oracle-root fixture is dummy data. Missing auth or
+other baseline files fails before the model. The positive baseline uses the same frozen witness in a fresh same-UID trusted Node. The bootstrap drops UID in-process, making its own proc environment file root-owned/non-dumpable; the fresh process matches ordinary tool ownership without changing permissions or dumpability. All nine files must open before SDK preparation and all nine must be denied inside the CLI sandbox. The fixed witness plus independent
+CLI enforcement provides composition evidence, not syscall tracing of every
+model action. Preserve actual prompt/schema/preparation/response hashes and the
+separate runtime ledger. This purpose cannot start or count toward174/42;
+corpus `--preflight` stays model-free. No retries, profile broadening, GitHub
+tokens or scientific acceptance are granted. Fresh exact committed scientific
+preregistration must exist before scientific launch; launch still requires actual runtime admission.
+
+C32's first literal-root native attempt failed while mounting a new `/proc`;
+C33–C35 passed. A matched two-arm contrast reproduced the fresh-proc refusal
+and entered five distinct namespaces with capabilities0 when retaining the
+existing procfs. The nested fixture now preserves the outer procfs and its
+masks. It records the outer `/proc/self` PID separately from its inner
+`process.pid`, checks the nested process is still alive, and retains every
+namespace, reparenting and cancellation assertion. No privilege, filter or
+scientific threshold changes. Keep the negative and contrast; fresh image and
+committed common-tuple native proof remain required.
+
+### Deletion-only citation metadata
+
+A deletion-only hunk contains no new-side changed lines. A citation spanning
+adjacent unchanged lines in the head therefore records `inChangedLines=false`.
+Nonempty addition/replacement intervals retain their existing overlap behavior.
+This metadata describes the cited source; it does not relocate a finding or
+replace the immutable LEFT deletion anchor. A legitimate LEFT citation still
+uses the pinned comparison base and its original range. Blob/SHA, range,
+candidate-bound receipt and prior-delivery validation remain mandatory.
+
+The [deletion metadata regression](https://github.com/vypdev/copilot/issues/973)
+uses six real Git/broker controls and preserves the original negative control.
+It changes no evaluator label, score floor, model input authority or historical
+campaign. Production verification remains disabled.
+
+## Measured independent174 result on093fd141
+
+The complete campaign is **not qualified**:174/174 complete, precision88.0952%below90%; recall92.50%,F190.2439%,location93.2432%,severity91.8919%,category100%and Brier0.11320833 pass their unchanged gates.200ordinary SDK invocations include26source-pinned follow-ups and one outer attempt per case. The separate genuine SDK control adds1 invocation; provider-internal request counts remain unknown. All174initial prompt/schema identities and dispatch order match the committed preregistration;175scopes are freshly404 after stopped confirmation, workspace integrity holds and pilotwrites0. **42remainUNSTARTED,Solcalls0,productiondisabled.** See [full negative result](https://github.com/vypdev/copilot/issues/950#issuecomment-7015916845).
+
+Issue #1010 introduces a general prompt rule for choosing the primary category
+from the closest demonstrated effect, including wrong results, availability,
+latency and proven security boundaries. It does not change this completed
+campaign, its scorer, labels, score or thresholds. Six exact-location
+disagreements in the retained audit are a diagnostic, and four other false
+positives remain unresolved. The new rule requires a separate committed
+preregistration and a complete new 174-case measurement before a qualification
+decision; the 42 paired reviews remain closed until the unchanged gates pass.
+
+
+## Failure before a qualification process starts
+
+The qualification driver treats its acceptance ledger as required evidence. If a
+started/admitted observation or preparation record cannot be persisted, it cancels
+the original owned operation signal before CLI dispatch and retains the first
+evidence error. Ordinary SDK observers keep their telemetry behavior. The corpus,
+paired review and technical control all share the driver's fence; a replacement
+signal cannot obtain the original operation's admission.
+
+Cancellation also covers the initial Engine version, image and create requests.
+A create request interrupted before its ID is known leaves an incomplete operation
+with the exact retained intent. Keep that private evidence for identity-bound
+reconciliation; do not replay creation, assume the namespace stopped or delete a
+resource by a broad search. Modeled Engine/namespace fixtures and local shell
+controls establish their own failure boundary, not actual native or model
+admission. The completed174negative result remains unchanged;42is not admitted.
+
+
+## Unconfirmed force-stop and process reaping
+
+A failed Engine KILL request no longer leaves a stopped-state wait hanging. The
+operation rejects with its original failure, drains owned channels and retains
+an unconfirmed scope. Inspect that exact ownership record before recovery;
+a failed request does not prove stopped state or authorize deletion/replay.
+
+Future qualification images include tini inside the pinned image, with the Node
+supervisor as its direct child. Init reaps orphaned descendants during execution;
+namespace shutdown and outer stop confirmation still precede accepted cleanup.
+No daemon-injected init, new capabilities, filter rules or runner privileges are
+used. Changed source/image bytes require new committed technical admission.
+The two-arm inert Linux process proof establishes reaping only; it does not
+establish a new SDK, CLI or model runtime. The completed174 negative result and
+inadmissible42 remain unchanged.
+
+Historical canonical snapshots retain their exact bytes behind an archive label.
+Current public privacy summaries avoid repeating original blob/path associations;
+private retention preserves the complete mapping. GitHub Support purge remains
+pending for cached history and review hunks, so hosted erasure is unverified.
+
+
+### Model-free technical validation after the reaper correction
+
+Source5327, private preregistration4c23 and image6d196 pass14 actual CLI canaries
+and the four real SDK controls C32–C35, with12 exact owned IDs freshly absent.
+This is a local Mac ARM host with Linux containers, not a GitHub Actions job.
+The same fixed filter and existing capabilities apply. No model is called;
+these controls do not establish a new model-tool runtime or scientific result.
+The original174 negative and inadmissible42 remain unchanged.
+
+The C15 persistence fixture now consumes stdin before returning so it actually
+receives the ordinary SDK prompt. Prompt-capture assertions preserve the
+no-dispatch negative arms. Its causal fixture contrast and30-test suite pass
+do not establish the cause of every native CI error. See the
+[parent5327 follow-up evidence](https://github.com/vypdev/copilot/pull/997)
+for exact receipts and remaining native/Sdd/privacy gates.
+
+
+### Source5327 review: independent CLI evidence
+
+The historical runtime canary proved workspace access; its nine private-open
+denials were reported by the model without an independently captured command.
+That receipt and the174 negative remain unchanged. Current private runtime plans
+require protocol2 and a complete, independent CLI command-event artifact: one
+fixed witness command, actual successful completion and all nine open denials.
+The host also rechecks the complete attempt sequence and actual artifact bytes.
+Model text or a pass-only record cannot establish success. Missing or changed
+evidence remains unavailable and is retained without automatic retry.
+
+This composition is private to the reviewed bootstrap and live SDK scope; there
+is no new consumer setting, receipt grant or installation authority. Ordinary
+requests keep their existing output framing and isolation. The new source has
+model-free controls but no new real-model execution or native admission. It does
+not repeat the174 measurement, admit42 or enable production. Current sanitized
+artifact locators retain original byte/digest retrieval; the canonical141 map
+resolves the historical text without changing its immutable result receipt.
+Hosted original-cache deletion still depends on GitHub Support.
+
+
+### Source626e: observed CLI progress and a failed technical canary
+
+A separate one-call protocol2 canary ran on626e/image1f0365 after CLI14 and four
+native SDK controls passed. Its independent CLI artifact records the fixed
+program's successful completion and all nine protected open denials; the
+trusted positive baseline opened all nine, without reading their contents.
+The actual CLI emits progress before the command and uses /usr/bin/bash -c.
+The controller now retains that progress without trusting it and permits only
+the same fixed non-login command via the two /usr/bin shell spellings.
+
+The original canary still failed: the final model JSON copied63 characters of
+the64-character tool nonce. Exact final equality remains mandatory. The seven
+new deterministic controls pass within65 components, including this negative;
+there is no new real-model PASS or automatic retry. The additional technical
+invocation remains separate from the original technical invocation and the
+unchanged200 scientific invocations. Original174negative/42notadmitted,
+profilesNONE,pilotwrites0,productiondisabled. All13 owned container IDs checked
+across these technical steps are absent. The executions are Linux ARM containers
+on the Mac listener host, not GitHub Actions jobs. The issue974 evidence packet records hashes, exact identities and limitations.
+
+
+Owned qualification staging is removed if permission or input-directory setup
+fails before container creation. Unknown container effects retain their staging
+for inspection. If verifier transport and its terminal record both fail, the
+original transport failure is returned; missing terminal evidence remains
+incomplete and cannot qualify a review. These are source-level recovery rules,
+not a new native-runtime admission or authorization to retry a failed canary.
+Public archive indexes use sanitized mirror retrieval identities; original
+revision/path mappings remain private. Old cached views remain pending GitHub
+Support5044568 and are not claimed erased by source minimization.

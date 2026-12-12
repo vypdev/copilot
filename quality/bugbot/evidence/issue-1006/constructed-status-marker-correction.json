@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "state": "LOCAL_C68_PATCHED_PACKAGE_AND_SCOPED_TESTS_PASS_FINAL_NATIVE_PENDING",
+  "sourceParent": "5a7648c343942323d5f72b8eb18e71a01cd1e050",
+  "publishedNativeNegative": {
+    "ciPassedSuites": 972,
+    "ciFailedSuites": 2,
+    "ciPassedTests": 21100,
+    "ciFailedTests": 2,
+    "reviewPartsCompleted": 24,
+    "newFindingComment": 4732690562,
+    "allSevenOriginalsRetained": true
+  },
+  "causalOriginalReaderProbe": {
+    "canonicalRejected": true,
+    "constructedFormsAccepted": 3,
+    "programsExecuted": 0,
+    "providerWrites": 0
+  },
+  "correctedReader": {
+    "newControls": 5,
+    "relatedSuites": 2,
+    "passed": 878,
+    "failed": 0,
+    "priorC65RowsPreserved": 17
+  },
+  "testScheduling": {
+    "affectedTests": 6,
+    "assertionsPreserved": true,
+    "scopedDeadlineMs": 30000,
+    "productionLimitChanged": false,
+    "additionalC36Cases": 4
+  },
+  "budget": {
+    "priorRiskRows": 829,
+    "newReaderRows": 5,
+    "newPackageRowsRequired": 1,
+    "cumulativeRiskRows": 835,
+    "semanticCases": 66
+  },
+  "oldPackageCounterfactual": {
+    "sameProposalAndRoutesAsCurrent": true,
+    "proposalSha256": "fe067f088083e61916dc3a4d848bc960b7974bfe1a11cb403fda3289acb7b561",
+    "routesSha256": "ce6af232b049a2854d73e2106e976600ef0756871f4b71788068487f6a9257db",
+    "cliSha256": "cc261954422a300b038529fd17e2eb015f1496170238ffb2a8d69ac8f361393b",
+    "accepted": true,
+    "providerWrites": 0
+  },
+  "fullLocalJest": "INCOMPLETE_LOCAL_INSTALL_WAIT_NATIVE_CI_REQUIRED",
+  "normalCommitHooks": {
+    "firstPublishedHead": "51bc323a75b87309325567b7aacc43f84e611c93",
+    "suitesPassed": 974,
+    "testsPassed": 21107,
+    "testsSkipped": 35,
+    "finalCorrectionCommit": "PENDING"
+  },
+  "nativeFinalSource": "PENDING",
+  "publisherInstalled": false,
+  "productionVerificationMode": "disabled",
+  "pilotWriteAttempts": 0,
+  "qualifiedProfiles": [],
+  "at": "2026-12-08T22:35:22.462288+00:00",
+  "firstPublishedPackage": {
+    "packageSha256": "46bf5c73dc6bc0c01dc1847093f87ded6072094bda29c2d325e9ce94f24a7026",
+    "cliSha256": "73cb61d43b3ba2e6444ec0b4646990ed1ba6094aba2f05805d2da513dda19637",
+    "files": 104,
+    "scenarios": 314,
+    "constructedMarkerRejected": true,
+    "providerWrites": 0,
+    "localEffectAttempts": 0,
+    "nativeInstallation": false,
+    "buildAndPackageValidatorsPassed": true,
+    "smokePassedWithLocalhostAccess": true
+  },
+  "followupNativeNegative": {
+    "head": "51bc323a75b87309325567b7aacc43f84e611c93",
+    "ciStaticFailure": "production audit found cross-spawn 7.0.6 below patched 7.1.1",
+    "ciTestsTimedOutC36Cases": 4,
+    "ciTestsRunCanceledDuringRunnerUpdate": true,
+    "commitAgentFailure": "reported-authentication in four admitted classifier batches",
+    "prReviewFailureLog": "not yet available"
+  },
+  "dependencyAuditFollowup": {
+    "crossSpawnPrior": "7.0.6",
+    "crossSpawnPatched": "7.1.1",
+    "frozenInstallPassed": true,
+    "productionAuditHighOrCritical": 0,
+    "remainingModerate": 4,
+    "packageBuildAndValidatorsPassed": true,
+    "packageSmokePassed": true
+  },
+  "currentPackage": {
+    "packageSha256": "11f1513ec94ee73f579ca02aa7f0ad74bcefefbd207add11712847f141900939",
+    "cliSha256": "73cb61d43b3ba2e6444ec0b4646990ed1ba6094aba2f05805d2da513dda19637",
+    "files": 104,
+    "directScenarios": 0,
+    "carriedForwardCliScenarios": 314,
+    "carryForwardBasis": "all 104 package paths and modes preserved; only package.json bytes changed; CLI and other 103 file bytes identical",
+    "providerWritesInPrior314": 0,
+    "nativeInstallation": false
+  }
+}

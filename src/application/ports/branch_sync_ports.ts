@@ -74,6 +74,7 @@ export interface BranchSyncWorkspacePort {
   ): Promise<BranchMergePreparation>;
   validatePreparedMerge(
     conflictPaths: readonly string[],
+    regenerateCanonicalBundles?: boolean,
   ): Promise<BranchSyncResolutionValidation>;
   assertRemoteHeadsUnchanged(
     parentBranch: string,
@@ -103,7 +104,7 @@ export interface BoundBranchSyncComparisonPort {
 
 export interface BoundBranchSyncWorkspacePort {
   prepare(parentBranch: string, workingBranch: string): Promise<BranchMergePreparation>;
-  validatePreparedMerge(conflictPaths: readonly string[]): Promise<BranchSyncResolutionValidation>;
+  validatePreparedMerge(conflictPaths: readonly string[], regenerateCanonicalBundles?: boolean): Promise<BranchSyncResolutionValidation>;
   assertRemoteHeadsUnchanged(
     parentBranch: string,
     parentSha: string,

@@ -1931,3 +1931,1103 @@ Optional Check Run failures use the shared [#728 diagnostic contract](./optional
 This does not alter review findings, protected-path approval, check identity or
 completion authority. A failed optional projection never masks an earlier
 required error or turns required success into failure.
+
+## Proposed verification contract for #950
+
+The proposed #950 verification gate covers retained identities before fixed, obsolete or reopened transitions. Candidate dispositions and durable finding states are separate. Inconclusive evidence, omission, failed integrity and human dismissal preserve native thread authority. The existing read-after-write projection owns observed and unknown effects during recovery.
+
+The analysis SDD owns candidate anchors and successive typed evidence reads.
+An explicit historical transition uses the retained finding ID and frozen
+candidate version. Evidence recovered after the freeze may support a verdict
+while preserving the anchor and durable ID. For an ordinary current-head
+finding, an exact RIGHT location selects the head even when the same numeric
+line has a LEFT location. A deleted-only finding can use the pinned base;
+a historical resolution with both sides stays inconclusive. A candidate
+missing decisive evidence remains inconclusive and preserves its native
+thread, even when other confirmed candidates publish. Token telemetry has no effect on this
+decision or the approval receipt. Invalid receipt provenance fails the
+whole pre-publication batch with zero finding, resolution or approval writes.
+The prior verified projection remains readable.
+
+CI evidence must identify the repository that owns the workflow and the
+repository that owns the reviewed head. An unknown or foreign head
+repository cannot provide a CI receipt. File evidence uses lossless UTF-8
+paths and the actual number of blob lines. An empty blob has no citable
+line. The evidence broker returns a named gap when a path cannot be decoded.
+
+Refer to the out-of-range citation repair control as
+`ev950-shadow-C22/citation-range` and to the unbound-source/provider-stop
+control as `ev950-shadow-C22/source-admission`. These aliases disambiguate
+the reused ID in the immutable published analysis SDD without renumbering
+historical results. The ordered-closure table contains twelve controls.
+
+[Bugbot repository evidence verification](./bugbot-analysis-publication-and-autofix.md#bugbot-repository-evidence-verification)
+
+The finding projection and approval receipt have different lifecycles. An
+older verified finding card may remain visible after an inconclusive or failed
+attempt. The approval reader consumes the latest authoritative native
+attempt bound to the effective policy generation and exact PR comparison.
+[The #950 receipt contract](./bugbot-analysis-publication-and-autofix.md#950-approval-and-pilot-qualification-revision)
+defines the complete shape and rollout transitions.
+
+### Native receipt and policy selection for #950
+
+The canonical review producer writes a bounded `copilot-bugbot-verification:v1`
+machine marker in the trusted native `Copilot / Review` check. The observer
+selects the configured publishing workflow's latest native run and attempt
+for the PR and exact reviewed head or verified synthetic merge. It matches
+the check's app, suite and run source before parsing its payload. A run with
+ambiguous PR association at that head can block approval. Evidence from a
+different PR or an untrusted producer cannot authorize approval.
+
+| Receipt field | Binding |
+|---|---|
+| `version` | Closed schema version 1 |
+| `repositoryId`, `pullNumber`, `headSha`, `baseSha` | Current provider repository, PR and exact comparison |
+| `mode`, `generation`, `policyDigest` | Canonical digest of the effective trusted policy, including its rollout generation, verifier/evidence profile and operational controls |
+| `runId`, `attempt` | Latest authoritative native run ID and attempt number |
+| `coverage`, `verification`, `publication`, `outcome` | Separate coverage, complete or inconclusive dispositions, provider verification, and terminal review status |
+| `findingStates` | Seven canonical non-negative counts. Verified overflow contributes to actionable state even without an inline comment. |
+
+Only complete coverage and verification with observed, verified publication
+and the existing approval gates can authorize. Pending, failed or inconclusive
+authoritative runs can publish diagnostics and leave the previous finding
+presentation available. The consumer never falls back to that earlier receipt.
+The observer's independently loaded trusted policy decides whether to require
+the native receipt. A repository that has never enabled the new gate may use
+the existing legacy projection in disabled or shadow mode. Changing enforcement
+or rolling back advances the policy generation and requires a fresh
+authoritative receipt. The shadow execution is a separate non-authoritative
+stream with no approval writes and cannot become the selected producer.
+
+The real approval repository consumes this contract when supplied with the
+trusted policy binding. Its controlled-provider tests cover existing legacy
+readers, an unchanged SHA after enforcement, later incomplete and failed
+attempts, and rollback. Production policy composition and receipt emission
+remain gated by pilot qualification.
+
+### Finding lifecycle diagnostics
+
+The [#950 finding lifecycle](./bugbot-analysis-publication-and-autofix.md#finding-lifecycle-and-experimental-profiles)
+reports the ordinary publication decision alongside the validated shadow
+outcome for each prepared identity. Candidate traces, receipt aliases and
+experimental model profiles carry no authority to reopen, resolve or approve
+a historical finding. An inconclusive, canceled or failed observation leaves
+durable state to the ordinary reconciliation contract.
+
+## Live review progress for #950
+
+- Status — Proposed for implementation in #950
+- Date — 2026-11-13
+- Owner — Bugbot maintainers
+- Review gates — publication authority, GitHub UX, privacy and lifecycle races
+- Open product decisions — none
+
+The local complete review plan for [PR #951](https://github.com/vypdev/copilot/pull/951)
+at `53b96fee7ad545f409d9b6ce2fcb8fc32eb2019f` needed two frames and 105
+partitions. At the subsequent head `53b21735be184ce562af83bdfaf86780299f1b2c`,
+the [first native attempt](https://github.com/vypdev/copilot/actions/runs/43467621545/job/132030854670)
+lost runner connectivity. On the
+[second attempt](https://github.com/vypdev/copilot/actions/runs/43467621545/job/132063831481),
+the PR showed the job as running without a validated-partition count. The
+amendment adds progress to the existing presentation. The published #950
+owner and its evidence and approval gates remain authoritative.
+
+### Behavior and ownership
+
+| Requirement | Contract |
+|---|---|
+| BRP-01 | Upsert a **Review in progress** block above **Last verified review** on the one trusted Bugbot PR status comment. Label both with their own SHA. Link the current check or native run and keep the last verified finding summary readable throughout. On the first review, say that no verified result exists yet. |
+| BRP-02 | Project host-observed stages from the existing review workflow. Show source preparation, diff analysis, evidence verification when applicable, reconciliation/publication, and the terminal result. Show verified counts only for a frozen plan or candidate inventory. For ordinary and framed paths, count validated assignments once, keep retries separate and show a frame ordinal when applicable. Verification counts represent validated dispositions, including inconclusive ones. While verification is running, show only aggregate counts. Use the [partition observation contract](./bugbot-source-bound-framed-review.md#live-progress-observations-for-950) for the precise counting rules. |
+| BRP-03 | Publish on admission, observable phase change, material advancement at most once per five minutes, and terminal transition. Phase and terminal transitions bypass the five-minute coalescing window. Coalesce concurrent updates and suppress identical writes. Reuse the same comment and check identity. A delayed update never creates a second card or notification. Use trusted time, show the last observed timestamp and elapsed time as of that observation, and omit estimated completion. |
+| BRP-04 | Bind an observation to the canonical repository, PR, base, head, effective review policy, native run and attempt, and monotonic sequence. The application rechecks current ownership immediately before publishing. Serialize live and terminal comment updates with the canonical card owner, including independent review-state events. Those events refresh their verified state without replacing the active review block. If ownership or order cannot be established, skip the live write and expose the native run. A superseded attempt cannot clear or overwrite a newer one. |
+| BRP-05 | An observed failure shows cause, retained state and the next action when known. If runner loss or cancellation prevents a final write, the card still shows the last observation with its timestamp and the native run as the authority for current status. A subsequent authorized refresh reconciles that observation against native terminal facts. Lack of a recent update alone never proves failure, cancellation, or a stalled reviewer. A failed optional progress write preserves the underlying review outcome and uses the existing diagnostic and retry policy. |
+| BRP-06 | Limit publication to existing authorized review runs. Dry-run and write-blocked shadow pilots record the same safe observations in logs and the Job Summary with zero provider write attempts. In ordinary publication with shadow enabled, retain the ordinary publishing decision and keep candidate-level shadow data in the pilot record. Live progress has no authority to publish findings, change threads, update approval or mint a verification receipt. The trusted terminal review and approval consumer retain their existing policy and freshness checks. |
+
+```text
+Admit current review → freeze assignments → validate assignments → verify candidates
+→ reconcile current head → publish terminal result
+                  ↘ application projects observed progress to the existing card and check
+```
+
+In the ordinary path the application reports its analysis phase until it can
+count validated work. The framed path supplies the exact inventory and frame
+progress. The verifier and detector have read-only ports. The application
+owns transitions and ordering. Pure policy determines the projection and
+coalescing. The existing presentation and semantic write adapters render and
+publish it. Provider responses supply observed write effects. The live check
+uses the same attempt-owned native review projection when available. Its
+in-progress state remains distinct from any terminal receipt. Terminal check
+updates and approval must never read a conclusion from the comment. Reuse
+the existing ownership marker with an explicitly validated additive field or
+compatible separate section. Older cards without that section still render
+their last verified result. Keep the storage limited to the current
+observation and existing verified projection. Resume-from-checkpoint is a
+separate design.
+
+The GitHub comment update replaces the full body. A read followed by a
+write does not provide a compare-and-set guarantee. The adapter must use a
+single serialized publication boundary shared by all card writers, with
+ownership verified under that boundary. It must not share the long-running
+analysis lock or cancel independent review-state work. Where that boundary
+is unavailable, keep the active projection in the native check and Job
+Summary until the card can be updated safely.
+
+[GitHub comment update contract](https://docs.github.com/en/rest/issues/comments#update-an-issue-comment)
+
+### Shared publisher handoff
+
+The native Review check can carry one `copilot-bugbot-progress:v1`
+observation alongside the human-readable view. The exact external ID
+binds the comparison, policy, native run and attempt. The closed decoder
+accepts only stage, validated counts, trusted time, sequence and bounded
+failure codes. Authenticate the check's repository and application identity
+before decoding. Missing or invalid structured data keeps the human-readable
+Check view available. Normal completion retains the last accepted progress
+snapshot in the Check details beside the terminal summary. Interrupted-check
+recovery can retain a previously valid observation after GitHub confirms the
+terminal run state.
+
+Use a short trusted workflow job per PR to serialize publication. A wake-up
+identifies a repository, PR and native source attempt. The job fetches the
+latest observation after entering the queue and checks the live comparison,
+policy and attempt again immediately before editing the existing card.
+Manual rechecks and terminal publishers must use this same lane. A terminal
+publisher supplies a bounded verified projection through an authenticated
+same-attempt handoff and observes its publication before proceeding where
+the existing contract requires it. The job must load only data from upstream
+attempts and execute code from a trusted workflow revision. The long review
+continues in its analysis job.
+
+The source repository uses `copilot_bugbot_status_card.yml` on the default
+branch. Each short, self-hosted job is queued by repository ID and PR number.
+Its bot-authenticated handoff identifies the producer and the exact
+comparison. The job loads the latest native observation under its own read
+credential, identifies one trusted canonical comment and rechecks the
+producer attempt, check, conversation and comparison before mutation. The
+terminal producer waits for acknowledgment from that job before issuing the
+existing receipt. An older or conflicting observation cannot overwrite the
+active block. Completion records the attempt on the comment so an already
+queued observation cannot restore a completed progress block. Native run and
+check listings are reconciled across up to ten pages of 100 unique records
+per listing. An incomplete or inconsistent listing keeps the existing card.
+
+Explicit cancellation from the Action reaches the active verifier and stops
+new verification sessions. If it arrives before publication, the current
+batch cannot replace the last verified result. Cancellation adds no session
+deadline. A verification failure that blocks publication completes the
+already-open native Review check as failed without issuing approval evidence.
+
+Deterministic controls preserve the previous verified bytes, reuse the
+first-review comment without granting approval, reject replaced attempts and
+keep active progress when a recheck refreshes the verified section. A
+superseding push, delayed same-head task and interrupted runner are replayed
+with recording or fail-on-call provider ports. Hosted acceptance requires the
+trusted workflow to exist on the GitHub default branch.
+
+[GitHub Actions concurrency queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+[GitHub workflow dispatch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+
+### GitHub content examples
+
+```markdown
+## Bugbot · review in progress
+
+Head 53b21735 · Diff analysis · Frame 1 of 2
+48 of 105 partitions validated · Last update 19:09 UTC · 1 h 12 min elapsed
+Next · Validate the remaining partitions. No action required.
+[Review check](…) · [Workflow run](…)
+
+### Last verified review · 4b052fb5
+Two open findings. [View the previous review](…)
+```
+
+| State | Primary content and next action |
+|---|---|
+| Preparing | “Preparing the review for 53b21735. Reading the comparison. No action required.” Show a run link and omit unknown totals. |
+| Awaiting evidence | “Verifying findings for 53b21735. Two of five have a validated outcome. No action required.” Put stage times and retry counts in the check or Job Summary. |
+| Interrupted | “Review interrupted for 53b21735. The runner lost contact. Inspect the run and retry this head. The previous verified review is still available.” If the cause is unavailable, link the native state and show the last observed time. |
+| Incomplete terminal result | “Review incomplete for 53b21735. One finding needs evidence. Open the Review check for the missing condition.” Preserve the existing rules for independently confirmed findings and approval. |
+| Complete | “Review complete for 53b21735. All 105 partitions validated.” Replace the active block with the existing terminal summary and link the findings and native check. |
+
+When the PR has a verified linked issue and Commit assessment, the existing
+card also links **Implementation progress and pending work** under the
+[Commit presentation contract](./batched-progress-scope.md#actionable-remaining-work-for-950).
+Render its assessed SHA alongside the link. The PR card remains readable
+during analysis and carries no second copy of the checklist.
+
+Values above are illustrative. Use the effective PR locale, reviewed English
+and Spanish strings and existing fallback. Use short stacked lines, textual
+state labels, descriptive links and collapsed technical details. Verify mobile
+and desktop in light and dark themes. Use host-bound IDs, counts and links
+with the existing sanitization. Keep raw prompts, code excerpts, model text,
+credentials and unverified findings out of the live block. There is no new
+configuration, permission, finding limit or evaluation deadline.
+
+### Acceptance and test evidence
+
+The attempt-owned `Copilot / Review` check delivers active progress, and
+the existing PR card links it through **Current review checks**. The terminal
+card can also link the complete Commit assessment. This requires a native
+same-repository closing reference, one deliverable issue card from the
+trusted author with a scoped full SHA, and an exact PR destination in the
+structured card footer. The link shows the assessed SHA and labels older
+assessments. Linkage failures and ambiguous issue cards omit the link.
+
+On a failed, timed-out or canceled native PR analysis, the existing
+trusted-default-branch observer can close the orphaned live check. It
+requires a completed analysis event, the exact repository, PR, comparison,
+run and attempt, and a unique in-progress GitHub Actions check with the
+matching external ID. It preserves the last dated observation and native
+run link. Recovery does not write during dry-run, touch the card or its
+findings, or issue a review receipt. Provider errors preserve the native run
+as the authority. [Runner interruption on #951](https://github.com/vypdev/copilot/actions/runs/43515411649/job/132196027792)
+
+When the trusted workflow is absent, the live block remains in the check and
+Job Summary and the existing terminal comment route applies. When the
+shared writer is installed, a failed acknowledgment cannot fall through to
+an unqueued comment write, including for legacy callers outside the shared
+workflow. Before using the legacy route, verify absence in a readable
+directory of the default tree. A file-level not-found response alone cannot
+prove that the credential can inspect the workflow. A verified empty comment
+connection permits a first card. An absent connection, a missing page, or an
+unreadable entry leaves the conversation incomplete and prevents card writes.
+Adopt an authenticated legacy card only when its first-line marker binds it to
+this PR and a full verified SHA. Preserve its body while showing progress
+and upgrade the same comment on the next validated terminal result. The
+legacy marker alone does not authorize a terminal handoff.
+The check remains available if the publisher cannot safely identify the
+current attempt or write the comment. The
+long-running analysis group and the review-state route stay independent.
+[GitHub REST conditional request support](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)
+[GitHub Actions job concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+
+Minimum **16 distinct deterministic cases**. Use fake clocks, pinned Git
+inputs and recording or fail-on-call ports. Keep repository-wide and
+changed-module coverage gates and exercise every new pure-policy branch.
+
+| Requirement | Cases | Acceptance evidence |
+|---|---:|---|
+| BRP-01 | 3 | An existing status comment keeps its verified SHA and finding summary through admission. The first review shows pending without an invented previous result. A trusted legacy card keeps its ID and prior body during progress and upgrades in place on validated completion. |
+| BRP-02 | 3 | Ordinary analysis reports unknown totals until planned. A two-frame replay validates 105 parts and counts a successful retry once. Mixed dispositions including overflow are counted without exposing their content. |
+| BRP-03 | 2 | Fake-clock replay coalesces repeated advancement, observes the five-minute interval and flushes transitions. Retries update the same trusted comment and check without duplicate notifications. |
+| BRP-04 | 3 | Superseding push, same-SHA retry and overlapping review-state update each preserve the correct owner. Wrong-head, out-of-order and old-attempt updates never win. |
+| BRP-05 | 3 | Runner loss with no terminal callback preserves a dated observation and links native state. Optional write failure leaves the primary result and existing terminal authority intact. The packaged action retains the prior card and emits no write when the provider cannot verify the conversation. |
+| BRP-06 | 2 | Write-blocked replay has zero mutation attempts. In publish mode, pending, failed and forged observations cannot change findings or authorize approval, including during rollback. |
+
+Implementation starts with the observation and ordering policy, then integrates
+both review routes and the canonical publisher. Add the normal and interrupted
+states to `docs/bugbot/detection.mdx` and operational metrics and stale-observation
+guidance to `docs/bugbot/quality-observability.mdx`. Validate dependency and
+workflow contracts, specification and documentation contracts, focused and
+full tests, coverage, generated bundles and Graphify. Before closing #950,
+exercise the actual entrypoint with a representative large two-frame fixture
+and verify its rendered PR and check views, including one controlled runner
+interruption. Link that evidence and the final SHA checks in #951. The
+monitoring change does not qualify a verification profile or activate production.
+
+### Installed verification provenance and final closure amendment
+
+The installed source/CI profile MUST use pinned Git evidence, accredited
+dependency sources and matching CI metadata. It MUST NOT discover and execute
+a Python interpreter from PATH. A tracked Python pin does not establish its
+linked SQLite release. If that release remains material and unaccredited,
+the verifier returns inconclusive with the precise version gap. Existing
+diagnostic local probes retain their evaluator provenance. Registered isolated
+probes remain a separate opt-in profile and qualification.
+
+The installed verifier response MUST include the boolean `orderRequired`
+for each premise. The verifier sets it when its premise depends on execution
+order, independently of the wording used. A true value with no order proof
+reopens the same session for both operations and their ordering mechanism.
+The application also catches explicit temporal wording in the premise or
+reason. The typed field and exact excerpt checks establish structural closure.
+Whether the code proves the premise remains the verifier's judgment and an
+independent evaluator check. Legacy frozen schemas and ledgers retain their
+original contract.
+
+The producer MUST store the terminal verification receipt and the actual
+custom Review Check Run ID in one immutable native Actions artifact. Its
+name is `copilot-bugbot-verification-v1-<runId>-<attempt>` and its sole data
+member is `copilot-bugbot-verification.json`. The closed version-1 object
+contains `version`, `runId`, `attempt`, `checkRunId` and the exact
+`receipt` marker. The producer validates the current native run and attempt
+and publishes the artifact only after that check write succeeds. Artifact
+publication failure cannot grant approval.
+
+The approval consumer MUST select the newest trusted workflow attempt before
+looking for its unique unexpired artifact. It verifies the artifact's native
+run, repository, head repository and revision, its bounded JSON member, the
+attempt, the exact custom Check Run ID and the identical receipt in the
+delivered check summary. It then applies the existing policy digest,
+generation, PR, base, head, publication, verification and finding-state checks.
+The custom check's suite need not equal the job check's suite. A bare custom
+check or an artifact from another attempt, workflow, repository or revision
+cannot replace this attribution. A later failed, partial or inconclusive
+attempt prevents reuse of an earlier clean result, including on rollback.
+Repositories that have never required this gate retain legacy behavior.
+
+GitHub artifact publication requires the Actions runtime and its artifact
+service. An unsupported or unavailable artifact service leaves the receipt
+unavailable to approval. This adds no user-selected model, effort or execution
+configuration. The immutable artifact contains the closed receipt, with no
+candidate text, code, prompts or provider output.
+
+The native interrupted-check reader MUST collect all admitted pages before
+matching one exact interrupted attempt. Missing, duplicate or inconsistent
+pages preserve the prior presentation. The packaged publication canary MUST
+record a rejected GraphQL mutation as an attempted write even when the
+provider refuses it. These controls do not grant terminal review authority.
+
+The minimum addition is **23 distinct deterministic controls**, with existing
+coverage and native gates retained.
+
+| Area | Minimum | Acceptance and executable evidence |
+|---|---:|---|
+| Installed evidence capability | 1 | An unregistered SQLite runtime request reaches a valid inconclusive result through the installed adapter. |
+| Temporal closure | 3 | A structured sequence and the common then/follows formulations reopen the same installed session for missing order roles. |
+| Artifact producer | 5 | Success and upload failure clean staging; wrong run, attempt and receipt shape never upload. |
+| Check/artifact orchestration | 3 | Created and reused checks supply their actual IDs; a failed upload cannot authorize approval. |
+| Approval consumer | 9 | A legitimate custom check with a distinct suite passes; missing, duplicate, expired, other-run, other-check, other-attempt, altered and invalid ZIP artifacts all withhold approval. |
+| Interrupted native pagination | 1 | The exact interrupted check on the second page closes once. |
+| Packaged mutation audit | 1 | A rejected GraphQL mutation is recorded as an attempted write. |
+
+Trace these controls respectively to
+`shadow_verification_adapter.test.ts`,
+`github_bugbot_verification_artifact.test.ts`,
+`copilot_evidence_repository.test.ts`,
+`pull_request_approval_repository.test.ts`,
+`github_bugbot_interrupted_check.test.ts` and
+`status-card-publication/packaged-canary.cjs`.
+The user-facing explanation belongs to Bugbot quality observability and the
+guarded-approval diagnostics. Validate the catalog, generated documentation
+and bundles together. Production activation remains disabled pending EV-07
+and explicit maintainer approval.
+
+The actual review at `ca75978d6` produced custom check `135035394993`
+under suite `120108962450`; workflow `44370006763` used suite
+`120109016424` and job check `135033903549`. Those independently read
+native identities motivated artifact attribution instead of assuming equality.
+[Native review check](https://github.com/vypdev/copilot/runs/135035394993)
+[Native workflow](https://github.com/vypdev/copilot/actions/runs/44370006763)
+[Actions artifact contract](https://github.com/actions/toolkit/tree/main/packages/artifact)
+[Native artifact metadata](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact)
+
+
+### Batched review publication contract after the `86e2430ec` failure
+
+The native attempt completed 26/26 analysis partitions, then its ten-comment review write failed with HTTP 422 (`publish-comments`). No child review was created. The retained safe diagnostic does not identify the provider's exact validation field. A separate deterministic reproduction MUST isolate the incompatible request shape before another complete review. GitHub's [batch review contract](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) accepts line/range comments, whereas `subject_type: file` belongs to the [single-comment endpoint](https://docs.github.com/en/rest/pulls/comments#create-a-review-comment-for-a-pull-request).
+
+The installed canonical-diff route MUST place only exact, positive line/range anchors in the existing single batched review. Internal legacy contexts that have only first-line metadata retain their compatibility behavior; the installed loader always supplies the canonical diff locations. When the canonical diff cannot establish one, the host MUST retain the complete finding and its marker in that review's body, preserving the reported path and line as explanatory metadata. It MUST NOT synthesize a line, attach the finding to another file or submit a file-level draft through this endpoint. The finding still counts, consumes its ordinary selected slot and remains discoverable through authenticated review-level markers. Exact LEFT deletions and RIGHT additions retain their line and suggestion policies. Existing comments and human dismissals retain their identities and transition rules. No extra endpoint, write or permission is introduced.
+
+The narrow comment draft and adapter MUST prohibit the unsupported file-level request shape. A malformed/missing line fails locally before the review mutation; provider errors still retain completed effects and remain separate from successful publication. Mixed anchored/unanchored findings produce one review, exact line comments and complete body findings. The primary UI still shows one historical review and the canonical aggregate card. Documentation must describe review-body fallback rather than unsupported file-level batch comments.
+
+An exact replay of complete submitted review-body content on the same head MUST be idempotent even after the host refreshes its review identity and status block. The application-owned historical-content projection excludes only those managed presentation fields; report content and native commit identity remain material. The existing query capability reads submitted review bodies as well as inline comments. A body from another head cannot suppress publication, and already-observed inline comments cannot cause a new complete body finding to be dropped.
+
+Additional minimum budget: **eleven deterministic cases** across application and adapter controls: an impossible reported line preserves the full body and no suggestion; an unlocated finding does not move to another file; a strict provider reproduces the old 422 and accepts a mixed review after correction; missing, nonpositive and noninteger draft lines fail before mutation; five adapter controls cover exact body reuse, managed-status refresh, another-head rejection, unsubmitted-review rejection and preservation of new body content after inline completion. Existing review-marker discovery, recheck idempotency, exact LEFT/RIGHT anchors, failure conservation and coverage controls remain mandatory. Validate the focal publication tests, source/SDK boundaries, documentation, specifications, generated bundles and the actual final-head review. The reproduction establishes the local request-shape defect; it does not reconstruct the unrecorded text of the historical 422.
+
+
+### Live comparison, cancellation and evaluator closure — 2026-11-19
+
+Every receipt-bearing review MUST compare both the cached PR comparison base
+and the separately accredited live target-ref SHA before and after publication.
+A live-ref advance invalidates the result even when GitHub retains the same
+`base.sha`; an absent or unverifiable live ref fails closed. The initial
+preparation observation MAY acquire its not-yet-pinned live ref from the trusted
+identity reader. Later stages and explicitly pinned observations MUST retain
+their exact comparison and reject a changed ref. Neither preparation nor a
+progress card certifies a completed review.
+
+Native signal handlers MUST surround only an actual Bugbot invocation, with
+cleanup after success, failure or cancellation. Other Action routes retain
+normal process-signal behavior. An infrastructure adapter supplies a linked
+abort signal through the application cancellation port; the application and
+domain do not import process APIs. Detector partitions, retries, generated
+literal follow-ups and verifier sessions MUST receive that signal. Cancellation
+stops new model dispatch and retries, preserves the last verified projection and
+does not authorize publication. It adds no investigation deadline, token limit
+or turn limit.
+
+An official dependency release requires consistent manifest, importer and
+resolved-version evidence. A resolved release outside an accredited declared
+range MUST NOT be presented as effective merely because the lockfile repeats
+the manifest specifier. Unsupported selectors or an unproved effective override
+leave the version unaccredited; the verifier can identify that concrete missing
+premise. Existing package integrity, source hashes, revision and receipt checks
+remain mandatory.
+
+The full-review scheduler and each measured slot MUST record the exact selected
+plan SHA-256, including thresholds and cohort. The scorer MUST reject missing,
+foreign or inconsistent plan provenance before applying a score or writing a
+public ledger. A stricter future scorer does not rewrite an executed campaign.
+The active status publication control MUST delegate to the production policy,
+including terminal-attempt retention and equal-sequence digest conflicts; retain
+the superseded prototype only in the immutable archive.
+
+Add a minimum **30 deterministic controls**: five live-base freshness paths,
+ten cancellation/route/dispatch/cleanup paths, three initial-progress identity
+paths, six dependency-range paths, four scoring-plan paths and two publication
+ordering paths. Use actual application/runner entrypoints with controlled
+providers, real pinned Git fixtures, zero model calls and fail-on-write ports.
+Map them to the freshness diagnostics, Action and analysis/query tests, native
+cancellation adapter, installed official reader, EV-07 scorer and the production
+publication control. Preserve global and changed-module coverage gates; record
+actual execution separately from this minimum inventory.
+
+### Qualification provenance and exact review revision — 2026-11-19
+
+A native execution may belong to the PR head or to the synthetic merge whose exact base/head parentage has already been verified. Its artifact metadata MUST match that native execution. The attributed custom Review check and its closed receipt MUST instead match the reviewed PR head. A merge execution does not authorize substituting a merge-SHA or foreign-head check. Add two consumer regressions through `PullRequestApprovalRepository`: an authenticated merge-run artifact with a head check is eligible; the same receipt on a merge check is withheld. Existing latest-attempt, rollback, policy-generation, artifact identity and base freshness checks remain mandatory. The actual `86e2430ec` run and job check both used its PR head; these regressions establish the distinct supported synthetic-merge path rather than inventing a historical merge execution.
+
+Current qualification admission MUST enforce the declared CLI version before measured work and include the shipping TypeScript configuration in the implementation pin. The full-review gate MUST bind the complete independent-corpus ledger, predictions and rederived score to the preregistered plan, implementation, CLI, detector profile, corpus and runner hash. Every case has one completed row with its exact index/ID, predictions and invocation flags. A copied passing score, altered predictions, duplicate cases, another implementation/runtime or mismatched runner cannot admit full review. Missing usage and provider-reported identity remain optional telemetry, never acceptance gates. A regression investigation authorized for the base requires its actual fixed SHA; the diagnostic adapter MUST report an absent base before opening a session rather than treating head as base.
+
+Minimum addition: **13 deterministic controls**: nine bound-corpus paths (authentic synthetic success and eight identity/data/score failures), one exact CLI gate, one separate shipping compiler-configuration case, and two actual approval-consumer merge paths. Add the absent-base/no-session case separately. Synthetic success is evaluator test data, never measured qualification. The frozen campaigns retain their original plans, ledgers, hashes and decision; reproduce them from their preregistration commits. The current stricter runner requires a new explicit preregistration before future measurements, and the failed campaign is not repeated until its qualification prerequisites change.
+
+Qualification admission MUST also verify every registered driver in the closed
+eight-file evaluator inventory: configuration, implementation guard, source
+loader, corpus runner, review runner, scheduler, launcher and scorer. Validate
+each SHA-256 against the selected preregistration before corpus or full-review
+dispatch; missing or changed drivers block, even when the corpus ledger and
+score otherwise agree. The full-review detector MUST validate the actual
+prepared private CLI runtime against that plan before dispatch and remove its
+temporary runtime on rejection. A shell `--version` observation alone does not
+authenticate a different prepared executable. Diagnostic lab paths MUST resolve
+from the caller's directory before entering a private checkout, including the
+source repository and official-source directory.
+
+Minimum follow-up: **seven deterministic controls**: changed review driver,
+missing loader, changed launcher; actual prepared runtime accepted, foreign or
+absent; and the real shadow entrypoint using a relative lab, zero candidates,
+zero verifier sessions, blocked model execution and zero GitHub writes. These
+controls do not revise the recorded negative EV-07 result or authorize activation.
+
+For current traceability, the immutable owner reused `ev950-shadow-C22` for two distinct titles. References MUST disambiguate them as `ev950-shadow-C22/source-admission` (the line-3172 repository/safety-stop case) and `ev950-shadow-C22/citation-range` (the line-3668 same-session range repair). These aliases do not rewrite historical test results. The owner's retained 36-case baseline is additive to the subsequent 13-case inventory, yielding a minimum of 49 for those two inventories, before later amendments. Executed acceptance still requires the mapped behaviors, not a count alone. The current deterministic shadow suite includes the distinct source, range and continuation controls. Research sessions remain explicitly cancelable and have no time, turn or token acceptance ceiling; absence of an invented timeout is not a defect. Interrupted native-check recovery intentionally preserves the conversation and changes only its exact check, as specified above.
+
+### Ordinary authority, credentials and committed evaluation plans — 2026-11-19
+
+The receipt's mode identifies the effective policy, not the origin of its
+finding counts. Under `shadow` or `disabled`, a fresh authoritative receipt
+MAY attest only the observed ordinary Bugbot projection, including during
+rollback. Shadow refutations, inconclusives, failures and simulations MUST NOT
+replace those counts or supply an authoritative publication. A diagnostic
+`publication: simulated` is ineligible. Under `enforced`, dispositions filter
+the ordinary candidates before observed publication. Existing policy, latest
+attempt and rollout-generation gates remain mandatory in all modes.
+
+For example, an ordinary open finding remains actionable under shadow even
+when the diagnostic verifier refutes it. An older clean marker cannot replace
+that current ordinary finding. A genuinely clean ordinary review can satisfy
+the existing approval policy after a fresh same-head rollback receipt; this
+does not make the shadow verifier an approval authority.
+
+The status dispatcher MUST read private PR identity with its ordinary
+publication credential, which already owns PR access. The separate native
+evidence credential remains limited to its existing Actions, checks and content
+reads. Do not expand that token's workflow permissions to repair this read.
+Forward a Cursor verifier credential when that provider is selected in either
+`shadow` or `enforced`, retaining disabled-mode exclusion and ordinary-role
+inheritance. This routing neither enables enforcement nor changes runner
+placement, including installation-template runner defaults.
+
+Git citation locations MUST render as literal data, including Markdown
+metacharacters and embedded backticks. Formatting does not change their
+validated path, range, candidate or revision.
+
+Before qualification dispatch or scoring, the selected plan MUST match an
+immutable committed regular blob. Record its commit, relative path, blob ID
+and SHA-256 in the corpus, scheduler and each slot, and compare that complete
+provenance at admission and scoring. Untracked, modified or staged-only plans
+fail before model work. A newly committed profile may vary while retaining
+the complete 174-case corpus, all fourteen paired subjects and three
+repetitions, every positive control and the existing score/latency criteria.
+No selected plan can weaken the independently pinned published minimum policy.
+Latency remains a qualification measurement, never an investigation deadline.
+Historical campaigns retain their original bytes and replay from their
+preregistration commits; these stronger checks require a new campaign pin.
+
+Add a minimum **29 deterministic controls**: seventeen committed-plan, gate and
+scorer paths; six credential-routing paths; three Markdown citation paths;
+and three ordinary/shadow approval-consumer paths. Use real Git fixture
+objects, the actual qualification entrypoints, the current publication
+projection and the real approval consumer, with zero model calls and no
+requests to evaluated PRs. An authentic synthetic passing corpus is test data,
+not a measured qualification. Preserve the existing source guards and coverage
+budgets, and validate generated workflows and provider bindings together.
+
+### Cancellation and proof ownership at publication — 2026-11-19
+
+The native review of `069a10b1a` is evidence for this additive contract.
+Cancellation during an awaited publication may leave an already issued request
+completed. The application MUST stop starting subsequent finding, resolution
+and presentation operations and MUST NOT emit a completed verification receipt.
+The result identifies interrupted publication separately from cancellation
+before publication; it retains the prior verified result and does not claim to
+undo completed requests. Guard the semantic mutation ports at the review scope,
+including nested comment and status-card ports. Progress diagnostics remain
+available. This introduces no research deadline, token ceiling or turn limit.
+
+Base evidence MUST retain its purpose: a LEFT diff anchor uses the framed
+comparison's merge-base tree when available; a historical/regression comparison
+uses the fixed live target revision acquired for this attempt, with the legacy
+comparison revision only as a compatibility fallback. Freshness checks continue
+to bind both recorded comparison and live target. Do not silently substitute a
+target-tip tree for the LEFT side of a three-dot diff.
+
+Qualification dispatch MUST compare the actual prepared executable bytes with
+the selected committed runtime digest before a model invocation. A direct
+launcher additionally needs its own preregistered digest. A matching version
+string alone is insufficient. Record the admitted runtime proof separately
+from model identity and optional usage telemetry; corpus admission and slot
+records retain that proof. Historical campaign bytes remain immutable and
+replay through their historical source. These checks qualify no new profile.
+
+Only the authenticated publisher's submitted review or inline comment can
+suppress a duplicate publication. Bind that publisher from the existing trusted
+operation identity. Human, different-bot, missing-author and unknown-publisher
+records cannot stand in for a completed publisher operation. Preserve exact
+head and managed-header normalization checks. The aggregate status comment is
+wholly generated; arbitrary appended text is not a separately owned region.
+Historical review content and the structured last verified result retain their
+existing preservation contracts.
+
+Recognized local archive staging failures in the official installer MUST map
+to bounded `write-failed` diagnostics without raw paths, stderr or error bodies.
+Network and unknown failures retain their distinct existing classification.
+The packaged status canary resolves its output directory before creating event
+paths, so relative and absolute inputs exercise the same executable.
+
+Minimum **24 deterministic cases**: five cancellation boundary/continuation
+cases, three base-purpose cases, five runtime/launcher digest cases, four
+publisher-ownership cases, four installer classification cases, two packaged
+path forms and one generated-card ownership case. Reuse actual workflow,
+adapter, Git and packaged entrypoints; no model calls or evaluated-PR writes.
+Update the operator documentation and catalog evidence, run specification,
+architecture and focused checks, and report final-head CI separately.
+
+
+### Trusted-default installation evidence — #977, 2026-11-19
+
+A review-only writer installation artifact MUST bind the authenticated destination
+repository/default/ref SHA and proven before-state, exact producer Action manifest
+and bundle, source workflow and proposed workflow SHA-256. A local `./` action
+loads the destination checkout; installing its YAML onto an older default does
+not install newer writer code. The proposed source pin must select the exact
+reviewed executable revision while preserving existing default-ref admission,
+self-hosted runner policy, repository/PR serialization, operation correlation,
+private-read credentials, native authorization and last verified state.
+
+Reuse the supported setup review/receipt/drift route coordinated with #814.
+Preparing this artifact does not authorize installation, remote lifecycle, a
+default merge or a native canary. The eventual installation requires specific
+maintainer approval, its exact prepared-commit/manifest receipt, a fresh unchanged
+destination, maintainer merge and actual native result on an explicitly authorized
+test PR. Record absent, exact bytes, incompatible, stale and inaccessible states
+without equating synthetic byte equality with enabled native readiness. No new
+consumer default, credential scope or production enforcement is introduced.
+
+Minimum nine deterministic artifact cases cover authenticated absence, exact
+bytes, foreign workflow/repository, moved default, renamed default, inaccessible
+and contradictory listings, and the proposed YAML's pin/admission/runner/queue/
+credentials. Supplement with 14 actual packaged fake-provider scenarios including
+denied private reads, duplicate/replaced wakeups, stale source and preservation.
+These are local controls; installation and native canary acceptance remain open.
+Preserve all unsuccessful attempts and run specification/documentation validators.
+
+### Independent qualification bootstrap — #970, 2026-11-19
+
+Before Node loads any qualification driver, the operator MUST extract the
+bootstrap blob with trusted operating-system Git from an independently reviewed
+revision, check its independently reviewed SHA-256, and start trusted Node with
+no preload or loader/search overrides. The bootstrap MUST authenticate the exact
+reviewed committed plan by explicit revision/path/SHA-256, compare every closed
+inventory driver with its immutable committed blob and reject changed physical
+bytes/symlink parents before loading the verifier. A working-tree verifier cannot
+establish its own integrity after executing. Direct working-tree entrypoints do
+not constitute qualification admission.
+
+The bootstrap materializes that immutable Git revision in a private source tree,
+loads the already checked verifier there, verifies the original source and
+installed dependency/runtime identity, copies dependencies, rechecks the private
+source and installation, and runs only that admitted entrypoint. Node, OS Git,
+reviewed bootstrap/plan digests and the verified package installation are the
+operator trust anchors. A receipt or run/artifact identity is not independent
+accreditation of a compromised bootstrap or host.
+
+Normal-flow MUST authenticate its manifest as that exact reviewed committed
+regular blob before reading runtime selection for any executable probe or model
+turn. The external digest cannot be supplied solely by that manifest. Record the
+stable bootstrap SHA-256 and plan commit/path/digest with the source, driver and
+runtime proof, and compare them between corpus and paired reviews. Exclude
+private ephemeral directory names from equality. Preserve dry-run publication,
+disabled production, explicit cancellation and immutable historical attempts.
+No score/latency gate or research policy changes; no consumer setting is added.
+
+```mermaid
+flowchart LR
+  A[Operator reviewed Git blob and SHA-256] --> B[External trusted Node bootstrap]
+  B --> C[Authenticate committed plan and all driver blobs]
+  C --> D[Materialize private immutable source]
+  D --> E[Verified helper checks source and installed runtime]
+  E --> F[Run admitted corpus or paired review]
+```
+
+Minimum **12 additional deterministic controls**: one isolated successful launch
+and cleanup; two changed-driver causal counter-controls; one unauthenticated CLI
+manifest counter-control; four committed-manifest integrity failures; one combined
+Git-redirection/PATH-shim case; and one installed-dependency rejection; plus one materialized-checkout transformation
+rejection before helper loading and one positive committed-manifest path control.
+Recheck private plan/driver bytes after materialization, before loading any helper.
+Retain the
+existing actual relative-lab normal-flow control with a committed fixture manifest
+and immutable launch. Use real Git and blocked model/write ports. All 174 corpus
+cases and the 42 paired slots remain unstarted until merged prerequisites and a
+new committed preregistration meet their existing independent acceptance gates.
+Update operator testing documentation and catalogue evidence together, validate
+specifications/docs and refresh the graph. Local controls do not qualify a profile.
+
+
+Qualification Git identity also applies after admission to the actual evidence
+adapter. The trusted bootstrap MUST route bare Git calls in its admitted child
+to the same verified OS executable. Use a private directory containing only that
+Git link before the original PATH, preserving ordinary Node/Codex selection; do
+not introduce a consumer setting or modify production source for this lab routing.
+Add one causal case using the actual shipped adapter: an inherited shim executes
+under the former child environment, while the admitted child reads the real Git
+identity without executing the shim. This adds one case to the twelve-control
+bootstrap minimum (thirteen total), with no models or evaluated-PR writes.
+
+
+Before invoking the ordinary planner, qualification MUST resolve its selected
+executable and optional launcher using the same production resolution/validation
+helpers and verify their registered digests. The planner performs its own version
+probe before returning a prepared plan, so post-preparation checking alone is too
+late. Preserve the unchanged ordinary planner and its final invocation/version/
+profile proof. Add two actual-planner controls: an admitted runtime prepares, and
+a mismatched executable that the old version probe ran is rejected before probe
+execution. Use the real resolution/validation/version ports and only a controlled
+workspace; no model calls, research ceilings or production settings are added.
+
+### Bootstrap admission stays outside the checkout — #970, 2026-11-20
+
+This amendment removes checkout-receipt authority from the preceding bootstrap
+contract. A self-consistent `.qualification-admission.json` MUST NOT establish
+that the independently reviewed bootstrap executed. No qualification driver may
+read that file to obtain execution authority or attach bootstrap provenance.
+Direct corpus, normal-flow, launcher, scheduler and review-slot CLIs MUST refuse
+before importing any checkout helper, including when such a receipt is present.
+The operator's reviewed Git blob and independently selected digests remain the
+trust anchors; this change adds no independent host or human-review attestation.
+
+The external bootstrap authenticates and materializes the reviewed closure as
+above, then installs immutable process-local context and calls the admitted
+module in that same process. There MUST be no internal worker CLI or IPC message
+that initializes context from caller-selected proof fields. Each nested scheduler
+or review process MUST enter the complete public bootstrap validation and private
+materialization with the same independently selected plan/bootstrap pins. Its
+private source/dependencies and fixed driver inventory are checked before import.
+The closure permits launcher-to-scheduler and scheduler-to-review-slot spawning;
+a review slot MUST receive and verify the exact parent independent corpus gate.
+Neither an IPC parent nor a serialized checkout object authorizes admission.
+
+The ordinary public modes remain corpus/full-review/normal-flow. The same launch
+also admits full-review-runner with one campaign argument and review with campaign,
+checkout, subject ID, repetition and output arguments. Unknown modes/argument
+shapes fail before materialization. These paths require all explicit reviewed
+plan/bootstrap identities and the complete source/runtime proof, including for a
+direct invocation; they are no admission shortcut. Reviewed digest selection and
+the trusted operator/host remain external prerequisites, without a new claim of
+independent human-review or host attestation.
+
+```mermaid
+flowchart LR
+  A[Reviewed external bootstrap and explicit pins] --> B[Verify plan and immutable closure]
+  B --> C[Private source and dependency proof]
+  C --> D[Repeat private-byte and runtime checks]
+  D --> E[Install process-local context and call driver]
+  E -->|nested process with same explicit pins| A
+```
+
+Text equivalent: independently checked external code admits the closure, copies
+and verifies the private bytes, then imports a driver in that same process. Each
+nested process repeats the complete launch. The removed internal worker endpoint
+rejects both a direct call and an arbitrary IPC-connected parent before imports.
+
+Normal CLI selection, verifier profiles, cohort/order/retry policies, explicit
+signals and existing scoring/latency gates are preserved. Parent cancellation
+continues to reach the worker; its interrupted exit and cleanup remain observable.
+No consumer option, production setting or research timeout/turn/read/token cap is
+introduced. Existing frozen evidence requires its original historical drivers;
+future measurements require the new exact driver identities and preregistration.
+
+Additional numeric budget: **seven deterministic security/lifecycle cases**, making
+**20 bootstrap cases and 194 combined shadow controls**. Two cases reproduce the
+old real verifier accepting a fabricated receipt and a direct runner importing a
+checkout helper, then verify rejection. One rejects the removed worker entry without IPC. One executes the frozen f583
+bootstrap with an arbitrary IPC parent, proves its former admission, then verifies
+current rejection. Two exercise the complete nested launch, including exact corpus
+campaign propagation and private verifier mutation rejected before import. One sends SIGTERM after synthetic-worker readiness and
+checks its interrupted exit and output. Its bounded fixture cleanup applies only
+to that owned model-free test, never an investigation. Existing source/runtime,
+normal-flow and independent-corpus controls remain required; no model calls or
+evaluated-PR writes are needed for these controls.
+
+Acceptance requires all seven controls, the actual relative-lab zero-candidate
+journey and complete combined controls to pass. Preserve the old bypass, failed
+fixture attempts and successful outputs byte-exactly. Update operator guidance,
+catalog evidence and Graphify; run specification/docs validation and the complete
+required build/Jest/lint hook. Report native review/checks for the newly published
+SHA separately. Neither a local pass nor an earlier SHA's review qualifies a profile.
+
+
+### Pinned executable version health probe — #970, 2026-11-20
+
+The admitted executable's `--version` health probe MUST fail closed after the
+same fixed 15,000 ms operational timeout as the ordinary production version reader.
+It MUST use SIGKILL for that probe process so handling SIGTERM cannot keep the
+synchronous caller blocked. Executable/optional-launcher digest admission remains
+before execution; successful version text must still match the reviewed runtime.
+Timeout leaves qualification unstarted and propagates a preflight error rather
+than a clean model verdict. No retry is implied; preserve its attempt/output.
+
+This rule applies only to executable metadata before a model is called. It MUST
+NOT impose a time, turn, token or read limit on investigation, trim a verdict,
+change cohort/order/retry policies, or replace explicit operation cancellation.
+Production source and existing ordinary-planner behavior remain unchanged. The
+fixed health rule is not a new consumer option or plan-controlled override.
+
+Additional numeric budget: **two real-process runtime cases**, making 17 focused
+runtime cases and 196 combined controls for this #970 revision. That historical
+total excludes the eight #972 cancellation controls specified below. A byte-admitted direct CLI and an optional
+launcher both enter --version and stall; the launcher also handles SIGTERM without
+exiting. Each MUST yield ETIMEDOUT, leave no live fixture CLI and dispatch no model.
+Owned test-process cleanup is 30 seconds and never constrains an investigation.
+Run these assertions against the previous code first and retain the causal
+failures, then the corrected results. Existing fast success, changed-byte refusal,
+20 bootstrap cases and explicit cancellation remain required. Update operator
+guidance/catalog, run specification/docs validation and Graphify, and pass the
+complete mandatory hook plus actual final-head native checks/review.
+
+### Authenticated normal-flow cancellation — #972 integration, 2026-11-20
+
+The normal-flow qualification runner MUST retain #970's complete external
+bootstrap, committed plan, physical source/dependency and executable admission
+before application imports. Its existing cancellation signal MUST also reach
+the ordinary review operation, detector and verifier. An interrupted operation
+MUST remain `interrupted`, never ordinary successful completion or a completed
+verification receipt. Canceling an experimental verifier arm MUST prevent its
+inherited comparison from starting. No investigation deadline or new public
+configuration is introduced.
+
+The terminal ledger and external bootstrap exit agree: `completed` exits 0,
+`interrupted` exits 130 and `failed` exits 1. A provider error without an explicit
+cancellation remains a failure; it cannot be converted into cancellation or a
+successful process merely by moving execution into the bootstrap.
+
+```text
+Reviewed external bootstrap -> committed fixture plan and complete admission
+  -> actual runner -> ordinary operation -> completed / interrupted / failed
+```
+
+The deterministic test supervisor MAY commit a disposable synthetic source and
+plan with an explicitly pinned controlled-provider wrapper appended to the
+unchanged actual runner. The public bootstrap MUST authenticate that complete
+fixture driver before importing it. This test construction grants no new
+production admission endpoint, callback, environment bypass or authority from a
+checkout receipt. Relative-lab controls use the same committed fixture contract,
+including when current package/driver changes are not yet in the delivery HEAD.
+These are synthetic controls, not a corpus measurement, qualification result or
+independent host attestation.
+
+Minimum **eight distinct normal-flow controls**: five explicit interruption
+boundaries (before detection, during detection, between preparation and
+verification, during verification and after provider interruption), one
+uninterrupted completion, one non-cancellation provider failure with process
+exit 1, and one canceled experimental arm that never starts its inherited arm.
+These eight additions increase the combined suite from 196 to **204 controls**
+on this amendment's reviewed base; totals in earlier dated amendments describe
+their own revisions, and other independently integrated controls remain additive.
+The first seven MUST exercise the public bootstrap and actual ordinary
+operation with fail-on-write SCM and a CLI that permits only its version probe.
+Retain committed fixture identities, pending requests, terminal results, process
+exits and empty write inventories. Preserve the prior seven-case logs, the
+combined uncommitted-plan failures and the causal failed-review/exit-0 control.
+Update testing guidance, the #972 evidence README and catalog paths together;
+run focused/full shadow, specifications, documentation, graph and ordinary
+repository verification before integrating the final exact delivery head.
+
+## Accepted status-writer dispatch acknowledgment (#976)
+
+This bounded correction is submitted for review with #976. It does not prove
+installation on the trusted default branch; #977 owns that separate, explicitly
+authorized operation. The existing worker still authenticates the producer,
+comparison, policy and current native evidence before serialized publication.
+
+An accepted dispatch can omit `workflow_run_id`. The caller MUST correlate that
+operation without blindly repeating its POST or adopting a merely recent run.
+The infrastructure acknowledgment adapter derives `operation` as SHA-256 of the
+exact encoded version-1 handoff, including producer run/attempt, kind, comparison,
+policy and any verified body. The source-only workflow accepts this internal
+string input and includes it in its native run title. Progress wakes prefix
+the digest with their native observation sequence, so later progress still
+dispatches while a duplicate observation shares its acknowledgment. The worker recomputes the
+digest from its actual handoff before any provider read; a missing or forged
+correlation is skipped and the Action publishing step fails. It grants no publication
+authority and is not an independent attestation of executable producer code.
+No public Action option, consumer template or model-investigation bound changes.
+
+```mermaid
+flowchart LR
+  H[Validated handoff] --> P[One dispatch POST]
+  P --> D{Run ID returned?}
+  D -->|yes| V[Validate exact worker and publishing step]
+  D -->|no| L[Read complete correlated run listings]
+  L -->|one exact match| V
+  L -->|none, foreign, ambiguous or unavailable| K[Keep verified card and Check fallback]
+  V -->|successful publication| R[Existing receipt may proceed]
+```
+
+In words, the direct ID remains the ordinary path. Missing-ID recovery reads the
+workflow identity and the authenticated producer's creation time/attempt, then
+searches that workflow on the same repository/default ref. A match requires the
+full operation title, repository, workflow ID/path, event, branch, first worker
+attempt and a creation time no earlier than the origin. Enumerate up to ten pages
+of 100 unique runs and require a consistent complete count before adopting one
+match. A truncated, repeated, inconsistent or ambiguous listing is unresolved.
+Six lookup passes with 500 ms between passes cover eventual visibility and
+transient reads; 401/403 or invalid identity fails closed. These fixed bounds
+apply only to short acknowledgment reads. They impose no verifier research
+cutoff, token budget, turn count or read quota.
+
+The adapter remembers a submitted operation within its producing attempt and
+shares an in-flight acknowledgment between duplicate callers. A lost POST
+response or a subsequent lookup failure never permits another POST for that
+operation in that adapter. Retrying acknowledgment repeats reads. This is not a
+durable exactly-once protocol across arbitrary process restarts. A native rerun
+has a different producer attempt and therefore a different handoff identity;
+ordinary worker source/attempt fences continue to apply.
+
+Even a directly returned ID MUST match the expected native title, repository,
+workflow path/ref/event and first worker attempt before its one successful
+publishing job/step can acknowledge completion. Failure leaves the last verified
+comment and existing Check/Job Summary authoritative, performs no unqueued card
+fallback and issues no completed publication receipt. Operator guidance is:
+“Publication acknowledgment unavailable. Inspect the native writer run and retry
+acknowledgment; the previous verified review remains available.” This adds no
+locale-specific status-card text; diagnostics remain technical detail.
+
+Rollout requires reviewing the matching adapter and source workflow together and
+then installing that exact workflow on trusted default under #977. An old writer
+that lacks operation correlation cannot satisfy this recovery contract. A
+prepared PR, develop merge or fake-provider control does not demonstrate an
+installed writer. Keep production verification disabled throughout.
+
+The test budget is **13 new dispatch declarations / 18 controlled-provider
+rows**, plus one worker declaration covering missing/forged correlation (two rows), plus the seven existing dispatch controls and existing publication/policy
+integration suites. Distribution: unique accepted 204, absent match, ambiguity,
+four foreign-identity dimensions, missing permission, transient workflow/origin/run-list read failures,
+read-only retry after acceptance, foreign direct ID, later-page match, incomplete
+listing, lost-response/concurrent retry, replaced origin attempt and distinct/replayed
+progress sequences. Assert POST
+counts, selected run, absent acknowledgment on failures, and the existing
+preserved-card/no-receipt behavior through the actual publication workflow.
+All endpoints are fake; no real secrets or GitHub writes occur.
+
+Acceptance requires that matrix, targeted publication integration, workflow,
+typecheck, build/bundle, architecture, coverage, documentation and specification
+checks at the delivered SHA. Register the adapter in the existing capability
+catalog, regenerate its view, and update failure/retry guidance. Keep historical
+pilot artifacts and all qualification gates unchanged. Primary API behavior is
+specified by [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
+[workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow)
+and [native run names](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#run-name).
+
+## Proposed change: Pin current-head Bugbot findings on replacement lines with both diff sides
+
+- Status: Draft
+- Catalog capability: bugbot-review-state-reconciliation
+
+### 1. Executive summary
+
+This delta changes candidate pinning for ordinary findings on the current pull request head. When an exact changed-line location has both LEFT and RIGHT sides at the same line number, pin the RIGHT location as one immutable candidate and pass it to the verification port. Keep LEFT for an exact deleted-only location. Missing or stale location identity remains inconclusive, and historical resolutions retain their separate base-comparison semantics. The retained contract is in `specs/bugbot-review-state-reconciliation.md`.
+
+### 2. Problem, current behavior, and evidence
+
+Issue #1018 reports that the frozen #975 paired campaign’s five positive replacement-line controls were each invalidated across three repetitions before verification: the ordinary detector found the exact changed line, but pinning treated its same-number LEFT and RIGHT locations as ambiguous. The reported result was inconclusive and the verification port was not called. The requested correction is limited to pinning: choose the exact RIGHT current-head location for an ordinary replacement finding while preserving fail-closed behavior for absent or stale locations and the distinct historical-resolution comparison. The issue reports zero evaluated-PR write attempts and that production verification remains disabled. Its campaign measurements and source revision are issue-provided claims; this selected tree does not independently establish them. The owner currently records the opposite same-line ambiguity behavior in `specs/bugbot-review-state-reconciliation.md`.
+
+### 3. Actors, surfaces, and terminology
+
+The affected actors are maintainers and operators reviewing Bugbot findings on pull requests, and the application path that pins a candidate before verification. A location consists of the changed file, line, and diff side (`LEFT` or `RIGHT`). For ordinary current-head findings, RIGHT identifies the current-head line; LEFT identifies the prior-side line. A candidate is the frozen location supplied to verification. Historical resolution means a finding resolved against prior content and continues to use its base-comparison semantics. The existing observation entrypoint is declared in `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts`; the verification port contract is declared in `src/application/ports/bugbot_shadow_verification_ports.ts`.
+
+### 4. Goals, non-goals, and fixed invariants
+
+**Goals**
+
+- For an ordinary current-head finding on an in-place replacement, select the exact RIGHT location when LEFT and RIGHT locations share line number N; freeze that candidate and pass it to verification.
+- For an ordinary finding on a deleted-only changed line, retain the exact LEFT location.
+- Return inconclusive when no exact changed location is available or source/head identity is stale.
+- Preserve historical resolutions’ separate base-comparison semantics.
+
+**Non-goals and fixed invariants**
+
+This delta addresses only candidate location selection. It does not change source integrity, citation validation, write-blocking, production-verification status, or qualification thresholds. The reported independent baseline and latency failures remain outside this issue’s scope. The candidate stays immutable through investigation; a location-selection failure must not be presented as a verified result.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1018-U1-R1 | For an ordinary finding on the current head where an in-place replacement has exact LEFT and RIGHT locations with the same line number, pin the exact RIGHT location as one immutable candidate and pass it to the verification port. |
+| SDD-I1018-U1-R2 | For an ordinary finding on a deleted-only changed line with an exact LEFT location, pin the LEFT location. |
+| SDD-I1018-U1-R3 | Return an inconclusive result when an ordinary finding has no exact changed location or its source/head identity is stale. |
+| SDD-I1018-U1-R4 | Preserve historical resolutions’ separate base-comparison semantics. |
+
+### 5. Current versus proposed product journey
+
+The retained owner describes the current review and reconciliation journey. This delta changes only how an ordinary finding is pinned for shadow verification on a pull request’s current head.
+
+| Stage | Current behavior described by this delta | Proposed behavior | User/operator effect |
+|---|---|---|---|
+| Ordinary finding on a current-head replacement | Exact LEFT and RIGHT diff locations at the finding’s line are treated as ambiguous; no candidate reaches verification. | Pin the exact RIGHT location as one immutable candidate and pass it to the verification port. | The finding can be investigated against the current head instead of becoming inconclusive solely because both diff sides share a line number. |
+| Ordinary finding on a deleted-only line | An exact LEFT location identifies the changed line. | Pin the LEFT location. | The investigation retains the deleted-side anchor. |
+| Missing or stale location identity | No exact changed location, or a mismatch between the pull request head and the pinned source identity, prevents a candidate from being pinned. | Return inconclusive without calling the verification port. | The system fails closed and does not present an ungrounded verification result. |
+| Historical resolution | Uses separate base-comparison semantics. | Preserve those semantics; the RIGHT preference applies only to ordinary current-head findings. | Historical comparisons are not silently reinterpreted as current-head checks. |
+
+These outcomes refine the existing immutable candidate flow in `specs/bugbot-review-state-reconciliation.md`. The observable cases are defined by `inventory1-C01: Given an ordinary current-head finding for a replacement with exact LEFT and RIGHT locations at line N, the verification port receives one immutable RIGHT candidate.`, `inventory1-C02: Given an ordinary finding for a deleted-only changed line with an exact LEFT location, the pinned candidate retains the LEFT side.`, `inventory1-C03: Given an ordinary finding with no exact changed location or a stale source/head identity, verification returns inconclusive.`, and `inventory1-C04: Given a historical resolution, pinning retains its separate base-comparison semantics.`
+
+### 6. Functional behavior and state model
+
+For ordinary findings on a pull request, candidate pinning MUST first establish a canonical source head, a matching current pull-request head, a nonempty file and hypothesis, and a positive safe-integer line. It MUST then inspect the exact diff locations for that file and line. If that changed line has an exact RIGHT location, pin RIGHT even when an exact LEFT location also exists at the same numeric line. If it has an exact LEFT location and no RIGHT location, pin LEFT. Do not manufacture an anchor from a nearby line or from a location on another file.
+
+The candidate passed to the verification port remains a single immutable value containing the finding identity and hypothesis, repository and pull-request identity where applicable, canonical head SHA, and exact path, line, end line, and side. An end line is retained only when it is a safe integer at or after the start line and has a matching location on the selected side; otherwise pin the start line alone. A missing exact changed location or a stale source/head identity yields an inconclusive observation and the verification port is not called. Preserve the existing historical-resolution path, including its base-comparison eligibility and LEFT-side comparison behavior.
+
+The current implementation of `pinCandidate` in `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts` rejects a line when its matching locations contain both sides, then builds an immutable anchor and candidate. `BugbotShadowCandidate` and `BugbotShadowVerificationPort` are declared in `src/application/ports/bugbot_shadow_verification_ports.ts`. The delta replaces the ordinary-finding ambiguity rule with deterministic RIGHT preference while retaining fail-closed identity and location checks. Verification outcomes and downstream publication remain governed by the retained owner; this change does not convert an inconclusive verification into a confirmed finding or relax source integrity, citation validation, write-blocking, or qualification thresholds.
+
+### 7. User-facing configuration
+
+No new user-facing configuration is introduced. Side selection is a correctness rule: it MUST NOT be configurable. The existing shadow-verification settings, dry-run behavior, historical comparison controls, and fixed safety limits remain as defined in the immutable owner. Invalid or incomplete ordinary current-head locations continue to fail closed as inconclusive; callers cannot override the selected side or supply an arbitrary source/head identity.
+
+### 8. Clean Architecture design
+
+Keep the change within the existing application candidate-pinning boundary. `observeBugbotShadowVerification` in `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts` coordinates candidate creation and calls the semantic `BugbotShadowVerificationPort`; the port contract and immutable candidate value are declared in `src/application/ports/bugbot_shadow_verification_ports.ts`. Diff-side selection remains provider-neutral policy over the already-loaded review context. Do not move lifecycle or publication policy into the provider adapter, widen the port to provider DTOs, or change verifier responsibilities.
+
+The pinning policy must remain deterministic and mutation-free. Its acceptance evidence must cover both-side same-line replacement selection and LEFT-only deletion selection, plus missing-location and stale-head fail-closed behavior and historical-resolution semantics. Existing baseline coverage includes base-purpose cases in `src/application/usecases/steps/commit/bugbot/__tests__/observe_bugbot_base.test.ts` and ordinary missing-anchor and side-bound end-line behavior in `src/application/usecases/steps/commit/__tests__/bugbot_review_lifecycle.e2e.test.ts`; these do not by themselves establish the new replacement-line behavior. The concrete project validation invocation and its full specification/catalog verification scope are not established here; require the applicable checks and recorded outcomes without treating a declaration or structural check as executed acceptance.
+
+### 9. UI/UX and content contract
+
+This delta changes candidate selection for ordinary current-head findings; it does not change the existing Bugbot review-state surfaces or their rendering contract in `specs/bugbot-review-state-reconciliation.md`.
+
+When a finding has exact changed locations on both LEFT and RIGHT at the same line number, pin the exact RIGHT location as the single immutable candidate. A deleted-only exact LEFT location remains LEFT. No exact changed location or stale source/head identity remains inconclusive. The selected candidate is frozen before verification and is passed unchanged to the verification port; later evidence cannot retarget it. Historical resolutions continue to use their separate base-comparison semantics.
+
+Operator-facing results must distinguish a candidate that was pinned and sent for verification from one that remained inconclusive. They must not imply that a finding was resolved merely because pinning succeeded. Keep the existing information hierarchy, accessibility, localization, and sanitized technical-detail rules.
+
+### 10. Failure, recovery, and cleanup
+
+| Condition | Impact and retained facts | Recovery |
+|---|---|---|
+| Exact same-line LEFT and RIGHT replacement locations | Pin the RIGHT location once and pass that immutable candidate to the verification port. | Verification proceeds against the frozen candidate; it cannot be changed during investigation. |
+| Exact LEFT location on a deleted-only changed line | The candidate retains the LEFT side. | Continue verification using that candidate. |
+| No exact changed location, or stale source/head identity | Return inconclusive; do not call verification with a guessed or stale candidate. | Preserve the inconclusive outcome for a later valid observation; no automatic retargeting. |
+| Historical resolution | Current-head replacement selection does not redefine historical base-comparison evidence. | Apply the existing historical semantics. |
+
+A failure or inconclusive result must not claim verification occurred when the port was not called. Preserve the existing cleanup and recovery behavior for already durable Bugbot state; candidate pinning itself introduces no provider mutation.
+
+### 11. Security, permissions, and privacy
+
+Candidate selection must use validated exact diff locations and the established source/head identity checks. Prefer RIGHT only for an ordinary current-head finding with exact same-number LEFT and RIGHT locations. Keep LEFT for an exact deleted-only location. Missing, malformed, or stale location evidence fails closed as inconclusive; do not synthesize a location, weaken source integrity, or allow candidate content to direct provider operations.
+
+The frozen candidate is immutable through investigation. Preserve existing permission boundaries, write-blocking, citation validation, secret redaction, and untrusted-input handling in `specs/bugbot-review-state-reconciliation.md`. This delta grants no additional write authority.
+
+### 12. Observability and operational UX
+
+The verification result must make the disposition observable: a pinned candidate was passed to the verification port, or the observation was inconclusive and verification did not proceed. Retain the source/head identity and selected side needed to audit that disposition, subject to existing privacy and redaction rules. Do not report a positive verification outcome from pinning alone.
+
+Keep existing correlation, bounded diagnostics, and operational reporting behavior. The five positive subjects and three repetitions described in issue #1018 are campaign context, not a new operational threshold or proof of acceptance.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This is a bounded change to ordinary current-head candidate pinning. Existing historical resolutions retain their separate base-comparison semantics, and existing open PR state continues through the owning reconciliation contract in `specs/bugbot-review-state-reconciliation.md`.
+
+The issue reports that the frozen #975 campaign did not qualify and that independent baseline and latency failures remain outside this delta. Do not interpret this pinning change as qualification of that campaign or as authorization to run a replacement campaign. Before a corrected 42-slot campaign, require a fresh preregistration and a new 174-case PASS, while retaining the official 174/42 qualification thresholds and all existing integrity and write-blocking constraints. No data migration or compatibility mode is specified by this delta.
+
+### 14. Testing strategy and numeric budget
+
+Add a minimum of **four distinct contract cases** for this delta; these are the four approved controls in the new inventory. They cover current-head replacement anchoring, deleted-only anchoring, fail-closed location and identity handling, and historical resolution semantics. Keep these cases separate from the existing owner budget and do not count them as evidence that the full qualification campaign passed.
+
+The controls use deterministic findings, comparison sides, source/head identities, and an instrumented verification port. For a current-head replacement with exact LEFT and RIGHT locations at the same line number, assert that exactly one immutable RIGHT candidate reaches the port. For a deleted-only changed line with an exact LEFT location, assert that the pinned candidate retains LEFT. For a missing exact changed location or stale source/head identity, assert an inconclusive outcome and no verification call. For historical resolution, assert the existing separate base-comparison semantics. The retained owner contract is `specs/bugbot-review-state-reconciliation.md`; its historic verification rule must not be generalized to ordinary current-head findings.
+
+In this SDK repository, run the focused Jest controls in
+`src/application/usecases/steps/commit/bugbot/__tests__/observe_bugbot_base.test.ts`,
+the related shadow suite, `pnpm run typecheck`, `pnpm run lint`,
+`pnpm run generate:specifications`, and `pnpm run validate:specifications`.
+The repository-wide coverage floors and changed-module gates remain in force.
+Record executed outcomes; neither a command declaration nor the previous failed
+campaign establishes acceptance of this change.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| current-head replacement | 1 | Observable scenarios in the case inventory. |
+| deleted-only line | 1 | Observable scenarios in the case inventory. |
+| fail-closed locations | 1 | Observable scenarios in the case inventory. |
+| historical resolution | 1 | Observable scenarios in the case inventory. |
+| Total | 4 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory1-C01 | current-head replacement | SDD-I1018-U1-R1 | Given an ordinary current-head finding for a replacement with exact LEFT and RIGHT locations at line N, the verification port receives one immutable RIGHT candidate. |
+| inventory1-C02 | deleted-only line | SDD-I1018-U1-R2 | Given an ordinary finding for a deleted-only changed line with an exact LEFT location, the pinned candidate retains the LEFT side. |
+| inventory1-C03 | fail-closed locations | SDD-I1018-U1-R3 | Given an ordinary finding with no exact changed location or a stale source/head identity, verification returns inconclusive. |
+| inventory1-C04 | historical resolution | SDD-I1018-U1-R4 | Given a historical resolution, pinning retains its separate base-comparison semantics. |
+
+### 15. Documentation and discoverability
+
+Update the relevant Bugbot operator guidance alongside the contract so maintainers can distinguish an exact current-head replacement anchor from a deleted-only base anchor and understand why missing or stale identity evidence remains inconclusive. Explain that the selected candidate is frozen through investigation and that this change does not alter source-integrity checks, citation validation, write-blocking, or the official 174/42 qualification thresholds. The existing user-facing Bugbot documentation includes `docs/bugbot/verification-commands.mdx`, `docs/bugbot/failure-scenarios.mdx`, and `docs/bugbot/how-it-works.mdx`; determine the appropriate page during implementation and keep its description aligned with the retained owner and catalog evidence. No operator-page update is declared in this bounded delta’s supplied path inventory.
+
+| Path | Change |
+| --- | --- |
+| specs/bugbot-review-state-reconciliation.md | update |
+
+[specs/bugbot-review-state-reconciliation.md](bugbot-review-state-reconciliation.md)
+
+### 16. Acceptance scenarios
+
+1. Given an ordinary finding for the current head and an in-place replacement whose exact LEFT and RIGHT locations share line N, pin one immutable RIGHT candidate and pass it to the verification port (`inventory1-C01`).
+2. Given an ordinary finding on a deleted-only changed line with an exact LEFT location, pin the LEFT candidate (`inventory1-C02`).
+3. Given an ordinary finding with no exact changed location, or with stale source/head identity, return inconclusive without starting verification (`inventory1-C03`).
+4. Given a historical resolution, preserve its separate base-comparison semantics while pinning (`inventory1-C04`).
+
+These controls qualify only the candidate-pinning behavior. They do not establish campaign qualification, authorize production verification, or change the stated requirement for a fresh preregistration and a new 174-case PASS before a corrected 42-slot campaign.
+
+### 17. Requirements traceability
+
+The four approved requirements map one-to-one to the four concrete controls: current-head replacement selection to `inventory1-C01`; deleted-only LEFT selection to `inventory1-C02`; inconclusive handling for missing exact locations or stale identity to `inventory1-C03`; and historical base-comparison preservation to `inventory1-C04`. Each control asserts the observable behavior named by its mapped requirement; no requirement is supported solely by a broad journey or a documentation check.
+
+Retain the existing owner and its cases as references; do not redefine or rename them. Keep publication constraints in the existing invariant and validation evidence. Before publication, run `pnpm run generate:specifications` after catalog metadata changes and `pnpm run validate:specifications` after the SDD/catalog change. Verify internal and cross-document consistency and reciprocal catalog ownership, paths, and evidence against the generated view. The catalog is evidence of registered ownership, not proof that every repository file is listed.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1018-U1-R1 | inventory1-C01 |
+| SDD-I1018-U1-R2 | inventory1-C02 |
+| SDD-I1018-U1-R3 | inventory1-C03 |
+| SDD-I1018-U1-R4 | inventory1-C04 |
+
+### 18. Implementation sequence
+
+1. Update the retained candidate-pinning rule so an ordinary current-head finding with exact LEFT and RIGHT diff locations at the same line pins one immutable RIGHT anchor and passes that candidate to the verification port.
+2. Preserve exact LEFT anchoring for deleted-only changed lines, fail closed with an inconclusive result when the changed location is not exact or source/head identity is stale, and retain historical resolutions’ separate base-comparison semantics.
+3. Add focused controls for the replacement, deletion, fail-closed and historical behaviors. The instrumented verification port must show that a replacement produces exactly one RIGHT candidate; exercise immutable candidate retention and stale-identity rejection without weakening source integrity, citation validation, write-blocking or qualification thresholds.
+4. Review the effective SDD, its reciprocal catalog ownership/evidence, and operator-facing guidance together. Resolve any mismatch before publication; do not infer acceptance from inventory counts alone.
+
+### 19. Definition of Done
+
+The delta is complete when all of the following observable outcomes hold:
+
+- Ordinary current-head findings on same-number LEFT/RIGHT replacement lines pin one immutable RIGHT candidate and deliver it to the verification port.
+- Deleted-only changed lines retain their exact LEFT anchor. Missing or inexact changed locations and stale source/head identity return inconclusive without verification. Historical resolutions retain their separate base-comparison semantics.
+- Focused acceptance evidence covers each behavior above, including the port input and candidate immutability. Existing source-integrity, citation-validation and write-blocking protections remain intact; official 174/42 qualification thresholds are unchanged. A passing count or structural inventory check alone is not semantic acceptance.
+- The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths and evidence agree with the generated view.
+- Operator documentation and catalog evidence reflect the accepted contract, with reviewable evidence for their consistency with this owner. The supplied target names only the existing owning SDD; any additional changed-file declaration must be supported by the applicable inventory and source evidence.
+- No corrected 42-slot campaign is treated as qualified without fresh preregistration and a new 174-case PASS. The reported #975 failures also included independent baseline and latency failures; this delta addresses only the demonstrated pinning defect.
+
+### 20. References and decisions
+
+This is a bounded update to the immutable retained owner, `specs/bugbot-review-state-reconciliation.md`; its existing contract and case inventory remain in force except for the ordinary current-head replacement-line pinning rule described here. The concrete implementation context in the selected source includes `src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts` (`pinCandidate`) and the invocation path in that file (`observeBugbotShadowVerification`). The existing base-purpose controls are in `src/application/usecases/steps/commit/bugbot/__tests__/observe_bugbot_base.test.ts`. These citations describe the selected tree, not proof that the proposed delta has been implemented or accepted.
+
+Decision: when an ordinary current-head finding has exact same-number locations on both diff sides, choose RIGHT as the current-head anchor. Keep LEFT for an exact deleted-only location. Missing/inexact locations and stale source/head identity remain inconclusive, and historical resolutions retain their distinct base-comparison semantics. The frozen candidate remains immutable through investigation.
+
+This SDK repository declares and executes its own maintenance commands: `pnpm run generate:specifications` after catalog edits and `pnpm run validate:specifications` after specification edits. Focused Jest controls and related shadow, type, lint, and coverage checks supply implementation evidence. Record their outcomes for the final source revision; command declarations alone do not prove acceptance. Issue context: https://github.com/vypdev/copilot/issues/1018.

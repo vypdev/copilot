@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "baseline": "b0eadb41a7fbf10dad97b002a83b47c07f7b1539",
+  "riskControlBudget": 585,
+  "semanticFloor": 62,
+  "cases": 93,
+  "before": {
+    "passed": 46,
+    "failed": 47
+  },
+  "after": {
+    "passed": 93,
+    "failed": 0
+  },
+  "sameSelectedCases": true,
+  "testFilesByteExactUnchanged": true,
+  "fixedSourceRestored": true,
+  "areas": [
+    {
+      "area": "interpreter file operands",
+      "cases": 13,
+      "beforePassed": 7,
+      "beforeFailed": 6,
+      "afterPassed": 13
+    },
+    {
+      "area": "finite native utility capabilities",
+      "cases": 50,
+      "beforePassed": 26,
+      "beforeFailed": 24,
+      "afterPassed": 50
+    },
+    {
+      "area": "literal runner selectors",
+      "cases": 16,
+      "beforePassed": 7,
+      "beforeFailed": 9,
+      "afterPassed": 16
+    },
+    {
+      "area": "valid collection-cap evidence",
+      "cases": 4,
+      "beforePassed": 4,
+      "beforeFailed": 0,
+      "afterPassed": 4,
+      "independentMutationFailed": 4,
+      "restoredFailed": 0
+    },
+    {
+      "area": "provider stop and retained effects",
+      "cases": 10,
+      "beforePassed": 2,
+      "beforeFailed": 8,
+      "afterPassed": 10
+    }
+  ],
+  "sourceIdentities": [
+    {
+      "path": "src/infrastructure/setup_publisher_inventory_review_adapter.ts",
+      "sha256": "eadb55a8f6c3dc2715e75a2553fde26e56fc157a2c75d3abe89b23973d3251ed"
+    },
+    {
+      "path": "src/infrastructure/setup_installation_github_delivery_adapter.ts",
+      "sha256": "950dcc2b31c8e04ccafb7e0015649406927278d8f2fc241d1076fe21ba05e5d1"
+    },
+    {
+      "path": "src/application/usecases/setup/deliver_setup_installation_use_case.ts",
+      "sha256": "e44d032968c97e4473b814083ebb448dca655f10a282e7195c07c2bf529441e3"
+    },
+    {
+      "path": "src/application/usecases/setup/apply_setup_publisher_use_case.ts",
+      "sha256": "a439796931f0aedfbf2ca92058f471ea39cc7246784808adc11ac765d92fb6d4"
+    },
+    {
+      "path": "src/application/ports/setup_installation_delivery_ports.ts",
+      "sha256": "7645c5f5855a9dad685090d5d419e9ec0c12aa55965820eb937acfe1b6de8d87"
+    }
+  ],
+  "testIdentities": [
+    {
+      "path": "src/infrastructure/__tests__/setup_publisher_inventory_review_adapter.test.ts",
+      "sha256": "424c460d5b4490a0b53ea09d44dac18e2ed768590e1889edad809a37da7d7e74"
+    },
+    {
+      "path": "src/application/policies/__tests__/setup_publisher_inventory_review_policy.test.ts",
+      "sha256": "fd4883cd574274d2c800fec6e2695bf3cb64970c64445e967ffc71152eb0a6d7"
+    },
+    {
+      "path": "src/infrastructure/__tests__/setup_publisher_installation.test.ts",
+      "sha256": "92e0b5aa1d01f69456dfec2eb1a6e5b0a0f6036a483853c343a9e3639f1be336"
+    },
+    {
+      "path": "src/infrastructure/__tests__/setup_batch_github_apply_adapter.test.ts",
+      "sha256": "1ed65acec6771e9f23316c760402eb48bc79e17197e1b90b8e2fd86c1f265963"
+    },
+    {
+      "path": "src/application/usecases/setup/__tests__/setup_publisher_installation.test.ts",
+      "sha256": "b21948f9f696803aa2768df08cf7d0fa5ed17c1bdeb1f49b6679f2170ebf20ce"
+    },
+    {
+      "path": "src/application/usecases/setup/__tests__/apply_setup_publisher_use_case.test.ts",
+      "sha256": "ce00d88c18939f81a7e173f9ee0b2c278d4eaa21201ae63101bf80423c976d5e"
+    }
+  ],
+  "models": 0,
+  "realProviderWrites": 0,
+  "reviewedProgramsExecuted": false,
+  "production": "disabled",
+  "qualificationEvidence": false,
+  "installationEvidence": false,
+  "focalRegression": {
+    "suites": 24,
+    "passed": 1709,
+    "failed": 0,
+    "skipped": 0,
+    "coverage": {
+      "src/application/policies/setup_publisher_inventory_review_policy.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/application/ports/setup_installation_delivery_ports.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/application/usecases/setup/apply_setup_publisher_use_case.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 98.86
+      },
+      "src/application/usecases/setup/deliver_setup_installation_use_case.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/infrastructure/setup_installation_github_delivery_adapter.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 99.53,
+        "branches": 99.42
+      },
+      "src/infrastructure/setup_publisher_git_reader.ts": {
+        "lines": 100,
+        "functions": 100,
+        "statements": 100,
+        "branches": 100
+      },
+      "src/infrastructure/setup_publisher_inventory_review_adapter.ts": {
+        "lines": 99.73,
+        "functions": 100,
+        "statements": 96.41,
+        "branches": 95.93
+      },
+      "src/infrastructure/specification_catalog_publication.cjs": {
+        "lines": 98.79,
+        "functions": 100,
+        "statements": 97.19,
+        "branches": 91.01
+      }
+    },
+    "types": "PASS",
+    "lint": "PASS",
+    "coverageFloorsUnchanged": true
+  }
+}

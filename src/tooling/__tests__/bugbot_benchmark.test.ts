@@ -6,6 +6,10 @@ import { observeCallPathFixture } from './fixtures/bugbot_call_path_oracles';
 import { tmpdir } from 'node:os';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { evaluateBugbotBenchmark, loadBugbotBenchmark, loadBugbotPredictions } from '../bugbot_benchmark';
+// Observation only: preserve the exact file-I/O phase if the existing test deadline expires.
+jest.requireActual<{ installJournalIoDiagnostics(options: { methods: string[]; label: string }): void }>(
+  '../../infrastructure/__tests__/fixtures/journal_io_diagnostics.cjs',
+).installJournalIoDiagnostics({ methods: ['mkdtemp', 'writeFile', 'readFile', 'rm'], label: 'Benchmark fixture I/O observation' });
 
 describe('versioned Bugbot benchmark', () => {
   const root = join(__dirname, '..', '..', '..');
@@ -98,52 +102,27 @@ describe('versioned Bugbot benchmark', () => {
     }
   });
 
-  it('rejects malformed corpora, duplicate cases, and unsafe numeric findings', async () => {
+  const validCase = {
+    id: 'case-1', language: 'typescript', category: 'correctness', description: 'Detect the defect',
+    file: 'src/example.ts', startLine: 1, diff: '+ defect', expected: [],
+  };
+  it.each([
+    { name: 'future corpus schema', reader: 'corpus', input: { schemaVersion: 2, cases: [] }, error: 'Invalid Bugbot benchmark corpus' },
+    { name: 'empty corpus', reader: 'corpus', input: { schemaVersion: 1, cases: [] }, error: 'between 1 and 200 cases' },
+    { name: 'duplicate case identities', reader: 'corpus', input: { schemaVersion: 1, cases: [validCase, validCase] }, error: 'ids must be unique' },
+    { name: 'unsafe case line', reader: 'corpus', input: { schemaVersion: 1, cases: [{ ...validCase, startLine: 0 }] }, error: 'Invalid Bugbot benchmark case' },
+    { name: 'prediction array', reader: 'predictions', input: { schemaVersion: 1, predictions: [] }, error: 'Invalid Bugbot benchmark predictions' },
+    { name: 'non-array case findings', reader: 'predictions', input: { schemaVersion: 1, predictions: { case: 'invalid' } }, error: 'predictions for case' },
+    { name: 'unsafe finding line', reader: 'predictions', input: { schemaVersion: 1, predictions: { case: [{ title: 'Finding', line: 0 }] } }, error: 'Invalid line' },
+    { name: 'non-finite confidence', reader: 'predictions', input: { schemaVersion: 1, predictions: { case: [{ title: 'Finding', confidence: Number.NaN }] } }, error: 'Invalid confidence' },
+  ] as const)('rejects an independent malformed file: $name', async ({ reader, input, error }) => {
     const directory = await mkdtemp(join(tmpdir(), 'bugbot-benchmark-'));
     const path = join(directory, 'input.json');
-    const validCase = {
-      id: 'case-1',
-      language: 'typescript',
-      category: 'correctness',
-      description: 'Detect the defect',
-      file: 'src/example.ts',
-      startLine: 1,
-      diff: '+ defect',
-      expected: [],
-    };
     try {
-      await writeFile(path, JSON.stringify({ schemaVersion: 2, cases: [] }));
-      await expect(loadBugbotBenchmark(path)).rejects.toThrow('Invalid Bugbot benchmark corpus');
-
-      await writeFile(path, JSON.stringify({ schemaVersion: 1, cases: [] }));
-      await expect(loadBugbotBenchmark(path)).rejects.toThrow('between 1 and 200 cases');
-
-      await writeFile(path, JSON.stringify({ schemaVersion: 1, cases: [validCase, validCase] }));
-      await expect(loadBugbotBenchmark(path)).rejects.toThrow('ids must be unique');
-
-      await writeFile(path, JSON.stringify({ schemaVersion: 1, cases: [{ ...validCase, startLine: 0 }] }));
-      await expect(loadBugbotBenchmark(path)).rejects.toThrow('Invalid Bugbot benchmark case');
-
-      await writeFile(path, JSON.stringify({ schemaVersion: 1, predictions: [] }));
-      await expect(loadBugbotPredictions(path)).rejects.toThrow('Invalid Bugbot benchmark predictions');
-
-      await writeFile(path, JSON.stringify({ schemaVersion: 1, predictions: { case: 'invalid' } }));
-      await expect(loadBugbotPredictions(path)).rejects.toThrow('predictions for case');
-
-      await writeFile(path, JSON.stringify({
-        schemaVersion: 1,
-        predictions: { case: [{ title: 'Finding', line: 0 }] },
-      }));
-      await expect(loadBugbotPredictions(path)).rejects.toThrow('Invalid line');
-
-      await writeFile(path, JSON.stringify({
-        schemaVersion: 1,
-        predictions: { case: [{ title: 'Finding', confidence: Number.NaN }] },
-      }));
-      await expect(loadBugbotPredictions(path)).rejects.toThrow('Invalid confidence');
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
+      await writeFile(path, JSON.stringify(input));
+      const load = reader === 'corpus' ? loadBugbotBenchmark : loadBugbotPredictions;
+      await expect(load(path)).rejects.toThrow(error);
+    } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });
 

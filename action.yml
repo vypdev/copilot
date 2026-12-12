@@ -8,6 +8,9 @@ inputs:
   pr-approval-observer:
     description: "Run the isolated, trusted-default-branch pull-request approval observer."
     default: "false"
+  trusted-bugbot-producer:
+    description: "Run the signed default-branch A to B verification producer. Requires the protected verification Environment."
+    default: "false"
   pr-approval-pr-number:
     description: "Positive pull-request number for an authorized manual approval recheck."
     default: ""
@@ -546,6 +549,22 @@ inputs:
   bugbot-fix-verify-commands:
     description: "Comma-separated commands to run after bugbot autofix (e.g. pnpm run build, pnpm test, pnpm run lint). The selected agent runtime runs these in its workspace; the runner can re-run them before commit. If empty, no additional verification commands are requested."
     default: ""
+  bugbot-verification-mode:
+    description: "Bugbot candidate verification rollout. Use disabled or shadow. Enforced requires trusted installation authority; a variable alone cannot enable it."
+    required: false
+    default: "disabled"
+  bugbot-verifier-provider:
+    description: "Optional agent for shadow verification. Supported values are codex, cursor and opencode."
+    required: false
+  bugbot-verifier-model-provider:
+    description: "Optional model provider for shadow verification, such as anthropic with OpenCode."
+    required: false
+  bugbot-verifier-model:
+    description: "Optional verifier model. On the same agent/backend, omission inherits the route detector model (reviewer on PR, findings on Commit); changing agent/backend requires an explicit compatible model."
+    required: false
+  bugbot-verifier-effort:
+    description: "Optional verifier reasoning effort. When omitted, inherits the route detector effort only on a compatible agent and backend."
+    required: false
   bugbot-dry-run:
     description: "Analyze and return findings without publishing comments, resolving threads, updating checks, or performing autofix."
     default: "false"
@@ -571,6 +590,10 @@ inputs:
     description: "Semicolon- or newline-separated organization rules applied before repository and path-scoped rules."
     default: ""
 outputs:
+  bugbot-verification-summary:
+    description: "Content-free verifier counts, effective profiles, mode and projection state. This output alone does not authorize approval."
+  bugbot-shadow-summary:
+    description: "Diagnostic counts, effective profiles and simulated publication receipts from Bugbot shadow verification. Does not authorize approval."
   bugbot-telemetry:
     description: "JSON array of content-free Bugbot telemetry snapshots for this action run."
 runs:
