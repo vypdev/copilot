@@ -56,6 +56,9 @@ export type ApplicationErrorCode =
     | 'workflow.cancelled'
     | 'workflow.failed'
     | 'workflow.presentation-pending'
+    | 'workflow.review-presentation-failed'
+    | 'workflow.status-card-publication-failed'
+    | 'workflow.status-card-writer-queued'
     | 'timeout'
     | 'unexpected';
 
@@ -323,6 +326,24 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the review, but historical review summaries are not fully synchronized.',
         action: 'Run a Bugbot recheck to continue the bounded presentation repair.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.review-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but a historical review summary could not be updated.',
+        action: 'Inspect the failed review update and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-publication-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
+        action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-writer-queued': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but its trusted status-card writer remained queued past the acknowledgment window.',
+        action: 'Inspect self-hosted runner capacity and retry the same PR head when the writer can run.',
         retainedState: PRESERVED_STATE,
     },
     timeout: {

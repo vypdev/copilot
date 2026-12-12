@@ -1,5 +1,6 @@
 import { getOctokit } from '@actions/github';
 import type { BugbotStatusCardTerminalPort } from '../../application/ports/bugbot_reconciliation_ports';
+import { BugbotStatusCardPublicationError } from '../../application/ports/bugbot_status_card_publication_error';
 import type { BugbotReviewProgressObservation } from '../../application/ports/bugbot_review_progress_ports';
 import { PullRequestLifecycleRepository } from '../../data/repository/pull_request/pull_request_lifecycle_repository';
 import { canonicalGitObjectId } from '../../domain/git_object_id';
@@ -38,6 +39,8 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
         if (installation !== 'installed' || !inputs) throw unresolved();
         return acknowledge(inputs, sequence, publicationUntil);
     };
+    let progressWakeIssued = false;
+    let progressWake: Promise<void> | undefined;
     const terminal: BugbotStatusCardTerminalPort = {
         async publish(input) {
             const source = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository,
@@ -54,6 +57,7 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
                 runId, attempt, source: { repositoryId, pullNumber: source.number, base, baseRef, head: source.headSha, policy: binding.policy },
                 verifiedBody: input.body }, undefined, until);
             // This deadline is only for acknowledging the short comment job.
+            let writerQueued = false;
             while (Date.now() < until) {
                 const observed = await read.rest.actions.getWorkflowRun({ ...scope, run_id: effect.id }).catch((error: unknown) => {
                     if (statusCardGithubErrorStatus(error) === 404) return undefined;
@@ -66,6 +70,7 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
                 const { data } = observed;
                 if (data.id !== effect.id || data.run_attempt !== 1 || data.repository.id !== repositoryId || data.path !== bugbotStatusCardPath
                     || data.event !== 'workflow_dispatch' || data.head_branch !== ref) throw unresolved();
+                writerQueued = ['queued', 'waiting', 'pending', 'requested'].includes(data.status ?? '');
                 // GitHub may expose the accepted run before its dynamic title settles.
                 // The exact correlation title is still required before acknowledging any write.
                 if (data.display_title !== effect.title) {
@@ -84,6 +89,7 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
                 }
                 await new Promise(resolve => setTimeout(resolve, 4_000));
             }
+            if (writerQueued) throw new BugbotStatusCardPublicationError('writer-queued');
             throw unresolved();
         },
     };
@@ -91,8 +97,19 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
         terminal,
         async wake(observation: BugbotReviewProgressObservation) {
             if (installation !== 'installed' || !observation.baseSha) return;
-            await dispatch({ kind: 'progress', runId, attempt, source: { repositoryId, pullNumber: observation.pullNumber,
-                base: observation.baseSha, baseRef: observation.baseRefSha ?? observation.baseSha, head: observation.headSha, policy: binding.policy } }, observation.sequence);
+            if (progressWake) return progressWake;
+            if (progressWakeIssued) return;
+            // The writer reads the latest native observation when it runs.
+            // One progress job per attempt leaves the terminal job no progress
+            // backlog even when self-hosted runner capacity is scarce.
+            progressWakeIssued = true;
+            const wake = dispatch({ kind: 'progress', runId, attempt, source: { repositoryId,
+                pullNumber: observation.pullNumber, base: observation.baseSha,
+                baseRef: observation.baseRefSha ?? observation.baseSha,
+                head: observation.headSha, policy: binding.policy } }, observation.sequence).then(() => undefined);
+            progressWake = wake;
+            try { await wake; }
+            finally { if (progressWake === wake) progressWake = undefined; }
         },
     };
 }

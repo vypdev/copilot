@@ -101143,6 +101143,21 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.review-presentation-failed': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero no pudo actualizar un resumen histórico de revisión.',
+        action: 'Inspecciona la actualización fallida y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.status-card-publication-failed': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero no publicó la tarjeta verificada de estado de la PR.',
+        action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.status-card-writer-queued': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero el publicador confiable de la tarjeta siguió en cola más allá del plazo de acuse.',
+        action: 'Inspecciona la capacidad de los runners propios y reintenta el mismo SHA de la PR cuando el publicador pueda ejecutarse.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     timeout: Object.freeze({
         impact: 'La operación superó su tiempo de ejecución limitado.',
         action: 'Verifica el estado actual antes de reintentarlo.',
@@ -103643,6 +103658,7 @@ exports.BUGBOT_MESSAGE_IDS = Object.freeze([
     'bugbot.diagnostic.publishedFindingUnobservable',
     'bugbot.diagnostic.reviewUpdateFailed',
     'bugbot.diagnostic.reviewUpdatesPending',
+    'bugbot.diagnostic.statusCardWriterQueued',
     'bugbot.diagnostic.statusCardUpdateFailed',
 ]);
 const ENGLISH_MESSAGES = Object.freeze({
@@ -103737,6 +103753,7 @@ const ENGLISH_MESSAGES = Object.freeze({
     'bugbot.diagnostic.publishedFindingUnobservable': 'Published finding {findingId} is not yet observable from GitHub.',
     'bugbot.diagnostic.reviewUpdateFailed': 'Unable to update Bugbot review {reviewIdentity}.',
     'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: '{count} Bugbot review status block remains pending; run {command}.', other: '{count} Bugbot review status blocks remain pending; run {command}.' }),
+    'bugbot.diagnostic.statusCardWriterQueued': 'The trusted Bugbot status card writer is still queued. The review remains incomplete; inspect the writer run and retry this PR head after runner capacity returns.',
     'bugbot.diagnostic.statusCardUpdateFailed': 'Unable to create or update the canonical Bugbot PR status card.',
 });
 // Current Node.js Intl/CLDR cardinal rules expose `one`, `many`, and `other`
@@ -103834,6 +103851,7 @@ const SPANISH_MESSAGES = Object.freeze({
     'bugbot.diagnostic.publishedFindingUnobservable': 'El hallazgo publicado {findingId} todavía no se puede observar en GitHub.',
     'bugbot.diagnostic.reviewUpdateFailed': 'No se pudo actualizar la revisión de Bugbot {reviewIdentity}.',
     'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: 'Queda {count} bloque de estado de revisión de Bugbot pendiente; ejecuta {command}.', many: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.', other: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.' }),
+    'bugbot.diagnostic.statusCardWriterQueued': 'El publicador de la tarjeta de Bugbot sigue en cola. La revisión está incompleta; consulta esa ejecución y reintenta este SHA cuando vuelva a haber capacidad.',
     'bugbot.diagnostic.statusCardUpdateFailed': 'No se pudo crear o actualizar la tarjeta canónica de estado de Bugbot en el PR.',
 });
 exports.ENGLISH_BUGBOT_DEFINITION = Object.freeze({
@@ -103881,6 +103899,7 @@ function renderBugbotDiagnostic(diagnostic, catalog) {
                 count: diagnostic.count,
                 command: '/copilot recheck',
             }, diagnostic.count);
+        case 'status-card-writer-queued': return catalog.message('bugbot.diagnostic.statusCardWriterQueued');
         case 'status-card-update-failed': return catalog.message('bugbot.diagnostic.statusCardUpdateFailed');
     }
 }
@@ -117527,6 +117546,25 @@ class AssignmentProviderError extends application_error_1.ApplicationError {
     }
 }
 exports.AssignmentProviderError = AssignmentProviderError;
+
+
+/***/ }),
+
+/***/ 21404:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.BugbotStatusCardPublicationError = void 0;
+/** A publication failure that operators can distinguish without provider DTOs. */
+class BugbotStatusCardPublicationError extends Error {
+    constructor(reason) {
+        super('The trusted Bugbot status card writer remained queued before publication acknowledgment.');
+        this.reason = reason;
+    }
+}
+exports.BugbotStatusCardPublicationError = BugbotStatusCardPublicationError;
 
 
 /***/ }),
@@ -132170,6 +132208,7 @@ function meetsMinSeverity(findingSeverity, minSeverity) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.synchronizeBugbotReviewPresentation = synchronizeBugbotReviewPresentation;
+const bugbot_status_card_publication_error_1 = __nccwpck_require__(21404);
 const application_error_1 = __nccwpck_require__(75999);
 const bugbot_review_presentation_policy_1 = __nccwpck_require__(43799);
 const bugbot_review_ownership_policy_1 = __nccwpck_require__(83288);
@@ -132267,8 +132306,8 @@ async function synchronizeStatusCard(input, projection, navigation, catalog) {
             });
             return { operation, failures: [] };
         }
-        catch {
-            return statusFailure();
+        catch (error) {
+            return statusFailure(error);
         }
     }
     if (input.ports.allowLegacyStatusCardWrite && !await input.ports.allowLegacyStatusCardWrite())
@@ -132318,27 +132357,54 @@ function buildProjection(input, failures, catalog) {
         errors: failures.map(({ diagnostic }) => (0, bugbot_message_catalog_1.renderBugbotDiagnostic)(diagnostic, catalog).slice(0, 500)),
     });
 }
-function statusFailure() {
+function statusFailure(error) {
     return {
         operation: 'failed',
-        failures: [toPresentationFailure({ code: 'status-card-update-failed' })],
+        failures: [toPresentationFailure({ code: error instanceof bugbot_status_card_publication_error_1.BugbotStatusCardPublicationError
+                    ? 'status-card-writer-queued' : 'status-card-update-failed' })],
     };
 }
 function toPresentationFailure(diagnostic) {
     const message = (0, bugbot_message_catalog_1.bugbotDiagnosticOperatorMessage)(diagnostic);
-    return {
-        diagnostic,
-        error: diagnostic.code === 'finding-mutation-failed'
-            ? new application_error_1.ApplicationError(diagnostic.mutation.errorCode, message)
-            : diagnostic.code === 'review-updates-pending'
-                ? new application_error_1.ApplicationError('workflow.presentation-pending', message, {
-                    recovery: {
-                        id: 'bugbot-review-blocks-pending',
-                        variables: { pendingCount: diagnostic.count },
-                    },
-                })
-                : new Error(message),
-    };
+    let error;
+    switch (diagnostic.code) {
+        case 'finding-mutation-failed':
+            error = new application_error_1.ApplicationError(diagnostic.mutation.errorCode, message);
+            break;
+        case 'review-updates-pending':
+            error = new application_error_1.ApplicationError('workflow.presentation-pending', message, {
+                recovery: {
+                    id: 'bugbot-review-blocks-pending',
+                    variables: { pendingCount: diagnostic.count },
+                },
+            });
+            break;
+        case 'review-update-failed':
+            error = new application_error_1.ApplicationError('workflow.review-presentation-failed', message);
+            break;
+        case 'status-card-writer-queued':
+            error = new application_error_1.ApplicationError('workflow.status-card-writer-queued', message);
+            break;
+        case 'status-card-update-failed':
+            error = new application_error_1.ApplicationError('workflow.status-card-publication-failed', message);
+            break;
+        case 'identity-unavailable':
+        case 'snapshot-pull-request-comments-failed':
+        case 'snapshot-review-threads-failed':
+        case 'snapshot-reviews-failed':
+        case 'snapshot-conversation-failed':
+        case 'snapshot-linked-issue-comments-failed':
+        case 'snapshot-navigation-failed':
+        case 'marker-malformed':
+        case 'provider-omitted-findings':
+        case 'published-finding-unobservable':
+            error = new application_error_1.ApplicationError('validation.evidence-unavailable', message);
+            break;
+        case 'operation-failed':
+            error = new application_error_1.ApplicationError('workflow.failed', message);
+            break;
+    }
+    return { diagnostic, error };
 }
 function report(projection, reviewUpdates, pendingReviewUpdates, statusCardOperation, errors) {
     return {
@@ -138736,6 +138802,24 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the review, but historical review summaries are not fully synchronized.',
         action: 'Run a Bugbot recheck to continue the bounded presentation repair.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.review-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but a historical review summary could not be updated.',
+        action: 'Inspect the failed review update and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-publication-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
+        action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-writer-queued': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but its trusted status-card writer remained queued past the acknowledgment window.',
+        action: 'Inspect self-hosted runner capacity and retry the same PR head when the writer can run.',
         retainedState: PRESERVED_STATE,
     },
     timeout: {
@@ -166035,6 +166119,7 @@ function createGithubBugbotStatusCardAcknowledgment(binding) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createGithubBugbotStatusCardDispatcher = createGithubBugbotStatusCardDispatcher;
 const github_1 = __nccwpck_require__(78227);
+const bugbot_status_card_publication_error_1 = __nccwpck_require__(21404);
 const pull_request_lifecycle_repository_1 = __nccwpck_require__(24189);
 const git_object_id_1 = __nccwpck_require__(88623);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
@@ -166066,6 +166151,8 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
             throw unresolved();
         return acknowledge(inputs, sequence, publicationUntil);
     };
+    let progressWakeIssued = false;
+    let progressWake;
     const terminal = {
         async publish(input) {
             const source = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository, input.pullRequestNumber, binding.token);
@@ -166082,6 +166169,7 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                 runId, attempt, source: { repositoryId, pullNumber: source.number, base, baseRef, head: source.headSha, policy: binding.policy },
                 verifiedBody: input.body }, undefined, until);
             // This deadline is only for acknowledging the short comment job.
+            let writerQueued = false;
             while (Date.now() < until) {
                 const observed = await read.rest.actions.getWorkflowRun({ ...scope, run_id: effect.id }).catch((error) => {
                     if ((0, github_bugbot_status_card_installation_1.statusCardGithubErrorStatus)(error) === 404)
@@ -166096,6 +166184,7 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                 if (data.id !== effect.id || data.run_attempt !== 1 || data.repository.id !== repositoryId || data.path !== github_bugbot_status_card_installation_1.bugbotStatusCardPath
                     || data.event !== 'workflow_dispatch' || data.head_branch !== ref)
                     throw unresolved();
+                writerQueued = ['queued', 'waiting', 'pending', 'requested'].includes(data.status ?? '');
                 // GitHub may expose the accepted run before its dynamic title settles.
                 // The exact correlation title is still required before acknowledging any write.
                 if (data.display_title !== effect.title) {
@@ -166116,6 +166205,8 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
                 }
                 await new Promise(resolve => setTimeout(resolve, 4000));
             }
+            if (writerQueued)
+                throw new bugbot_status_card_publication_error_1.BugbotStatusCardPublicationError('writer-queued');
             throw unresolved();
         },
     };
@@ -166124,8 +166215,26 @@ async function createGithubBugbotStatusCardDispatcher(binding, environment = pro
         async wake(observation) {
             if (installation !== 'installed' || !observation.baseSha)
                 return;
-            await dispatch({ kind: 'progress', runId, attempt, source: { repositoryId, pullNumber: observation.pullNumber,
-                    base: observation.baseSha, baseRef: observation.baseRefSha ?? observation.baseSha, head: observation.headSha, policy: binding.policy } }, observation.sequence);
+            if (progressWake)
+                return progressWake;
+            if (progressWakeIssued)
+                return;
+            // The writer reads the latest native observation when it runs.
+            // One progress job per attempt leaves the terminal job no progress
+            // backlog even when self-hosted runner capacity is scarce.
+            progressWakeIssued = true;
+            const wake = dispatch({ kind: 'progress', runId, attempt, source: { repositoryId,
+                    pullNumber: observation.pullNumber, base: observation.baseSha,
+                    baseRef: observation.baseRefSha ?? observation.baseSha,
+                    head: observation.headSha, policy: binding.policy } }, observation.sequence).then(() => undefined);
+            progressWake = wake;
+            try {
+                await wake;
+            }
+            finally {
+                if (progressWake === wake)
+                    progressWake = undefined;
+            }
         },
     };
 }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createGithubBugbotStatusCardDispatcher } from '../github_bugbot_status_card_dispatch';
+import { BugbotStatusCardPublicationError } from '../../../application/ports/bugbot_status_card_publication_error';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
 
@@ -236,6 +237,20 @@ it('waits for a directly identified queued writer to expose its exact correlatio
     expect(mockWrite.request).toHaveBeenCalledTimes(1);
 });
 
+it('reports a queued writer precisely without acknowledging or repeating its accepted dispatch', async () => {
+    jest.useFakeTimers();
+    mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...acceptedRun(), status: 'queued', conclusion: null, head_sha: applied.head_sha,
+    } });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const result = expect(dispatcher!.terminal.publish(request)).rejects.toMatchObject({
+        reason: 'writer-queued',
+    } satisfies Partial<BugbotStatusCardPublicationError>);
+    await jest.runAllTimersAsync(); await result;
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+    expect(mockRead.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+});
+
 it('recovers the one matching operation on a later complete page', async () => {
     acceptedWithoutId();
     const other = Array.from({ length: 100 }, (_, index) => acceptedRun(100 + index, { display_title: 'unrelated' }));
@@ -273,17 +288,71 @@ it('refuses recovery when the origin attempt is replaced', async () => {
     expect(mockRead.rest.actions.listWorkflowRuns).not.toHaveBeenCalled();
 });
 
-it('dispatches distinct progress sequences while acknowledging a replay without another wake', async () => {
+it('emits only the first progress sequence even after its writer completed', async () => {
     const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
     const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
         observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
     await dispatcher!.wake(observation);
     await dispatcher!.wake({ ...observation, sequence: 3 });
     await dispatcher!.wake({ ...observation, sequence: 3 });
-    expect(mockWrite.request).toHaveBeenCalledTimes(2);
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
     const first = mockWrite.request.mock.calls[0][1].inputs;
-    const second = mockWrite.request.mock.calls[1][1].inputs;
-    expect(first.work).toBe(second.work);
-    expect(first.operation).not.toBe(second.operation);
     expect(first.operation).toBe('2:' + createHash('sha256').update(first.work).digest('hex'));
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+});
+
+it('coalesces progress while its previous writer is queued and still publishes the terminal result', async () => {
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
+        observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
+    await dispatcher!.wake(observation);
+    const first = mockWrite.request.mock.calls[0][1].inputs;
+    mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...acceptedRun(),
+        display_title: 'Bugbot status · PR 11 · ' + first.operation, status: 'queued', conclusion: null } });
+    await dispatcher!.wake({ ...observation, sequence: 3 });
+    await dispatcher!.wake({ ...observation, sequence: 4 });
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+    mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...acceptedRun(),
+        status: 'completed', conclusion: 'success', head_sha: applied.head_sha } });
+    await expect(dispatcher!.terminal.publish(request)).resolves.toBe('published');
+    expect(mockWrite.request).toHaveBeenCalledTimes(2);
+});
+
+it('does not require another writer lookup after the first progress dispatch', async () => {
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
+        observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
+    await dispatcher!.wake(observation);
+    mockRead.rest.actions.getWorkflowRun.mockRejectedValue({ status: 503 });
+    await dispatcher!.wake({ ...observation, sequence: 3 });
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+});
+
+it('does not dispatch another progress sequence after a lost dispatch response', async () => {
+    jest.useFakeTimers(); acceptedWithoutId();
+    mockWrite.request.mockRejectedValueOnce({ status: 502 });
+    mockRead.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
+        observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
+    const first = expect(dispatcher!.wake(observation)).rejects.toThrow('retry acknowledgment');
+    await jest.runAllTimersAsync(); await first;
+    await dispatcher!.wake({ ...observation, sequence: 3 });
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+});
+
+it('shares an in-flight progress wake instead of queuing parallel writers', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    mockWrite.request.mockImplementation(async () => { await pending; return { data: { workflow_run_id: 42 } }; });
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
+    const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
+        observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
+    const first = dispatcher!.wake(observation);
+    const second = dispatcher!.wake({ ...observation, sequence: 3 });
+    release();
+    await Promise.all([first, second]);
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
 });

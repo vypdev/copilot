@@ -292,6 +292,26 @@ run metadata and the exact writer job. It accepts no
 provisional title as a receipt. A queued job may still fail closed after those
 bounds; the last verified card remains intact.
 
+If the native Review run finishes analysis but waits in “Reconciling and
+publishing,” inspect the `Copilot - Bugbot Status Card` runs for that PR. The
+dispatcher sends at most one progress writer per review attempt; a queued
+writer reads the latest progress when it starts. Later observations remain
+visible in the native Check and do not add jobs ahead of the terminal result.
+Runner or GitHub queue
+delays can still outlast the seven-minute terminal acknowledgment window. In
+that case, the Review diagnostic identifies an observed queued trusted writer;
+inspect its native run, preserve the failed Review and last verified card, clear
+the operational queue fault, and rerun the same head once. If no exact queued
+writer was observed, use the generic publication diagnostic and inspect the
+writer identity and permissions before retrying. A queued or merely
+accepted writer is never a successful publication or approval receipt.
+
+If the terminal writer starts only after the source review has failed, its
+“No current Bugbot status card publication was authorized” error is the
+expected stale-source guard. Inspect both native runs and the Linux runner
+queue; do not treat the late writer as a successful review or retry while the
+same capacity fault persists.
+
 If acknowledgment remains unavailable, inspect the native writer run and retry
 acknowledgment. The previous verified card and Review check remain authoritative;
 no completed publication receipt or unqueued card fallback is issued. A retry in
@@ -300,13 +320,25 @@ POST. A native rerun creates a new producer attempt and retains the existing
 source/head/policy fences. This is not a durable exactly-once guarantee across
 arbitrary process restarts.
 
-If the Review Check reports `provider.unavailable` after the analysis partition
-completed, inspect the linked `Publish Bugbot status card` workflow before
-assuming a model failure. A writer run that says “No current Bugbot status card
-publication was authorized” may have started after its producer gave up waiting.
-Preserve both failed runs, confirm the writer installed on trusted default, and
-run `/copilot recheck` on the same PR head after the publisher is repaired. A
-failed publication does not certify a clean review or approve the PR.
+The Review Check now carries the presentation failure category through to its
+public error code. `workflow.status-card-writer-queued` means an exact trusted
+terminal writer remained queued past the acknowledgment window. Use
+`workflow.status-card-publication-failed` for other status-card failures and
+`workflow.review-presentation-failed` for a failed historical review-summary
+write. Evidence or navigation that cannot be verified uses
+`validation.evidence-unavailable`. A finding-comment mutation retains its
+specific provider error and a sanitized publication-stage explanation. These
+codes do not expose model responses, private findings, or credentials.
+
+Older Review runs can still report `provider.unavailable` after the analysis
+partition completed because their application mapped presentation failures to
+that generic code. Inspect the linked `Publish Bugbot status card` workflow
+before assuming a model failure. A writer run that says “No current Bugbot
+status card publication was authorized” may have started after its producer
+gave up waiting. Preserve both failed runs, confirm the writer installed on
+trusted default, and run `/copilot recheck` on the same PR head after the
+publisher is repaired. A failed publication does not certify a clean review
+or approve the PR.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The bounded lookup applies to this short publication acknowledgment;

@@ -2767,8 +2767,9 @@ The infrastructure acknowledgment adapter derives `operation` as SHA-256 of the
 exact encoded version-1 handoff, including producer run/attempt, kind, comparison,
 policy and any verified body. The source-only workflow accepts this internal
 string input and includes it in its native run title. Progress wakes prefix
-the digest with their native observation sequence, so later progress still
-dispatches while a duplicate observation shares its acknowledgment. The worker recomputes the
+the digest with their native observation sequence. The later #1057 correction
+limits this to the first progress dispatch per producer attempt; subsequent
+observations remain visible in the native Check. The worker recomputes the
 digest from its actual handoff before any provider read; a missing or forged
 correlation is skipped and the Action publishing step fails. It grants no publication
 authority and is not an independent attestation of executable producer code.
@@ -3077,3 +3078,106 @@ This is a bounded update to the immutable retained owner, `specs/bugbot-review-s
 Decision: when an ordinary current-head finding has exact same-number locations on both diff sides, choose RIGHT as the current-head anchor. Keep LEFT for an exact deleted-only location. Missing/inexact locations and stale source/head identity remain inconclusive, and historical resolutions retain their distinct base-comparison semantics. The frozen candidate remains immutable through investigation.
 
 This SDK repository declares and executes its own maintenance commands: `pnpm run generate:specifications` after catalog edits and `pnpm run validate:specifications` after specification edits. Focused Jest controls and related shadow, type, lint, and coverage checks supply implementation evidence. Record their outcomes for the final source revision; command declarations alone do not prove acceptance. Issue context: https://github.com/vypdev/copilot/issues/1018.
+
+## Status-writer queue correction (#1057)
+
+On [PR #1055](https://github.com/vypdev/copilot/pull/1055) and
+[PR #1056](https://github.com/vypdev/copilot/pull/1056), the analysis and
+finding reconciliation completed, but multiple accepted progress jobs waited
+in the shared status-writer queue ahead of the terminal job. The terminal
+producer reached its existing seven-minute acknowledgment bound and reported
+`provider.unavailable`. After the stale writer queue was cleared, one bounded
+rerun of each unchanged source revision completed. This is a publication queue
+defect, not evidence that the model failed; retain the failed and successful
+native runs as separate observations.
+
+The first #1057 implementation limited outstanding progress writers to one,
+but [PR #1058](https://github.com/vypdev/copilot/pull/1058) still had a second
+progress writer queued ahead of its terminal writer after the first completed.
+That source review reached the same acknowledgment bound. Preserve this failed
+native attempt and the earlier local pass; it rules out “one outstanding” as
+a sufficient fix under the observed runner load.
+
+A second #1058 attempt dispatched only one progress writer, which completed
+before the terminal dispatch. Nevertheless, the terminal writer remained queued
+on the occupied Linux `codex` pool until after the producer's seven-minute
+window had elapsed. When it finally started, it correctly rejected the stale
+producer with “No current Bugbot status card publication was authorized.” This
+failed attempt shows that coalescing cannot guarantee runner capacity. Preserve
+the failed producer and writer runs; neither is a successful review receipt.
+
+The infrastructure dispatcher MUST dispatch at most one progress writer for
+the entire producer attempt, even after that writer completes. It loads the
+latest native observation when it runs; later progress remains available in
+the native Check and Job Summary rather than queuing another card edit. A lost
+dispatch response also cannot cause a second progress POST. Terminal publication remains
+independent and MUST still obtain its exact successful writer job and publish
+step within the existing finite acknowledgment window. This change adds no
+runner privilege, provider investigation limit, public configuration variable,
+or new approval authority.
+
+```mermaid
+flowchart LR
+  O[New progress observation] --> Q{Progress already dispatched this attempt?}
+  Q -->|yes| S[Keep native Check current]
+  Q -->|no| W[Dispatch one progress writer]
+  T[Terminal result] --> A[Dispatch terminal writer and await exact acknowledgment]
+```
+
+In words, all later progress observations coalesce into the native Check;
+the terminal result always follows its separate authenticated handoff. A
+maintainer sees the latest native Check while the card is pending. On a
+successful terminal write, the card shows the verified result and the Review
+check may pass. If the bounded acknowledgment still fails, the previous
+verified card remains and the Review check fails; it must not become an
+approval input. Operators inspect the linked status-writer run and retry the
+same head after the queue or writer fault is resolved. No migration of
+historical cards or private review evidence is needed.
+
+If the exact admitted terminal run remains `queued`, `waiting`, `pending`, or
+`requested` when the bound expires, the application MUST report a distinct
+queued-writer diagnostic. A missing, foreign, ambiguous, failed, or running
+writer retains the generic publication failure; neither state may complete the
+Review Check. The adapter owns the GitHub status mapping, while the application
+owns the semantic failure and the English/Spanish message. No provider DTO or
+credential crosses that port. The queued view reads, for example:
+
+> **Review incomplete:** The trusted Bugbot status card writer is still queued.
+> Inspect the writer run and retry this PR head after runner capacity returns.
+
+The diagnostic changes the operator's next action, not the publication or
+approval decision. A later successful writer cannot retroactively turn the
+failed source attempt into a valid Review receipt.
+
+The native Review Check MUST preserve a semantic error code from the
+presentation layer. A queued terminal writer uses
+`workflow.status-card-writer-queued`; another failed status-card publication
+uses `workflow.status-card-publication-failed`; and a failed historical
+review-summary update uses `workflow.review-presentation-failed`. Missing
+verified presentation evidence uses `validation.evidence-unavailable`, while
+a finding mutation retains its own sanitized provider code. No completed
+analysis is described as a failed model invocation merely because a later
+presentation write failed. The existing Check remains failed and the last
+verified card remains authoritative in every case. The published error
+contains the operation and next action without private finding content or
+provider response text.
+
+Test budget: **six new deterministic controls**: four dispatcher controls covering queued
+progress with independent terminal success, no later POST even after writer
+completion or unavailable lookup, lost dispatch response, and concurrent
+progress wakes; one adapter control for an exact terminal run still queued at
+the bound; and one application control for the localized fail-closed diagnostic. Add
+**four semantic contract assertions** for queued writer, other card failure,
+review-summary failure, and sanitized end-to-end finding failure. Retain the
+existing 27 dispatch controls and publication integration checks. Acceptance
+requires one progress POST per attempt regardless of writer state, no
+duplicate POST after an uncertain acceptance, and exact
+terminal job/step acknowledgment. Run focused Jest, type/lint/build and the
+repository verification hook at the delivered SHA; validate this SDD and its
+catalog view. Update `docs/bugbot/failure-scenarios.mdx` with queue diagnosis
+and recovery, then observe at least one native PR review before calling the
+operational defect resolved. The fixed code cannot guarantee a terminal writer
+starts when unrelated runner capacity remains unavailable beyond seven minutes;
+that state still fails closed. The separate runner-capacity fault remains open
+for operational recovery and an explicitly reviewed placement decision; no
+writer trust boundary or runner privilege changes in this correction.
