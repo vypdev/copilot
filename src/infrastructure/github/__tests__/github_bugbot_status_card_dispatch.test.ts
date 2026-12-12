@@ -273,22 +273,17 @@ it('refuses recovery when the origin attempt is replaced', async () => {
     expect(mockRead.rest.actions.listWorkflowRuns).not.toHaveBeenCalled();
 });
 
-it('dispatches distinct progress sequences while acknowledging a replay without another wake', async () => {
+it('emits only the first progress sequence even after its writer completed', async () => {
     const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
     const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
         observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
     await dispatcher!.wake(observation);
+    await dispatcher!.wake({ ...observation, sequence: 3 });
+    await dispatcher!.wake({ ...observation, sequence: 3 });
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
     const first = mockWrite.request.mock.calls[0][1].inputs;
-    const completedProgress = { ...acceptedRun(), display_title: 'Bugbot status · PR 11 · ' + first.operation,
-        status: 'completed', conclusion: 'success' };
-    mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: completedProgress });
-    await dispatcher!.wake({ ...observation, sequence: 3 });
-    await dispatcher!.wake({ ...observation, sequence: 3 });
-    expect(mockWrite.request).toHaveBeenCalledTimes(2);
-    const second = mockWrite.request.mock.calls[1][1].inputs;
-    expect(first.work).toBe(second.work);
-    expect(first.operation).not.toBe(second.operation);
     expect(first.operation).toBe('2:' + createHash('sha256').update(first.work).digest('hex'));
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
 });
 
 it('coalesces progress while its previous writer is queued and still publishes the terminal result', async () => {
@@ -302,14 +297,14 @@ it('coalesces progress while its previous writer is queued and still publishes t
     await dispatcher!.wake({ ...observation, sequence: 3 });
     await dispatcher!.wake({ ...observation, sequence: 4 });
     expect(mockWrite.request).toHaveBeenCalledTimes(1);
-    expect(mockRead.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(2);
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
     mockRead.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...acceptedRun(),
         status: 'completed', conclusion: 'success', head_sha: applied.head_sha } });
     await expect(dispatcher!.terminal.publish(request)).resolves.toBe('published');
     expect(mockWrite.request).toHaveBeenCalledTimes(2);
 });
 
-it('does not add progress jobs when the pending writer cannot be identified', async () => {
+it('does not require another writer lookup after the first progress dispatch', async () => {
     const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, environment);
     const observation = { stage: 'analyzing' as const, pullNumber: 11, baseSha, baseRefSha, headSha,
         observedAt: '2026-11-19T17:00:00Z', elapsedMs: 1, sequence: 2 };
@@ -317,6 +312,7 @@ it('does not add progress jobs when the pending writer cannot be identified', as
     mockRead.rest.actions.getWorkflowRun.mockRejectedValue({ status: 503 });
     await dispatcher!.wake({ ...observation, sequence: 3 });
     expect(mockWrite.request).toHaveBeenCalledTimes(1);
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
 });
 
 it('does not dispatch another progress sequence after a lost dispatch response', async () => {

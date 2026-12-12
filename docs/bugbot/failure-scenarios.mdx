@@ -294,9 +294,10 @@ bounds; the last verified card remains intact.
 
 If the native Review run finishes analysis but waits in “Reconciling and
 publishing,” inspect the `Copilot - Bugbot Status Card` runs for that PR. The
-dispatcher keeps one outstanding progress writer per review attempt; a queued
-writer reads the latest progress when it starts. A later progress observation
-does not add another job ahead of the terminal result. Runner or GitHub queue
+dispatcher sends at most one progress writer per review attempt; a queued
+writer reads the latest progress when it starts. Later observations remain
+visible in the native Check and do not add jobs ahead of the terminal result.
+Runner or GitHub queue
 delays can still outlast the seven-minute terminal acknowledgment window. In
 that case, preserve the failed Review run and last verified card, clear the
 operational queue fault, and rerun the same head once. A queued or merely

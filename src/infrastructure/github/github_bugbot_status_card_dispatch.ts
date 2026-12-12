@@ -38,32 +38,8 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
         if (installation !== 'installed' || !inputs) throw unresolved();
         return acknowledge(inputs, sequence, publicationUntil);
     };
-    let progressRun: Awaited<ReturnType<typeof dispatch>> | undefined;
-    let progressIdentityUnknown = false;
+    let progressWakeIssued = false;
     let progressWake: Promise<void> | undefined;
-    const wakeProgress = async (observation: BugbotReviewProgressObservation) => {
-        if (progressIdentityUnknown) return;
-        if (progressRun) {
-            // The writer reads the latest projection when it runs. Further queued
-            // progress jobs only delay the terminal publication for this PR.
-            const observed = await read.rest.actions.getWorkflowRun({ ...scope, run_id: progressRun.id }).catch(() => undefined);
-            const data = observed?.data;
-            if (!data || data.id !== progressRun.id || data.run_attempt !== 1 || data.repository?.id !== repositoryId
-                || data.path !== bugbotStatusCardPath || data.event !== 'workflow_dispatch' || data.head_branch !== ref
-                || data.status !== 'completed' || data.display_title !== progressRun.title) return;
-            progressRun = undefined;
-        }
-        try {
-            progressRun = await dispatch({ kind: 'progress', runId, attempt, source: { repositoryId, pullNumber: observation.pullNumber,
-                base: observation.baseSha!, baseRef: observation.baseRefSha ?? observation.baseSha!, head: observation.headSha, policy: binding.policy } },
-            observation.sequence);
-        } catch (error) {
-            // A lost dispatch response may still have queued a writer. Keep this
-            // attempt from sending another progress job with a new sequence.
-            progressIdentityUnknown = true;
-            throw error;
-        }
-    };
     const terminal: BugbotStatusCardTerminalPort = {
         async publish(input) {
             const source = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository,
@@ -118,7 +94,15 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
         async wake(observation: BugbotReviewProgressObservation) {
             if (installation !== 'installed' || !observation.baseSha) return;
             if (progressWake) return progressWake;
-            const wake = wakeProgress(observation);
+            if (progressWakeIssued) return;
+            // The writer reads the latest native observation when it runs.
+            // One progress job per attempt leaves the terminal job no progress
+            // backlog even when self-hosted runner capacity is scarce.
+            progressWakeIssued = true;
+            const wake = dispatch({ kind: 'progress', runId, attempt, source: { repositoryId,
+                pullNumber: observation.pullNumber, base: observation.baseSha,
+                baseRef: observation.baseRefSha ?? observation.baseSha,
+                head: observation.headSha, policy: binding.policy } }, observation.sequence).then(() => undefined);
             progressWake = wake;
             try { await wake; }
             finally { if (progressWake === wake) progressWake = undefined; }

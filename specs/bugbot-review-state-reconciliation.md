@@ -2767,8 +2767,9 @@ The infrastructure acknowledgment adapter derives `operation` as SHA-256 of the
 exact encoded version-1 handoff, including producer run/attempt, kind, comparison,
 policy and any verified body. The source-only workflow accepts this internal
 string input and includes it in its native run title. Progress wakes prefix
-the digest with their native observation sequence, so later progress still
-dispatches while a duplicate observation shares its acknowledgment. The worker recomputes the
+the digest with their native observation sequence. The later #1057 correction
+limits this to the first progress dispatch per producer attempt; subsequent
+observations remain visible in the native Check. The worker recomputes the
 digest from its actual handoff before any provider read; a missing or forged
 correlation is skipped and the Action publishing step fails. It grants no publication
 authority and is not an independent attestation of executable producer code.
@@ -3090,13 +3091,18 @@ rerun of each unchanged source revision completed. This is a publication queue
 defect, not evidence that the model failed; retain the failed and successful
 native runs as separate observations.
 
-The infrastructure dispatcher MUST keep at most one outstanding progress
-writer per producer attempt. Each writer loads the latest native observation
-when it runs, so a newer progress sequence while that writer is queued or
-running needs no second job. Once an exact identified progress run completes,
-the next observation may dispatch a new sequence. If its identity or state
-cannot be read, or its dispatch may have been accepted without a recoverable
-ID, further progress wakes stop for that attempt. Terminal publication remains
+The first #1057 implementation limited outstanding progress writers to one,
+but [PR #1058](https://github.com/vypdev/copilot/pull/1058) still had a second
+progress writer queued ahead of its terminal writer after the first completed.
+That source review reached the same acknowledgment bound. Preserve this failed
+native attempt and the earlier local pass; it rules out “one outstanding” as
+a sufficient fix under the observed runner load.
+
+The infrastructure dispatcher MUST dispatch at most one progress writer for
+the entire producer attempt, even after that writer completes. It loads the
+latest native observation when it runs; later progress remains available in
+the native Check and Job Summary rather than queuing another card edit. A lost
+dispatch response also cannot cause a second progress POST. Terminal publication remains
 independent and MUST still obtain its exact successful writer job and publish
 step within the existing finite acknowledgment window. This change adds no
 runner privilege, provider investigation limit, public configuration variable,
@@ -3104,13 +3110,13 @@ or new approval authority.
 
 ```mermaid
 flowchart LR
-  O[New progress observation] --> Q{Previous progress writer complete and identified?}
-  Q -->|no or unknown| S[Keep native Check and existing card]
-  Q -->|yes or none| W[Dispatch one progress writer]
+  O[New progress observation] --> Q{Progress already dispatched this attempt?}
+  Q -->|yes| S[Keep native Check current]
+  Q -->|no| W[Dispatch one progress writer]
   T[Terminal result] --> A[Dispatch terminal writer and await exact acknowledgment]
 ```
 
-In words, progress observations may coalesce while one writer is outstanding;
+In words, all later progress observations coalesce into the native Check;
 the terminal result always follows its separate authenticated handoff. A
 maintainer sees the latest native Check while the card is pending. On a
 successful terminal write, the card shows the verified result and the Review
@@ -3121,11 +3127,12 @@ same head after the queue or writer fault is resolved. No migration of
 historical cards or private review evidence is needed.
 
 Test budget: **four new deterministic dispatcher controls** covering queued
-progress coalescing with independent terminal success, unavailable progress
-identity, lost dispatch response, and concurrent progress wakes. Retain the
+progress with independent terminal success, no later POST even after writer
+completion or unavailable lookup, lost dispatch response, and concurrent
+progress wakes. Retain the
 existing 27 dispatch controls and publication integration checks. Acceptance
-requires one progress POST while its writer is queued, a later POST only after
-exact completion, no duplicate POST after an uncertain acceptance, and exact
+requires one progress POST per attempt regardless of writer state, no
+duplicate POST after an uncertain acceptance, and exact
 terminal job/step acknowledgment. Run focused Jest, type/lint/build and the
 repository verification hook at the delivered SHA; validate this SDD and its
 catalog view. Update `docs/bugbot/failure-scenarios.mdx` with queue diagnosis
