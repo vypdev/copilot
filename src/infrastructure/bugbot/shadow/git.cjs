@@ -10,9 +10,12 @@ const safePath = value => typeof value === 'string' && value.length <= 300 && !/
     && value.split('/').every(part => part && !['.', '..', '.git'].includes(part.toLowerCase()));
 
 function git(repo, args, exits = [0]) {
+    // Bare scratch initialization only touches an owned temporary directory.
+    // Give runner contention more room without relaxing source-read deadlines.
+    const timeout = args[0] === 'init' && args[1] === '--bare' ? 20_000 : 4_000;
     const result = spawnSync('git', ['--no-pager', '--no-optional-locks', '--no-replace-objects', '--literal-pathspecs',
         '-c', 'protocol.allow=never', '-C', repo, ...args], {
-        timeout: 4_000, maxBuffer: 4 * 1024 * 1024,
+        timeout, maxBuffer: 4 * 1024 * 1024,
         env: {
             PATH: process.env.PATH ?? process.env.Path, LC_ALL: 'C',
             ...(process.platform === 'win32' && { SystemRoot: process.env.SystemRoot, PATHEXT: process.env.PATHEXT }),
