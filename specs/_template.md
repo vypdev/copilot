@@ -351,7 +351,7 @@ behavior change.
       and automatically enforced.
 - [ ] The numeric test budget is proportional to the risk inventory and complete;
       its distribution, substantive risk coverage, and coverage requirements pass.
-- [ ] UI examples cover pending, action, error or partial, and completed states;
+- [ ] UI examples cover pending, action, error, partial success, and completed states;
       status and required action are quickly understandable without technical logs.
 - [ ] Accessibility, localization, responsive behavior, sanitization, and noise
       budgets pass.
