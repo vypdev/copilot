@@ -1421,9 +1421,9 @@ The current-issue adapter must reject a stored release operation when its
 release branch binding is absent, even before the `branched` label appears.
 A `completed` phase alone does not make an open release historical: use the
 shared durable completion policy, which also requires verified publication,
-its receipt, and completed reconciliation targets. Three additional adapter
-controls cover missing branch with an operation, unverified publication, and
-pending reconciliation under a completed phase. The original historical
+its receipt, and at least one completed reconciliation target. Four additional
+adapter controls cover missing branch with an operation, unverified publication,
+pending reconciliation, and an empty target list under a completed phase. The original historical
 selection and failure observations remain unchanged.
 
 ### 18.0.1 Recorded reconciliation recovery regression (#520)
@@ -1996,8 +1996,10 @@ not-planned issue handling and configured keep-open behavior. Do not infer a
 new native reopen authority from a historical premature close; retain that fact
 and explain deferred completion rather than claiming repair.
 
-Final completion requires verified publication and its immutable receipt, all
-configured reconciliation and successful cleanup. Persist completed functional
+Final completion requires verified publication and its immutable receipt, at
+least one reconciliation target with every target completed, and successful
+cleanup. The manual strategy stays published with its issue open; an empty target
+list cannot certify automatic completion. Persist completed functional
 state before the final issue close so its native callback observes the correct
 boundary. Supported replay must finish any remaining issue projection without
 republishing, changing operation identity or repeating completed cleanup. A

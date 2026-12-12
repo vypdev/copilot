@@ -17,5 +17,7 @@ export function deploymentOperationFixture(overrides: Partial<DeploymentOperatio
 export function completedDeploymentFixture(overrides: Partial<DeploymentOperationSnapshot> = {}): DeploymentOperationSnapshot {
     return deploymentOperationFixture({ phase: 'completed', productionSha: 'c'.repeat(40), publicationVerified: true,
         publicationReceipt: { tag: 'v3.4.0', productionSha: 'c'.repeat(40), operationId: 'operation-12345678',
-            releaseUrl: 'https://github.com/owner/repo/releases/tag/v3.4.0' }, ...overrides });
+            releaseUrl: 'https://github.com/owner/repo/releases/tag/v3.4.0' },
+        reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master',
+            sourceSha: 'c'.repeat(40), status: 'completed' }], ...overrides });
 }

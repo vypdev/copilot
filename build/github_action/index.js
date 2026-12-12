@@ -119431,6 +119431,7 @@ class ReconciliationHandler {
     }
     async complete(context, operation, completionContext = "") {
         if (!operation.publicationVerified || !operation.publicationReceipt
+            || operation.reconciliationTargets.length === 0
             || !operation.reconciliationTargets.every(target => target.status === 'completed')) {
             throw new application_error_1.ApplicationError('workflow.stale', 'Deployment completion requires verified publication and all configured reconciliation.');
         }
@@ -153974,6 +153975,7 @@ function projectDeploymentIssueCompletion(value) {
     if (!(0, deployment_operation_1.isDeploymentOperationSnapshot)(value))
         throw new Error('Durable deployment completion state is invalid or unsupported.');
     return value.phase === 'completed' && value.publicationVerified && value.publicationReceipt !== undefined
+        && value.reconciliationTargets.length > 0
         && value.reconciliationTargets.every(target => target.status === 'completed')
         ? 'complete' : 'pending';
 }

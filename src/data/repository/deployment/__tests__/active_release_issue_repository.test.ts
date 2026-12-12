@@ -25,6 +25,7 @@ function completedOperation() {
     ...initial, revision: 1, phase: 'completed', publicationVerified: true, productionSha,
     publicationReceipt: { tag: 'v3.5.0', productionSha, operationId: initial.operationId,
       releaseUrl: 'https://github.com/owner/repo/releases/tag/v3.5.0' },
+    reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master', sourceSha: productionSha, status: 'completed' }],
   };
 }
 
@@ -55,6 +56,7 @@ describe('active release issue repository', () => {
     ['pending reconciliation', { ...completedOperation(), reconciliationTargets: [{
       targetBranch: 'develop', sourceBranch: 'master', sourceSha: productionSha, status: 'pending',
     }] }],
+    ['missing reconciliation', { ...completedOperation(), reconciliationTargets: [] }],
   ])('keeps a completed phase with %s active', async (_state, operation) => {
     const value = harness([{ number: 70, labels: ['release', 'branched'] }],
       { 70: description({ deploymentOrchestration: operation }) });

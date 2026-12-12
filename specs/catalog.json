@@ -500,7 +500,7 @@
       "id": "release-orchestration",
       "title": "Configurable production-first release orchestration",
       "status": "implemented",
-      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; select active releases from open issues with valid branch bindings and durable completion evidence; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history",
+      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; select active releases from open issues with valid branch bindings and nonempty durable reconciliation evidence; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-12",
       "specs": [

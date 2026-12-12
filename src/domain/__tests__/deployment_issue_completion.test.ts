@@ -19,3 +19,6 @@ it('defers a completed claim with a reconciliation target still pending', () => 
     expect(project(completed({ reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master',
         sourceSha: 'c'.repeat(40), status: 'pending' }] }))).toBe('pending');
 });
+it('defers a completed claim with no reconciliation targets', () => {
+    expect(project(completed({ reconciliationTargets: [] }))).toBe('pending');
+});

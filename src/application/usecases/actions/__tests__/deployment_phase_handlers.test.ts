@@ -200,8 +200,12 @@ function runtimeHarness() {
 }
 
 describe('verified final native issue completion boundary', () => {
+  const ready = (overrides: Partial<DeploymentOperationSnapshot> = {}) => operation('reconciliation_pending', {
+    reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master',
+      sourceSha: productionSha, status: 'completed' }], ...overrides,
+  });
   it('persists completed functional state before native closure and then verifies metadata', async () => {
-    const { runtime, dependencies } = runtimeHarness(); const state = operation('reconciliation_pending');
+    const { runtime, dependencies } = runtimeHarness(); const state = ready();
     const request = { ...context('published', state), tokenUser: 'bot',
       labels: { ...context('published', state).labels, completionProtectedLabels: ['branched'] } };
     dependencies.issues.reconcileCompletion.mockResolvedValue([new Result({ id: 'metadata', success: true, executed: true,
@@ -218,7 +222,7 @@ describe('verified final native issue completion boundary', () => {
       trustedBotLogin: 'bot', completionLabels: { lifecycle: DEFAULT_COPILOT_LIFECYCLE_LABELS, protectedLabels: ['branched'] } }));
   });
   it.each(['close', 'metadata', 'metadata-without-diagnostic', 'empty', 'unverified'] as const)('retries %s projection without repeating cleanup or publication', async failure => {
-    const { runtime, dependencies } = runtimeHarness(); const state = operation('reconciliation_pending');
+    const { runtime, dependencies } = runtimeHarness(); const state = ready();
     const request = context('published', state); const complete = new ReconciliationHandler(runtime);
     if (failure === 'close') dependencies.issues.closeIssue.mockRejectedValueOnce(new Error('Native close unavailable'));
     if (failure === 'metadata') dependencies.issues.reconcileCompletion.mockResolvedValueOnce([new Result({ id: 'metadata',
@@ -238,20 +242,21 @@ describe('verified final native issue completion boundary', () => {
     expect(request.currentConfiguration.deploymentOrchestration?.publicationReceipt).toEqual(state.publicationReceipt);
   });
   it('retains a configured keep-open launcher after full completion', async () => {
-    const { runtime, dependencies } = runtimeHarness(); const state = operation('reconciliation_pending', { issueCompletion: 'keep-open' });
+    const { runtime, dependencies } = runtimeHarness(); const state = ready({ issueCompletion: 'keep-open' });
     expect((await new ReconciliationHandler(runtime).complete(context('published', state), state)).success).toBe(true);
     expect(dependencies.issues.closeIssue).not.toHaveBeenCalled(); expect(dependencies.issues.reconcileCompletion).not.toHaveBeenCalled();
   });
   it('rejects incomplete publication or reconciliation before cleanup', async () => {
     for (const change of [{ publicationVerified: false }, { publicationReceipt: undefined },
+      { reconciliationTargets: [] },
       { reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master', sourceSha, status: 'pending' as const }] }]) {
-      const { runtime, dependencies } = runtimeHarness(); const state = operation('reconciliation_pending', change);
+      const { runtime, dependencies } = runtimeHarness(); const state = ready(change);
       await expect(new ReconciliationHandler(runtime).complete(context('published', state), state)).rejects.toMatchObject({ code: 'workflow.stale' });
       expect(runtime.cleanup).not.toHaveBeenCalled(); expect(dependencies.issues.closeIssue).not.toHaveBeenCalled();
     }
   });
   it('retains the pending operation when cleanup fails and never closes the issue', async () => {
-    const { runtime, dependencies } = runtimeHarness(); const state = operation('reconciliation_pending');
+    const { runtime, dependencies } = runtimeHarness(); const state = ready();
     (runtime.cleanup as jest.Mock).mockRejectedValue(new Error('Cleanup unavailable'));
     expect((await new ReconciliationHandler(runtime).complete(context('published', state), state)).success).toBe(false);
     expect(runtime.persist).not.toHaveBeenCalled(); expect(dependencies.issues.closeIssue).not.toHaveBeenCalled();

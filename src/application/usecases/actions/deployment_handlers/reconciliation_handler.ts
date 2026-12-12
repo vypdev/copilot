@@ -174,6 +174,7 @@ export class ReconciliationHandler {
     completionContext = "",
   ): Promise<Result> {
     if (!operation.publicationVerified || !operation.publicationReceipt
+      || operation.reconciliationTargets.length === 0
       || !operation.reconciliationTargets.every(target => target.status === 'completed')) {
       throw new ApplicationError('workflow.stale', 'Deployment completion requires verified publication and all configured reconciliation.');
     }
