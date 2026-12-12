@@ -215,9 +215,11 @@ ambiguous, stale, or mismatched facts block admission without creating a clean
 result. A policy change or rollback needs a new signed generation. The PR
 workflow cannot use the Environment to grant itself authority. The installed
 mechanism alone does not qualify a model pair; that requires a separate
-reviewed pilot before changing the mode. The distributable setup workflow is
-not enabled by this source-only change and must be released and installed
-separately before an external project can use the producer.
+reviewed pilot before changing the mode. The distributable setup package now
+includes a disabled-by-default producer template and an observer filter for its
+completed run. This source change is not a published release or an installed
+project workflow; each external project still needs a reviewed release and
+default-branch installation before it can use the producer.
 During an admitted run, the canonical PR status card, native Check, and Job
 Summary show the policy generation, effective A/B identities, and where to
 inspect the result. A missing or incomplete receipt still blocks approval;

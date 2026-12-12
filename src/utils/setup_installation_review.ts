@@ -92,7 +92,7 @@ export function inspectSetupInstallation(root: string, configuration: SetupConfi
   const features = effectiveIssueWorkflowFeatures(configuration);
   for (const file of sourceFiles) {
     const path = `.github/workflows/${file}`; const before = existing.get(file);
-    const enabled = isSetupWorkflowEnabled(file, features) && (file !== 'copilot_pull_request_approval.yml' || configuration.pullRequestApproval.mode !== 'off');
+    const enabled = isSetupWorkflowEnabled(file, features);
     const template = readFileSync(join(setup, 'workflows', file), 'utf8');
     const preserved = source && before !== undefined;
     const after = !enabled ? before : preserved && !isSourceSetupPushWorkflow(file) ? before

@@ -115423,8 +115423,7 @@ const setup_issue_workflow_policy_1 = __nccwpck_require__(81182);
 const setup_verification_action_1 = __nccwpck_require__(33156);
 const repository_agent_guidance_policy_1 = __nccwpck_require__(67402);
 function buildSetupPlan(configuration, mergeQueueReadiness = [], approvalReadiness = []) {
-    const workflowFiles = (0, setup_workflow_catalog_1.enabledSetupWorkflowFiles)((0, setup_issue_workflow_policy_1.effectiveIssueWorkflowFeatures)(configuration))
-        .filter(file => file !== 'copilot_pull_request_approval.yml' || configuration.pullRequestApproval.mode !== 'off');
+    const workflowFiles = (0, setup_workflow_catalog_1.enabledSetupWorkflowFiles)((0, setup_issue_workflow_policy_1.effectiveIssueWorkflowFeatures)(configuration));
     const issueWorkflowProfile = (0, setup_issue_workflow_policy_1.effectiveIssueWorkflowProfile)(configuration);
     const issueTemplateFiles = configuration.features.issueTemplates === false || configuration.features.issues === false
         ? []
@@ -116982,6 +116981,7 @@ function setupRunnerRole(file, job) {
     const agentJobs = {
         'copilot_issue.yml': 'copilot-issues', 'copilot_issue_comment.yml': 'copilot-issues',
         'copilot_pull_request.yml': 'copilot-pull-requests', 'copilot_pull_request_comment.yml': 'copilot-pull-requests',
+        'copilot_bugbot_verification_producer.yml': 'produce-verification',
         'copilot_commit.yml': 'copilot-commits', 'agent-cli-provisioning.yml': 'verify-agent-clis',
     };
     if (file === 'copilot_issue.yml' && job === 'issue-admission')
@@ -159307,7 +159307,8 @@ const WORKFLOW_PLACEHOLDER = '__PR_APPROVAL_WORKFLOW_NAMES__';
 function renderApprovalObserverWorkflow(template, policy) {
     if (!template.includes(WORKFLOW_PLACEHOLDER))
         throw new Error('Approval observer template is missing its workflow filter.');
-    const names = [...new Set(['Copilot - Pull Request', ...policy.testChecks.map(check => check.workflowName)])];
+    const names = [...new Set(['Copilot - Pull Request', ...policy.testChecks.map(check => check.workflowName),
+            'Copilot - Bugbot Verification Producer'])];
     if (names.some(name => !name || name.length > 100 || /[\r\n${}<>]/u.test(name))) {
         throw new Error('Approval producer workflow names must be exact safe single-line names.');
     }
@@ -159371,6 +159372,7 @@ exports.SETUP_CREDENTIAL_HEALTH_WORKFLOW_FILE = 'copilot_credential_health.yml';
 const SETUP_WORKFLOWS = [
     { file: 'copilot_issue.yml', feature: 'issues' },
     { file: 'copilot_pull_request.yml', feature: 'pullRequests' },
+    { file: 'copilot_bugbot_verification_producer.yml', feature: 'pullRequests' },
     { file: 'copilot_pull_request_review_state.yml', feature: 'pullRequests' },
     { file: 'copilot_pull_request_approval.yml', feature: 'pullRequests' },
     { file: 'copilot_pull_request_merge_queue.yml', feature: 'pullRequests' },
@@ -171544,11 +171546,12 @@ function copySetupFiles(cwd, setupDirOverride, features, options = {}) {
         backupDirectory,
         renderContent: (template, existing, file) => (0, setup_workflow_upgrade_1.renderSetupWorkflowUpgrade)(template, existing, options.setupConfiguration && file ? { file, runners: options.setupConfiguration.runners, source: sourceInstallation } : undefined),
     });
-    const approvalWorkflow = sourceInstallation && fs.existsSync(path.join(cwd, '.github/workflows/copilot_pull_request_approval.yml'))
-        ? { copied: 0, skipped: 1 }
-        : options.setupConfiguration?.pullRequestApproval.mode !== 'off' && options.setupConfiguration
-            ? copyApprovalObserverWorkflow(cwd, setupDir, options.setupConfiguration, options.updateExistingWorkflows === true, approvedWorkflowFiles, backupDirectory)
-            : { copied: 0, skipped: 0 };
+    let approvalWorkflow = { copied: 0, skipped: 0 };
+    if (options.setupConfiguration && (0, setup_workflow_catalog_1.isSetupWorkflowEnabled)('copilot_pull_request_approval.yml', effectiveFeatures)) {
+        approvalWorkflow = sourceInstallation && fs.existsSync(path.join(cwd, '.github/workflows/copilot_pull_request_approval.yml'))
+            ? { copied: 0, skipped: 1 }
+            : copyApprovalObserverWorkflow(cwd, setupDir, options.setupConfiguration, options.updateExistingWorkflows === true, approvedWorkflowFiles, backupDirectory);
+    }
     const issueTemplates = options.setupConfiguration
         ? copySelectedIssueForms(cwd, setupDir, options.setupConfiguration)
         : (0, setup_file_copy_1.copySetupDirectory)(path.join(setupDir, 'ISSUE_TEMPLATE'), path.join(cwd, '.github', 'ISSUE_TEMPLATE'), (fileName) => features?.issueTemplates !== false
@@ -171714,7 +171717,7 @@ function compareSetupWorkflows(cwd, features, setupDirOverride, configuration) {
         .some(asset => asset.path.startsWith('.github/workflows/') && asset.status === 'source-only');
     return fs.readdirSync(sourceDirectory)
         .filter(file => (file.endsWith('.yml') || file.endsWith('.yaml')) && (0, setup_workflow_catalog_1.isSetupWorkflowEnabled)(file, features)
-        && (file !== 'copilot_pull_request_approval.yml' || (configuration && configuration.pullRequestApproval.mode !== 'off')))
+        && (file !== 'copilot_pull_request_approval.yml' || configuration !== undefined))
         .filter(file => fs.statSync(path.join(sourceDirectory, file)).isFile())
         .map(file => {
         const source = path.join(sourceDirectory, file);
@@ -171885,7 +171888,7 @@ function inspectSetupInstallation(root, configuration, setup = (0, node_path_1.j
     for (const file of sourceFiles) {
         const path = `.github/workflows/${file}`;
         const before = existing.get(file);
-        const enabled = (0, setup_workflow_catalog_1.isSetupWorkflowEnabled)(file, features) && (file !== 'copilot_pull_request_approval.yml' || configuration.pullRequestApproval.mode !== 'off');
+        const enabled = (0, setup_workflow_catalog_1.isSetupWorkflowEnabled)(file, features);
         const template = (0, node_fs_1.readFileSync)((0, node_path_1.join)(setup, 'workflows', file), 'utf8');
         const preserved = source && before !== undefined;
         const after = !enabled ? before : preserved && !(0, setup_workflow_upgrade_1.isSourceSetupPushWorkflow)(file) ? before

@@ -171,6 +171,10 @@ describe('isolated setup rendering and private durable receipts', () => {
       expect.objectContaining({ path: 'AGENTS.md', content: expect.stringContaining('# Human instructions') }),
     ]));
     expect(result.every(file => !file.path.startsWith('/') && !file.path.includes('..'))).toBe(true);
+    expect(result.map(file => file.path)).toEqual(expect.arrayContaining([
+      '.github/workflows/copilot_bugbot_verification_producer.yml',
+      '.github/workflows/copilot_pull_request_approval.yml',
+    ]));
   });
   it('preserves the exact reviewed source Action approval observer when configuring this source repository', async () => {
     const renderer = new SetupBatchWorkspaceAdapter(); const configuration = createDefaultSetupConfiguration();

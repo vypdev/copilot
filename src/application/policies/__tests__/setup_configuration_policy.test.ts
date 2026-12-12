@@ -22,6 +22,20 @@ import { buildAgentConfiguration } from '../agent_configuration_input_policy';
 import { readBugbotVerificationMode, resolveBugbotShadowConfiguration } from '../bugbot_shadow_configuration_policy';
 
 describe('setup configuration policy', () => {
+    it('plans the producer and observer together with default approval off', () => {
+        const configuration = createDefaultSetupConfiguration();
+        expect(configuration.pullRequestApproval.mode).toBe('off');
+        expect(buildSetupPlan(configuration).workflowFiles).toEqual(expect.arrayContaining([
+            'copilot_bugbot_verification_producer.yml',
+            'copilot_pull_request_approval.yml',
+        ]));
+
+        configuration.features = { ...configuration.features, pullRequests: false };
+        const withoutPr = buildSetupPlan(configuration).workflowFiles;
+        expect(withoutPr).not.toContain('copilot_bugbot_verification_producer.yml');
+        expect(withoutPr).not.toContain('copilot_pull_request_approval.yml');
+    });
+
     it('emits safe debug and dual-verification defaults with a concrete B tuple', () => {
         const configuration = createDefaultSetupConfiguration();
         const variables = Object.fromEntries(buildSetupRepositoryVariables(configuration).map(({ name, value }) => [name, value]));
@@ -106,9 +120,9 @@ describe('setup configuration policy', () => {
         const configuration = createDefaultSetupConfiguration();
         const plan = buildSetupPlan(configuration);
 
-        expect(plan.workflowFiles).toHaveLength(13);
+        expect(plan.workflowFiles).toHaveLength(15);
         expect(plan.issueTemplateFiles).toHaveLength(8);
-        expect(plan.selectedFiles).toHaveLength(28);
+        expect(plan.selectedFiles).toHaveLength(30);
         expect(plan.selectedFiles).toContain('AGENTS.md (managed pointer only)');
         expect(plan.variables).toEqual(expect.arrayContaining([
             { name: 'AGENT_PROVIDER', value: 'codex' },
@@ -175,13 +189,14 @@ describe('setup configuration policy', () => {
         expect(plan.workflowFiles).toEqual(expect.arrayContaining([
             'copilot_issue.yml',
             'copilot_pull_request.yml',
+            'copilot_bugbot_verification_producer.yml',
             'copilot_pull_request_review_state.yml',
             'copilot_pull_request_merge_queue.yml',
             'copilot_commit.yml',
             'copilot_branch_sync.yml',
         ]));
         expect(plan.workflowFiles).not.toContain('release_workflow.yml');
-        expect(plan.selectedFiles).toHaveLength(15);
+        expect(plan.selectedFiles).toHaveLength(17);
     });
 
     it('keeps inactivity closure opt-in and wires its threshold when enabled', () => {

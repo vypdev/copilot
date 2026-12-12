@@ -127,7 +127,10 @@ describe('installation parity and reviewed migration', () => {
     const config = configuration(); config.pullRequestApproval = { ...config.pullRequestApproval, mode: 'recommend' };
     const review = inspectSetupInstallation(root, config);
     expect(review.blockers).toEqual([]);
-    expect(review.assets.filter(asset => asset.path.startsWith('.github/workflows/'))).toHaveLength(15);
+    expect(review.assets.filter(asset => asset.path.startsWith('.github/workflows/'))).toHaveLength(16);
+    expect(review.assets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: '.github/workflows/copilot_bugbot_verification_producer.yml', enabled: true }),
+    ]));
     expect(review.jobs.find(job => job.role === 'agent')?.runsOn).toEqual({ group: 'vypdev', labels: config.runners.labels });
     expect(review.jobs.find(job => job.role === 'observer')?.runsOn).toBe('ubuntu-latest');
     expect(review.jobs.find(job => job.role === 'publication')?.runsOn).toBe('ubuntu-latest');

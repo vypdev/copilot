@@ -98,8 +98,9 @@ function expectMutationRejected(
 const validWorkflow = yaml.load(readFileSync(queueFile, 'utf8')) as MutationWorkflow;
 
 describe('workflow contract validator', () => {
-  it('pins the trusted Bugbot producer to the protected default-branch workflow and signed inputs', () => {
-    const file = path.join(process.cwd(), '.github/workflows/copilot_bugbot_verification_producer.yml');
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'pins the trusted Bugbot producer to the protected default-branch workflow and signed inputs in %s', directory => {
+    const file = path.join(process.cwd(), directory, 'copilot_bugbot_verification_producer.yml');
     const original = yaml.load(readFileSync(file, 'utf8')) as Record<string, any>;
     expect(() => assertTrustedBugbotProducerWorkflow(file, original)).not.toThrow();
     const mutate = (change: (workflow: Record<string, any>) => void) => {
@@ -116,6 +117,12 @@ describe('workflow contract validator', () => {
     mutate(workflow => { workflow.jobs['produce-verification'].steps[1].with['bugbot-dry-run'] = 'false'; });
     mutate(workflow => { workflow.jobs['produce-verification'].concurrency.group = 'copilot-bugbot-producer-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}'; });
     mutate(workflow => { workflow.jobs['produce-verification'].concurrency['cancel-in-progress'] = false; });
+    mutate(workflow => { workflow.jobs['produce-verification'].steps[1].uses = directory === 'setup/workflows' ? './' : 'vypdev/copilot@v3'; });
+  });
+  it('rejects a distributed producer that wakes from an untrusted workflow', () => {
+    expectMutationRejected('setup/workflows', 'copilot_bugbot_verification_producer.yml', workflow => {
+      workflow.on.workflow_run.workflows = ['Untrusted PR'];
+    }, 'must wake only after the completed pull-request workflow');
   });
   it.each(['.github/workflows', 'setup/workflows'])(
     'rejects an enforced Bugbot observer without its restricted Environment in %s', directory => {
