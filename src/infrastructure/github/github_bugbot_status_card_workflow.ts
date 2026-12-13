@@ -35,6 +35,11 @@ const skipMessages: Record<BugbotStatusCardSkipReason, string> = {
 const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2_000;
 
+function compareNativeRunOrder(left: NativeGithubRun, right: NativeGithubRun): number {
+    return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
+        || left.id - right.id;
+}
+
 export async function runGithubBugbotStatusCardWorkflow(binding: {
     owner: string; repository: string; event: string; ref: string; workflowRef: string;
     actor: string; token: string; evidenceToken: string; server: string;
@@ -103,10 +108,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         if (!runs) return { reason: 'The native review run inventory is incomplete.', retryable: true };
         const [active] = runs.filter(record => record.pull_requests?.some(pull => pull.number === source.pullNumber
             && pull.head.sha === source.head && pull.base.sha === source.base))
-            .sort((left, right) => (Date.parse(right.created_at ?? '') || 0) - (Date.parse(left.created_at ?? '') || 0) || right.id - left.id);
+            .sort((left, right) => compareNativeRunOrder(right, left));
         if (origin.path === nativeBugbotAnalysisPath && active?.id !== runId) {
-            return { reason: active ? 'A newer native review run superseded this status card handoff.'
-                : 'The exact native review run is not yet visible in the complete run inventory.', retryable: !active };
+            const superseded = active !== undefined && compareNativeRunOrder(active, origin) > 0;
+            return { reason: superseded ? 'A newer native review run superseded this status card handoff.'
+                : 'The exact native review run is not yet visible in the complete run inventory.', retryable: !superseded };
         }
         if (kind === 'analysis-result' && origin.path !== nativeBugbotAnalysisPath) {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };

@@ -166553,6 +166553,10 @@ const skipMessages = {
 };
 const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2000;
+function compareNativeRunOrder(left, right) {
+    return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
+        || left.id - right.id;
+}
 async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
     const request = (0, github_bugbot_status_card_handoff_1.decodeGithubBugbotStatusCardHandoff)(binding.inputs);
     const correlation = typeof binding.inputs.operation === 'string'
@@ -166615,10 +166619,11 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             return { reason: 'The native review run inventory is incomplete.', retryable: true };
         const [active] = runs.filter(record => record.pull_requests?.some(pull => pull.number === source.pullNumber
             && pull.head.sha === source.head && pull.base.sha === source.base))
-            .sort((left, right) => (Date.parse(right.created_at ?? '') || 0) - (Date.parse(left.created_at ?? '') || 0) || right.id - left.id);
+            .sort((left, right) => compareNativeRunOrder(right, left));
         if (origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath && active?.id !== runId) {
-            return { reason: active ? 'A newer native review run superseded this status card handoff.'
-                    : 'The exact native review run is not yet visible in the complete run inventory.', retryable: !active };
+            const superseded = active !== undefined && compareNativeRunOrder(active, origin) > 0;
+            return { reason: superseded ? 'A newer native review run superseded this status card handoff.'
+                    : 'The exact native review run is not yet visible in the complete run inventory.', retryable: !superseded };
         }
         if (kind === 'analysis-result' && origin.path !== github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath) {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };

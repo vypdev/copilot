@@ -101,6 +101,29 @@ it('retries a terminal run temporarily absent from the complete native inventory
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
 });
 
+it('waits for the exact run when only an older matching run is visible', async () => {
+    const previous = { ...run, id: 22, created_at: '2026-11-18T04:18:00Z' };
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValueOnce({ data: {
+        total_count: 1, workflow_runs: [previous],
+    } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(4);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('explains a persistent gap behind an older visible run without publishing', async () => {
+    const previous = { ...run, id: 22, created_at: '2026-11-18T04:18:00Z' };
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: {
+        total_count: 1, workflow_runs: [previous],
+    } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The exact native review run is not yet visible in the complete run inventory.',
+    });
+    expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('uses the bounded production wait for a temporarily invisible terminal run', async () => {
     jest.useFakeTimers();
     try {

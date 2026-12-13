@@ -2127,11 +2127,15 @@ inventory, canonical-card
 uniqueness, projection, size, or final currentness guard failed. These reasons
 contain no review body, model response, credential, or private case. The bound
 read window is a fixed correctness guard, not a configurable model deadline.
+An older visible run for the same PR, head, and base is a temporary listing gap
+while the exact current run is absent; only a run ordered after the exact run
+can end the read window as superseding it.
 
 For #1067, add at least six deterministic cases beyond the BRP-01–06 budget:
 one stale run-list state with an exact live run, one temporary missing run,
 one persistent missing run, one newer attempt, one PR head change during the
-read window, and one ambiguous canonical-card rejection. Use an injected wait
+read window, one older visible run before the exact run appears, one persistent
+older-only listing, and one ambiguous canonical-card rejection. Use an injected wait
 and no live provider calls. Acceptance also requires a same-head native
 terminal publication from the trusted default writer before treating the
 incident as fixed; a successful rerun of an unchanged writer is insufficient.
