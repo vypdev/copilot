@@ -58,6 +58,7 @@ export type ApplicationErrorCode =
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
     | 'workflow.status-card-publication-failed'
+    | 'workflow.status-card-verification-receipt-stale'
     | 'workflow.status-card-observation-unavailable'
     | 'workflow.status-card-source-unverified'
     | 'workflow.status-card-writer-queued'
@@ -340,6 +341,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-verification-receipt-stale': {
+        kind: 'workflow', retryable: true,
+        impact: 'An acknowledgment-only rerun cannot qualify the verification receipt from the original Review attempt.',
+        action: 'Rerun the complete Bugbot Review workflow on the current PR head to produce a receipt bound to that attempt.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-observation-unavailable': {

@@ -317,6 +317,17 @@ writer was observed, use the generic publication diagnostic and inspect the
 writer identity and permissions before retrying. A queued or merely
 accepted writer is never a successful publication or approval receipt.
 
+For a review with a dependent acknowledgment job, the analysis job releases
+its runner after dispatching one terminal writer. The acknowledgment invokes
+an immutable Action revision installed on protected `master`, using only its
+scoped `GITHUB_TOKEN`. It checks the exact writer run, publication step, PR
+head and base, source attempt, and live Review Check before closing that Check.
+A missing handoff closes an exact live Check as failed; a failed-job-only retry
+cannot turn an A→B receipt from the original attempt into a new approval
+receipt. In that case, rerun the complete Review workflow on the current head.
+The writer remains on the self-hosted lane. A queued or failed writer leaves
+the prior verified card in place and the Review Check unsuccessful.
+
 If the terminal writer starts only after the source review has failed, the
 specific inactive-source diagnostic is the expected stale-source guard.
 Inspect both native runs and the Linux runner queue; do not treat the late
