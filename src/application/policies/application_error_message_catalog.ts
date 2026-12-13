@@ -212,6 +212,31 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.review-presentation-failed': Object.freeze({
+    impact: 'Bugbot completó el análisis, pero no pudo actualizar un resumen histórico de revisión.',
+    action: 'Inspecciona la actualización fallida y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
+  'workflow.status-card-publication-failed': Object.freeze({
+    impact: 'Bugbot completó el análisis, pero no publicó la tarjeta verificada de estado de la PR.',
+    action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
+  'workflow.status-card-observation-unavailable': Object.freeze({
+    impact: 'Bugbot completó el análisis, pero el publicador confiable no pudo observar la ejecución y el Check nativos exactos.',
+    action: 'Inspecciona la ejecución y el Check nativos enlazados y repite la revisión del mismo SHA cuando sus observaciones estén disponibles.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
+  'workflow.status-card-source-unverified': Object.freeze({
+    impact: 'Bugbot completó el análisis, pero no se pudo verificar la fuente de la tarjeta frente a la PR y la rama destino actuales.',
+    action: 'Inspecciona el head y la rama destino de la PR, sincroniza la rama gestionada y reintenta el nuevo SHA.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
+  'workflow.status-card-writer-queued': Object.freeze({
+    impact: 'Bugbot completó el análisis, pero el publicador confiable de la tarjeta siguió en cola más allá del plazo de acuse.',
+    action: 'Inspecciona la capacidad de los runners propios y reintenta el mismo SHA de la PR cuando el publicador pueda ejecutarse.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
   timeout: Object.freeze({
     impact: 'La operación superó su tiempo de ejecución limitado.',
     action: 'Verifica el estado actual antes de reintentarlo.',

@@ -2112,6 +2112,49 @@ queued observation cannot restore a completed progress block. Native run and
 check listings are reconciled across up to ten pages of 100 unique records
 per listing. An incomplete or inconsistent listing keeps the existing card.
 
+For a terminal handoff, the writer MUST distinguish an invalid or superseded
+source from a temporary provider listing gap. After confirming the exact
+source run, repository, PR base/head, policy and attempt, it MAY repeat read-only
+native inventory checks at most eight times, two seconds apart. It MUST
+recheck the PR source before each repeat, use the exact run endpoint for that
+run's current state, and stop immediately for a newer attempt or changed
+source. It MUST NOT repeat a dispatch or comment mutation to repair a missing
+read. If the inventory remains incomplete, the writer fails with a specific
+source-observation diagnostic. The source or deferred ACK fails the Review
+Check; the prior verified card remains. Once the review is observed, a
+rejected card write MUST name whether the source, review, complete comment
+inventory, canonical-card
+uniqueness, projection, size, or final currentness guard failed. These reasons
+contain no review body, model response, credential, or private case. The bound
+read window is a fixed correctness guard, not a configurable model deadline.
+An exhausted native run or Check observation uses
+`workflow.status-card-observation-unavailable` and directs a recheck of the same
+PR head after the linked native observations are available. A changed source
+uses `workflow.status-card-source-unverified` and directs a new-head recovery.
+The eight-read budget is shared by the initial observation, snapshot read, and
+final currentness check of one writer invocation; it never resets between them.
+An older visible run for the same PR, head, and base is a temporary listing gap
+while the exact current run is absent; only a run ordered after the exact run
+can end the read window as superseding it.
+An identical rendered card still requires the final currentness guard before
+the writer acknowledges `unchanged`. If that guard fails, the writer rereads
+the PR source for diagnosis: a changed comparison is source-unverified, while
+a review or canonical-card-only change is a publication failure. Neither case
+acknowledges the terminal handoff as successful.
+
+For #1067, add at least six deterministic cases beyond the BRP-01–06 budget:
+one stale run-list state with an exact live run, one temporary missing run,
+one persistent missing run, one newer attempt, one PR head change during the
+read window, one older visible run before the exact run appears, one persistent
+older-only listing, one shared-budget exhaustion across writer phases, and one
+ambiguous canonical-card rejection. Add three race and diagnosis cases for an
+unchanged card with a changed source, a card-only change, and a final source
+change, plus English and Spanish recovery copy for an observation gap. Use an
+injected wait and no live provider
+calls. Acceptance also requires a same-head native
+terminal publication from the trusted default writer before treating the
+incident as fixed; a successful rerun of an unchanged writer is insufficient.
+
 Explicit cancellation from the Action reaches the active verifier and stops
 new verification sessions. If it arrives before publication, the current
 batch cannot replace the last verified result. Cancellation adds no session
@@ -2767,8 +2810,9 @@ The infrastructure acknowledgment adapter derives `operation` as SHA-256 of the
 exact encoded version-1 handoff, including producer run/attempt, kind, comparison,
 policy and any verified body. The source-only workflow accepts this internal
 string input and includes it in its native run title. Progress wakes prefix
-the digest with their native observation sequence, so later progress still
-dispatches while a duplicate observation shares its acknowledgment. The worker recomputes the
+the digest with their native observation sequence. The later #1057 correction
+limits this to the first progress dispatch per producer attempt; subsequent
+observations remain visible in the native Check. The worker recomputes the
 digest from its actual handoff before any provider read; a missing or forged
 correlation is skipped and the Action publishing step fails. It grants no publication
 authority and is not an independent attestation of executable producer code.
@@ -2885,6 +2929,27 @@ Acceptance requires both new cases and the existing status-card dispatch/worker/
 | Historical failures and trust are retained | existing review policy and native workflow | final-head CI, writer run, same-head recheck and unchanged prior runs | #1043 and #1042 |
 
 Implementation order: reproduce both races with fake clocks, change only acknowledgment and direct-ID polling, retain foreign/ambiguous rejection controls, update SDD/catalog/docs and generated bundle, run all gates, then use the official hotfix workflow and native same-head recovery. Done means exact reviewed bytes are installed on trusted default, the terminal writer acknowledges without a second POST, the status card is current for the rechecked head, and all prior failures remain inspectable.
+
+### Bugfix #1061: explicit recheck after a managed branch sync
+
+- Status: implementation delta to the retained review-state contract.
+- Date: 2026-12-12. Owners: Copilot maintainers.
+- Scope: admission of the current status-card refresh after a bot-authored branch sync. No model, approval, runner, permission, or configuration change.
+- Open decisions blocking readiness: none.
+
+PR #1055 supplied the counterexample: its managed sync correctly skipped the ordinary `pull_request` workflow. The subsequent authenticated `/copilot recheck` completed analysis, but the writer rejected the terminal handoff because it treated that skipped PR workflow as disqualifying. The source Review Check failed and the earlier failed run remains evidence. The expected operator flow is:
+
+```text
+managed sync -> native PR workflow skipped -> /copilot recheck on current head
+                                            -> trusted issue-comment source run
+                                            -> exact writer admission -> current status card
+```
+
+Text equivalent: a maintainer synchronizes the managed branch, then requests a recheck on the same head. The default-branch writer verifies its authenticated issue-comment source run and attempt, repository, current PR head/base, policy, verified card head, and canonical comment. If the newest native PR workflow for this comparison is completed and skipped, that explicit recheck may refresh the card. A push or other event cannot use the skipped-workflow exception; a newer active PR run, stale comparison, wrong source identity, or incomplete native inventory still blocks publication. The sender still requires the exact successful writer job before completing its Review Check. No failed run is reclassified as successful.
+
+The PR card, Review Check, and Actions runs are the UI: while rejected, the Check reports a publication failure and the last verified card remains; after a valid recheck, the current-head card and Check become authoritative. No new text, navigation, localization, or persistent state is introduced. The change is confined to the GitHub adapter admission rule; the domain publication policy, application port, and single-writer boundary remain unchanged. Trusted default must receive the reviewed code before a live recheck can prove the repair; a PR branch alone does not install it.
+
+The new test budget is two distinct cases: one current issue-comment recheck with a skipped native PR run must update the card, and one non-recheck source with the same skipped run must be rejected. Existing workflow tests continue to cover exact run/attempt, head/base/policy, complete pagination, active review, and partial conversation evidence. Acceptance requires these tests, typecheck, lint, build/bundle, specification and documentation validators, full local hook, final-head CI, and a live same-head recheck after trusted-default installation. Update the operator failure guide and catalog evidence in the same change; rollback restores the old admission rule and leaves the failed source/writer runs visible.
 
 ## Proposed change: Pin current-head Bugbot findings on replacement lines with both diff sides
 
@@ -3077,3 +3142,150 @@ This is a bounded update to the immutable retained owner, `specs/bugbot-review-s
 Decision: when an ordinary current-head finding has exact same-number locations on both diff sides, choose RIGHT as the current-head anchor. Keep LEFT for an exact deleted-only location. Missing/inexact locations and stale source/head identity remain inconclusive, and historical resolutions retain their distinct base-comparison semantics. The frozen candidate remains immutable through investigation.
 
 This SDK repository declares and executes its own maintenance commands: `pnpm run generate:specifications` after catalog edits and `pnpm run validate:specifications` after specification edits. Focused Jest controls and related shadow, type, lint, and coverage checks supply implementation evidence. Record their outcomes for the final source revision; command declarations alone do not prove acceptance. Issue context: https://github.com/vypdev/copilot/issues/1018.
+
+## Status-writer queue correction (#1057)
+
+On [PR #1055](https://github.com/vypdev/copilot/pull/1055) and
+[PR #1056](https://github.com/vypdev/copilot/pull/1056), the analysis and
+finding reconciliation completed, but multiple accepted progress jobs waited
+in the shared status-writer queue ahead of the terminal job. The terminal
+producer reached its existing seven-minute acknowledgment bound and reported
+`provider.unavailable`. After the stale writer queue was cleared, one bounded
+rerun of each unchanged source revision completed. This is a publication queue
+defect, not evidence that the model failed; retain the failed and successful
+native runs as separate observations.
+
+The first #1057 implementation limited outstanding progress writers to one,
+but [PR #1058](https://github.com/vypdev/copilot/pull/1058) still had a second
+progress writer queued ahead of its terminal writer after the first completed.
+That source review reached the same acknowledgment bound. Preserve this failed
+native attempt and the earlier local pass; it rules out “one outstanding” as
+a sufficient fix under the observed runner load.
+
+A second #1058 attempt dispatched only one progress writer, which completed
+before the terminal dispatch. Nevertheless, the terminal writer remained queued
+on the occupied Linux `codex` pool until after the producer's seven-minute
+window had elapsed. When it finally started, it correctly rejected the stale
+producer with “No current Bugbot status card publication was authorized.” This
+failed attempt shows that coalescing cannot guarantee runner capacity. Preserve
+the failed producer and writer runs; neither is a successful review receipt.
+
+The infrastructure dispatcher MUST dispatch at most one progress writer for
+the entire producer attempt, even after that writer completes. It loads the
+latest native observation when it runs; later progress remains available in
+the native Check and Job Summary rather than queuing another card edit. A lost
+dispatch response also cannot cause a second progress POST. Terminal publication remains
+independent and MUST still obtain its exact successful writer job and publish
+step within the existing finite acknowledgment window. This change adds no
+runner privilege, provider investigation limit, public configuration variable,
+or new approval authority.
+
+```mermaid
+flowchart LR
+  O[New progress observation] --> Q{Progress already dispatched this attempt?}
+  Q -->|yes| S[Keep native Check current]
+  Q -->|no| W[Dispatch one progress writer]
+  T[Terminal result] --> A[Dispatch terminal writer and await exact acknowledgment]
+```
+
+In words, all later progress observations coalesce into the native Check;
+the terminal result always follows its separate authenticated handoff. A
+maintainer sees the latest native Check while the card is pending. On a
+successful terminal write, the card shows the verified result and the Review
+check may pass. If the bounded acknowledgment still fails, the previous
+verified card remains and the Review check fails; it must not become an
+approval input. Operators inspect the linked status-writer run and retry the
+same head after the queue or writer fault is resolved. No migration of
+historical cards or private review evidence is needed.
+
+If the exact admitted terminal run remains `queued`, `waiting`, `pending`, or
+`requested` when the bound expires, the application MUST report a distinct
+queued-writer diagnostic. A missing, foreign, ambiguous, failed, or running
+writer retains the generic publication failure; neither state may complete the
+Review Check. The adapter owns the GitHub status mapping, while the application
+owns the semantic failure and the English/Spanish message. No provider DTO or
+credential crosses that port. The queued view reads, for example:
+
+> **Review incomplete:** The trusted Bugbot status card writer is still queued.
+> Inspect the writer run and retry this PR head after runner capacity returns.
+
+The diagnostic changes the operator's next action, not the publication or
+approval decision. A later successful writer cannot retroactively turn the
+failed source attempt into a valid Review receipt.
+
+The native Review Check MUST preserve a semantic error code from the
+presentation layer. A queued terminal writer uses
+`workflow.status-card-writer-queued`; a source comparison rejected before
+dispatch uses `workflow.status-card-source-unverified`; another failed
+status-card publication uses `workflow.status-card-publication-failed`; and a failed historical
+review-summary update uses `workflow.review-presentation-failed`. Missing
+verified presentation evidence uses `validation.evidence-unavailable`, while
+a finding mutation retains its own sanitized provider code. No completed
+analysis is described as a failed model invocation merely because a later
+presentation write failed. The existing Check remains failed and the last
+verified card remains authoritative in every case. The published error
+contains the operation and next action without private finding content or
+provider response text.
+
+Test budget: **six new deterministic controls**: four dispatcher controls covering queued
+progress with independent terminal success, no later POST even after writer
+completion or unavailable lookup, lost dispatch response, and concurrent
+progress wakes; one adapter control for an exact terminal run still queued at
+the bound; and one application control for the localized fail-closed diagnostic. Add
+**four semantic contract assertions** for queued writer, other card failure,
+review-summary failure, and sanitized end-to-end finding failure. Retain the
+existing 27 dispatch controls and publication integration checks. Acceptance
+requires one progress POST per attempt regardless of writer state, no
+duplicate POST after an uncertain acceptance, and exact
+terminal job/step acknowledgment. Run focused Jest, type/lint/build and the
+repository verification hook at the delivered SHA; validate this SDD and its
+catalog view. Update `docs/bugbot/failure-scenarios.mdx` with queue diagnosis
+and recovery, then observe at least one native PR review before calling the
+operational defect resolved. The fixed code cannot guarantee a terminal writer
+starts when unrelated runner capacity remains unavailable beyond seven minutes;
+that state still fails closed. The separate runner-capacity fault remains open
+for operational recovery and an explicitly reviewed placement decision; no
+writer trust boundary or runner privilege changes in this correction.
+
+### Bug #1064: pin the live target for ordinary published PR reviews
+
+A PR can retain a stored `baseSha` after `develop` advances. The observed
+ordinary #1058 run completed the analysis, published progress, then failed
+`workflow.status-card-publication-failed` before any terminal writer was
+dispatched. With verification authority disabled, the ordinary context loader
+did not request `baseRefSha`; the trusted terminal adapter independently read
+the live target and rejected the fallback to the older stored `baseSha`.
+Treat that as a missing source comparison, not as a model failure.
+
+```mermaid
+flowchart LR
+  P[PR stored base and head] --> L[Read live target before analysis]
+  L --> A[Analyze the pinned PR revision]
+  A --> T[Terminal adapter rereads PR and live target]
+  T -->|same identities| W[Dispatch trusted writer and await exact receipt]
+  T -->|changed or incomplete| F[Fail Review; retain verified card]
+```
+
+For every ordinary published PR review with a valid stored base, the application
+MUST pin the live target before invoking the detector. It carries the stored
+PR base and live target SHA separately to the terminal adapter. A dry-run or
+branch-only review does not acquire a new live-target read. The adapter MUST
+continue to reject stale head, changed target, foreign repository, and missing
+identity; no fallback to an unpinned base may grant publication or approval.
+The public Check reports `workflow.status-card-source-unverified` when the
+pre-dispatch comparison fails and `workflow.status-card-publication-failed`
+for another unacknowledged card. Both give an operator action without private
+finding text. The issue and PR UI link the native source and writer runs; an
+absent terminal run is evidence of a pre-dispatch failure, not a clean review.
+
+Test budget: **four new deterministic controls**: two integration controls
+prove that an ordinary published PR with different stored and live base SHAs
+reads the live target before the detector, while isolated dry-run does not;
+an adapter control rejects missing, stale, or changed source identity before
+dispatch; and a presentation control preserves the distinct public error
+without provider details. Retain the existing stale-head and writer-identity
+negative controls. Update this SDD, the catalog, and
+`docs/bugbot/failure-scenarios.mdx`; run focused Jest, typecheck, build,
+specification validation, and the complete repository hook. Acceptance also
+requires a native PR review with different stored and live target SHAs to
+publish the terminal card and pass on its final head before #1064 can close.

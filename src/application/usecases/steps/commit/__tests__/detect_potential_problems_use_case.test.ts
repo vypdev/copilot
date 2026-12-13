@@ -116,6 +116,7 @@ describe("DetectPotentialProblemsUseCase", () => {
   let useCase: DetectPotentialProblemsUseCase;
   let testBaseSha: string | undefined;
   let testLiveBaseSha: string | undefined;
+  let mockSourceBoundRead: jest.Mock;
   let createUseCase: (verifier?: BugbotShadowVerificationPort, profile?: AgentConfiguration, authority?: BugbotVerificationAuthority) => DetectPotentialProblemsUseCase;
 
   beforeEach(() => {
@@ -192,11 +193,12 @@ describe("DetectPotentialProblemsUseCase", () => {
         headRef: 'feature/head',
         headSha: await mockGetPullRequestHeadSha(pullRequestNumber),
       });
+    mockSourceBoundRead = jest.fn(async (pullRequestNumber: number) => ({
+      ...await readIdentity(pullRequestNumber), baseRefSha: testLiveBaseSha ?? testBaseSha,
+    }));
     const context = {
       getPullRequest: readIdentity,
-      getSourceBoundPullRequest: async (pullRequestNumber: number) => ({
-        ...await readIdentity(pullRequestNumber), baseRefSha: testLiveBaseSha ?? testBaseSha,
-      }),
+      getSourceBoundPullRequest: mockSourceBoundRead,
       findOpenPullRequestsByExactHead: async (headOwner: string, headRef: string) => {
         const numbers = await mockFindExactHeadCandidateNumbers(headRef);
         return Promise.all(numbers.map(async (number: number) => ({
@@ -420,6 +422,28 @@ describe("DetectPotentialProblemsUseCase", () => {
     const dryRun = (useCase: DetectPotentialProblemsUseCase, param = pr()) => param.ai.withBugbotReviewConfiguration(
       { publicationMode: 'dry-run' }, () => invokeUseCase(useCase, param),
     );
+
+    it('pins the live target before an ordinary published PR review even when the stored base is older', async () => {
+      testLiveBaseSha = 'c'.repeat(40);
+      mockAskAgent.mockResolvedValue({ findings: [], resolved_findings: [] });
+
+      await invokeUseCase(useCase, pr());
+
+      expect(mockSourceBoundRead).toHaveBeenCalledTimes(1);
+      expect(mockSourceBoundRead).toHaveBeenCalledWith(100);
+      expect(mockAskAgent).toHaveBeenCalledTimes(1);
+      expect(mockSourceBoundRead.mock.invocationCallOrder[0])
+        .toBeLessThan(mockAskAgent.mock.invocationCallOrder[0]);
+    });
+
+    it('does not pin the live target for an isolated dry-run review', async () => {
+      testLiveBaseSha = 'c'.repeat(40);
+
+      await dryRun(useCase);
+
+      expect(mockSourceBoundRead).not.toHaveBeenCalled();
+      expect(mockAskAgent).toHaveBeenCalledTimes(1);
+    });
 
     it('inherits the exact resolved detector configuration and carries the pinned hypothesis only', async () => {
       const verify = jest.fn().mockResolvedValue(technicalFailure);
@@ -1721,7 +1745,10 @@ describe("DetectPotentialProblemsUseCase", () => {
     expect(results).toHaveLength(1);
     expect(results[0].success).toBe(false);
     const errors = results[0].errors.map((error) => error.message).join("\n");
-    expect(errors).toContain("Bugbot finding presentation failed.");
+    expect(results[0].errors.map((error) => error.code)).toEqual([
+      "provider.unavailable", "validation.evidence-unavailable",
+    ]);
+    expect(errors).toContain("Finding mutation failed: stage=publication");
     expect(errors).not.toContain("provider rejected");
     expect(errors).not.toContain("secret-token");
   });
