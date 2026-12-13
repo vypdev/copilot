@@ -2112,6 +2112,49 @@ queued observation cannot restore a completed progress block. Native run and
 check listings are reconciled across up to ten pages of 100 unique records
 per listing. An incomplete or inconsistent listing keeps the existing card.
 
+For a terminal handoff, the writer MUST distinguish an invalid or superseded
+source from a temporary provider listing gap. After confirming the exact
+source run, repository, PR base/head, policy and attempt, it MAY repeat read-only
+native inventory checks at most eight times, two seconds apart. It MUST
+recheck the PR source before each repeat, use the exact run endpoint for that
+run's current state, and stop immediately for a newer attempt or changed
+source. It MUST NOT repeat a dispatch or comment mutation to repair a missing
+read. If the inventory remains incomplete, the writer fails with a specific
+source-observation diagnostic. The source or deferred ACK fails the Review
+Check; the prior verified card remains. Once the review is observed, a
+rejected card write MUST name whether the source, review, complete comment
+inventory, canonical-card
+uniqueness, projection, size, or final currentness guard failed. These reasons
+contain no review body, model response, credential, or private case. The bound
+read window is a fixed correctness guard, not a configurable model deadline.
+An exhausted native run or Check observation uses
+`workflow.status-card-observation-unavailable` and directs a recheck of the same
+PR head after the linked native observations are available. A changed source
+uses `workflow.status-card-source-unverified` and directs a new-head recovery.
+The eight-read budget is shared by the initial observation, snapshot read, and
+final currentness check of one writer invocation; it never resets between them.
+An older visible run for the same PR, head, and base is a temporary listing gap
+while the exact current run is absent; only a run ordered after the exact run
+can end the read window as superseding it.
+An identical rendered card still requires the final currentness guard before
+the writer acknowledges `unchanged`. If that guard fails, the writer rereads
+the PR source for diagnosis: a changed comparison is source-unverified, while
+a review or canonical-card-only change is a publication failure. Neither case
+acknowledges the terminal handoff as successful.
+
+For #1067, add at least six deterministic cases beyond the BRP-01–06 budget:
+one stale run-list state with an exact live run, one temporary missing run,
+one persistent missing run, one newer attempt, one PR head change during the
+read window, one older visible run before the exact run appears, one persistent
+older-only listing, one shared-budget exhaustion across writer phases, and one
+ambiguous canonical-card rejection. Add three race and diagnosis cases for an
+unchanged card with a changed source, a card-only change, and a final source
+change, plus English and Spanish recovery copy for an observation gap. Use an
+injected wait and no live provider
+calls. Acceptance also requires a same-head native
+terminal publication from the trusted default writer before treating the
+incident as fixed; a successful rerun of an unchanged writer is insufficient.
+
 Explicit cancellation from the Action reaches the active verifier and stops
 new verification sessions. If it arrives before publication, the current
 batch cannot replace the last verified result. Cancellation adds no session

@@ -665,9 +665,9 @@
       "id": "bugbot-review-state-reconciliation",
       "title": "Bugbot review-state reconciliation",
       "status": "implemented",
-      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer, including queued run visibility and an authenticated same-head recheck after a managed branch sync, before treating a review as published.",
+      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer, including bounded read-only native inventory recovery, specific writer rejection reasons, queued run visibility, and an authenticated same-head recheck after a managed branch sync, before treating a review as published.",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-12",
+      "lastVerified": "2026-12-13",
       "specs": [
         "specs/bugbot-review-state-reconciliation.md"
       ],
