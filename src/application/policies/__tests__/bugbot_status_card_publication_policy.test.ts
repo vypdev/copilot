@@ -63,7 +63,8 @@ function setup(initial?: string) {
         },
     };
     return {
-        call: (override: Partial<typeof wake> = {}) => publishBugbotStatusCard({ ...wake, ...override }, lane),
+        call: (override: Partial<typeof wake> = {}, onSkip?: (reason: string) => void) =>
+            publishBugbotStatusCard({ ...wake, ...override }, lane, onSkip),
         set: (next: Partial<BugbotStatusCardSnapshot>) => { state = { ...state, ...next }; },
         onRead: (callback?: () => Promise<void>) => { onRead = callback; },
         journal, reads, canonical: () => canonical,
@@ -188,4 +189,22 @@ it('skips write-blocked invocations before reading or acquiring the lane', async
     await expect(f.call({ dryRun: true })).resolves.toBe('dry-run');
     expect(f.journal).toHaveLength(0);
     expect(f.reads).toHaveLength(0);
+});
+
+it('rejects an invalid handoff before acquiring the writer lane', async () => {
+    const f = setup();
+    const reasons: string[] = [];
+    await expect(f.call({ runId: 0 }, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['invalid-wakeup']);
+    expect(f.reads).toHaveLength(0);
+    expect(f.journal).toHaveLength(0);
+});
+
+it('rejects an oversized verified card without writing or truncating its evidence', async () => {
+    const f = setup();
+    const reasons: string[] = [];
+    f.set({ review: { ...native, state: 'complete' }, verifiedBody: terminal(source.head) + 'x'.repeat(60_000) });
+    await expect(f.call({}, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['body-too-large']);
+    expect(f.journal).toHaveLength(0);
 });

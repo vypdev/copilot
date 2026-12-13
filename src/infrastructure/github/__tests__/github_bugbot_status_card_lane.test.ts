@@ -75,3 +75,24 @@ it('names a trusted lane identity mismatch without reading or writing a card', a
     expect(job.readComments).not.toHaveBeenCalled();
     expect(job.createComment).not.toHaveBeenCalled();
 });
+
+it('names a missing PR source before reading the review or comments', async () => {
+    const job = fixture();
+    const reasons: string[] = [];
+    job.readSource.mockResolvedValueOnce(undefined as never);
+    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['source-unavailable', 'snapshot-unavailable']);
+    expect(job.readReview).not.toHaveBeenCalled();
+    expect(job.readComments).not.toHaveBeenCalled();
+    expect(job.updateComment).not.toHaveBeenCalled();
+});
+
+it('names a missing native review before reading or writing the conversation', async () => {
+    const job = fixture();
+    const reasons: string[] = [];
+    job.readReview.mockResolvedValueOnce(undefined as never);
+    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['review-unavailable', 'snapshot-unavailable']);
+    expect(job.readComments).not.toHaveBeenCalled();
+    expect(job.updateComment).not.toHaveBeenCalled();
+});

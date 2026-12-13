@@ -167,6 +167,30 @@ it('does not publish a terminal card without the exact live Review Check', async
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it('explains an incomplete native Review Check inventory after the bounded terminal wait', async () => {
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [
+        { id: 38, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
+            details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native Review Check inventory is incomplete.',
+    });
+    expect(mockApi.rest.checks.listForRef).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('rejects a terminal analysis result from a non-native source workflow', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment' } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'A terminal analysis result requires the native pull-request workflow.',
+    });
+    expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(1);
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
 it('stops a terminal visibility retry when the PR head changes', async () => {
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     mockCurrent.mockResolvedValueOnce({
