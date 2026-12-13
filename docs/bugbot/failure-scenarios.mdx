@@ -327,6 +327,15 @@ IDs are supported. The analysis-only route for a bot-authored same-repository
 PR also records Review progress and hands off its terminal writer, while
 remaining ineligible for automatic approval.
 
+If that bot-authored analysis fails, the Review Check is published as failed
+or its live progress Check is retired as failed before the Action reports the
+semantic error. No successful handoff or approval receipt is emitted. For a
+comment-triggered review whose workflow briefly appears completed, the writer
+accepts only the matching successful producer and active acknowledgment jobs
+for that exact caller and attempt. Inspect those two jobs when the source
+diagnostic rejects a mismatched or ended acknowledgment. Ordinary issue
+comments do not start an acknowledgment job.
+
 If the exact writer run, job and **Publish canonical comment** step succeed
 for the same repository, PR head, base and attempt, acknowledgment closes the
 original Check and makes the verified result available to the approval

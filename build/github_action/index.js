@@ -96599,10 +96599,6 @@ async function runGitHubAction(verificationAuthority) {
             ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
-        if (results.some(result => !result.success)) {
-            throw results.find(result => result.errors?.length)?.errors?.[0]
-                ?? new application_error_1.ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.');
-        }
         await (0, github_action_completion_1.finishBotAuthoredPullRequestReview)(execution, results, evidence, dispatcher?.pendingTerminal(), verificationAuthority);
         const shadowSummary = (0, github_action_completion_1.emitBugbotShadowSummary)(results, verificationAuthority?.mode, execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
@@ -96954,12 +96950,23 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
         results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
     const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
         || results.some(result => (0, result_1.getResultPayload)(result.payload)?.dryRun === true);
-    const completionError = bugbotCompletionError(execution, results, dryRun);
+    const completionError = firstApplicationError(results)
+        ?? (results.some(result => !result.success)
+            ? new application_error_1.ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
+            : bugbotCompletionError(execution, results, dryRun));
     if (!evidence || evidence.name !== 'Copilot / Review') {
+        if (completionError) {
+            const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
+            try {
+                await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure');
+            }
+            catch {
+                (0, logger_1.logInfo)('The failed bot-authored Review Check could not be retired. Inspect the native workflow.');
+            }
+            throw completionError;
+        }
         if (pendingStatusCard)
             throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
-        if (completionError)
-            throw completionError;
         return;
     }
     if (completionError) {
@@ -109314,7 +109321,9 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
-        && JSON.stringify(permissions) === JSON.stringify(expectedPermissions)
+        && permissions !== undefined
+        && Object.keys(permissions).length === Object.keys(expectedPermissions).length
+        && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
         && (action === './' || action === 'vypdev/copilot@v3')
         && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
         && acknowledge?.uses === trusted_bugbot_ack_action_json_1.default.action
@@ -167160,8 +167169,15 @@ const skipMessages = {
 };
 const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2000;
-const nativeProducerJob = 'Copilot - Pull Request';
-const nativeAcknowledgmentJob = 'Acknowledge Bugbot status card';
+const deferredJobNames = new Map([
+    [github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath, { producer: 'Copilot - Pull Request', acknowledgment: 'Acknowledge Bugbot status card' }],
+    ['.github/workflows/copilot_issue_comment.yml', {
+            producer: 'copilot-issues / Copilot', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
+        }],
+    ['.github/workflows/copilot_pull_request_comment.yml', {
+            producer: 'copilot-pull-requests / Copilot', acknowledgment: 'copilot-pull-requests / Acknowledge Bugbot status card',
+        }],
+]);
 function compareNativeRunOrder(left, right) {
     return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
         || left.id - right.id;
@@ -167230,7 +167246,8 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
-            if (origin.path !== github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+            const jobNames = deferredJobNames.get(origin.path ?? '');
+            if (!jobNames
                 || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
                 || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
                 return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
@@ -167243,7 +167260,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             });
             if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
-                const missingAcknowledgment = jobs?.length === 1 && producer.name === nativeProducerJob
+                const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
                     && producer.head_sha === source.head && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === 'success';
                 return { reason: missingAcknowledgment
@@ -167251,8 +167268,8 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                         : 'The native producer and acknowledgment jobs are not yet visible together.',
                     retryable: true, missingAcknowledgment };
             }
-            const [producer] = jobs.filter(job => job.name === nativeProducerJob);
-            const [acknowledgment] = jobs.filter(job => job.name === nativeAcknowledgmentJob);
+            const [producer] = jobs.filter(job => job.name === jobNames.producer);
+            const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
             if (jobs.length !== 2 || !producer || !acknowledgment
                 || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== source.head)
                 || producer.status !== 'completed' || producer.conclusion !== 'success') {

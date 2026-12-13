@@ -206,6 +206,34 @@ it('keeps terminal publication when the run projection is queued but its exact a
     expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+    ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
+    ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],
+] as const)('bridges a completed %s run only with its exact active dependent acknowledgment', async (path, event, prefix) => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, path, event,
+        status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: `${prefix} / Copilot` },
+        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card` },
+    ] } });
+
+    await expect(invoke({ ...terminal, kind: 'state-refresh' })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+});
+
+it('rejects a completed comment workflow with a foreign producer job', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',
+        status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    await expect(invoke({ ...terminal, kind: 'state-refresh' })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('rejects a completed failed source without accepting an active-job projection', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'failure' } });
     await expect(invoke(terminal)).rejects.toMatchObject({

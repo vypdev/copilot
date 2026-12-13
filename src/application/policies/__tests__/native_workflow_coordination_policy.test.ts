@@ -38,6 +38,15 @@ describe('native workflow coordination policy', () => {
     value.jobs['acknowledge-bugbot-status-card'].steps[0].with.token = '${{ secrets.PAT }}';
     expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
   });
+  it('accepts reordered exact permissions but rejects an extra permission', () => {
+    const value = dependent();
+    value.jobs['acknowledge-bugbot-status-card'].permissions = {
+      'pull-requests': 'read', contents: 'read', checks: 'write', actions: 'read',
+    };
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(true);
+    Object.assign(value.jobs['acknowledge-bugbot-status-card'].permissions, { deployments: 'write' });
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
   it('rejects PR-controlled and mutable acknowledgment actions', () => {
     expect(trustedAck.action).toMatch(/^vypdev\/copilot@[a-f\d]{40}$/u);
     for (const action of ['./', 'vypdev/copilot@v3']) {

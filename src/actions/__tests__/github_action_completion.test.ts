@@ -230,7 +230,11 @@ describe('finishGithubAction', () => {
         }
     });
 
-    it.each([false, true])('fails a bot-authored review with actionable findings when deferred=%s', async deferred => {
+    it.each([
+        [false, false, false], [true, false, false],
+        [false, true, false], [true, true, true],
+    ])('fails a bot-authored review with findings when deferred=%s, Check write fails=%s, retirement fails=%s',
+        async (deferred, checkWriteFails, retirementFails) => {
         const head = 'd'.repeat(40);
         const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
             pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
@@ -243,14 +247,69 @@ describe('finishGithubAction', () => {
                 bugbotTelemetry: { schemaVersion: 1, outcome: 'completed', elapsedMs: 1,
                     configuredEffort: 'smart', headSha: head }, findingStates: completeFindingStates({ open: 1 }) } });
         const deferReview = jest.fn();
+        const retireLiveReviews = retirementFails
+            ? jest.fn().mockRejectedValue(new Error('fixture retirement fault'))
+            : jest.fn().mockResolvedValue(undefined);
+        if (checkWriteFails) mockEvidencePublish.mockRejectedValueOnce(new Error('fixture Check write fault'));
         await expect(finishBotAuthoredPullRequestReview(action, [result],
-            { publish: mockEvidencePublish, deferReview }, deferred ? pending : undefined))
+            { publish: mockEvidencePublish, deferReview, retireLiveReviews }, deferred ? pending : undefined))
             .rejects.toMatchObject({ code: 'workflow.failed' });
         expect(mockEvidencePublish).toHaveBeenCalledWith(expect.objectContaining({
             name: 'Copilot / Review', conclusion: 'failure', headSha: head,
         }), 'test-owner', 'test-repo', 'product-pat');
         expect(core.setFailed).not.toHaveBeenCalled();
         expect(deferReview).not.toHaveBeenCalled();
+        if (checkWriteFails) expect(retireLiveReviews).toHaveBeenCalledWith('test-owner', 'test-repo', 'product-pat', 'failure');
+        else expect(retireLiveReviews).not.toHaveBeenCalled();
+        expect((core.setOutput as jest.Mock).mock.calls.some(([key]) => key === 'bugbot-status-card-handoff')).toBe(false);
+    });
+
+    it('fails closed without a Review Check projection when a bot-authored finding has no head', async () => {
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
+            pullRequest: { number: 9, action: 'opened' }, inputs: { repository: { id: 7 }, pull_request: {} } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'completed', elapsedMs: 1,
+                configuredEffort: 'smart', headSha: 'd'.repeat(40) },
+            findingStates: completeFindingStates({ open: 1 }) } });
+
+        await expect(finishBotAuthoredPullRequestReview(action, [result], { publish: mockEvidencePublish }))
+            .rejects.toMatchObject({ code: 'workflow.failed' });
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(core.setFailed).not.toHaveBeenCalled();
+    });
+
+    it('retires a live Review Check when failed bot-authored analysis has no terminal projection', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const failure = new ApplicationError('workflow.failed', 'Fixture review failure.');
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: false, executed: true,
+            errors: [failure] });
+        const retireLiveReviews = jest.fn().mockResolvedValue(undefined);
+
+        await expect(finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, retireLiveReviews })).rejects.toBe(failure);
+        expect(retireLiveReviews).toHaveBeenCalledWith('test-owner', 'test-repo', 'product-pat', 'failure');
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+    });
+
+    it('publishes a failure Check before rejecting a failed bot-authored analysis', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const failure = new ApplicationError('workflow.failed', 'Fixture review failure.');
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: false, executed: true,
+            errors: [failure], payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'failed',
+                elapsedMs: 1, configuredEffort: 'smart', headSha: head } } });
+
+        await expect(finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish })).rejects.toBe(failure);
+        expect(mockEvidencePublish).toHaveBeenCalledWith(expect.objectContaining({
+            name: 'Copilot / Review', conclusion: 'failure', headSha: head,
+        }), 'test-owner', 'test-repo', 'product-pat');
         expect((core.setOutput as jest.Mock).mock.calls.some(([key]) => key === 'bugbot-status-card-handoff')).toBe(false);
     });
 

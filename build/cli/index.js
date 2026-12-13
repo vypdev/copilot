@@ -63448,7 +63448,9 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
-        && JSON.stringify(permissions) === JSON.stringify(expectedPermissions)
+        && permissions !== undefined
+        && Object.keys(permissions).length === Object.keys(expectedPermissions).length
+        && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
         && (action === './' || action === 'vypdev/copilot@v3')
         && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
         && acknowledge?.uses === trusted_bugbot_ack_action_json_1.default.action

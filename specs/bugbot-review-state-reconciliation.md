@@ -3639,7 +3639,11 @@ deferred success handoff is emitted. The route throws the semantic failure to
 the existing Action error boundary, keeping one locale-aware failure exit.
 Two bot-route controls (ordinary and
 pending-writer shapes) and one selected-head recovery control extend the
-numeric budget. The separate protected-code provenance finding was addressed
+numeric budget. The coverage follow-up adds three negative controls: a failed
+Review Check write must attempt retirement, a failed retirement must retain
+the semantic Action failure, and a missing head must fail without claiming a
+Review Check. The existing 95% statement coverage budget remains unchanged.
+The separate protected-code provenance finding was addressed
 by [#1085](https://github.com/vypdev/copilot/issues/1085) and
 [#1086](https://github.com/vypdev/copilot/pull/1086): the token-only
 acknowledger MUST invoke an immutable revision already installed on protected
@@ -3649,3 +3653,43 @@ exact writer acknowledgment before merge. The workflow validator binds the
 pin to the reviewed JSON contract; merge ancestry of that SHA was verified
 against `origin/master` before this update. Historical neutral and failed
 attempts remain unchanged.
+
+## #1066 final Review and coverage follow-up
+
+The final-head Review on `3cf98b2a53bee6109585267e5b497f508a4037c7`
+confirmed that the trusted writer and dependent acknowledgment completed, but
+left four actionable findings. Its neutral Check and the CI coverage failure
+remain historical evidence. The CI run passed all 987 Jest suites and 21,612
+tests; the existing `github_action_completion.ts` statement budget failed at
+94.31% against 95%. Three targeted failure-path controls raised local
+coverage to 95.93% without changing that budget. The later source corrections
+below require another final-head coverage run.
+
+For a failed bot-authored review, the Action MUST settle any live Review Check
+as failed before reporting the semantic failure. If a valid terminal Check can
+be projected, publish its failure conclusion; otherwise retire the exact live
+progress Check. Neither route may emit a success handoff or approval receipt.
+The Action entry owns the one public error boundary.
+
+For both PR comment events, the trusted writer MAY bridge a temporarily
+completed or queued source-run projection only when GitHub shows that caller's
+exact successful producer and active dependent acknowledgment jobs on the
+same run, attempt and head. The observed caller job prefixes are
+`copilot-issues` and `copilot-pull-requests`; a foreign, failed or ended job
+MUST fail closed. Native PR analysis keeps its separate exact job names.
+The queue-coordination policy compares the four required acknowledgment
+permissions by key and value, independent of YAML mapping order, while
+rejecting extras or changed grants. The generated comment runtime starts the
+hosted, token-only acknowledgment for PR comments only; ordinary issue
+comments skip that job. The self-hosted trusted writer is unchanged.
+
+Numeric test budget: at least seven additional controls: failed analysis with
+and without terminal Check evidence, both comment caller transitions, foreign
+comment job rejection, reordered-but-exact permissions plus extra-grant
+rejection, and ordinary-issue acknowledgment exclusion. Execute focused
+tests, architecture boundary tests, workflow/specification/documentation
+validation, typecheck, the complete hook, full coverage budgets, and native
+CI, Codecov and Bugbot Review at the final SHA. The operator path is the PR
+Review Check, linked producer and writer runs, and the specific failure
+diagnostic. No new configuration is introduced; `BUGBOT_VERIFICATION_MODE`
+stays `disabled` until its independent qualification gates pass.

@@ -323,10 +323,6 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
-        if (results.some(result => !result.success)) {
-            throw results.find(result => result.errors?.length)?.errors?.[0]
-                ?? new ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.');
-        }
         await finishBotAuthoredPullRequestReview(execution, results, evidence,
             dispatcher?.pendingTerminal(), verificationAuthority);
         const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,

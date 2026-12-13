@@ -175,10 +175,18 @@ export async function finishBotAuthoredPullRequestReview(
         results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
     const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
         || results.some(result => getResultPayload(result.payload)?.dryRun === true);
-    const completionError = bugbotCompletionError(execution, results, dryRun);
+    const completionError = firstApplicationError(results)
+        ?? (results.some(result => !result.success)
+            ? new ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
+            : bugbotCompletionError(execution, results, dryRun));
     if (!evidence || evidence.name !== 'Copilot / Review') {
+        if (completionError) {
+            const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
+            try { await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure'); }
+            catch { logInfo('The failed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
+            throw completionError;
+        }
         if (pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
-        if (completionError) throw completionError;
         return;
     }
     if (completionError) {

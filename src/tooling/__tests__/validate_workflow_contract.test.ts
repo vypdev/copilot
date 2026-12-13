@@ -1824,6 +1824,8 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).not.toThrow();
     expect(workflow.jobs.copilot.env.COPILOT_BUGBOT_STATUS_CARD_ACK).toContain("github.event_name == 'pull_request_review_comment'");
     expect(workflow.jobs['acknowledge-bugbot-status-card'].if).toContain("github.event_name == 'pull_request_review_comment'");
+    expect(workflow.jobs['acknowledge-bugbot-status-card'].if)
+      .toContain("github.event_name == 'issue_comment' && github.event.issue.pull_request");
     expect(workflow.jobs.copilot.steps.find((step: { id?: string }) => step.id === 'source_head').if)
       .toContain("github.event_name == 'pull_request_review_comment'");
   });

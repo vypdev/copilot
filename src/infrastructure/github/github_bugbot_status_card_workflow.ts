@@ -34,8 +34,15 @@ const skipMessages: Record<BugbotStatusCardSkipReason, string> = {
 };
 const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2_000;
-const nativeProducerJob = 'Copilot - Pull Request';
-const nativeAcknowledgmentJob = 'Acknowledge Bugbot status card';
+const deferredJobNames = new Map([
+    [nativeBugbotAnalysisPath, { producer: 'Copilot - Pull Request', acknowledgment: 'Acknowledge Bugbot status card' }],
+    ['.github/workflows/copilot_issue_comment.yml', {
+        producer: 'copilot-issues / Copilot', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
+    }],
+    ['.github/workflows/copilot_pull_request_comment.yml', {
+        producer: 'copilot-pull-requests / Copilot', acknowledgment: 'copilot-pull-requests / Acknowledge Bugbot status card',
+    }],
+]);
 
 interface NativeGithubJob {
     readonly id: number;
@@ -122,7 +129,8 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
-            if (origin.path !== nativeBugbotAnalysisPath
+            const jobNames = deferredJobNames.get(origin.path ?? '');
+            if (!jobNames
                 || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
                 || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
                 return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
@@ -135,7 +143,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             });
             if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
-                const missingAcknowledgment = jobs?.length === 1 && producer.name === nativeProducerJob
+                const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
                     && producer.head_sha === source.head && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === 'success';
                 return { reason: missingAcknowledgment
@@ -143,8 +151,8 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                     : 'The native producer and acknowledgment jobs are not yet visible together.',
                 retryable: true, missingAcknowledgment };
             }
-            const [producer] = jobs.filter(job => job.name === nativeProducerJob);
-            const [acknowledgment] = jobs.filter(job => job.name === nativeAcknowledgmentJob);
+            const [producer] = jobs.filter(job => job.name === jobNames.producer);
+            const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
             if (jobs.length !== 2 || !producer || !acknowledgment
                 || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== source.head)
                 || producer.status !== 'completed' || producer.conclusion !== 'success') {

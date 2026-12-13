@@ -116,7 +116,7 @@ function runtimeWorkflow() {
         COPILOT_PREPARE_VERIFICATION: expr("github.repository == 'vypdev/copilot' && inputs.prepare-source-verification && vars.BUGBOT_AUTOFIX_VERIFY_COMMANDS != '' && ((contains(github.event.comment.body, '/copilot') && ((contains(github.event.comment.body, 'sync-branch') && !contains(github.event.comment.body, '--dry-run')) || contains(github.event.comment.body, 'implement') || contains(github.event.comment.body, 'fix') || contains(github.event.comment.body, 'remember'))) || (vars.COPILOT_BOT_LOGIN != '' && contains(github.event.comment.body, format('@{0}', vars.COPILOT_BOT_LOGIN)) && !contains(github.event.comment.body, '--dry-run')))" ) }, steps },
     'acknowledge-bugbot-status-card': {
       name: 'Acknowledge Bugbot status card', needs: 'copilot',
-      if: expr("always() && (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && needs.copilot.result != 'skipped'"),
+      if: expr("always() && ((github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'pull_request_review_comment') && needs.copilot.result != 'skipped'"),
       'runs-on': 'ubuntu-latest', 'timeout-minutes': 120,
       permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
       steps: [
