@@ -3380,8 +3380,15 @@ The PR acknowledger MUST execute a reviewed immutable full-SHA action, with
 no PR checkout or local Action execution under its Checks write token. The
 workflow recognizer and validator MUST reject mutable or PR-local action
 references for that job. The comment runtime MUST capture the source PR head
-in a separate step before analysis and prefer it as the acknowledgment job
-output, so a source job timeout cannot erase the original Check identity.
+and base in a separate authenticated step before analysis and pass them through
+every native continuation. A valid final handoff head MUST take precedence in
+the acknowledgment job; the captured head is the fallback when the source job
+ends before a handoff. This preserves the original Check identity for missing
+handoff recovery without rejecting a valid review of a later PR revision.
+Both IDs MUST accept the supported 40- and 64-character Git object formats.
+The bot-authored same-repository PR route MUST also attach live progress and
+the exact deferred terminal handoff to its Review Check, while suppressing any
+approval receipt or generic result/configuration publication.
 
 A failed-job-only rerun of the acknowledger MUST distinguish its current
 workflow attempt from the successful producer's attempt in the immutable
@@ -3463,12 +3470,16 @@ remains `disabled` until its independent qualification and rollout gates pass.
 
 ### Test budget and acceptance
 
-At least **35 new distinct deterministic cases**: four pure transitions;
+At least **39 new distinct deterministic cases**: four pure transitions;
 six queue/replay/cancellation/head races; six identity and exact-job negative
 controls; four Check/receipt/approval controls; four workflow/setup/partial
 installation controls; three localized pending/failure/complete presentation
-controls; two end-to-end route controls for PR and recheck; and six retry,
-source-head recovery, and producer-bound artifact controls. Keep the
+controls; two end-to-end route controls for PR and recheck; six retry,
+source-head recovery, and producer-bound artifact controls; and four additional
+route and workflow controls covering authenticated comment
+head/base continuity, final-handoff head precedence and 64-character IDs,
+bot-authored live Review progress, and a bot-authored deferred Check without
+an approval receipt or generic result publication. Keep the
 existing global coverage thresholds and require changed-module branch
 coverage, the full repository hook, typecheck, lint, build/bundle, workflow,
 documentation and specification validation, final-head CI, Codecov, and
@@ -3485,6 +3496,10 @@ writer preserves the last verified card and a later attempt is distinct; and
 (6) both native PR and issue-comment recheck work after trusted installation;
 and (7) an acknowledgment-only rerun and a head change during missing-handoff
 recovery settle only the original Check and retain the original receipt.
+Also require (8) comment recheck progress to bind the captured base and head
+through native continuations, including 64-character IDs, and (9) bot-authored
+same-repository PR analysis to stage its own Review Check without an approval
+receipt or unrelated lifecycle publication.
 Map these requirements to the domain transition tests, application use-case
 tests, adapter identity tests, workflow contract tests, presentation fixtures,
 and the native runs. Update `docs/bugbot/failure-scenarios.mdx` and the

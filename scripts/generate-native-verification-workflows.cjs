@@ -79,9 +79,14 @@ function runtimeWorkflow() {
       'const { data: pull } = await github.rest.pulls.get({',
       '  owner: context.repo.owner, repo: context.repo.repo, pull_number: context.issue.number,',
       '});',
-      "if (!/^[a-f\\d]{40}$/u.test(pull.head.sha)) throw new Error('bugbot-source-head-invalid');",
+      "if (!/^(?:[a-f\\d]{40}|[a-f\\d]{64})$/u.test(pull.head.sha)) throw new Error('bugbot-source-head-invalid');",
+      "if (!/^(?:[a-f\\d]{40}|[a-f\\d]{64})$/u.test(pull.base.sha)) throw new Error('bugbot-source-base-invalid');",
+      "core.setOutput('base', pull.base.sha);",
       'return pull.head.sha;',
     ].join('\n') } };
+  const sourceIdentity = { COPILOT_BUGBOT_SOURCE_HEAD: expr('steps.source_head.outputs.result'),
+    COPILOT_BUGBOT_SOURCE_BASE: expr('steps.source_head.outputs.base') };
+  Object.assign(initial.env, sourceIdentity);
   const steps = [
     { name: 'Checkout Repository', uses: 'actions/checkout@v5', with: { 'persist-credentials': false, 'fetch-depth': 0 } },
     sourceHead,
@@ -89,12 +94,13 @@ function runtimeWorkflow() {
     { name: 'Prepare repository Node', if: preparation, uses: 'actions/setup-node@v7', with: { 'node-version': '24.x' } },
     { name: 'Seed trusted source build tools', if: preparation, run: 'pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --config.manage-package-manager-versions=false --prod=false', shell: 'bash' },
     initial,
-    ...phaseSteps(SELF_ACTION).map(step => ({ ...step, ...(step.with ? { with: inputs } : {}) })),
+    ...phaseSteps(SELF_ACTION).map(step => ({ ...step, ...(step.with ? { with: inputs,
+      env: { ...step.env, ...sourceIdentity } } : {}) })),
   ];
   const handoffSteps = ['verification_complete', ...Array.from({ length: MAX_REQUESTS }, (_, index) =>
     `verification_continue_${MAX_REQUESTS - index}`), 'copilot'];
   const handoffOutput = expr(handoffSteps.map(id => `steps.${id}.outputs.bugbot-status-card-handoff`).join(' || '));
-  const headOutput = expr(['source_head', ...handoffSteps].map(id => 'steps.' + id + '.outputs.'
+  const headOutput = expr([...handoffSteps, 'source_head'].map(id => 'steps.' + id + '.outputs.'
     + (id === 'source_head' ? 'result' : 'bugbot-status-card-head')).join(' || '));
   return { name: 'Copilot - Comment Runtime', on: { workflow_call: {
     inputs: { 'runs-on': { description: 'JSON runner labels or group retained by setup.', type: 'string', default: '"ubuntu-latest"' },

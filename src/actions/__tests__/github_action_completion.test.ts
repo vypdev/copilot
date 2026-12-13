@@ -3,7 +3,7 @@ import { closedIssueReconciliationError } from '../../application/errors/closed_
 import type { Execution } from '../../data/model/execution';
 import { Ai } from '../../data/model/ai';
 import { Result } from '../../data/model/result';
-import { emitBugbotShadowSummary, finishGithubAction } from '../github_action_completion';
+import { emitBugbotShadowSummary, finishBotAuthoredPullRequestReview, finishGithubAction } from '../github_action_completion';
 import { ApplicationError } from '../../application/errors/application_error';
 import * as core from '@actions/core';
 import type { DeploymentOperationSnapshot } from '../../domain/deployment_operation';
@@ -188,6 +188,40 @@ describe('finishGithubAction', () => {
                 'https://github.com/test-owner/test-repo/actions/runs/12');
             expect(retire).not.toHaveBeenCalled();
             expect(core.setFailed).not.toHaveBeenCalled();
+        } finally {
+            if (previous[0] === undefined) delete process.env.GITHUB_RUN_ID;
+            else process.env.GITHUB_RUN_ID = previous[0];
+            if (previous[1] === undefined) delete process.env.GITHUB_RUN_ATTEMPT;
+            else process.env.GITHUB_RUN_ATTEMPT = previous[1];
+        }
+    });
+
+    it('stages a bot-authored PR review without generic publication or an approval receipt', async () => {
+        const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT];
+        process.env.GITHUB_RUN_ID = '11'; process.env.GITHUB_RUN_ATTEMPT = '1';
+        const head = 'd'.repeat(40);
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+        const deferReview = jest.fn();
+        try {
+            await finishBotAuthoredPullRequestReview(action, [result],
+                { publish: mockEvidencePublish, deferReview }, pending);
+            const encoded = (core.setOutput as jest.Mock).mock.calls.find(([key]) => key === 'bugbot-status-card-handoff')?.[1];
+            expect(readBugbotDeferredStatusCardHandoff(encoded)).toMatchObject({
+                pullNumber: 9, headSha: head, evidence: { name: 'Copilot / Review', conclusion: 'success' },
+            });
+            expect(deferReview).toHaveBeenCalledTimes(1);
+            expect(mockEvidencePublish).not.toHaveBeenCalled();
+            expect(mockPublishInvoke).not.toHaveBeenCalled();
+            expect(mockStoreInvoke).not.toHaveBeenCalled();
+            expect(encoded).not.toContain('copilot-bugbot-verification');
         } finally {
             if (previous[0] === undefined) delete process.env.GITHUB_RUN_ID;
             else process.env.GITHUB_RUN_ID = previous[0];

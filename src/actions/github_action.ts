@@ -1,4 +1,5 @@
 import type { BugbotVerificationAuthority } from '../domain/bugbot/verification_receipt';
+import { canonicalGitObjectId } from '../domain/git_object_id';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NativeBugbotReviewCancellationAdapter } from '../infrastructure/bugbot/native_review_cancellation_adapter';
@@ -13,7 +14,7 @@ import { ConfigurationHandler } from '../manager/description/configuration_handl
 import { GitCliRepository } from '../data/repository/git_cli_repository';
 import { createIssueContentCompositionRoot } from '../infrastructure/composition/issue_content_composition_root';
 import { createProjectBoardCompositionRoot } from '../infrastructure/composition/project_board_composition_root';
-import { emitBugbotShadowSummary, finishGithubAction } from './github_action_completion';
+import { emitBugbotShadowSummary, finishBotAuthoredPullRequestReview, finishGithubAction } from './github_action_completion';
 import { getGithubActionInput } from './github_action_input';
 import { isEnabledInput, parseIssueWorkflowBoolean } from './input_boolean_policy';
 import { buildGithubActionExecution, hydrateGithubActionExecutionProjects, readGithubActionSingleAction } from './github_action_execution';
@@ -291,6 +292,22 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         event: github.context.eventName,
         policy: verificationAuthority?.policyDigest ?? 'default',
     }) : undefined;
+    const evidence = createCopilotEvidenceCompositionRoot();
+    const summary = createGithubActionSummaryCompositionRoot();
+    // issue_comment carries only an issue-shaped payload. The workflow's
+    // authenticated PR read pins the identity before analysis, including in
+    // native continuation phases; untrusted comment content supplies neither.
+    const commentSource = eventInputs.eventName === 'issue_comment' && eventInputs.issue?.pull_request
+        ? { head: canonicalGitObjectId(process.env.COPILOT_BUGBOT_SOURCE_HEAD),
+            base: canonicalGitObjectId(process.env.COPILOT_BUGBOT_SOURCE_BASE) }
+        : undefined;
+    const reviewProgress = createGithubBugbotReviewProgress({
+        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
+        expectedHead: execution.inputs?.pull_request?.head?.sha ?? commentSource?.head,
+        expectedBase: execution.inputs?.pull_request?.base?.sha ?? commentSource?.base,
+        policy: verificationAuthority?.policyDigest,
+        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
+    }, evidence, summary);
     if (botAnalysisOnly) {
         // Bypass the normal lifecycle/issue route entirely. The only permitted
         // side effect is Bugbot's PR analysis and its own bounded presentation.
@@ -304,11 +321,15 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             reviewCancellation: new NativeBugbotReviewCancellationAdapter(),
             ...(shadowSettings ? { shadow: { workspace: process.env.GITHUB_WORKSPACE } } : {}),
             ...(verificationAuthority ? { verificationAuthority } : {}),
+            ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
         if (results.some(result => !result.success)) {
-            throw new Error('Bot-authored pull-request analysis did not complete.');
+            throw results.find(result => result.errors?.length)?.errors?.[0]
+                ?? new ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.');
         }
+        await finishBotAuthoredPullRequestReview(execution, results, evidence,
+            dispatcher?.pendingTerminal(), verificationAuthority);
         const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,
             execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
@@ -320,14 +341,6 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         `AI PR description mode: ${execution.ai.getPullRequestDescriptionMode()}, bugbot min severity: ${execution.ai.getBugbotMinSeverity()}.`,
     );
 
-    const evidence = createCopilotEvidenceCompositionRoot();
-    const summary = createGithubActionSummaryCompositionRoot();
-    const reviewProgress = createGithubBugbotReviewProgress({
-        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number), expectedHead: execution.inputs?.pull_request?.head?.sha,
-        expectedBase: execution.inputs?.pull_request?.base?.sha,
-        policy: verificationAuthority?.policyDigest,
-        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
-    }, evidence, summary);
     const results = await mainRun(
         execution,
         projectBoard.command,

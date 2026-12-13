@@ -96280,6 +96280,7 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runGitHubAction = runGitHubAction;
 exports.runGitHubActionEntry = runGitHubActionEntry;
+const git_object_id_1 = __nccwpck_require__(88623);
 const node_fs_1 = __nccwpck_require__(87561);
 const node_path_1 = __nccwpck_require__(49411);
 const native_review_cancellation_adapter_1 = __nccwpck_require__(21962);
@@ -96567,6 +96568,22 @@ async function runGitHubAction(verificationAuthority) {
         event: github.context.eventName,
         policy: verificationAuthority?.policyDigest ?? 'default',
     }) : undefined;
+    const evidence = (0, copilot_evidence_composition_root_1.createCopilotEvidenceCompositionRoot)();
+    const summary = (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)();
+    // issue_comment carries only an issue-shaped payload. The workflow's
+    // authenticated PR read pins the identity before analysis, including in
+    // native continuation phases; untrusted comment content supplies neither.
+    const commentSource = eventInputs.eventName === 'issue_comment' && eventInputs.issue?.pull_request
+        ? { head: (0, git_object_id_1.canonicalGitObjectId)(process.env.COPILOT_BUGBOT_SOURCE_HEAD),
+            base: (0, git_object_id_1.canonicalGitObjectId)(process.env.COPILOT_BUGBOT_SOURCE_BASE) }
+        : undefined;
+    const reviewProgress = (0, bugbot_review_progress_composition_root_1.createGithubBugbotReviewProgress)({
+        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
+        expectedHead: execution.inputs?.pull_request?.head?.sha ?? commentSource?.head,
+        expectedBase: execution.inputs?.pull_request?.base?.sha ?? commentSource?.base,
+        policy: verificationAuthority?.policyDigest,
+        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
+    }, evidence, summary);
     if (botAnalysisOnly) {
         // Bypass the normal lifecycle/issue route entirely. The only permitted
         // side effect is Bugbot's PR analysis and its own bounded presentation.
@@ -96580,11 +96597,14 @@ async function runGitHubAction(verificationAuthority) {
             reviewCancellation: new native_review_cancellation_adapter_1.NativeBugbotReviewCancellationAdapter(),
             ...(shadowSettings ? { shadow: { workspace: process.env.GITHUB_WORKSPACE } } : {}),
             ...(verificationAuthority ? { verificationAuthority } : {}),
+            ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
         if (results.some(result => !result.success)) {
-            throw new Error('Bot-authored pull-request analysis did not complete.');
+            throw results.find(result => result.errors?.length)?.errors?.[0]
+                ?? new application_error_1.ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.');
         }
+        await (0, github_action_completion_1.finishBotAuthoredPullRequestReview)(execution, results, evidence, dispatcher?.pendingTerminal(), verificationAuthority);
         const shadowSummary = (0, github_action_completion_1.emitBugbotShadowSummary)(results, verificationAuthority?.mode, execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
             shadowSummary].filter(Boolean).join('\n\n')).write();
@@ -96592,14 +96612,6 @@ async function runGitHubAction(verificationAuthority) {
     }
     (0, logger_1.logDebugInfo)(`Execution built. Event will be resolved in mainRun. Single action: ${execution.singleAction.currentSingleAction ?? 'none'}, ` +
         `AI PR description mode: ${execution.ai.getPullRequestDescriptionMode()}, bugbot min severity: ${execution.ai.getBugbotMinSeverity()}.`);
-    const evidence = (0, copilot_evidence_composition_root_1.createCopilotEvidenceCompositionRoot)();
-    const summary = (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)();
-    const reviewProgress = (0, bugbot_review_progress_composition_root_1.createGithubBugbotReviewProgress)({
-        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number), expectedHead: execution.inputs?.pull_request?.head?.sha,
-        expectedBase: execution.inputs?.pull_request?.base?.sha,
-        policy: verificationAuthority?.policyDigest,
-        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
-    }, evidence, summary);
     const results = await (0, common_action_1.mainRun)(execution, projectBoard.command, new git_cli_repository_1.GitCliRepository(token), 'github-workflow', (0, lifecycle_state_composition_root_1.createSynchronizeLifecycleStateUseCase)(repositoryBinding), (0, agent_activity_composition_root_1.createSynchronizeAgentActivityUseCase)(repositoryBinding), async (admittedExecution) => {
         await (0, github_action_execution_1.hydrateGithubActionExecutionProjects)(admittedExecution, {
             getInput: github_action_input_1.getGithubActionInput,
@@ -96802,6 +96814,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.finishGithubAction = finishGithubAction;
+exports.finishBotAuthoredPullRequestReview = finishBotAuthoredPullRequestReview;
 exports.emitBugbotShadowSummary = emitBugbotShadowSummary;
 const optional_check_diagnostic_policy_1 = __nccwpck_require__(57922);
 const reply_request_composition_root_1 = __nccwpck_require__(99065);
@@ -96893,35 +96906,9 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
     }
     let staged = false;
     const optionalEvidenceDiagnostic = !dryRun && !verificationBlocked ? await publishCopilotEvidence(execution, results, summary.text, evidencePort, catalogResolver, deferEvidence && !completionError ? async (evidence) => {
-        if (!pendingStatusCard)
+        if (!pendingStatusCard || !evidencePort)
             throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
-        const encoded = (0, bugbot_deferred_status_card_handoff_policy_1.encodeBugbotDeferredStatusCardHandoff)({
-            version: 1,
-            repositoryId: Number(execution.inputs?.repository?.id),
-            pullNumber: pendingStatusCard.pullNumber,
-            sourceRunId: Number(process.env.GITHUB_RUN_ID),
-            sourceAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
-            writerRunId: pendingStatusCard.writerRunId,
-            writerTitle: pendingStatusCard.title,
-            baseSha: pendingStatusCard.baseSha,
-            baseRefSha: pendingStatusCard.baseRefSha,
-            headSha: pendingStatusCard.headSha,
-            policyDigest: verificationAuthority?.policyDigest ?? 'default',
-            evidence,
-        });
-        if (!encoded)
-            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
-        if (!evidencePort?.deferReview)
-            throw new application_error_1.ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
-        const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
-        core.setOutput('bugbot-status-card-head', evidence.headSha);
-        try {
-            await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo, process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
-        }
-        catch (error) {
-            throw (0, application_error_1.toApplicationError)(error, 'workflow.status-card-publication-failed', 'The pending Bugbot Review Check could not be updated after writer dispatch.');
-        }
-        core.setOutput('bugbot-status-card-handoff', encoded);
+        await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
         staged = true;
     } : undefined) : undefined;
     if (deferEvidence && !completionError && !staged) {
@@ -96951,6 +96938,60 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
     }
     if (completionError)
         core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(completionError, summary.errorMessage));
+}
+/** The PAT-authored PR route owns only review presentation and its Check. */
+async function finishBotAuthoredPullRequestReview(execution, results, evidencePort, pendingStatusCard, verificationAuthority) {
+    const pendingResults = results.filter(result => (0, result_1.getResultPayload)(result.payload)?.statusCardOperation === 'pending');
+    if (pendingStatusCard || pendingResults.length) {
+        if (!pendingStatusCard || pendingResults.length !== 1) {
+            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no exact status card handoff.');
+        }
+    }
+    // Omit an approval receipt: the bot-authored route can report its Review
+    // Check but must never become an approval authority for its own PR.
+    const evidence = (0, copilot_evidence_policy_1.buildCopilotEvidence)({ eventName: execution.eventName,
+        headSha: execution.inputs?.pull_request?.head?.sha,
+        summary: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+        results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
+    if (!evidence || evidence.name !== 'Copilot / Review') {
+        if (pendingStatusCard)
+            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+        return;
+    }
+    if (pendingStatusCard) {
+        await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
+        return;
+    }
+    await evidencePort.publish(evidence, execution.owner, execution.repo, process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token);
+}
+async function stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority) {
+    const encoded = (0, bugbot_deferred_status_card_handoff_policy_1.encodeBugbotDeferredStatusCardHandoff)({
+        version: 1,
+        repositoryId: Number(execution.inputs?.repository?.id),
+        pullNumber: pendingStatusCard.pullNumber,
+        sourceRunId: Number(process.env.GITHUB_RUN_ID),
+        sourceAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+        writerRunId: pendingStatusCard.writerRunId,
+        writerTitle: pendingStatusCard.title,
+        baseSha: pendingStatusCard.baseSha,
+        baseRefSha: pendingStatusCard.baseRefSha,
+        headSha: pendingStatusCard.headSha,
+        policyDigest: verificationAuthority?.policyDigest ?? 'default',
+        evidence,
+    });
+    if (!encoded)
+        throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
+    if (!evidencePort.deferReview)
+        throw new application_error_1.ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
+    const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
+    core.setOutput('bugbot-status-card-head', evidence.headSha);
+    try {
+        await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo, process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
+    }
+    catch (error) {
+        throw (0, application_error_1.toApplicationError)(error, 'workflow.status-card-publication-failed', 'The pending Bugbot Review Check could not be updated after writer dispatch.');
+    }
+    core.setOutput('bugbot-status-card-handoff', encoded);
 }
 /** Content-free counts only; an enforced projection is not a shadow approval receipt. */
 function emitBugbotShadowSummary(results, mode = 'shadow', dryRun = false) {

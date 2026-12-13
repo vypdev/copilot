@@ -45,6 +45,19 @@ describe('encapsulated native verification workflow contract', () => {
         expect(workflow).toEqual(runtimeWorkflow());
         expect(() => assertNativeVerificationWorkflow(file, workflow)).not.toThrow();
     });
+    it('uses the final verified handoff head before the captured recovery head and accepts both Git object ID sizes', () => {
+        const job = runtimeWorkflow().jobs.copilot;
+        const head = job.outputs['bugbot-status-card-head'];
+        expect(head.indexOf('steps.verification_complete.outputs.bugbot-status-card-head'))
+            .toBeLessThan(head.indexOf('steps.source_head.outputs.result'));
+        const capture = job.steps.find((step: any) => step.id === 'source_head');
+        expect(capture.with.script).toContain('[a-f\\d]{64}');
+        expect(capture.with.script).toContain("core.setOutput('base', pull.base.sha)");
+        for (const step of job.steps.filter((step: any) => step.uses === SELF_ACTION)) {
+            expect(step.env.COPILOT_BUGBOT_SOURCE_HEAD).toBe('${{ steps.source_head.outputs.result }}');
+            expect(step.env.COPILOT_BUGBOT_SOURCE_BASE).toBe('${{ steps.source_head.outputs.base }}');
+        }
+    });
     it.each(['JDK_JAVA_OPTIONS', 'GRADLE_USER_HOME'].flatMap(key => ['missing', 'foreign'].map(kind => [key, kind])))(
         'rejects %s %s native profile binding', (key, kind) => {
             const { file, workflow } = read('.github/workflows', RUNTIME);

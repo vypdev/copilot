@@ -12,6 +12,7 @@ import * as projectBoardCompositionRoot from '../../infrastructure/composition/p
 import * as executionBuilder from '../github_action_execution';
 import * as agentRuntime from '../github_action_runtime';
 import * as actionCompletion from '../github_action_completion';
+import * as reviewProgressComposition from '../../infrastructure/composition/bugbot_review_progress_composition_root';
 import { runGitHubAction, runGitHubActionEntry } from '../github_action';
 import { createPullRequestUseCaseCompositionRoot } from '../../infrastructure/composition/pull_request_use_case_composition_root';
 import { ACTIONS } from '../../data/model/action_types';
@@ -350,6 +351,28 @@ describe('runGitHubAction', () => {
     expect(mockMainRun).not.toHaveBeenCalled();
   });
 
+  it('passes the live Review Check progress port to a bot-authored PR review', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: { id: 17, name: 'test-repo', owner: { login: 'test-owner' } }, action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+    const observe = jest.fn();
+    const progress = jest.spyOn(reviewProgressComposition, 'createGithubBugbotReviewProgress')
+      .mockReturnValue({ observe });
+    try {
+      await runGitHubAction();
+      expect(jest.mocked(createPullRequestUseCaseCompositionRoot).mock.calls[0][0].reviewProgress)
+        .toEqual({ observe });
+      expect(progress).toHaveBeenCalledWith(expect.objectContaining({
+        expectedHead: 'a'.repeat(40), expectedBase: 'b'.repeat(40),
+      }), expect.anything(), expect.anything());
+    } finally { progress.mockRestore(); }
+  });
+
   it('fails a same-repository PAT-authored PR event when its review-only analysis fails', async () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     mockReviewOnly.mockResolvedValue([{ success: false }]);
@@ -500,6 +523,35 @@ describe('runGitHubAction', () => {
     await runGitHubAction();
 
     expect(agentProvisioningSpy).toHaveBeenCalledWith(expect.anything(), [role]);
+  });
+
+  it('pins PR conversation progress to the authenticated source identity, including a 64-character ID', async () => {
+    const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT,
+      process.env.GITHUB_REPOSITORY, process.env.GITHUB_SERVER_URL,
+      process.env.COPILOT_BUGBOT_SOURCE_HEAD, process.env.COPILOT_BUGBOT_SOURCE_BASE];
+    Object.assign(process.env, { GITHUB_RUN_ID: '11', GITHUB_RUN_ATTEMPT: '1',
+      GITHUB_REPOSITORY: 'test-owner/test-repo', GITHUB_SERVER_URL: 'https://github.com',
+      COPILOT_BUGBOT_SOURCE_HEAD: 'a'.repeat(64), COPILOT_BUGBOT_SOURCE_BASE: 'b'.repeat(64) });
+    const observe = jest.fn();
+    const progress = jest.spyOn(reviewProgressComposition, 'createGithubBugbotReviewProgress')
+      .mockReturnValue({ observe });
+    github.context.eventName = 'issue_comment';
+    github.context.payload = { action: 'created', issue: { number: 42, pull_request: {} },
+      comment: { id: 101, body: '/copilot recheck' } };
+    try {
+      await runGitHubAction();
+      expect(progress).toHaveBeenCalledWith(expect.objectContaining({
+        pullNumber: 42, expectedHead: 'a'.repeat(64), expectedBase: 'b'.repeat(64),
+      }), expect.anything(), expect.anything());
+      expect(mockMainRun.mock.calls[0]).toContainEqual({ observe });
+    } finally {
+      progress.mockRestore();
+      for (const [index, key] of ['GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_REPOSITORY',
+        'GITHUB_SERVER_URL', 'COPILOT_BUGBOT_SOURCE_HEAD', 'COPILOT_BUGBOT_SOURCE_BASE'].entries()) {
+        if (previous[index] === undefined) delete process.env[key];
+        else process.env[key] = previous[index];
+      }
+    }
   });
 
   it('passes a disabled profile to live-state admission without event-payload preflight', async () => {

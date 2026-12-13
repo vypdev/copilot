@@ -1812,7 +1812,9 @@ describe('workflow contract validator', () => {
     const analysis = source.steps.findIndex((step: { id?: string }) => step.id === 'copilot');
     expect(capture).toBeGreaterThanOrEqual(0);
     expect(capture).toBeLessThan(analysis);
-    expect(source.outputs['bugbot-status-card-head']).toContain('steps.source_head.outputs.result ||');
+    expect(source.outputs['bugbot-status-card-head']).toContain('steps.source_head.outputs.result');
+    expect(source.outputs['bugbot-status-card-head'].indexOf('steps.copilot.outputs.bugbot-status-card-head'))
+      .toBeLessThan(source.outputs['bugbot-status-card-head'].indexOf('steps.source_head.outputs.result'));
     source.steps.splice(capture, 1);
     expect(() => validateWorkflow(file, workflow)).toThrow('canonical native comment runtime');
   });

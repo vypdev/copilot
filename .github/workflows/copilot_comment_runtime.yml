@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 120
     outputs:
       bugbot-status-card-handoff: ${{ steps.verification_complete.outputs.bugbot-status-card-handoff || steps.verification_continue_20.outputs.bugbot-status-card-handoff || steps.verification_continue_19.outputs.bugbot-status-card-handoff || steps.verification_continue_18.outputs.bugbot-status-card-handoff || steps.verification_continue_17.outputs.bugbot-status-card-handoff || steps.verification_continue_16.outputs.bugbot-status-card-handoff || steps.verification_continue_15.outputs.bugbot-status-card-handoff || steps.verification_continue_14.outputs.bugbot-status-card-handoff || steps.verification_continue_13.outputs.bugbot-status-card-handoff || steps.verification_continue_12.outputs.bugbot-status-card-handoff || steps.verification_continue_11.outputs.bugbot-status-card-handoff || steps.verification_continue_10.outputs.bugbot-status-card-handoff || steps.verification_continue_9.outputs.bugbot-status-card-handoff || steps.verification_continue_8.outputs.bugbot-status-card-handoff || steps.verification_continue_7.outputs.bugbot-status-card-handoff || steps.verification_continue_6.outputs.bugbot-status-card-handoff || steps.verification_continue_5.outputs.bugbot-status-card-handoff || steps.verification_continue_4.outputs.bugbot-status-card-handoff || steps.verification_continue_3.outputs.bugbot-status-card-handoff || steps.verification_continue_2.outputs.bugbot-status-card-handoff || steps.verification_continue_1.outputs.bugbot-status-card-handoff || steps.copilot.outputs.bugbot-status-card-handoff }}
-      bugbot-status-card-head: ${{ steps.source_head.outputs.result || steps.verification_complete.outputs.bugbot-status-card-head || steps.verification_continue_20.outputs.bugbot-status-card-head || steps.verification_continue_19.outputs.bugbot-status-card-head || steps.verification_continue_18.outputs.bugbot-status-card-head || steps.verification_continue_17.outputs.bugbot-status-card-head || steps.verification_continue_16.outputs.bugbot-status-card-head || steps.verification_continue_15.outputs.bugbot-status-card-head || steps.verification_continue_14.outputs.bugbot-status-card-head || steps.verification_continue_13.outputs.bugbot-status-card-head || steps.verification_continue_12.outputs.bugbot-status-card-head || steps.verification_continue_11.outputs.bugbot-status-card-head || steps.verification_continue_10.outputs.bugbot-status-card-head || steps.verification_continue_9.outputs.bugbot-status-card-head || steps.verification_continue_8.outputs.bugbot-status-card-head || steps.verification_continue_7.outputs.bugbot-status-card-head || steps.verification_continue_6.outputs.bugbot-status-card-head || steps.verification_continue_5.outputs.bugbot-status-card-head || steps.verification_continue_4.outputs.bugbot-status-card-head || steps.verification_continue_3.outputs.bugbot-status-card-head || steps.verification_continue_2.outputs.bugbot-status-card-head || steps.verification_continue_1.outputs.bugbot-status-card-head || steps.copilot.outputs.bugbot-status-card-head }}
+      bugbot-status-card-head: ${{ steps.verification_complete.outputs.bugbot-status-card-head || steps.verification_continue_20.outputs.bugbot-status-card-head || steps.verification_continue_19.outputs.bugbot-status-card-head || steps.verification_continue_18.outputs.bugbot-status-card-head || steps.verification_continue_17.outputs.bugbot-status-card-head || steps.verification_continue_16.outputs.bugbot-status-card-head || steps.verification_continue_15.outputs.bugbot-status-card-head || steps.verification_continue_14.outputs.bugbot-status-card-head || steps.verification_continue_13.outputs.bugbot-status-card-head || steps.verification_continue_12.outputs.bugbot-status-card-head || steps.verification_continue_11.outputs.bugbot-status-card-head || steps.verification_continue_10.outputs.bugbot-status-card-head || steps.verification_continue_9.outputs.bugbot-status-card-head || steps.verification_continue_8.outputs.bugbot-status-card-head || steps.verification_continue_7.outputs.bugbot-status-card-head || steps.verification_continue_6.outputs.bugbot-status-card-head || steps.verification_continue_5.outputs.bugbot-status-card-head || steps.verification_continue_4.outputs.bugbot-status-card-head || steps.verification_continue_3.outputs.bugbot-status-card-head || steps.verification_continue_2.outputs.bugbot-status-card-head || steps.verification_continue_1.outputs.bugbot-status-card-head || steps.copilot.outputs.bugbot-status-card-head || steps.source_head.outputs.result }}
     permissions:
       actions: read
       checks: write
@@ -73,7 +73,9 @@ jobs:
             const { data: pull } = await github.rest.pulls.get({
               owner: context.repo.owner, repo: context.repo.repo, pull_number: context.issue.number,
             });
-            if (!/^[a-f\d]{40}$/u.test(pull.head.sha)) throw new Error('bugbot-source-head-invalid');
+            if (!/^(?:[a-f\d]{40}|[a-f\d]{64})$/u.test(pull.head.sha)) throw new Error('bugbot-source-head-invalid');
+            if (!/^(?:[a-f\d]{40}|[a-f\d]{64})$/u.test(pull.base.sha)) throw new Error('bugbot-source-base-invalid');
+            core.setOutput('base', pull.base.sha);
             return pull.head.sha;
       - name: Prepare repository pnpm
         if: env.COPILOT_PREPARE_VERIFICATION == 'true'
@@ -188,6 +190,8 @@ jobs:
           CURSOR_API_KEY: ${{ (vars.AGENT_PROVIDER == 'cursor' || vars.FINDINGS_PROVIDER == 'cursor' || vars.FIXER_PROVIDER == 'cursor' || vars.PLANNER_PROVIDER == 'cursor' || vars.REVIEWER_PROVIDER == 'cursor' || vars.TESTER_PROVIDER == 'cursor' || ((vars.BUGBOT_VERIFICATION_MODE == 'shadow' || vars.BUGBOT_VERIFICATION_MODE == 'enforced') && vars.BUGBOT_VERIFIER_PROVIDER == 'cursor')) && secrets.CURSOR_API_KEY || '' }}
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
           COPILOT_EVIDENCE_TOKEN: ${{ github.token }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 1
         id: verification_setup_1
         if: ${{ !cancelled() && steps.copilot.outcome == 'success' && steps.copilot.outputs.verification-setup-pending == 'true' }}
@@ -218,6 +222,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.copilot.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_1.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 2
         id: verification_setup_2
         if: ${{ !cancelled() && steps.verification_continue_1.outcome == 'success' && steps.verification_continue_1.outputs.verification-setup-pending == 'true' }}
@@ -248,6 +254,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_1.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_2.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 3
         id: verification_setup_3
         if: ${{ !cancelled() && steps.verification_continue_2.outcome == 'success' && steps.verification_continue_2.outputs.verification-setup-pending == 'true' }}
@@ -278,6 +286,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_2.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_3.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 4
         id: verification_setup_4
         if: ${{ !cancelled() && steps.verification_continue_3.outcome == 'success' && steps.verification_continue_3.outputs.verification-setup-pending == 'true' }}
@@ -308,6 +318,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_3.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_4.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 5
         id: verification_setup_5
         if: ${{ !cancelled() && steps.verification_continue_4.outcome == 'success' && steps.verification_continue_4.outputs.verification-setup-pending == 'true' }}
@@ -338,6 +350,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_4.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_5.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 6
         id: verification_setup_6
         if: ${{ !cancelled() && steps.verification_continue_5.outcome == 'success' && steps.verification_continue_5.outputs.verification-setup-pending == 'true' }}
@@ -368,6 +382,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_5.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_6.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 7
         id: verification_setup_7
         if: ${{ !cancelled() && steps.verification_continue_6.outcome == 'success' && steps.verification_continue_6.outputs.verification-setup-pending == 'true' }}
@@ -398,6 +414,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_6.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_7.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 8
         id: verification_setup_8
         if: ${{ !cancelled() && steps.verification_continue_7.outcome == 'success' && steps.verification_continue_7.outputs.verification-setup-pending == 'true' }}
@@ -428,6 +446,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_7.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_8.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 9
         id: verification_setup_9
         if: ${{ !cancelled() && steps.verification_continue_8.outcome == 'success' && steps.verification_continue_8.outputs.verification-setup-pending == 'true' }}
@@ -458,6 +478,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_8.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_9.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 10
         id: verification_setup_10
         if: ${{ !cancelled() && steps.verification_continue_9.outcome == 'success' && steps.verification_continue_9.outputs.verification-setup-pending == 'true' }}
@@ -488,6 +510,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_9.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_10.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 11
         id: verification_setup_11
         if: ${{ !cancelled() && steps.verification_continue_10.outcome == 'success' && steps.verification_continue_10.outputs.verification-setup-pending == 'true' }}
@@ -518,6 +542,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_10.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_11.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 12
         id: verification_setup_12
         if: ${{ !cancelled() && steps.verification_continue_11.outcome == 'success' && steps.verification_continue_11.outputs.verification-setup-pending == 'true' }}
@@ -548,6 +574,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_11.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_12.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 13
         id: verification_setup_13
         if: ${{ !cancelled() && steps.verification_continue_12.outcome == 'success' && steps.verification_continue_12.outputs.verification-setup-pending == 'true' }}
@@ -578,6 +606,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_12.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_13.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 14
         id: verification_setup_14
         if: ${{ !cancelled() && steps.verification_continue_13.outcome == 'success' && steps.verification_continue_13.outputs.verification-setup-pending == 'true' }}
@@ -608,6 +638,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_13.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_14.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 15
         id: verification_setup_15
         if: ${{ !cancelled() && steps.verification_continue_14.outcome == 'success' && steps.verification_continue_14.outputs.verification-setup-pending == 'true' }}
@@ -638,6 +670,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_14.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_15.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 16
         id: verification_setup_16
         if: ${{ !cancelled() && steps.verification_continue_15.outcome == 'success' && steps.verification_continue_15.outputs.verification-setup-pending == 'true' }}
@@ -668,6 +702,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_15.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_16.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 17
         id: verification_setup_17
         if: ${{ !cancelled() && steps.verification_continue_16.outcome == 'success' && steps.verification_continue_16.outputs.verification-setup-pending == 'true' }}
@@ -698,6 +734,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_16.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_17.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 18
         id: verification_setup_18
         if: ${{ !cancelled() && steps.verification_continue_17.outcome == 'success' && steps.verification_continue_17.outputs.verification-setup-pending == 'true' }}
@@ -728,6 +766,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_17.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_18.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 19
         id: verification_setup_19
         if: ${{ !cancelled() && steps.verification_continue_18.outcome == 'success' && steps.verification_continue_18.outputs.verification-setup-pending == 'true' }}
@@ -758,6 +798,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_18.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_19.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Prepare repository verification 20
         id: verification_setup_20
         if: ${{ !cancelled() && steps.verification_continue_19.outcome == 'success' && steps.verification_continue_19.outputs.verification-setup-pending == 'true' }}
@@ -788,6 +830,8 @@ jobs:
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
           COPILOT_NATIVE_REQUEST: ${{ steps.verification_continue_19.outputs.verification-request }}
           COPILOT_NATIVE_OUTCOME: ${{ steps.verification_setup_20.outcome }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
       - name: Complete repository verification
         id: verification_complete
         if: ${{ always() && steps.copilot.outputs.verification-ticket != '' }}
@@ -799,6 +843,8 @@ jobs:
           COPILOT_NATIVE_DIGEST: ${{ steps.copilot.outputs.verification-digest }}
           COPILOT_NATIVE_GIT: ${{ steps.copilot.outputs.verification-git }}
           COPILOT_NATIVE_TICKET: ${{ steps.copilot.outputs.verification-ticket }}
+          COPILOT_BUGBOT_SOURCE_HEAD: ${{ steps.source_head.outputs.result }}
+          COPILOT_BUGBOT_SOURCE_BASE: ${{ steps.source_head.outputs.base }}
   acknowledge-bugbot-status-card:
     name: Acknowledge Bugbot status card
     needs: copilot

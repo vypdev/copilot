@@ -126,33 +126,8 @@ export async function finishGithubAction(
         evidencePort,
         catalogResolver,
         deferEvidence && !completionError ? async evidence => {
-            if (!pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
-            const encoded = encodeBugbotDeferredStatusCardHandoff({
-                version: 1,
-                repositoryId: Number(execution.inputs?.repository?.id),
-                pullNumber: pendingStatusCard.pullNumber,
-                sourceRunId: Number(process.env.GITHUB_RUN_ID),
-                sourceAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
-                writerRunId: pendingStatusCard.writerRunId,
-                writerTitle: pendingStatusCard.title,
-                baseSha: pendingStatusCard.baseSha,
-                baseRefSha: pendingStatusCard.baseRefSha,
-                headSha: pendingStatusCard.headSha,
-                policyDigest: verificationAuthority?.policyDigest ?? 'default',
-                evidence,
-            });
-            if (!encoded) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
-            if (!evidencePort?.deferReview) throw new ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
-            const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
-            core.setOutput('bugbot-status-card-head', evidence.headSha);
-            try {
-                await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo,
-                    process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
-            } catch (error) {
-                throw toApplicationError(error, 'workflow.status-card-publication-failed',
-                    'The pending Bugbot Review Check could not be updated after writer dispatch.');
-            }
-            core.setOutput('bugbot-status-card-handoff', encoded);
+            if (!pendingStatusCard || !evidencePort) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
+            await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
             staged = true;
         } : undefined,
     ) : undefined;
@@ -176,6 +151,73 @@ export async function finishGithubAction(
         catch { logInfo(optionalEvidenceDiagnostic.summaryAppendFailure); }
     }
     if (completionError) core.setFailed(renderApplicationErrorText(completionError, summary.errorMessage));
+}
+
+/** The PAT-authored PR route owns only review presentation and its Check. */
+export async function finishBotAuthoredPullRequestReview(
+    execution: Execution,
+    results: Result[],
+    evidencePort: CopilotEvidencePort,
+    pendingStatusCard?: PendingBugbotStatusCard,
+    verificationAuthority?: BugbotVerificationAuthority,
+): Promise<void> {
+    const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
+    if (pendingStatusCard || pendingResults.length) {
+        if (!pendingStatusCard || pendingResults.length !== 1) {
+            throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no exact status card handoff.');
+        }
+    }
+    // Omit an approval receipt: the bot-authored route can report its Review
+    // Check but must never become an approval authority for its own PR.
+    const evidence = buildCopilotEvidence({ eventName: execution.eventName,
+        headSha: execution.inputs?.pull_request?.head?.sha,
+        summary: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+        results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
+    if (!evidence || evidence.name !== 'Copilot / Review') {
+        if (pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+        return;
+    }
+    if (pendingStatusCard) {
+        await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
+        return;
+    }
+    await evidencePort.publish(evidence, execution.owner, execution.repo,
+        process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token);
+}
+
+async function stageBugbotDeferredStatusCard(
+    execution: Execution,
+    evidence: CopilotEvidence,
+    evidencePort: CopilotEvidencePort,
+    pendingStatusCard: PendingBugbotStatusCard,
+    verificationAuthority?: BugbotVerificationAuthority,
+): Promise<void> {
+    const encoded = encodeBugbotDeferredStatusCardHandoff({
+        version: 1,
+        repositoryId: Number(execution.inputs?.repository?.id),
+        pullNumber: pendingStatusCard.pullNumber,
+        sourceRunId: Number(process.env.GITHUB_RUN_ID),
+        sourceAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+        writerRunId: pendingStatusCard.writerRunId,
+        writerTitle: pendingStatusCard.title,
+        baseSha: pendingStatusCard.baseSha,
+        baseRefSha: pendingStatusCard.baseRefSha,
+        headSha: pendingStatusCard.headSha,
+        policyDigest: verificationAuthority?.policyDigest ?? 'default',
+        evidence,
+    });
+    if (!encoded) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
+    if (!evidencePort.deferReview) throw new ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
+    const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
+    core.setOutput('bugbot-status-card-head', evidence.headSha);
+    try {
+        await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo,
+            process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
+    } catch (error) {
+        throw toApplicationError(error, 'workflow.status-card-publication-failed',
+            'The pending Bugbot Review Check could not be updated after writer dispatch.');
+    }
+    core.setOutput('bugbot-status-card-handoff', encoded);
 }
 
 /** Content-free counts only; an enforced projection is not a shadow approval receipt. */
