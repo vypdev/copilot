@@ -3397,7 +3397,9 @@ writer guards pass. The retry MUST NOT dispatch a new writer. If the handoff is
 missing after a PR head change, recovery MUST use the source event head or the
 producer's recorded head and select at most one live Check from the original
 run and an attempt no later than the current workflow attempt; the current PR
-head cannot substitute for that source identity. Ambiguous Checks fail closed.
+head cannot substitute for that source identity. Matching MUST accept both
+supported 40- and 64-character Git object IDs for the base and head. Ambiguous
+Checks fail closed.
 
 The pending handoff is an immutable operation identity and a bounded public
 evidence projection, not a second publisher or a source of independent review

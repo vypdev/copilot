@@ -337,7 +337,8 @@ rerun the complete Review workflow on the current head; it never reports a
 verified or approvable review from an unreadable receipt. If the
 handoff is missing, recovery uses the source event head or the producer's
 recorded head, even when the PR has advanced, and closes only one matching
-live Check from that source run. Ambiguous matches fail closed. Inspect the
+live Check from that source run. It accepts both supported 40- and 64-character
+Git object IDs for the Check identity. Ambiguous matches fail closed. Inspect the
 original and rerun attempts before rechecking the current PR head.
 
 If the terminal writer starts only after the source review has failed, the

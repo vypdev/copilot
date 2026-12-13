@@ -282,6 +282,21 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
     });
 
+    it('settles a missing-handoff Review Check with SHA-256 base and head object IDs', async () => {
+        const f = fixture();
+        const base256 = 'b'.repeat(64);
+        const head256 = 'd'.repeat(64);
+        f.pull.base.sha = base256;
+        f.pull.head.sha = head256;
+        f.check.head_sha = head256;
+        f.check.external_id = `bugbot:9:${base256}:${head256}:default:11:1`;
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff({ ...request, sourceHead: head256 }, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed' });
+        expect(f.api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head256 }));
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
+    });
+
     it('does not create a failure Check for a comment without live review evidence', async () => {
         const f = fixture();
         f.api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });

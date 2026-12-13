@@ -230,7 +230,7 @@ export async function settleBugbotMissingDeferredHandoff(input: Omit<DeferredSta
         return { total: data.total_count, items: data.check_runs };
     });
     if (!checks) throw fail('workflow.status-card-source-unverified', 'The complete Bugbot Review Check inventory is unavailable.');
-    const identity = new RegExp(`^bugbot:${pullNumber}:[a-f0-9]{40}:${head}:(?:default|[a-f0-9]{64}):${input.runId}:(\\d+)$`, 'u');
+    const identity = new RegExp(`^bugbot:${pullNumber}:(?:[a-f0-9]{40}|[a-f0-9]{64}):${head}:(?:default|[a-f0-9]{64}):${input.runId}:(\\d+)$`, 'u');
     const matching = checks.filter(check => {
         if (check.name !== 'Copilot / Review' || check.head_sha !== head
             || check.status !== 'in_progress' || check.app?.slug !== 'github-actions'
