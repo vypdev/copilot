@@ -39,6 +39,8 @@ describe('deferred status card handoff policy', () => {
         expect(readBugbotDeferredStatusCardHandoff('')).toBeUndefined();
         expect(readBugbotDeferredStatusCardHandoff(encoded + '=')).toBeUndefined();
         expect(readBugbotDeferredStatusCardHandoff('A')).toBeUndefined();
+        expect(readBugbotDeferredStatusCardHandoff(Buffer.from('not-json').toString('base64url'))).toBeUndefined();
+        expect(readBugbotDeferredStatusCardHandoff(Buffer.from('{}').toString('base64url'))).toBeUndefined();
         expect(readBugbotDeferredStatusCardHandoff('x'.repeat(48_001))).toBeUndefined();
     });
 });

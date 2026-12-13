@@ -223,6 +223,64 @@ describe('finishGithubAction', () => {
         }
     });
 
+    it('rejects a pending Bugbot result without its exact terminal writer identity', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'synchronize' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: 'b'.repeat(40) } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+
+        await expect(finishGithubAction(action, [result], {} as never, {} as never,
+            { publish: mockEvidencePublish })).rejects.toMatchObject({ code: 'provider.contract-invalid' });
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(core.setOutput).not.toHaveBeenCalledWith('bugbot-status-card-handoff', expect.anything());
+    });
+
+    it('rejects a terminal writer identity if no Review evidence can be staged', async () => {
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: 'd'.repeat(40) };
+
+        await expect(finishGithubAction(execution(), [], {} as never, {} as never,
+            { publish: mockEvidencePublish }, undefined, undefined, undefined, undefined, pending))
+            .rejects.toMatchObject({ code: 'provider.contract-invalid' });
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(core.setOutput).not.toHaveBeenCalledWith('bugbot-status-card-handoff', expect.anything());
+    });
+
+    it.each([
+        ['invalid source run', 'invalid', { publish: mockEvidencePublish, deferReview: jest.fn() }],
+        ['missing pending Check capability', '11', { publish: mockEvidencePublish }],
+    ])('does not expose a handoff for %s', async (_case, runId, evidence) => {
+        const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT];
+        process.env.GITHUB_RUN_ID = runId;
+        process.env.GITHUB_RUN_ATTEMPT = '1';
+        const head = 'd'.repeat(40);
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'synchronize' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+        try {
+            await expect(finishGithubAction(action, [result], {} as never, {} as never,
+                evidence, undefined, undefined, undefined, undefined, pending))
+                .rejects.toMatchObject({ code: 'provider.contract-invalid' });
+            expect(core.setOutput).not.toHaveBeenCalledWith('bugbot-status-card-handoff', expect.anything());
+            expect(mockEvidencePublish).not.toHaveBeenCalled();
+        } finally {
+            if (previous[0] === undefined) delete process.env.GITHUB_RUN_ID;
+            else process.env.GITHUB_RUN_ID = previous[0];
+            if (previous[1] === undefined) delete process.env.GITHUB_RUN_ATTEMPT;
+            else process.env.GITHUB_RUN_ATTEMPT = previous[1];
+        }
+    });
+
     it('deep-restores a structured recommendation state before committing it', async () => {
         const action = execution();
         const mutableState = structuredClone(structuredRecommendationState);

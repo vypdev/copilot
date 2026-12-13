@@ -35,6 +35,14 @@ describe('native workflow coordination policy', () => {
     value.jobs['acknowledge-bugbot-status-card'].steps[1].with.token = '${{ secrets.PAT }}';
     expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
   });
+  it('does not bypass the predecessor queue for a missing ACK step or handoff output', () => {
+    const missingStep = dependent();
+    missingStep.jobs['acknowledge-bugbot-status-card'].steps.pop();
+    expect(hasNativeWorkflowCoordination(missingStep, 'copilot-pull-requests', group)).toBe(false);
+    const missingOutput = dependent();
+    missingOutput.jobs['copilot-pull-requests'].outputs['bugbot-status-card-handoff'] = 'unrelated';
+    expect(hasNativeWorkflowCoordination(missingOutput, 'copilot-pull-requests', group)).toBe(false);
+  });
   it.each([
     ['pull_request', undefined, 21, group],
     ['pull_request_review', undefined, 21, group.replace('analysis', 'review-state')],

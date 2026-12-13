@@ -172,6 +172,7 @@ describe('deferred status card acknowledgment', () => {
         ['wrong source route', (f: ReturnType<typeof fixture>) => { f.sourceRun.path = 'unrelated.yml'; }],
         ['completed source run', (f: ReturnType<typeof fixture>) => { f.sourceRun.status = 'completed'; }],
         ['wrong writer title', (f: ReturnType<typeof fixture>) => { f.writer.display_title = 'unrelated'; }],
+        ['missing writer state', (f: ReturnType<typeof fixture>) => { Object.assign(f.writer, { status: null, conclusion: null }); }],
         ['wrong writer route', (f: ReturnType<typeof fixture>) => { f.writer.path = 'unrelated.yml'; }],
         ['wrong writer attempt', (f: ReturnType<typeof fixture>) => { f.writer.run_attempt = 2; }],
         ['wrong writer branch', (f: ReturnType<typeof fixture>) => { f.writer.head_branch = 'develop'; }],
@@ -291,5 +292,62 @@ describe('deferred status card acknowledgment', () => {
             COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '', COPILOT_BUGBOT_SOURCE_JOB_RESULT: 'success',
             GITHUB_SERVER_URL: 'https://github.com' })).toBeUndefined();
         expect(readDeferredAcknowledgmentRuntime({ GITHUB_RUN_ID: '11', GITHUB_RUN_ATTEMPT: '1' })).toBeUndefined();
+    });
+
+    it('fails the original Check when its exact progress marker is absent', async () => {
+        const f = fixture();
+        f.check.output.summary = 'not a progress marker';
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment(input()))
+            .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({
+            conclusion: 'failure', output: expect.not.objectContaining({ text: expect.anything() }),
+        }));
+    });
+
+    it('rejects an incomplete Review Check inventory before writer inspection', async () => {
+        const f = fixture();
+        f.api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [] } });
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment(input()))
+            .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+        expect(f.api.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+        expect(f.api.rest.checks.update).not.toHaveBeenCalled();
+    });
+
+    it('does not inspect a missing handoff without a PR number or for a foreign PR', async () => {
+        const f = fixture();
+        const { encoded: _encoded, ...request } = input();
+        await settleBugbotMissingDeferredHandoff(request, undefined);
+        expect(getOctokit).not.toHaveBeenCalled();
+        f.pull.base.repo.id = 8;
+        await settleBugbotMissingDeferredHandoff(request, 9);
+        expect(f.api.rest.checks.update).not.toHaveBeenCalled();
+    });
+
+    it('fails closed for an invalid current PR head or incomplete Check inventory after lost handoff', async () => {
+        const f = fixture();
+        const { encoded: _encoded, ...request } = input();
+        f.pull.head.sha = 'not-a-sha';
+        await expect(settleBugbotMissingDeferredHandoff(request, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+        f.pull.head.sha = head;
+        f.api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [] } });
+        await expect(settleBugbotMissingDeferredHandoff(request, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+        expect(f.api.rest.checks.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts the exact GitHub Check details URL and rejects duplicate same-attempt Checks', async () => {
+        const f = fixture();
+        const { encoded: _encoded, ...request } = input();
+        f.check.details_url = 'https://github.com/org/repo/runs/31';
+        await expect(settleBugbotMissingDeferredHandoff(request, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed' });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
+        f.api.rest.checks.update.mockClear();
+        f.api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2,
+            check_runs: [f.check, { ...f.check, id: 32, details_url: 'https://github.com/org/repo/runs/32' }] } });
+        await expect(settleBugbotMissingDeferredHandoff(request, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+        expect(f.api.rest.checks.update).not.toHaveBeenCalled();
     });
 });

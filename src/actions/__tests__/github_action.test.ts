@@ -23,6 +23,14 @@ const mockRunApprovalAction = jest.fn();
 const mockSettleInterruptedCheck = jest.fn();
 const mockReadRolloutAuthority = jest.fn();
 const mockReadExactProducer = jest.fn();
+const mockReadDeferredAcknowledgmentRuntime = jest.fn();
+const mockRunDeferredAcknowledgment = jest.fn();
+const mockSettleMissingDeferredHandoff = jest.fn();
+jest.mock('../../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment', () => ({
+  readDeferredAcknowledgmentRuntime: (...args: unknown[]) => mockReadDeferredAcknowledgmentRuntime(...args),
+  runGithubBugbotDeferredStatusCardAcknowledgment: (...args: unknown[]) => mockRunDeferredAcknowledgment(...args),
+  settleBugbotMissingDeferredHandoff: (...args: unknown[]) => mockSettleMissingDeferredHandoff(...args),
+}));
 jest.mock('../../infrastructure/github/github_bugbot_rollout_producer_adapter', () => ({
   readExactTrustedBugbotRolloutProducer: (...args: unknown[]) => mockReadExactProducer(...args),
 }));
@@ -132,12 +140,15 @@ const agentProvisioningSpy = jest.spyOn(agentRuntime, 'prepareGithubAgentRuntime
 const finishActionSpy = jest.spyOn(actionCompletion, 'finishGithubAction');
 
 describe('runGitHubAction', () => {
+  const payloadRepository = (id: number) => ({ id, name: 'test-repo', owner: { login: 'test-owner' } });
   const previousOpenAiApiKey = process.env.OPENAI_API_KEY;
   const previousCodexHome = process.env.CODEX_HOME;
+  const previousStatusCardAck = process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
 
   beforeEach(() => {
     process.env.OPENAI_API_KEY = 'fixture-openai-key-not-a-credential';
     process.env.CODEX_HOME = `${process.cwd()}/.fixture-no-codex-auth-${process.pid}`;
+    delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
     jest.clearAllMocks();
     (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
       if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
@@ -156,6 +167,8 @@ describe('runGitHubAction', () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'token-user' });
     mockIsActorAllowedToModifyFiles.mockResolvedValue(true);
     mockIsActorAllowedToUseMemberOnlyAutomation.mockResolvedValue(true);
+    mockRunDeferredAcknowledgment.mockResolvedValue(undefined);
+    mockSettleMissingDeferredHandoff.mockResolvedValue(undefined);
     github.context.eventName = 'workflow_dispatch';
     github.context.payload = {};
   });
@@ -165,7 +178,64 @@ describe('runGitHubAction', () => {
     else process.env.OPENAI_API_KEY = previousOpenAiApiKey;
     if (previousCodexHome === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = previousCodexHome;
+    if (previousStatusCardAck === undefined) delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
+    else process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = previousStatusCardAck;
   });
+
+  it('routes a complete deferred handoff only to the exact writer acknowledger', async () => {
+    process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'read-v1';
+    github.context.eventName = 'pull_request';
+    github.context.payload = { repository: payloadRepository(17), pull_request: { number: 42 } };
+    mockReadDeferredAcknowledgmentRuntime.mockReturnValue({ runId: 11, attempt: 1,
+      sourceJobResult: 'success', encoded: 'bounded-public-handoff', serverUrl: 'https://github.com' });
+
+    await runGitHubAction();
+
+    expect(mockRunDeferredAcknowledgment).toHaveBeenCalledWith({ owner: 'test-owner', repository: 'test-repo',
+      repositoryId: 17, event: 'pull_request', runId: 11, attempt: 1, sourceJobResult: 'success',
+      encoded: 'bounded-public-handoff', serverUrl: 'https://github.com', token: 'fake-token' });
+    expect(mockSettleMissingDeferredHandoff).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(finishActionSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['pull_request', { repository: payloadRepository(17), pull_request: { number: 42 } }, 42],
+    ['issue_comment', { repository: payloadRepository(17), issue: { number: 43, pull_request: {} } }, 43],
+    ['issue_comment', { repository: payloadRepository(17), issue: { number: 43 } }, undefined],
+  ])('settles a missing deferred handoff only for a live %s PR source', async (event, payload, pullNumber) => {
+    process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'read-v1';
+    github.context.eventName = event;
+    github.context.payload = payload;
+    mockReadDeferredAcknowledgmentRuntime.mockReturnValue({ runId: 11, attempt: 1,
+      sourceJobResult: 'success', encoded: '', serverUrl: 'https://github.com' });
+
+    await runGitHubAction();
+
+    expect(mockSettleMissingDeferredHandoff).toHaveBeenCalledWith(expect.objectContaining({
+      owner: 'test-owner', repository: 'test-repo', repositoryId: 17, event,
+      runId: 11, attempt: 1, token: 'fake-token', serverUrl: 'https://github.com',
+    }), pullNumber);
+    expect(mockRunDeferredAcknowledgment).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined, { repository: payloadRepository(17) }],
+    [{ runId: 11, attempt: 1, sourceJobResult: 'success', encoded: 'bounded', serverUrl: 'https://github.com' },
+      { repository: payloadRepository(0) }],
+  ])('fails closed before provider calls when the deferred runtime or repository identity is incomplete',
+    async (runtime, payload) => {
+      process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'read-v1';
+      github.context.payload = payload;
+      mockReadDeferredAcknowledgmentRuntime.mockReturnValue(runtime);
+
+      await expect(runGitHubAction()).rejects.toMatchObject({ code: 'provider.contract-invalid' });
+
+      expect(mockRunDeferredAcknowledgment).not.toHaveBeenCalled();
+      expect(mockSettleMissingDeferredHandoff).not.toHaveBeenCalled();
+      expect(mockMainRun).not.toHaveBeenCalled();
+    });
 
   it('builds Execution and calls mainRun', async () => {
     await runGitHubAction();
