@@ -166661,14 +166661,16 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             ? { review: { runId, attempt, state: 'complete' } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
+    let nativeObservations = 0;
     const readReview = async () => {
-        for (let observation = 0; observation < nativeVisibilityAttempts; observation += 1) {
+        while (nativeObservations < nativeVisibilityAttempts) {
+            nativeObservations += 1;
             const result = await readReviewOnce();
             if ('review' in result)
                 return result.review;
             if (kind === 'progress')
                 return undefined;
-            if (!result.retryable || observation === nativeVisibilityAttempts - 1) {
+            if (!result.retryable || nativeObservations === nativeVisibilityAttempts) {
                 throw new application_error_1.ApplicationError('workflow.status-card-source-unverified', result.reason);
             }
             const current = await readSource();
@@ -166678,7 +166680,9 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             }
             await pause(nativeVisibilityPollMs);
         }
-        return undefined;
+        if (kind === 'progress')
+            return undefined;
+        throw new application_error_1.ApplicationError('workflow.status-card-source-unverified', 'The native review observation budget was exhausted before the final status card write.');
     };
     const observed = await readReview();
     if (!observed)
