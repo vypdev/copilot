@@ -3411,6 +3411,33 @@ diagnostic. If source analysis fails before dispatch, its existing failure
 path remains authoritative and no observer can manufacture success. A later
 writer completion after failure cannot retroactively qualify that attempt.
 
+The native [PR #1066](https://github.com/vypdev/copilot/pull/1066) run
+`49105640156` exposed a second transition: its analysis job succeeded, its
+dependent acknowledgment began, and the trusted writer read a non-active
+workflow-run projection and rejected the terminal card. The failed run and
+Review Check remain failed. For a terminal native handoff with an otherwise
+valid run identity, the writer MAY treat a completed-success or pre-active
+run projection as active only when the complete current job inventory contains
+exactly the successful producer and an in-progress dependent acknowledgment,
+both bound to the same head and attempt. It MUST still verify the latest native
+run, current PR comparison, exact live Review Check, progress marker, and
+canonical card before the sole write. Missing or queued job evidence uses the
+same bounded read-only observation window; a failed source, ended
+acknowledgment, wrong SHA or attempt, duplicate job, or foreign workflow MUST
+fail closed. Comment rechecks do not gain this native-only exception. No
+configuration, permission, runner placement, model behavior, or private-data
+flow changes. The public failure keeps the prior verified card and directs
+the operator to the producer and acknowledgment jobs of the linked run.
+
+Eight additional adapter controls cover completed-success and queued run
+projections with an active exact acknowledgment, a completed failed source,
+acknowledgment visibility delay, ended or contradictory acknowledgment,
+foreign job identity, and incomplete job inventory. The same-head native Review must publish a
+current terminal card and complete its Check before this race correction is
+accepted; local fakes alone are insufficient. Documentation and catalog
+evidence must include this transition, and the full repository gates remain
+required.
+
 ### Architecture, configuration, migration, and security
 
 The domain owns a pure transition policy for pending, exact success, failure,

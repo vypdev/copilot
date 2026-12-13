@@ -366,6 +366,15 @@ incomplete comments, invalid projection, or lost currentness when that is the
 actual publication guard. After correcting the named cause, use one
 `/copilot recheck` on the same head and inspect its exact writer and Review
 Check before considering guarded approval.
+GitHub can briefly project the native workflow as completed or queued after
+its analysis job finishes while the dependent acknowledgment job starts. For
+that transition, the writer requires the exact successful producer and an
+active acknowledgment job from the same run, attempt, and PR head, plus the
+current Review Check. It repeats read-only observation within the same bound
+when those jobs are not yet visible. A failed producer, ended acknowledgment,
+or mismatched job identity remains a source-verification failure; no card is
+published and the old Review result is retained. Inspect the two jobs in the
+linked native run before retrying the current SHA.
 Even an unchanged card is acknowledged only after the final PR and card
 currentness check. If the PR comparison changed, the Check reports a source
 verification failure; if only the review or canonical card changed, it reports

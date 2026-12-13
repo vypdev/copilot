@@ -167057,6 +167057,8 @@ const skipMessages = {
 };
 const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2000;
+const nativeProducerJob = 'Copilot - Pull Request';
+const nativeAcknowledgmentJob = 'Acknowledge Bugbot status card';
 function compareNativeRunOrder(left, right) {
     return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
         || left.id - right.id;
@@ -167120,8 +167122,40 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
             return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
         }
+        let observedOrigin = origin;
         if (kind !== 'progress' && origin.status !== 'in_progress') {
-            return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
+            // GitHub can project the native run as completed between the producer
+            // finishing and its dependent acknowledgment becoming visible. Only
+            // exact, currently active jobs from this run/attempt may bridge it.
+            if (origin.path !== github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+                || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
+                || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
+                return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
+            }
+            const jobs = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
+                const { data } = await api.rest.actions.listJobsForWorkflowRun({
+                    ...scope, run_id: runId, filter: 'latest', per_page: native_list_pagination_1.nativePageSize, page,
+                });
+                return { total: data.total_count, items: data.jobs };
+            });
+            if (!jobs || jobs.length < 2) {
+                return { reason: 'The native producer and acknowledgment jobs are not yet visible together.', retryable: true };
+            }
+            const [producer] = jobs.filter(job => job.name === nativeProducerJob);
+            const [acknowledgment] = jobs.filter(job => job.name === nativeAcknowledgmentJob);
+            if (jobs.length !== 2 || !producer || !acknowledgment
+                || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== source.head)
+                || producer.status !== 'completed' || producer.conclusion !== 'success') {
+                return { reason: 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
+            }
+            if (acknowledgment.status !== 'in_progress' || acknowledgment.conclusion !== null) {
+                return { reason: acknowledgment.status === 'completed'
+                        ? 'The native acknowledgment job has already ended before this status card publication.'
+                        : 'The native acknowledgment job is not yet active for this status card publication.',
+                    retryable: acknowledgment.conclusion === null
+                        && ['queued', 'waiting', 'pending', 'requested'].includes(acknowledgment.status) };
+            }
+            observedOrigin = { ...origin, status: 'in_progress' };
         }
         if (!runs)
             return { reason: 'The native review run inventory is incomplete.', retryable: true };
@@ -167150,7 +167184,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const currentWork = { source, runId: active.id, attempt: active.run_attempt ?? 0, dryRun: false };
         // The list establishes the latest PR attempt. The exact run endpoint
         // provides its current state while GitHub catches up the list projection.
-        const observedRun = origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath ? origin : active;
+        const observedRun = origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath ? observedOrigin : active;
         const current = (0, github_bugbot_status_card_observation_1.readNativeBugbotStatusCardReview)(currentWork, repositoryUrl, observedRun, { total_count: checks.length, check_runs: checks });
         if (kind === 'analysis-result') {
             return current?.state === 'active'
