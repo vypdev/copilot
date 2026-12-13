@@ -145,6 +145,36 @@ it('preserves active native progress when an independent authorized recheck refr
     expect(mockUpdate.mock.calls[0][2].endsWith(verifiedBody)).toBe(true);
 });
 
+it('accepts a current issue-comment recheck after a managed branch sync skips the PR workflow', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    const recheck = { ...run, id: 24, run_attempt: 1,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
+        pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
+        findings: [], coverage: { status: 'complete', sources: [] },
+    }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+});
+
+it('does not treat a skipped PR workflow as a recheck from another source workflow', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    const commit = { ...run, id: 24, run_attempt: 1,
+        path: '.github/workflows/copilot_commit.yml', event: 'push' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: commit });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
+        pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
+        findings: [], coverage: { status: 'complete', sources: [] },
+    }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('skipped');
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it.each([undefined, 'f'.repeat(64)])('refuses a missing or forged operation correlation before provider reads (%s)', async operation => {
     const wire = encodeGithubBugbotStatusCardHandoff(progress)!;
     await expect(runGithubBugbotStatusCardWorkflow({ ...base, inputs: { pullNumber: wire.pull_number, work: wire.work, operation } }))
