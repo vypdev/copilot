@@ -1781,6 +1781,20 @@ describe('workflow contract validator', () => {
     expect(job.concurrency['cancel-in-progress']).toBe(true);
   });
 
+  it.each(['.github/workflows', 'setup/workflows'])('pins the deferred writer acknowledgment without PAT in %s', directory => {
+    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    ack.steps[1].with.token = '${{ secrets.PAT }}';
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('requires the dependent observer to run on a separate hosted lane', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_pull_request.yml');
+    workflow.jobs['acknowledge-bugbot-status-card']['runs-on'] = ['self-hosted', 'codex', 'Linux'];
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
   it('requires every specialized role reachable from a workflow', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;

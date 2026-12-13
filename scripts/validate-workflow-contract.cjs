@@ -232,6 +232,7 @@ function assertMajorActionReferences(file, workflow) {
 function assertCopilotActionInputs(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+    if (jobId === 'acknowledge-bugbot-status-card') continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       const supportedInputs = new Set(Object.keys(currentCopilotManifest.inputs ?? {}));
@@ -570,7 +571,8 @@ function assertRunner(file, workflow) {
       continue;
     }
     let expected = ['self-hosted', 'codex'];
-    if ((path.basename(file) === 'copilot_issue.yml' && jobId === 'issue-admission')
+    if ((path.basename(file) === 'copilot_pull_request.yml' && jobId === 'acknowledge-bugbot-status-card')
+      || (path.basename(file) === 'copilot_issue.yml' && jobId === 'issue-admission')
       || relativeFile.startsWith('setup/workflows/')
       || (/^\.github\/workflows\/(?:release|hotfix)_workflow\.yml$/.test(relativeFile) && jobId === 'publish-npm')) {
       expected = ['ubuntu-latest'];
@@ -624,6 +626,7 @@ function assertAgentInputs(file, workflow) {
     ...roles.flatMap(role => AGENT_ROLE_INPUTS[role]),
   ];
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+    if (jobId === 'acknowledge-bugbot-status-card') continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       const missing = requiredAgentInputs.filter(input => !(input in (step.with ?? {})));
@@ -638,6 +641,7 @@ function assertRepositoryLocaleInputs(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   if (!WORKFLOW_AGENT_ROLES[path.basename(file)]) return;
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+    if (jobId === 'acknowledge-bugbot-status-card') continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       const invalid = Object.entries(REPOSITORY_LOCALE_INPUTS)
@@ -655,6 +659,7 @@ function assertRepositoryBugbotContextExclusions(file, workflow) {
   if (!relativeFile.startsWith('.github/workflows/')
     || !REPOSITORY_BUGBOT_WORKFLOW_FILES.has(path.basename(file))) return;
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+    if (jobId === 'acknowledge-bugbot-status-card') continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       if (step.with?.['ai-ignore-files'] !== REPOSITORY_BUGBOT_CONTEXT_EXCLUSIONS) {
@@ -707,8 +712,12 @@ function assertAgentWorkflowPermissions(file, workflow) {
     ? { actions: 'read', checks: 'write', contents: 'read' }
     : { contents: 'read' };
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    const expectedPermissions = path.basename(file) === 'copilot_issue.yml' && jobId === 'issue-admission'
-      ? { actions: 'read', contents: 'read' } : ordinaryPermissions;
+    const expectedPermissions = jobId === 'acknowledge-bugbot-status-card'
+      || commentContract.CALLBACKS.includes(path.basename(file))
+      || path.basename(file) === commentContract.RUNTIME
+      ? { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' }
+      : path.basename(file) === 'copilot_issue.yml' && jobId === 'issue-admission'
+        ? { actions: 'read', contents: 'read' } : ordinaryPermissions;
     const permissions = job.permissions ?? {};
     const permissionKeys = Object.keys(permissions).sort();
     const expectedKeys = Object.keys(expectedPermissions).sort();
@@ -721,7 +730,7 @@ function assertAgentWorkflowPermissions(file, workflow) {
       assertCommentWorkflowCaller(file, workflow);
       continue;
     }
-    if (nativeEvidenceWorkflow && !(job.steps ?? []).some(step =>
+    if (nativeEvidenceWorkflow && jobId !== 'acknowledge-bugbot-status-card' && !(job.steps ?? []).some(step =>
       isCopilotAction(step) && step?.env?.COPILOT_EVIDENCE_TOKEN === '${{ github.token }}')) {
       throw new Error(`${relativeFile} job ${jobId} must scope COPILOT_EVIDENCE_TOKEN to the Action step for exact-head native Checks.`);
     }
@@ -1589,7 +1598,7 @@ function assertQueueWorkflow(file, workflow) {
   }
   assertIncrementalRangeFetch(relativeFile, manifest.file, queueJob);
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    if (jobId !== manifest.jobId && (job.steps ?? []).some(isCopilotAction)) {
+    if (jobId !== manifest.jobId && jobId !== 'acknowledge-bugbot-status-card' && (job.steps ?? []).some(isCopilotAction)) {
       throw new Error(`${relativeFile} unmanifested job ${jobId} invokes the Copilot action.`);
     }
   }
@@ -1650,7 +1659,8 @@ function assertIssueWorkflowProfileInput(file, workflow) {
   if (!ISSUE_WORKFLOW_PROFILE_FILES.has(path.basename(file))) return;
   const relativeFile = relativeWorkflow(file);
   const expectedAction = expectedCopilotAction(relativeFile);
-  const actionSteps = Object.values(workflow.jobs ?? {}).flatMap(job => job?.steps ?? [])
+  const actionSteps = Object.entries(workflow.jobs ?? {}).filter(([jobId]) => jobId !== 'acknowledge-bugbot-status-card')
+    .flatMap(([, job]) => job?.steps ?? [])
     .filter(step => step?.uses === expectedAction);
   if (actionSteps.length === 0 || actionSteps.some(step =>
     step.with?.['issue-workflow-profile'] !== "${{ vars.COPILOT_ISSUE_WORKFLOW_PROFILE || '' }}")) {
@@ -1675,7 +1685,8 @@ function assertIssueBranchConfigurationInputs(file, workflow) {
       'pre-branch-sdd': branches.preBranchSdd,
       'verification-setup': "${{ vars.VERIFICATION_SETUP || 'false' }}",
     };
-  const actionSteps = Object.values(workflow.jobs ?? {}).flatMap(job => job?.steps ?? [])
+  const actionSteps = Object.entries(workflow.jobs ?? {}).filter(([jobId]) => jobId !== 'acknowledge-bugbot-status-card')
+    .flatMap(([, job]) => job?.steps ?? [])
     .filter(isCopilotAction);
   if (actionSteps.length === 0 || actionSteps.some(step =>
     Object.entries(expected).some(([input, value]) => step.with?.[input] !== value))) {
@@ -1688,6 +1699,36 @@ function assertNativeVerificationWorkflow(file, workflow) {
   if (path.basename(file) === contract.RUNTIME) return assertCommentWorkflowRuntime(file, workflow);
   if (contract.CALLBACKS.includes(path.basename(file))) return assertCommentWorkflowCaller(file, workflow);
 
+}
+
+function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
+  if (path.basename(file) !== 'copilot_pull_request.yml') return;
+  const relativeFile = relativeWorkflow(file);
+  const source = workflow.jobs?.['copilot-pull-requests'];
+  const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
+  const action = expectedCopilotAction(relativeFile);
+  const producer = source?.steps?.find(step => step.uses === action);
+  const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
+  if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
+    || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
+    || producer?.id !== 'copilot' || producer.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== 'deferred-v1'
+    || ack?.name !== 'Acknowledge Bugbot status card' || ack.needs !== 'copilot-pull-requests'
+    || ack.if !== "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
+    || ack['runs-on'] !== 'ubuntu-latest' || ack['timeout-minutes'] !== 120
+    || JSON.stringify(ack.permissions) !== JSON.stringify(expectedPermissions)
+    || ack.concurrency !== undefined || ack['continue-on-error'] !== undefined
+    || ack.steps?.length !== 2 || ack.steps[0]?.uses !== CHECKOUT_ACTION
+    || ack.steps[0]?.with?.['persist-credentials'] !== false
+    || ack.steps[1]?.name !== 'Acknowledge exact writer result' || ack.steps[1]?.uses !== action
+    || JSON.stringify(ack.steps[1].with) !== JSON.stringify({ token: '${{ github.token }}' })
+    || JSON.stringify(ack.steps[1].env) !== JSON.stringify({
+      COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
+      COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+      COPILOT_BUGBOT_SOURCE_JOB_RESULT: '${{ needs.copilot-pull-requests.result }}',
+    })
+    || JSON.stringify(ack).includes('secrets.')) {
+    throw new Error(`${relativeFile} must preserve the exact credential-free deferred Bugbot acknowledgment dependency and handoff.`);
+  }
 }
 
 function validateWorkflow(file, workflow) {
@@ -1707,6 +1748,7 @@ function validateWorkflow(file, workflow) {
     return;
   }
   assertNativeVerificationWorkflow(file, workflow);
+  assertDeferredBugbotAcknowledgmentWorkflow(file, workflow);
   assertManualRepoWiseWorkflow(file, workflow);
   assertDirectEventTriggers(file, workflow);
   assertTrustedBugbotProducerWorkflow(file, workflow);
@@ -1756,6 +1798,7 @@ module.exports = {
   assertSourceCiPredicate,
   issueAdmissionConfigurationExpression,
   assertNativeVerificationWorkflow,
+  assertDeferredBugbotAcknowledgmentWorkflow,
   QUEUE_WAIT_MINUTES,
   MIN_QUEUE_JOB_TIMEOUT_MINUTES,
   DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES,

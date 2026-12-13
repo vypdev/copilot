@@ -51,7 +51,7 @@ function commentWorkflow(file, source = false) {
     jobs: { [pr ? 'copilot-pull-requests' : 'copilot-issues']: {
       if: expr(pr ? "(vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && github.event.pull_request.head.repo.full_name == github.repository" : "vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN"),
       uses: source ? SELF_WORKFLOW : REMOTE_WORKFLOW,
-      permissions: { actions: 'read', checks: 'write', contents: 'read' },
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
       with: { 'runs-on': JSON.stringify(source ? ['self-hosted', 'codex', 'Linux'] : 'ubuntu-latest'),
         ...(source ? { 'issue-managed-branches': 'true', 'pre-branch-sdd': 'true', 'ai-ignore-files': 'build/*,specs/CATALOG.md,quality/bugbot/evidence/issue-*/*.jsonl,quality/bugbot/evidence/issue-*/*.log.gz', 'prepare-source-verification': true } : {}) },
       secrets: Object.fromEntries(SECRET_NAMES.map(name => [name, name === 'CURSOR_API_KEY' ? CURSOR_SECRET : expr(`secrets.${name}`)])),
@@ -81,6 +81,9 @@ function runtimeWorkflow() {
     initial,
     ...phaseSteps(SELF_ACTION).map(step => ({ ...step, ...(step.with ? { with: inputs } : {}) })),
   ];
+  const handoffSteps = ['verification_complete', ...Array.from({ length: MAX_REQUESTS }, (_, index) =>
+    `verification_continue_${MAX_REQUESTS - index}`), 'copilot'];
+  const handoffOutput = expr(handoffSteps.map(id => `steps.${id}.outputs.bugbot-status-card-handoff`).join(' || '));
   return { name: 'Copilot - Comment Runtime', on: { workflow_call: {
     inputs: { 'runs-on': { description: 'JSON runner labels or group retained by setup.', type: 'string', default: '"ubuntu-latest"' },
       ...Object.fromEntries(['issue-managed-branches', 'pre-branch-sdd', 'ai-ignore-files'].map(key => [key, { description: `Optional ${key} override; otherwise use the caller repository Variable.`, type: 'string', default: '' }])),
@@ -89,8 +92,23 @@ function runtimeWorkflow() {
     jobs: { copilot: { name: 'Copilot',
       if: expr("(vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && (github.event_name == 'issue_comment' || (github.event_name == 'pull_request_review_comment' && github.event.pull_request.head.repo.full_name == github.repository))"),
       'runs-on': expr(`fromJSON(github.repository == 'vypdev/copilot' && '${JSON.stringify(['self-hosted', 'codex', 'Linux'])}' || inputs['runs-on'])`), 'timeout-minutes': 120,
-      permissions: { actions: 'read', checks: 'write', contents: 'read' },
-      env: { COPILOT_PREPARE_VERIFICATION: expr("github.repository == 'vypdev/copilot' && inputs.prepare-source-verification && vars.BUGBOT_AUTOFIX_VERIFY_COMMANDS != '' && ((contains(github.event.comment.body, '/copilot') && ((contains(github.event.comment.body, 'sync-branch') && !contains(github.event.comment.body, '--dry-run')) || contains(github.event.comment.body, 'implement') || contains(github.event.comment.body, 'fix') || contains(github.event.comment.body, 'remember'))) || (vars.COPILOT_BOT_LOGIN != '' && contains(github.event.comment.body, format('@{0}', vars.COPILOT_BOT_LOGIN)) && !contains(github.event.comment.body, '--dry-run')))" ) }, steps } } };
+      outputs: { 'bugbot-status-card-handoff': handoffOutput },
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
+      env: { COPILOT_BUGBOT_STATUS_CARD_ACK: expr("github.event_name == 'issue_comment' && 'deferred-v1' || ''"),
+        COPILOT_PREPARE_VERIFICATION: expr("github.repository == 'vypdev/copilot' && inputs.prepare-source-verification && vars.BUGBOT_AUTOFIX_VERIFY_COMMANDS != '' && ((contains(github.event.comment.body, '/copilot') && ((contains(github.event.comment.body, 'sync-branch') && !contains(github.event.comment.body, '--dry-run')) || contains(github.event.comment.body, 'implement') || contains(github.event.comment.body, 'fix') || contains(github.event.comment.body, 'remember'))) || (vars.COPILOT_BOT_LOGIN != '' && contains(github.event.comment.body, format('@{0}', vars.COPILOT_BOT_LOGIN)) && !contains(github.event.comment.body, '--dry-run')))" ) }, steps },
+    'acknowledge-bugbot-status-card': {
+      name: 'Acknowledge Bugbot status card', needs: 'copilot',
+      if: expr("always() && github.event_name == 'issue_comment' && needs.copilot.result != 'skipped'"),
+      'runs-on': 'ubuntu-latest', 'timeout-minutes': 120,
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
+      steps: [
+        { uses: 'actions/checkout@v5', with: { 'persist-credentials': false } },
+        { name: 'Acknowledge exact writer result', uses: SELF_ACTION, with: { token: expr('github.token') },
+          env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
+            COPILOT_BUGBOT_STATUS_CARD_HANDOFF: expr('needs.copilot.outputs.bugbot-status-card-handoff'),
+            COPILOT_BUGBOT_SOURCE_JOB_RESULT: expr('needs.copilot.result') } },
+      ],
+    } } };
 }
 
 function generate() {

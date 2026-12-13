@@ -14,6 +14,27 @@ const workflow = (concurrency: unknown = { group, 'cancel-in-progress': true }) 
 });
 
 describe('native workflow coordination policy', () => {
+  const dependent = () => ({ jobs: {
+    'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
+      outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}' },
+      concurrency: { group, 'cancel-in-progress': true } },
+    'acknowledge-bugbot-status-card': { needs: 'copilot-pull-requests', 'runs-on': 'ubuntu-latest',
+      if: "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}",
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
+      steps: [{ uses: 'actions/checkout@v5', with: { 'persist-credentials': false } },
+        { uses: './', with: { token: '${{ github.token }}' }, env: {
+          COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
+          COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+        } }],
+    },
+  } });
+
+  it('recognizes only the exact dependent Check acknowledger beside the native PR lane', () => {
+    const value = dependent();
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(true);
+    value.jobs['acknowledge-bugbot-status-card'].steps[1].with.token = '${{ secrets.PAT }}';
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
   it.each([
     ['pull_request', undefined, 21, group],
     ['pull_request_review', undefined, 21, group.replace('analysis', 'review-state')],

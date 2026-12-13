@@ -35,6 +35,17 @@ import type { ApplicationErrorMessageReader } from '../application/policies/appl
 import type { BoundPublicationSourceQueryPort } from '../application/ports/publication_freshness_ports';
 import { requiredDeploymentFailure } from '../domain/deployment_operation';
 import type { BugbotVerificationAuthority } from '../domain/bugbot/verification_receipt';
+import type { CopilotEvidence } from '../application/ports/copilot_evidence_ports';
+import { encodeBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
+
+export interface PendingBugbotStatusCard {
+    readonly writerRunId: number;
+    readonly title: string;
+    readonly pullNumber: number;
+    readonly baseSha: string;
+    readonly baseRefSha: string;
+    readonly headSha: string;
+}
 
 export async function finishGithubAction(
     execution: Execution,
@@ -46,6 +57,7 @@ export async function finishGithubAction(
     catalogResolver?: MessageCatalogResolutionPort,
     publicationSourceQuery?: BoundPublicationSourceQueryPort,
     verificationAuthority?: BugbotVerificationAuthority,
+    pendingStatusCard?: PendingBugbotStatusCard,
 ): Promise<void> {
     const stepCount = results.reduce((acc, result) => acc + (result.steps?.length ?? 0), 0);
     const errorCount = results.reduce((acc, result) => acc + (result.errors?.length ?? 0), 0);
@@ -97,14 +109,56 @@ export async function finishGithubAction(
         try { await summaryPort.publish(shadowSummary); }
         catch { logInfo('Bugbot shadow summary could not be appended.'); }
     }
+    const completionError = firstApplicationError(results)
+        ?? bugbotCompletionError(execution, results, dryRun);
+    const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
+    const deferEvidence = pendingStatusCard !== undefined || pendingResults.length > 0;
+    if (deferEvidence && !completionError && !dryRun && !verificationBlocked) {
+        if (!pendingStatusCard || pendingResults.length !== 1) {
+            throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is incomplete.');
+        }
+    }
+    let staged = false;
     const optionalEvidenceDiagnostic = !dryRun && !verificationBlocked ? await publishCopilotEvidence(
         execution,
         results,
         summary.text,
         evidencePort,
         catalogResolver,
+        deferEvidence && !completionError ? async evidence => {
+            if (!pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
+            const encoded = encodeBugbotDeferredStatusCardHandoff({
+                version: 1,
+                repositoryId: Number(execution.inputs?.repository?.id),
+                pullNumber: pendingStatusCard.pullNumber,
+                sourceRunId: Number(process.env.GITHUB_RUN_ID),
+                sourceAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+                writerRunId: pendingStatusCard.writerRunId,
+                writerTitle: pendingStatusCard.title,
+                baseSha: pendingStatusCard.baseSha,
+                baseRefSha: pendingStatusCard.baseRefSha,
+                headSha: pendingStatusCard.headSha,
+                policyDigest: verificationAuthority?.policyDigest ?? 'default',
+                evidence,
+            });
+            if (!encoded) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
+            if (!evidencePort?.deferReview) throw new ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
+            const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
+            try {
+                await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo,
+                    process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
+            } catch (error) {
+                throw toApplicationError(error, 'workflow.status-card-publication-failed',
+                    'The pending Bugbot Review Check could not be updated after writer dispatch.');
+            }
+            core.setOutput('bugbot-status-card-handoff', encoded);
+            staged = true;
+        } : undefined,
     ) : undefined;
-    if (!dryRun) {
+    if (deferEvidence && !completionError && !staged) {
+        throw new ApplicationError('provider.contract-invalid', 'Bugbot Review Check evidence is missing from the deferred handoff.');
+    }
+    if (!dryRun && (!deferEvidence || completionError)) {
         try {
             const evidenceToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
             if (verificationBlocked) {
@@ -120,8 +174,6 @@ export async function finishGithubAction(
         try { await summaryPort.publish(optionalEvidenceDiagnostic.text); }
         catch { logInfo(optionalEvidenceDiagnostic.summaryAppendFailure); }
     }
-    const completionError = firstApplicationError(results)
-        ?? bugbotCompletionError(execution, results, dryRun);
     if (completionError) core.setFailed(renderApplicationErrorText(completionError, summary.errorMessage));
 }
 
@@ -312,8 +364,9 @@ async function publishCopilotEvidence(
     summary: string,
     evidencePort: CopilotEvidencePort | undefined,
     catalogResolver?: MessageCatalogResolutionPort,
+    stage?: (evidence: CopilotEvidence) => Promise<void>,
 ): Promise<OptionalEvidenceDiagnostic | undefined> {
-    if (!evidencePort) return;
+    if (!evidencePort && !stage) return;
     const headSha = execution.inputs?.pull_request?.head?.sha
         || (execution.isPush ? process.env.GITHUB_SHA : undefined);
     const pull = execution.inputs?.pull_request;
@@ -355,10 +408,15 @@ async function publishCopilotEvidence(
         catalog,
     });
     if (!evidence) return;
+    if (stage) {
+        await stage(evidence);
+        logInfo('Bugbot Review Check awaits the exact status card writer acknowledgment.');
+        return;
+    }
     const dedicatedToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim();
     const evidenceToken = dedicatedToken || execution.tokens.token;
     try {
-        await evidencePort.publish(evidence, execution.owner, execution.repo, evidenceToken);
+        await evidencePort!.publish(evidence, execution.owner, execution.repo, evidenceToken);
         logInfo(`Published ${evidence.name} Check Run for ${evidence.headSha}.`);
     } catch (error) {
         const diagnostic = optionalCheckDiagnostic(evidence, dedicatedToken ? 'dedicated-evidence-token' : 'action-token-fallback', error, catalog);

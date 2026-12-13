@@ -9,6 +9,7 @@ import * as core from '@actions/core';
 import type { DeploymentOperationSnapshot } from '../../domain/deployment_operation';
 import { ResolveMessageCatalogUseCase } from '../../application/usecases/localization/resolve_message_catalog_use_case';
 import { PublishResultUseCase } from '../../application/usecases/steps/common/publish_resume_use_case';
+import { readBugbotDeferredStatusCardHandoff } from '../../application/policies/bugbot_deferred_status_card_handoff_policy';
 
 jest.mock('@actions/core', () => ({ setOutput: jest.fn(), setFailed: jest.fn() }));
 
@@ -154,6 +155,72 @@ describe('finishGithubAction', () => {
             issueNumber: 11,
             currentConfiguration: expect.objectContaining({ recommendationState }),
         }));
+    });
+
+    it('stages the exact pending writer and public Review evidence without completing the Check', async () => {
+        const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT];
+        process.env.GITHUB_RUN_ID = '11';
+        process.env.GITHUB_RUN_ATTEMPT = '1';
+        const head = 'd'.repeat(40);
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'synchronize' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+        const retire = jest.fn();
+        const deferReview = jest.fn().mockResolvedValue(undefined);
+        try {
+            await finishGithubAction(action, [result], {} as never, {} as never,
+                { publish: mockEvidencePublish, retireLiveReviews: retire, deferReview }, undefined, undefined, undefined, undefined, pending);
+            const encoded = (core.setOutput as jest.Mock).mock.calls.find(([key]) => key === 'bugbot-status-card-handoff')?.[1];
+            expect(readBugbotDeferredStatusCardHandoff(encoded)).toMatchObject({
+                repositoryId: 7, pullNumber: 9, sourceRunId: 11, writerRunId: 12, headSha: head,
+                evidence: { name: 'Copilot / Review', conclusion: 'success' },
+            });
+            expect(mockEvidencePublish).not.toHaveBeenCalled();
+            expect(deferReview).toHaveBeenCalledWith(head, 'test-owner', 'test-repo', 'product-pat',
+                'https://github.com/test-owner/test-repo/actions/runs/12');
+            expect(retire).not.toHaveBeenCalled();
+            expect(core.setFailed).not.toHaveBeenCalled();
+        } finally {
+            if (previous[0] === undefined) delete process.env.GITHUB_RUN_ID;
+            else process.env.GITHUB_RUN_ID = previous[0];
+            if (previous[1] === undefined) delete process.env.GITHUB_RUN_ATTEMPT;
+            else process.env.GITHUB_RUN_ATTEMPT = previous[1];
+        }
+    });
+
+    it('does not expose a handoff if the pending Check update fails', async () => {
+        const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT];
+        process.env.GITHUB_RUN_ID = '11'; process.env.GITHUB_RUN_ATTEMPT = '1';
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'synchronize' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: 'b'.repeat(40) } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        try {
+            await expect(finishGithubAction(action, [result], {} as never, {} as never,
+                { publish: mockEvidencePublish, deferReview: jest.fn().mockRejectedValue(new Error('unavailable')) },
+                undefined, undefined, undefined, undefined, pending)).rejects.toMatchObject({
+                code: 'workflow.status-card-publication-failed',
+            });
+            expect((core.setOutput as jest.Mock).mock.calls.some(([key]) => key === 'bugbot-status-card-handoff')).toBe(false);
+            expect(mockEvidencePublish).not.toHaveBeenCalled();
+        } finally {
+            if (previous[0] === undefined) delete process.env.GITHUB_RUN_ID;
+            else process.env.GITHUB_RUN_ID = previous[0];
+            if (previous[1] === undefined) delete process.env.GITHUB_RUN_ATTEMPT;
+            else process.env.GITHUB_RUN_ATTEMPT = previous[1];
+        }
     });
 
     it('deep-restores a structured recommendation state before committing it', async () => {

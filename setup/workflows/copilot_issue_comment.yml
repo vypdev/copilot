@@ -16,6 +16,7 @@ jobs:
       actions: read
       checks: write
       contents: read
+      pull-requests: read
     with:
       runs-on: '"ubuntu-latest"'
     secrets:

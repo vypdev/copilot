@@ -3246,3 +3246,153 @@ negative controls. Update this SDD, the catalog, and
 specification validation, and the complete repository hook. Acceptance also
 requires a native PR review with different stored and live target SHAs to
 publish the terminal card and pass on its final head before #1064 can close.
+
+## Bug #1065: release the review runner before terminal acknowledgment
+
+- Status — Implemented on the issue branch; final-head CI and native proof pending.
+- Date — 2026-12-13.
+- Owner — Bugbot maintainers.
+- Scope — review publication for native PR and authenticated comment rechecks.
+- Gates — publication authority, Checks/approval, runner placement, workflow generation, tests, documentation, and native replay.
+- Open decisions — none in the branch design; trusted-default installation and native proof remain acceptance gates.
+
+### Observed problem and intended result
+
+The first native [PR #1062](https://github.com/vypdev/copilot/pull/1062)
+Review at `100a689b7db9f761b69dc962dc1396c3eff5feb4` analyzed the PR but
+failed `workflow.status-card-writer-queued`. Its source job ran from 00:11:44
+to 00:22:56 UTC; the progress writer, dispatched at 00:13:35, started at
+00:22:55, and the terminal writer, dispatched at 00:15:46, started at
+00:23:24. The terminal writer then rejected its already ended source. All
+times and outcomes are public in runs 49043922267, 49044460569, and
+49044664135. The same head passed on attempt 2 when runner capacity was
+available; the failed attempt remains failed. The existing seven-minute bound
+does not guarantee progress while the source job holds the final available
+runner. `queue: max` serializes card writes in FIFO order and cannot combine
+with `cancel-in-progress: true` under GitHub's documented concurrency rules.
+
+The maintainer must see **Review pending publication** after analysis, then
+either a confirmed current-head result or an actionable publication failure.
+No pending state may supply guarded approval or A→B authority. Optional
+progress keeps the last verified card readable and cannot change the terminal
+decision. The publisher stays on self-hosted runners and keeps its default
+branch trust boundary, exact run/attempt/correlation, and writer job/step fence.
+Model prompts, private case content, raw responses, and credentials never enter
+the handoff between jobs or public diagnostics.
+
+```mermaid
+sequenceDiagram
+  participant R as Self-hosted Review
+  participant W as Trusted self-hosted writer
+  participant A as Scoped Check acknowledger
+  participant C as Review Check
+  R->>W: Dispatch exact terminal handoff
+  R->>C: Leave same-attempt Check pending
+  R-->>A: Finish analysis job; release runner
+  W->>W: Authenticate source and write current card
+  A->>W: Observe exact run, job and step
+  A->>C: Conclude original Check from verified outcome
+```
+
+Text equivalent: analysis dispatches one terminal operation and releases its
+runner; the trusted writer publishes the current card; a separate observer
+checks the exact completed writer before concluding the same Review Check.
+The acknowledger has no PAT, model credentials, or comment-writing capability.
+Its GitHub-hosted placement is limited to this read-and-Check operation; it
+does not move the writer or the analysis. If the writer cannot run by the
+observer's finite bound, the Check fails and the last verified card remains.
+
+### State and user-facing contract
+
+| State | Visible PR result | Next action |
+|---|---|---|
+| Analysis running | Review in progress; prior verified card labelled historical | None |
+| Terminal queued | Review pending publication; link exact writer run; no approval | None while within bound |
+| Writer confirmed | Current-head card and Review conclusion from exact receipt | Observer may evaluate guarded approval |
+| Writer rejected, missing, or expired | Review failed; prior card retained; no approval | Inspect linked runs, then retry same head after fixing the cause |
+| New head, canceled or superseded | Old attempt cannot conclude new-head Check | Review current head |
+
+Representative compact card/Check text: **Pending:** “Analysis complete; the
+trusted status writer is publishing this head. No action required yet.”
+**Failed:** “Review incomplete: publication was not confirmed. Inspect the
+linked writer run and recheck this head. The last verified result remains.”
+**Complete:** “Current head reviewed; trusted status publication confirmed.”
+The pending and failed states do not display a clean-result claim. Existing
+English and Spanish catalogs, semantic error codes, one-card notification
+budget, sanitized Markdown, descriptive links, narrow-screen readability, and
+textual fallbacks remain required. No extra issue or PR comment is created.
+
+The normal source workflow and the authenticated recheck route MUST use the
+same semantic pending/confirmed/failure protocol. The analysis job MUST end
+after a single accepted terminal dispatch without concluding a success Check.
+The workflow MUST remain active through its dependent observer job so the
+trusted writer can authenticate the source workflow while its analysis job has
+released the runner. The writer MUST retain the existing current PR, source and
+handoff guards; a completed foreign source or stale comparison remains rejected.
+The acknowledger MUST require the pending same-attempt Review Check and confirm the exact writer workflow,
+repository, branch, run, attempt, correlation title, job, and successful
+publication step before concluding the original Check. Approval and the A→B
+verification artifact MUST remain unavailable until that confirmation.
+
+The pending handoff is an immutable operation identity and a bounded public
+evidence projection, not a second publisher or a source of independent review
+authority. A repeated observer may read the same operation but MUST NOT
+dispatch another writer, write a second card, or turn a failed/superseded
+attempt into success. An absent, invalid, ambiguous, failed, or timed-out
+writer MUST conclude the original Review Check as failure with a semantic
+diagnostic. If source analysis fails before dispatch, its existing failure
+path remains authoritative and no observer can manufacture success. A later
+writer completion after failure cannot retroactively qualify that attempt.
+
+### Architecture, configuration, migration, and security
+
+The domain owns a pure transition policy for pending, exact success, failure,
+supersession, and retry. The application owns the terminal handoff and a
+semantic acknowledgment port; neither depends on GitHub DTOs or runners.
+GitHub adapters dispatch and inspect workflow runs and Checks; composition
+wires a source job and a separate observer. The presentation policy renders
+status and localized action without raw provider errors. Workflow contract
+tests enforce the dependency direction and prevent a Check or receipt from
+completing before the writer. No new project variable, secret, persistent
+database, or model setting is introduced. The finite writer and observer
+bounds are safety limits, not review-model latency budgets or project knobs.
+
+Generated workflows and their setup templates MUST be updated together. An
+installation with only one side of the protocol MUST fail closed, leave the
+last verified card and Check non-successful, and direct the operator to install
+the matching reviewed workflow/runtime pair. Rollback restores the prior
+synchronous path; in-flight pending attempts require explicit reconciliation
+and cannot be silently promoted. A native same-head PR Review and an
+authenticated post-sync recheck are required after installation on trusted
+`master`; local fakes and a source PR alone are insufficient. Production A→B
+remains `disabled` until its independent qualification and rollout gates pass.
+
+### Test budget and acceptance
+
+At least **29 new distinct deterministic cases**: four pure transitions;
+six queue/replay/cancellation/head races; six identity and exact-job negative
+controls; four Check/receipt/approval controls; four workflow/setup/partial
+installation controls; three localized pending/failure/complete presentation
+controls; and two end-to-end route controls for PR and recheck. Keep the
+existing global coverage thresholds and require changed-module branch
+coverage, the full repository hook, typecheck, lint, build/bundle, workflow,
+documentation and specification validation, final-head CI, Codecov, and
+native trust-chain evidence. Use fake clocks and API adapters for race tests;
+do not make real provider calls or use private fixtures in public tests.
+
+Acceptance includes: (1) with only one available self-hosted runner, the
+analysis job releases it and the exact trusted writer can start; (2) no
+success Check or approval exists while the writer is queued; (3) the exact
+writer can conclude the original Check and make an eligible PR approvable;
+(4) source/writer mismatch, missing job/step, timeout, cancellation, stale
+head/base, and duplicate/out-of-order operations fail closed; (5) a failed
+writer preserves the last verified card and a later attempt is distinct; and
+(6) both native PR and issue-comment recheck work after trusted installation.
+Map these requirements to the domain transition tests, application use-case
+tests, adapter identity tests, workflow contract tests, presentation fixtures,
+and the native runs. Update `docs/bugbot/failure-scenarios.mdx` and the
+setup/operations guidance, catalog evidence, and generated catalog view.
+
+Primary external references: [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+[job outputs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs), and
+[workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).

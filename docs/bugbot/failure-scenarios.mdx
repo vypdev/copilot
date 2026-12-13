@@ -286,11 +286,12 @@ PR or merging develop does not establish installation.
 
 After the writer is installed, a terminal dispatch may be accepted while its
 run is still absent from GitHub's listing or has a provisional queued title.
-Progress wakes wait up to 30 seconds for an exact inventory match. Terminal
-publication shares one seven-minute window across inventory visibility, queued
-run metadata and the exact writer job. It accepts no
-provisional title as a receipt. A queued job may still fail closed after those
-bounds; the last verified card remains intact.
+Progress wakes wait up to 30 seconds for an exact inventory match. The deferred
+terminal route resolves the accepted writer identity, then gives the separate
+acknowledgment job a finite 90-minute safety window to inspect completion. It
+accepts no provisional title as a receipt. An older Action's synchronous
+terminal route used a seven-minute window; its failures remain historical.
+The last verified card remains intact after either failure.
 
 A PR's stored base SHA can lag behind the current target branch. A normal
 published review now reads and pins the live target SHA before analysis,
@@ -303,39 +304,36 @@ progress card alone is not a terminal publication. Bug #1064 records the
 earlier failure where the ordinary path omitted the live-target pin and the
 terminal writer was never dispatched.
 
-If the native Review run finishes analysis but waits in “Reconciling and
-publishing,” inspect the `Copilot - Bugbot Status Card` runs for that PR. The
-dispatcher sends at most one progress writer per review attempt; a queued
-writer reads the latest progress when it starts. Later observations remain
-visible in the native Check and do not add jobs ahead of the terminal result.
-Runner or GitHub queue
-delays can still outlast the seven-minute terminal acknowledgment window. In
-that case, the Review diagnostic identifies an observed queued trusted writer;
-inspect its native run, preserve the failed Review and last verified card, clear
-the operational queue fault, and rerun the same head once. If no exact queued
-writer was observed, use the generic publication diagnostic and inspect the
-writer identity and permissions before retrying. A queued or merely
-accepted writer is never a successful publication or approval receipt.
+When analysis finishes, the Review Check can say **Bugbot status publication
+pending**. The analysis job has dispatched one exact terminal writer and freed
+its self-hosted runner. A dependent acknowledgment job waits separately; it
+cannot approve the PR or close the Check as successful while that writer is
+queued. Open the linked `Copilot - Bugbot Status Card` run to see its queue or
+publication state. The writer still runs on the trusted default branch and a
+self-hosted runner. The acknowledgment job has only a scoped `GITHUB_TOKEN`;
+it receives no PAT or model credential.
 
-If the terminal writer starts only after the source review has failed, its
-“No current Bugbot status card publication was authorized” error is the
-expected stale-source guard. Inspect both native runs and the Linux runner
-queue; do not treat the late writer as a successful review or retry while the
-same capacity fault persists.
+If the exact writer run, job and **Publish canonical comment** step succeed
+for the same repository, PR head, base and attempt, acknowledgment closes the
+original Check and makes the verified result available to the approval
+observer. A missing, foreign, failed or still queued writer at the finite
+safety bound closes that Check as failed with a specific diagnostic. The last
+verified card remains; correct the writer, runner or permission fault and
+run `/copilot recheck` on the current head. An absent handoff closes any exact
+live Check from that attempt as failed instead of leaving it pending forever.
+No retry sends the terminal writer operation a second time.
 
-If acknowledgment remains unavailable, inspect the native writer run and retry
-acknowledgment. The previous verified card and Review check remain authoritative;
-no completed publication receipt or unqueued card fallback is issued. A retry in
-the same producer adapter reads the accepted operation instead of repeating its
-POST. A native rerun creates a new producer attempt and retains the existing
-source/head/policy fences. This is not a durable exactly-once guarantee across
-arbitrary process restarts.
+Earlier Action versions waited for the writer inside the analysis job. Their
+seven-minute `workflow.status-card-writer-queued` result is retained as a
+failed historical attempt. A later successful retry does not rewrite it.
+Install the matching reviewed Action, PR/comment workflows and trusted writer
+before relying on the deferred acknowledgment path.
 
 The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted
 terminal writer remained queued past the acknowledgment window.
-`workflow.status-card-source-unverified` means the checked PR head or target
-branch changed or could not be verified before dispatch. Use
+`workflow.status-card-source-unverified` means the checked PR head, target
+branch, live Check or writer identity changed or could not be verified. Use
 `workflow.status-card-publication-failed` for other status-card failures and
 `workflow.review-presentation-failed` for a failed historical review-summary
 write. Evidence or navigation that cannot be verified uses
@@ -362,6 +360,7 @@ managed branch by a contributor also triggers the ordinary PR workflow, but
 does not erase the failed recheck or make its Check successful.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
-closed. The bounded lookup applies to this short publication acknowledgment;
-it imposes no model investigation deadline or token/turn/read limit. Operation
-correlation establishes data/run identity, not independent code attestation.
+closed. The acknowledgment has a finite 90-minute safety bound for the writer
+queue, separate from the model investigation. It imposes no model token,
+turn, read or latency target. Operation correlation establishes data/run
+identity, not independent code attestation.

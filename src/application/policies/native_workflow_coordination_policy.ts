@@ -36,13 +36,44 @@ export function hasNativeWorkflowCoordination(workflow: unknown, jobId: string, 
             && outer?.group === ISSUE_GROUP && outer?.['cancel-in-progress'] === false && outer?.queue === 'max';
     }
     // Custom/reusable/workflow-level contracts retain conservative polling.
-    // A single direct job also avoids confusing a reusable callee's job ID
-    // with a different protected job in its caller's workflow context.
-    return definition?.concurrency === undefined && jobs !== undefined && Object.keys(jobs).length === 1
+    // The only permitted second job is the exact dependent, credential-free
+    // status-card acknowledger; it cannot hold the review runner or replace
+    // the source job's per-PR native concurrency.
+    const directJobs = jobs !== undefined && (Object.keys(jobs).length === 1
+        || jobId === 'copilot-pull-requests' && expectedGroup.endsWith('-analysis') && Object.keys(jobs).length === 2
+            && hasDependentStatusCardAcknowledgment(jobs, jobId, job));
+    return definition?.concurrency === undefined && directJobs
         && Array.isArray(job?.steps)
         && job?.uses === undefined && concurrency?.group === expectedGroup
         && concurrency?.['cancel-in-progress'] === true
         && (concurrency.queue === undefined || concurrency.queue === 'single');
+}
+
+function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, jobId: string,
+    source: Record<string, unknown> | undefined): boolean {
+    const ack = record(jobs['acknowledge-bugbot-status-card']);
+    const steps = ack?.steps;
+    if (!source || !ack || !Array.isArray(steps) || steps.length !== 2) return false;
+    const output = record(source.outputs);
+    const permissions = record(ack.permissions);
+    const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
+    const producer = Array.isArray(source.steps) ? source.steps.map(record).find(step => step?.id === 'copilot') : undefined;
+    const action = producer?.uses;
+    const acknowledge = record(steps[1]);
+    const environment = record(acknowledge?.env);
+    return output?.['bugbot-status-card-handoff'] === '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
+        && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
+        && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
+        && ack.concurrency === undefined && ack.uses === undefined
+        && JSON.stringify(permissions) === JSON.stringify(expectedPermissions)
+        && record(steps[0])?.uses === 'actions/checkout@v5'
+        && record(record(steps[0])?.with)?.['persist-credentials'] === false
+        && (action === './' || action === 'vypdev/copilot@v3')
+        && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
+        && acknowledge?.uses === action
+        && record(acknowledge?.with)?.token === '${{ github.token }}'
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
