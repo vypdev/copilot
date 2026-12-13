@@ -317,11 +317,26 @@ writer was observed, use the generic publication diagnostic and inspect the
 writer identity and permissions before retrying. A queued or merely
 accepted writer is never a successful publication or approval receipt.
 
-If the terminal writer starts only after the source review has failed, its
-“No current Bugbot status card publication was authorized” error is the
-expected stale-source guard. Inspect both native runs and the Linux runner
-queue; do not treat the late writer as a successful review or retry while the
-same capacity fault persists.
+If the terminal writer starts only after the source review has failed, the
+specific inactive-source diagnostic is the expected stale-source guard.
+Inspect both native runs and the Linux runner queue; do not treat the late
+writer as a successful review or retry while the same capacity fault persists.
+An earlier generic “No current Bugbot status card publication was authorized”
+message also covered other rejection guards, so it alone did not prove a late
+writer. Issue #1067 records such a rejection while the source workflow was
+still active.
+
+When GitHub briefly omits the exact review run from its complete listing, a
+current terminal writer repeats read-only observation for up to eight reads
+spaced two seconds apart. It rechecks the PR base and head before every repeat;
+a newer attempt or changed comparison stops immediately. The writer never
+redispatches or repeats a comment write for this condition. If the run remains
+invisible, the Check fails with the missing-inventory cause and the last
+verified card stays in place. A separate diagnostic names ambiguous cards,
+incomplete comments, invalid projection, or lost currentness when that is the
+actual publication guard. After correcting the named cause, use one
+`/copilot recheck` on the same head and inspect its exact writer and Review
+Check before considering guarded approval.
 
 If acknowledgment remains unavailable, inspect the native writer run and retry
 acknowledgment. The previous verified card and Review check remain authoritative;
@@ -335,7 +350,7 @@ The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted
 terminal writer remained queued past the acknowledgment window.
 `workflow.status-card-source-unverified` means the checked PR head or target
-branch changed or could not be verified before dispatch. Use
+branch changed or the exact live native review could not be verified. Use
 `workflow.status-card-publication-failed` for other status-card failures and
 `workflow.review-presentation-failed` for a failed historical review-summary
 write. Evidence or navigation that cannot be verified uses
@@ -347,8 +362,8 @@ Older Review runs can still report `provider.unavailable` after the analysis
 partition completed because their application mapped presentation failures to
 that generic code. Inspect the linked `Publish Bugbot status card` workflow
 before assuming a model failure. A writer run that says “No current Bugbot
-status card publication was authorized” may have started after its producer
-gave up waiting. Preserve both failed runs, confirm the writer installed on
+status card publication was authorized” does not identify which guard failed.
+Preserve both failed runs, confirm the writer installed on
 trusted default, and run `/copilot recheck` on the same PR head after the
 publisher is repaired. A failed publication does not certify a clean review
 or approve the PR.

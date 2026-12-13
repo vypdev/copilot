@@ -44,21 +44,34 @@ it('adopts only the comment from the trusted author and rechecks its source imme
 
 it('skips the mutation if a push supersedes the snapshot on the last source check', async () => {
     const job = fixture();
+    const reasons: string[] = [];
     job.readSource.mockResolvedValueOnce(source).mockResolvedValueOnce(source)
         .mockResolvedValueOnce({ ...source, head: 'e'.repeat(40) });
-    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job)).resolves.toBe('skipped');
+    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['currentness-lost']);
     expect(job.updateComment).not.toHaveBeenCalled();
     expect(job.createComment).not.toHaveBeenCalled();
 });
 
 it('keeps the check usable when the canonical conversation is ambiguous or a job is write-blocked', async () => {
     const job = fixture();
+    const reasons: string[] = [];
     job.readComments.mockResolvedValueOnce([53, 55].map(id => ({
         id, body: existing, user: { login: 'vypbot' },
     })));
-    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job)).resolves.toBe('skipped');
+    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['ambiguous-card', 'snapshot-unavailable']);
     await expect(runAdmittedGithubBugbotStatusCardJob({ ...wakeup, dryRun: true }, job)).resolves.toBe('dry-run');
     expect(job.readComments).toHaveBeenCalledTimes(1);
     expect(job.updateComment).not.toHaveBeenCalled();
+    expect(job.createComment).not.toHaveBeenCalled();
+});
+
+it('names a trusted lane identity mismatch without reading or writing a card', async () => {
+    const job = { ...fixture(), repositoryId: 20 };
+    const reasons: string[] = [];
+    await expect(runAdmittedGithubBugbotStatusCardJob(wakeup, job, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['lane-mismatch']);
+    expect(job.readComments).not.toHaveBeenCalled();
     expect(job.createComment).not.toHaveBeenCalled();
 });

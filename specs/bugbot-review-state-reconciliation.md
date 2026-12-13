@@ -2112,6 +2112,30 @@ queued observation cannot restore a completed progress block. Native run and
 check listings are reconciled across up to ten pages of 100 unique records
 per listing. An incomplete or inconsistent listing keeps the existing card.
 
+For a terminal handoff, the writer MUST distinguish an invalid or superseded
+source from a temporary provider listing gap. After confirming the exact
+source run, repository, PR base/head, policy and attempt, it MAY repeat read-only
+native inventory checks at most eight times, two seconds apart. It MUST
+recheck the PR source before each repeat, use the exact run endpoint for that
+run's current state, and stop immediately for a newer attempt or changed
+source. It MUST NOT repeat a dispatch or comment mutation to repair a missing
+read. If the inventory remains incomplete, the writer fails with a specific
+source-observation diagnostic. The source or deferred ACK fails the Review
+Check; the prior verified card remains. Once the review is observed, a
+rejected card write MUST name whether the source, review, complete comment
+inventory, canonical-card
+uniqueness, projection, size, or final currentness guard failed. These reasons
+contain no review body, model response, credential, or private case. The bound
+read window is a fixed correctness guard, not a configurable model deadline.
+
+For #1067, add at least six deterministic cases beyond the BRP-01–06 budget:
+one stale run-list state with an exact live run, one temporary missing run,
+one persistent missing run, one newer attempt, one PR head change during the
+read window, and one ambiguous canonical-card rejection. Use an injected wait
+and no live provider calls. Acceptance also requires a same-head native
+terminal publication from the trusted default writer before treating the
+incident as fixed; a successful rerun of an unchanged writer is insufficient.
+
 Explicit cancellation from the Action reaches the active verifier and stops
 new verification sessions. If it arrives before publication, the current
 batch cannot replace the last verified result. Cancellation adds no session

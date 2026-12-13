@@ -48,6 +48,9 @@ export interface BugbotStatusCardSnapshot {
 }
 
 export type BugbotStatusCardEffect = 'created' | 'updated' | 'unchanged' | 'skipped' | 'dry-run';
+export type BugbotStatusCardSkipReason = 'invalid-wakeup' | 'lane-mismatch' | 'source-unavailable'
+    | 'review-unavailable' | 'comments-unavailable' | 'ambiguous-card' | 'snapshot-unavailable'
+    | 'snapshot-mismatch' | 'projection-invalid' | 'body-too-large' | 'currentness-lost';
 
 interface AdmittedStatusCardWriter {
     read(): Promise<BugbotStatusCardSnapshot | undefined>;
@@ -191,19 +194,26 @@ export function renderBugbotStatusCardUpdate(snapshot: BugbotStatusCardSnapshot)
 
 export async function publishBugbotStatusCard(
     wakeup: BugbotStatusCardWakeup, lane: BugbotStatusCardPublicationLane,
+    onSkip?: (reason: BugbotStatusCardSkipReason) => void,
 ): Promise<BugbotStatusCardEffect> {
+    const skipped = (reason: BugbotStatusCardSkipReason): BugbotStatusCardEffect => {
+        onSkip?.(reason);
+        return 'skipped';
+    };
     if (wakeup.dryRun) return 'dry-run';
     const { source, runId, attempt } = wakeup;
-    if (!isBugbotStatusCardSource(source) || !positive(runId) || !positive(attempt)) return 'skipped';
+    if (!isBugbotStatusCardSource(source) || !positive(runId) || !positive(attempt)) return skipped('invalid-wakeup');
     return lane.exclusive(source.repositoryId, source.pullNumber, async writer => {
         const snapshot = await writer.read();
-        if (!snapshot || !sameSource(source, snapshot.source)
+        if (!snapshot) return skipped('snapshot-unavailable');
+        if (!sameSource(source, snapshot.source)
             || snapshot.review.runId !== runId || snapshot.review.attempt !== attempt
-            || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id))) return 'skipped';
+            || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id))) return skipped('snapshot-mismatch');
         const body = renderBugbotStatusCardUpdate(snapshot);
-        if (body === undefined || Buffer.byteLength(body, 'utf8') > maxCommentBytes) return 'skipped';
+        if (body === undefined) return skipped('projection-invalid');
+        if (Buffer.byteLength(body, 'utf8') > maxCommentBytes) return skipped('body-too-large');
         if (body === snapshot.canonical?.body) return 'unchanged';
-        if (!await writer.isCurrent(snapshot)) return 'skipped';
+        if (!await writer.isCurrent(snapshot)) return skipped('currentness-lost');
         await writer.publish({ id: snapshot.canonical?.id, body });
         return snapshot.canonical ? 'updated' : 'created';
     });
