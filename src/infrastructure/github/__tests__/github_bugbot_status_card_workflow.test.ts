@@ -7,7 +7,7 @@ import { renderBugbotStatusCard } from '../../../application/policies/bugbot_rev
 const mockApi = { rest: {
     repos: { get: jest.fn() },
     users: { getAuthenticated: jest.fn() },
-    actions: { getWorkflowRun: jest.fn(), listWorkflowRuns: jest.fn() },
+    actions: { getWorkflowRun: jest.fn(), listWorkflowRuns: jest.fn(), listJobsForWorkflowRun: jest.fn() },
     checks: { listForRef: jest.fn() },
 } };
 const mockCurrent = jest.fn();
@@ -39,6 +39,12 @@ const run = {
     status: 'in_progress', created_at: '2026-11-18T04:20:00Z', repository: { id: 19 }, head_repository: { id: 19 },
     pull_requests: [{ number: 11, head: { sha: source.head, repo: { id: 19 } }, base: { sha: source.base, repo: { id: 19 } } }],
 };
+const nativeJobs = [
+    { id: 41, name: 'Copilot - Pull Request', head_sha: source.head, run_attempt: 2,
+        status: 'completed', conclusion: 'success' },
+    { id: 42, name: 'Acknowledge Bugbot status card', head_sha: source.head, run_attempt: 2,
+        status: 'in_progress', conclusion: null },
+];
 const externalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 23, 2].join(':');
 const summary = buildBugbotProgressCheckMarker({
     stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
@@ -71,6 +77,7 @@ beforeEach(() => {
     mockApi.rest.users.getAuthenticated.mockResolvedValue({ data: { login: 'vypbot' } });
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [run] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
     mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
         { id: 38, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
             details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } },
@@ -184,14 +191,116 @@ it('rejects a mismatched native source identity before inspecting comments', asy
     expect(mockIssueComments).not.toHaveBeenCalled();
 });
 
-it('rejects a completed source run without a visibility retry', async () => {
+it('keeps terminal publication when the run projection completes but its exact acknowledgment is active', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({
+        run_id: 23, filter: 'latest', page: 1,
+    }));
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+});
+
+it('keeps terminal publication when the run projection is queued but its exact acknowledgment is active', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'queued', conclusion: null } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('rejects a completed failed source without accepting an active-job projection', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'failure' } });
     await expect(invoke(terminal)).rejects.toMatchObject({
         code: 'workflow.status-card-source-unverified',
         message: 'The source workflow run is no longer active for this status card handoff.',
     });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(1);
     expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('rejects a source whose run status is absent before reading job evidence', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: null } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run is no longer active for this status card handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('waits for the dependent acknowledgment to enter its active state', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], status: 'queued' },
+    ] } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+});
+
+it('waits when the producer appears before its dependent acknowledgment job', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('fails closed when the dependent acknowledgment already failed', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], status: 'completed', conclusion: 'failure' },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native acknowledgment job has already ended before this status card publication.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('rejects a contradictory queued acknowledgment with a failure conclusion', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], status: 'queued', conclusion: 'failure' },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native acknowledgment job is not yet active for this status card publication.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('fails closed when the projected dependent job belongs to another SHA or attempt', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], head_sha: 'd'.repeat(40), run_attempt: 3 },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('names the legacy one-job native workflow after the bounded acknowledgment wait', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The successful native producer has no visible dependent acknowledgment job for this handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('reports an incomplete job listing as observation unavailable without publishing', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The native producer and acknowledgment jobs are not yet visible together.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 it('does not publish a terminal card without the exact live Review Check', async () => {

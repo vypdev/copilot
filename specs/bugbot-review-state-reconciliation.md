@@ -3289,3 +3289,87 @@ negative controls. Update this SDD, the catalog, and
 specification validation, and the complete repository hook. Acceptance also
 requires a native PR review with different stored and live target SHAs to
 publish the terminal card and pass on its final head before #1064 can close.
+
+## Hotfix #1079: prove native acknowledgment continuity in the trusted writer
+
+- Status — Implemented on the hotfix branch; final-head CI, native Review, and
+  protected promotion remain acceptance gates.
+- Date — 2026-12-13.
+- Owner — Bugbot maintainers.
+- Scope — trusted-default status-card observation during native PR handoff.
+- Configuration — none; the existing eight-read, two-second bound remains a
+  fixed safety limit, not a model execution budget.
+- Open decisions — none in the adapter contract.
+
+On [PR #1066](https://github.com/vypdev/copilot/pull/1066), the analysis job
+succeeded and the dependent acknowledgment started, but trusted writer run
+`49112579179` rejected the terminal handoff as inactive and the Review Check
+failed. The same transition failed previously in run `49107304870`. Both
+failures remain historical evidence. The writer executes the reviewed Action
+from `master`, so a correction only in the PR branch cannot affect it. A
+successful analysis is not a successful publication or approval.
+
+```mermaid
+sequenceDiagram
+  participant P as Native producer
+  participant A as Dependent acknowledgment
+  participant W as Trusted writer on master
+  participant C as Current Review Check
+  P->>A: Complete analysis and release runner
+  W->>W: Read exact run and complete job inventory
+  W->>A: Confirm same-head, same-attempt active job
+  W->>C: Confirm live marker and publish current card
+  A->>C: Settle Review from exact writer receipt
+```
+
+Text equivalent: the native producer finishes; the writer confirms the exact
+successful producer and active dependent acknowledgment jobs; it rechecks the
+current PR comparison, latest run, live Review Check, marker, and canonical
+card before one publication; the acknowledgment then settles Review from the
+writer receipt. The writer MAY bridge a transient completed-success or
+pre-active run projection only with that complete, matching job evidence. It
+MUST reject failed producers, ended or contradictory acknowledgments, missing
+or duplicate jobs, wrong head or attempt, foreign workflows, changed PRs,
+superseding runs, and absent live Checks. Missing or queued job evidence gets
+only the existing bounded read-only observation window. Comment rechecks do
+not acquire this native-only exception. No second writer or comment is created.
+The current `master` native PR workflow has only the producer job. That legacy
+flow still requires an in-progress source run; a completed one-job run cannot
+claim an active acknowledgment. The writer waits at most the existing bounded
+window for a dependent job, then reports its absence with the specific
+source-unverified diagnostic and performs no write. This is a staged
+trusted-default prerequisite for the two-job workflow under review in #1066,
+not a claim that the old workflow already has an acknowledgment job.
+
+The operator sees **Review pending publication** during the transition,
+**Review incomplete** with the existing source or observation error after a
+failed guard, or the current-head card and completed Review after an exact
+receipt. The failed state keeps the last verified card and links the native
+producer, acknowledgment, and writer jobs for inspection before retrying the
+same SHA. English and Spanish presentation, sanitization, accessible text,
+notification budget, and existing Check semantics remain. The only adapter
+change maps GitHub run/job projections into a proven active native observation;
+application reconciliation, domain publication policy, semantic ports,
+workflow placement, permissions, model configuration, and durable schemas do
+not change. Existing workflow and dependency contract checks enforce that
+boundary. Rollback restores the prior conservative writer; in-flight attempts
+remain failed and require a new current-head Review.
+
+Numeric test budget: **ten new deterministic adapter cases** — two active
+acknowledgment projections (completed-success and queued run), one failed
+source, one acknowledgment visibility delay, two ended or contradictory
+acknowledgments, one wrong head/attempt, one incomplete inventory, one
+temporarily single-job inventory that recovers, and one legacy single-job
+inventory that exhausts the bound with a specific no-write failure. Each
+retains the exact Review Check and no-write negative controls. Run focused
+tests, typecheck, lint, build/bundle, specification validation, the complete
+repository hook, CI, and Codecov on the final hotfix SHA. A native PR run must
+show successful producer, trusted writer, current-head card, and terminal
+Review before promotion; after `master` installation, repeat #1066 and verify
+the same chain there. Local fakes alone do not prove the race resolved.
+Traceability: the bounded job proof lives in
+`github_bugbot_status_card_workflow.ts`, its ten controls in the matching
+adapter test, operator recovery in `docs/bugbot/failure-scenarios.mdx`, and
+the reviewed bundle in `build/github_action/index.js`. Production A→B remains
+`disabled`; no private case, model response, credential, or corpus metric enters
+the hotfix or public Check.

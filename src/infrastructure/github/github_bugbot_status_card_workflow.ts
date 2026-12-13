@@ -34,6 +34,17 @@ const skipMessages: Record<BugbotStatusCardSkipReason, string> = {
 };
 const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2_000;
+const nativeProducerJob = 'Copilot - Pull Request';
+const nativeAcknowledgmentJob = 'Acknowledge Bugbot status card';
+
+interface NativeGithubJob {
+    readonly id: number;
+    readonly name: string;
+    readonly head_sha: string;
+    readonly run_attempt?: number;
+    readonly status: string;
+    readonly conclusion: string | null;
+}
 
 function compareNativeRunOrder(left: NativeGithubRun, right: NativeGithubRun): number {
     return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
@@ -92,7 +103,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
     }
 
     type ReviewRead = { readonly review: BugbotStatusCardSnapshot['review'] }
-        | { readonly reason: string; readonly retryable: boolean };
+        | { readonly reason: string; readonly retryable: boolean; readonly missingAcknowledgment?: boolean };
     const readReviewOnce = async (): Promise<ReviewRead> => {
         const [origin, runs]: [NativeGithubRun, readonly NativeGithubRun[] | undefined] = await Promise.all([readRun(), readCompleteNativeList<NativeGithubRun>(async page => {
             const { data } = await api.rest.actions.listWorkflowRuns({
@@ -106,8 +117,47 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
             return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
         }
+        let observedOrigin = origin;
         if (kind !== 'progress' && origin.status !== 'in_progress') {
-            return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
+            // GitHub can project the native run as completed between the producer
+            // finishing and its dependent acknowledgment becoming visible. Only
+            // exact, currently active jobs from this run/attempt may bridge it.
+            if (origin.path !== nativeBugbotAnalysisPath
+                || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
+                || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
+                return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
+            }
+            const jobs = await readCompleteNativeList<NativeGithubJob>(async page => {
+                const { data } = await api.rest.actions.listJobsForWorkflowRun({
+                    ...scope, run_id: runId, filter: 'latest', per_page: nativePageSize, page,
+                });
+                return { total: data.total_count, items: data.jobs };
+            });
+            if (!jobs || jobs.length < 2) {
+                const [producer] = jobs ?? [];
+                const missingAcknowledgment = jobs?.length === 1 && producer.name === nativeProducerJob
+                    && producer.head_sha === source.head && producer.run_attempt === attempt
+                    && producer.status === 'completed' && producer.conclusion === 'success';
+                return { reason: missingAcknowledgment
+                    ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
+                    : 'The native producer and acknowledgment jobs are not yet visible together.',
+                retryable: true, missingAcknowledgment };
+            }
+            const [producer] = jobs.filter(job => job.name === nativeProducerJob);
+            const [acknowledgment] = jobs.filter(job => job.name === nativeAcknowledgmentJob);
+            if (jobs.length !== 2 || !producer || !acknowledgment
+                || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== source.head)
+                || producer.status !== 'completed' || producer.conclusion !== 'success') {
+                return { reason: 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
+            }
+            if (acknowledgment.status !== 'in_progress' || acknowledgment.conclusion !== null) {
+                return { reason: acknowledgment.status === 'completed'
+                    ? 'The native acknowledgment job has already ended before this status card publication.'
+                    : 'The native acknowledgment job is not yet active for this status card publication.',
+                retryable: acknowledgment.conclusion === null
+                    && ['queued', 'waiting', 'pending', 'requested'].includes(acknowledgment.status) };
+            }
+            observedOrigin = { ...origin, status: 'in_progress' };
         }
         if (!runs) return { reason: 'The native review run inventory is incomplete.', retryable: true };
         const [active] = runs.filter(record => record.pull_requests?.some(pull => pull.number === source.pullNumber
@@ -133,7 +183,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         const currentWork = { source, runId: active.id, attempt: active.run_attempt ?? 0, dryRun: false };
         // The list establishes the latest PR attempt. The exact run endpoint
         // provides its current state while GitHub catches up the list projection.
-        const observedRun = origin.path === nativeBugbotAnalysisPath ? origin : active;
+        const observedRun = origin.path === nativeBugbotAnalysisPath ? observedOrigin : active;
         const current = readNativeBugbotStatusCardReview(currentWork, repositoryUrl, observedRun,
             { total_count: checks.length, check_runs: checks });
         if (kind === 'analysis-result') {
@@ -160,8 +210,9 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             if ('review' in result) return result.review;
             if (kind === 'progress') return undefined;
             if (!result.retryable || nativeObservations === nativeVisibilityAttempts) {
-                throw new ApplicationError(result.retryable ? 'workflow.status-card-observation-unavailable'
-                    : 'workflow.status-card-source-unverified', result.reason);
+                throw new ApplicationError(result.missingAcknowledgment || !result.retryable
+                    ? 'workflow.status-card-source-unverified'
+                    : 'workflow.status-card-observation-unavailable', result.reason);
             }
             const current = await readSource();
             if (!sameSource(current)) {
