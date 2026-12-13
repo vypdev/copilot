@@ -12,6 +12,8 @@ import { load } from 'js-yaml';
 jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
 
 const id = 'a67c8e40-93be-43ed-a7ed-e07378c7e773';
+// Each receipt case performs real fsync writes; the default 5 s Jest budget expired under Linux coverage load (#1070).
+const durableReceiptTimeoutMs = 20_000;
 const operation: SetupBatchOperation = { schemaVersion: 1, operationId: id, organization: 'acme', targets: [{ repositoryId: 7,
   repository: 'repo', defaultBranch: 'master', baseSha: 'a'.repeat(40), planDigest: 'b'.repeat(64), status: 'ready', effects: [] }] };
 describe('isolated setup rendering and private durable receipts', () => {
@@ -52,7 +54,7 @@ describe('isolated setup rendering and private durable receipts', () => {
       expect(await journal.load(id)).toEqual(operation);
       expect(jest.requireActual<typeof import('node:fs')>('node:fs').readdirSync(root)).toEqual([`${id}.json`]);
     } finally { rename.mockRestore(); }
-  });
+  }, durableReceiptTimeoutMs);
   it('retains the previous receipt and the original failure if temporary-file cleanup also fails', async () => {
     writeFileSync(join(root, `${id}.json`), JSON.stringify(operation), { mode: 0o600, flag: 'wx' });
     const journal = new SetupBatchJournalAdapter(root);
@@ -64,7 +66,7 @@ describe('isolated setup rendering and private durable receipts', () => {
       await expect(journal.save({ ...operation, targets: [{ ...operation.targets[0], status: 'partial' }] })).rejects.toBe(failure);
       expect(await journal.load(id)).toEqual(operation);
     } finally { rename.mockRestore(); unlink.mockRestore(); }
-  });
+  }, durableReceiptTimeoutMs);
   it('preserves non-collision lock failures without claiming an orphan or creating a receipt', async () => {
     const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
     const failure = Object.assign(new Error('fixture access failure'), { code: 'EACCES' });
