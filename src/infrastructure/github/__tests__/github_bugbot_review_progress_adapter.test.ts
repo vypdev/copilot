@@ -53,6 +53,43 @@ it('publishes a content-free progress observation with comparison, attempt, and 
     expect(readBugbotProgressCheckObservation(summary, externalId)).toEqual(observation);
 });
 
+it('binds a comment review to the selected current head, even when the earlier workflow capture differs', async () => {
+    const publish = jest.fn().mockResolvedValue(undefined);
+    const current = jest.fn().mockResolvedValue({ headSha, baseSha, baseRefSha: baseSha, state: 'open' });
+    const check = jest.fn().mockResolvedValue(undefined);
+    const recordSelectedHead = jest.fn();
+    const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
+        pullNumber: 951, allowSelectedHead: true }, { publish }, current, check, undefined, recordSelectedHead);
+    await port.observe({ ...observation, stage: 'preparing' }, false, 'en');
+    await port.observe({ ...observation, sequence: 2 }, false, 'en');
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(recordSelectedHead).toHaveBeenCalledWith(headSha);
+    expect(check.mock.calls[0][0].externalId).toContain(`:${baseSha}:${headSha}:`);
+    await port.observe({ ...observation, sequence: 3, headSha: 'd'.repeat(40) }, false, 'en');
+    expect(check).toHaveBeenCalledTimes(2);
+});
+
+it('does not expose a selected-head recovery output when the live Check was not created', async () => {
+    const publish = jest.fn().mockResolvedValue(undefined);
+    const current = jest.fn().mockResolvedValue({ headSha, baseSha, baseRefSha: baseSha, state: 'open' });
+    const check = jest.fn().mockRejectedValue(new Error('check unavailable'));
+    const recordSelectedHead = jest.fn();
+    const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
+        pullNumber: 951, allowSelectedHead: true }, { publish }, current, check, undefined, recordSelectedHead);
+    await expect(port.observe({ ...observation, stage: 'preparing' }, false, 'en')).rejects.toThrow('check unavailable');
+    expect(recordSelectedHead).not.toHaveBeenCalled();
+});
+
+it('requires a current authenticated PR identity before selecting a comment head', async () => {
+    const publish = jest.fn().mockResolvedValue(undefined);
+    const current = jest.fn().mockResolvedValue({ headSha: 'd'.repeat(40), baseSha, baseRefSha: baseSha, state: 'open' });
+    const check = jest.fn().mockResolvedValue(undefined);
+    const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
+        pullNumber: 951, allowSelectedHead: true }, { publish }, current, check);
+    await port.observe({ ...observation, stage: 'preparing' }, false, 'en');
+    expect(check).not.toHaveBeenCalled();
+});
+
 it('keeps the readable check when a typed observation is unavailable', async () => {
     const { port, check } = fixture();
     await port.observe({ ...observation, observedAt: 'unavailable' }, false, 'en');

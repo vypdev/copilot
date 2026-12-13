@@ -1,5 +1,4 @@
 import type { BugbotVerificationAuthority } from '../domain/bugbot/verification_receipt';
-import { canonicalGitObjectId } from '../domain/git_object_id';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NativeBugbotReviewCancellationAdapter } from '../infrastructure/bugbot/native_review_cancellation_adapter';
@@ -294,17 +293,15 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
     }) : undefined;
     const evidence = createCopilotEvidenceCompositionRoot();
     const summary = createGithubActionSummaryCompositionRoot();
-    // issue_comment carries only an issue-shaped payload. The workflow's
-    // authenticated PR read pins the identity before analysis, including in
-    // native continuation phases; untrusted comment content supplies neither.
-    const commentSource = eventInputs.eventName === 'issue_comment' && eventInputs.issue?.pull_request
-        ? { head: canonicalGitObjectId(process.env.COPILOT_BUGBOT_SOURCE_HEAD),
-            base: canonicalGitObjectId(process.env.COPILOT_BUGBOT_SOURCE_BASE) }
-        : undefined;
+    // Comment reviews select the current PR revision during analysis. Their
+    // earlier authenticated workflow capture remains a recovery identity, not
+    // a pin for the live Check on the revision actually reviewed.
+    const commentReview = ['issue_comment', 'pull_request_review_comment'].includes(eventInputs.eventName);
     const reviewProgress = createGithubBugbotReviewProgress({
         ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
-        expectedHead: execution.inputs?.pull_request?.head?.sha ?? commentSource?.head,
-        expectedBase: execution.inputs?.pull_request?.base?.sha ?? commentSource?.base,
+        expectedHead: commentReview ? undefined : execution.inputs?.pull_request?.head?.sha,
+        expectedBase: commentReview ? undefined : execution.inputs?.pull_request?.base?.sha,
+        allowSelectedHead: commentReview,
         policy: verificationAuthority?.policyDigest,
         ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
     }, evidence, summary);

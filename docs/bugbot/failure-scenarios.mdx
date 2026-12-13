@@ -315,10 +315,14 @@ it receives no PAT or model credential. In the PR workflow it invokes a
 reviewed full-SHA action without checking out or running action code from the
 PR. The comment runtime records the source PR head and base before analysis
 from an authenticated GitHub read. It passes both through native continuation
-phases so a comment review can create its live Review Check. The final handoff
+phases for recovery. A comment review binds its live Review Check to the PR
+head and base selected during analysis, after checking that comparison against
+the current authenticated PR identity. A newer push stops progress publication.
+The final handoff
 head is used for acknowledgment when a completed analysis reviewed a newer
-revision; the earlier captured head remains available to identify the original
-Check if the job ends without a handoff. Both 40- and 64-character Git object
+revision. After a live Check is written, its selected head is also recorded
+for recovery if the job ends without a handoff; the earlier captured head is
+used only when no selected head was recorded. Both 40- and 64-character Git object
 IDs are supported. The analysis-only route for a bot-authored same-repository
 PR also records Review progress and hands off its terminal writer, while
 remaining ineligible for automatic approval.

@@ -525,7 +525,7 @@ describe('runGitHubAction', () => {
     expect(agentProvisioningSpy).toHaveBeenCalledWith(expect.anything(), [role]);
   });
 
-  it('pins PR conversation progress to the authenticated source identity, including a 64-character ID', async () => {
+  it('lets PR conversation progress follow the reviewed head while retaining the recovery capture', async () => {
     const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT,
       process.env.GITHUB_REPOSITORY, process.env.GITHUB_SERVER_URL,
       process.env.COPILOT_BUGBOT_SOURCE_HEAD, process.env.COPILOT_BUGBOT_SOURCE_BASE];
@@ -541,8 +541,10 @@ describe('runGitHubAction', () => {
     try {
       await runGitHubAction();
       expect(progress).toHaveBeenCalledWith(expect.objectContaining({
-        pullNumber: 42, expectedHead: 'a'.repeat(64), expectedBase: 'b'.repeat(64),
+        pullNumber: 42, allowSelectedHead: true,
       }), expect.anything(), expect.anything());
+      expect(progress.mock.calls[0][0].expectedHead).toBeUndefined();
+      expect(progress.mock.calls[0][0].expectedBase).toBeUndefined();
       expect(mockMainRun.mock.calls[0]).toContainEqual({ observe });
     } finally {
       progress.mockRestore();

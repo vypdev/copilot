@@ -96280,7 +96280,6 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runGitHubAction = runGitHubAction;
 exports.runGitHubActionEntry = runGitHubActionEntry;
-const git_object_id_1 = __nccwpck_require__(88623);
 const node_fs_1 = __nccwpck_require__(87561);
 const node_path_1 = __nccwpck_require__(49411);
 const native_review_cancellation_adapter_1 = __nccwpck_require__(21962);
@@ -96570,17 +96569,15 @@ async function runGitHubAction(verificationAuthority) {
     }) : undefined;
     const evidence = (0, copilot_evidence_composition_root_1.createCopilotEvidenceCompositionRoot)();
     const summary = (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)();
-    // issue_comment carries only an issue-shaped payload. The workflow's
-    // authenticated PR read pins the identity before analysis, including in
-    // native continuation phases; untrusted comment content supplies neither.
-    const commentSource = eventInputs.eventName === 'issue_comment' && eventInputs.issue?.pull_request
-        ? { head: (0, git_object_id_1.canonicalGitObjectId)(process.env.COPILOT_BUGBOT_SOURCE_HEAD),
-            base: (0, git_object_id_1.canonicalGitObjectId)(process.env.COPILOT_BUGBOT_SOURCE_BASE) }
-        : undefined;
+    // Comment reviews select the current PR revision during analysis. Their
+    // earlier authenticated workflow capture remains a recovery identity, not
+    // a pin for the live Check on the revision actually reviewed.
+    const commentReview = ['issue_comment', 'pull_request_review_comment'].includes(eventInputs.eventName);
     const reviewProgress = (0, bugbot_review_progress_composition_root_1.createGithubBugbotReviewProgress)({
         ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
-        expectedHead: execution.inputs?.pull_request?.head?.sha ?? commentSource?.head,
-        expectedBase: execution.inputs?.pull_request?.base?.sha ?? commentSource?.base,
+        expectedHead: commentReview ? undefined : execution.inputs?.pull_request?.head?.sha,
+        expectedBase: commentReview ? undefined : execution.inputs?.pull_request?.base?.sha,
+        allowSelectedHead: commentReview,
         policy: verificationAuthority?.policyDigest,
         ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
     }, evidence, summary);
@@ -163242,15 +163239,49 @@ function composeBugbotReview({ findings, scm, telemetry, catalog, shadowVerifica
 /***/ }),
 
 /***/ 64671:
-/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.createGithubBugbotReviewProgress = createGithubBugbotReviewProgress;
 const pull_request_lifecycle_repository_1 = __nccwpck_require__(24189);
 const github_bugbot_review_progress_adapter_1 = __nccwpck_require__(47862);
 const github_pull_request_client_factory_1 = __nccwpck_require__(9068);
+const core = __importStar(__nccwpck_require__(75855));
 function createGithubBugbotReviewProgress(binding, evidence, summary, environment = process.env) {
     const { owner, repository, token } = binding;
     const runId = Number(environment.GITHUB_RUN_ID);
@@ -163262,7 +163293,7 @@ function createGithubBugbotReviewProgress(binding, evidence, summary, environmen
         return undefined;
     const runUrl = `${server}/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}/actions/runs/${runId}/attempts/${attempt}`;
     const pullRequests = new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)());
-    return (0, github_bugbot_review_progress_adapter_1.githubBugbotReviewProgress)({ ...binding, runId, attempt, runUrl }, summary, number => pullRequests.getBugbotSourceBoundPullRequestIdentity(owner, repository, number, token), check => evidence.observeReview(check, owner, repository, environment.COPILOT_EVIDENCE_TOKEN?.trim() || token), binding.wakeStatusCard);
+    return (0, github_bugbot_review_progress_adapter_1.githubBugbotReviewProgress)({ ...binding, runId, attempt, runUrl }, summary, number => pullRequests.getBugbotSourceBoundPullRequestIdentity(owner, repository, number, token), check => evidence.observeReview(check, owner, repository, environment.COPILOT_EVIDENCE_TOKEN?.trim() || token), binding.wakeStatusCard, headSha => core.setOutput('bugbot-status-card-head', headSha));
 }
 
 
@@ -166390,9 +166421,11 @@ const bugbot_live_progress_presentation_policy_1 = __nccwpck_require__(93925);
 const bugbot_progress_check_observation_policy_1 = __nccwpck_require__(60202);
 const git_object_id_1 = __nccwpck_require__(88623);
 /** Reports native progress on the one check owned by this invocation. */
-function githubBugbotReviewProgress(context, summary, current, observeCheck, wakeStatusCard) {
+function githubBugbotReviewProgress(context, summary, current, observeCheck, wakeStatusCard, recordSelectedHead) {
     let checkStarted = false;
     let sequence = 0;
+    let selectedHead = context.expectedHead;
+    let selectedBase = context.expectedBase;
     return { async observe(observation, dryRun, locale) {
             if (!Number.isSafeInteger(observation.sequence) || observation.sequence <= sequence)
                 return;
@@ -166401,7 +166434,9 @@ function githubBugbotReviewProgress(context, summary, current, observeCheck, wak
             if (observation.stage === 'finished')
                 await summary.publish(view.summary + '\n\n');
             if (dryRun || observation.outcome === 'superseded' || observation.pullNumber !== context.pullNumber
-                || observation.headSha !== context.expectedHead || observation.baseSha !== context.expectedBase || !observation.baseSha
+                || (!context.allowSelectedHead && (!selectedHead || !selectedBase))
+                || (selectedHead !== undefined && observation.headSha !== selectedHead)
+                || (selectedBase !== undefined && observation.baseSha !== selectedBase) || !observation.baseSha
                 || (observation.stage === 'finished' && !checkStarted))
                 return;
             const live = await current(observation.pullNumber);
@@ -166414,11 +166449,14 @@ function githubBugbotReviewProgress(context, summary, current, observeCheck, wak
             if (live?.state !== 'open' || (0, git_object_id_1.canonicalGitObjectId)(live.headSha) !== observation.headSha
                 || live.baseSha !== observation.baseSha || live.baseRefSha !== (observation.baseRefSha ?? observation.baseSha))
                 return;
+            selectedHead = observation.headSha;
+            selectedBase = observation.baseSha;
             const externalId = `bugbot:${observation.pullNumber}:${observation.baseSha}:${observation.headSha}:${context.policy ?? 'default'}:${context.runId}:${context.attempt}`;
             const observationMarker = (0, bugbot_progress_check_observation_policy_1.buildBugbotProgressCheckMarker)(observation, externalId);
             await observeCheck({ ...view, summary: observationMarker ? view.summary + '\n\n' + observationMarker : view.summary,
                 headSha: observation.headSha, runUrl: context.runUrl, externalId });
             checkStarted = true;
+            recordSelectedHead?.(observation.headSha);
             if (observationMarker)
                 await wakeStatusCard?.(observation, false, locale);
         } };
