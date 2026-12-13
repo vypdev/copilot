@@ -336,6 +336,16 @@ for that exact caller and attempt. Inspect those two jobs when the source
 diagnostic rejects a mismatched or ended acknowledgment. Ordinary issue
 comments do not start an acknowledgment job.
 
+PR conversation and inline-comment callbacks share a PR-scoped GitHub queue
+with `queue: max`. Later callbacks wait before taking a runner while the
+earlier callback's writer and acknowledgment finish; ordinary issue comments
+use their own run ID and do not enter that PR queue. GitHub bounds the queue at
+100 pending runs. The comment acknowledger starts only after the source has
+published a live Review Check and emitted its `bugbot-review-started` output.
+Passive inline comments therefore do not start an acknowledgment job. If a
+review fails after its live Check was published, the same marker still permits
+the acknowledgment to settle the original Check.
+
 If the exact writer run, job and **Publish canonical comment** step succeed
 for the same repository, PR head, base and attempt, acknowledgment closes the
 original Check and makes the verified result available to the approval

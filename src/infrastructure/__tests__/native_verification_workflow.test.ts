@@ -25,7 +25,10 @@ describe('encapsulated native verification workflow contract', () => {
         'keeps %s/%s as one compact call without phase or credential environment leakage', (directory, name) => {
             const { file, workflow } = read(directory, name);
             expect(() => assertNativeVerificationWorkflow(file, workflow)).not.toThrow();
-            expect(fs.readFileSync(file, 'utf8').split('\n').length).toBeLessThanOrEqual(35);
+            // The installed callers need four extra lines for the shared PR
+            // callback queue; the distributed callers retain the old bound.
+            const maximumLines = directory === '.github/workflows' ? 39 : 35;
+            expect(fs.readFileSync(file, 'utf8').split('\n').length).toBeLessThanOrEqual(maximumLines);
             const job = Object.values(workflow.jobs)[0] as any;
             expect(job.steps).toBeUndefined(); expect(job.env).toBeUndefined();
             expect(job.secrets.PAT).toBe('${{ secrets.PAT }}');

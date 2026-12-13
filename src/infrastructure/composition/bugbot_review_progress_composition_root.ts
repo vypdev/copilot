@@ -30,5 +30,8 @@ export function createGithubBugbotReviewProgress(
         number => pullRequests.getBugbotSourceBoundPullRequestIdentity(owner, repository, number, token),
         check => evidence.observeReview(check, owner, repository, environment.COPILOT_EVIDENCE_TOKEN?.trim() || token),
         binding.wakeStatusCard,
-        headSha => core.setOutput('bugbot-status-card-head', headSha));
+        headSha => {
+            core.setOutput('bugbot-status-card-head', headSha);
+            core.setOutput('bugbot-review-started', 'true');
+        });
 }

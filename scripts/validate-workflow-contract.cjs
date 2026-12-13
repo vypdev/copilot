@@ -4,6 +4,7 @@ const replacementContract = require('./deployment-replacement-contract.cjs');
 
 const { readFileSync, readdirSync } = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const yaml = require('js-yaml');
 const commentContract = require('./generate-native-verification-workflows.cjs');
 const { assertCommentWorkflowCaller, assertCommentWorkflowRuntime } = require('./validate-comment-workflows.cjs');
@@ -812,6 +813,14 @@ function assertReviewConcurrency(relativeFile, workflow) {
       || workflow.concurrency?.['cancel-in-progress'] !== false || workflow.concurrency?.queue !== 'max'
       || Object.values(workflow.jobs ?? {}).some(job => job.concurrency !== undefined)) {
       throw new Error(`${relativeFile} must retain every pending issue event without canceling active work.`);
+    }
+    return;
+  }
+  if (commentContract.CALLBACKS.includes(path.basename(relativeFile))) {
+    const expected = commentContract.commentWorkflow(path.basename(relativeFile)).concurrency;
+    if (!isDeepStrictEqual(workflow.concurrency, expected)
+      || Object.values(workflow.jobs ?? {}).some(job => job.concurrency !== undefined)) {
+      throw new Error(`${relativeFile} must queue exact PR comment callbacks without canceling pending work or occupying another runner.`);
     }
     return;
   }
@@ -1724,7 +1733,8 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
     || ack?.name !== 'Acknowledge Bugbot status card' || ack.needs !== 'copilot-pull-requests'
     || ack.if !== "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
     || ack['runs-on'] !== 'ubuntu-latest' || ack['timeout-minutes'] !== 120
-    || JSON.stringify(ack.permissions) !== JSON.stringify(expectedPermissions)
+    || Object.keys(ack.permissions ?? {}).length !== Object.keys(expectedPermissions).length
+    || Object.entries(expectedPermissions).some(([key, value]) => ack.permissions?.[key] !== value)
     || ack.concurrency !== undefined || ack['continue-on-error'] !== undefined
     || !/^vypdev\/copilot@[a-f\d]{40}$/u.test(TRUSTED_BUGBOT_ACK_ACTION)
     || ack.steps?.length !== 1

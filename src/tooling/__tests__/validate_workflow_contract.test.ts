@@ -299,6 +299,11 @@ describe('workflow contract validator', () => {
         };
         if (manifest.file === 'copilot_issue.yml') {
           expect(workflow.concurrency).toEqual({ group: 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}', 'cancel-in-progress': false, queue: 'max' });
+        } else if (['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'].includes(manifest.file)) {
+          expect(workflow.concurrency).toEqual({
+            group: "${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.run_id) }}",
+            'cancel-in-progress': false, queue: 'max',
+          });
         } else expect(workflow.concurrency).toBeUndefined();
         if (['copilot_commit.yml', 'copilot_pull_request.yml', 'copilot_pull_request_review_state.yml'].includes(manifest.file)) {
           const expectedGroup = manifest.file === 'copilot_commit.yml'
@@ -1826,8 +1831,34 @@ describe('workflow contract validator', () => {
     expect(workflow.jobs['acknowledge-bugbot-status-card'].if).toContain("github.event_name == 'pull_request_review_comment'");
     expect(workflow.jobs['acknowledge-bugbot-status-card'].if)
       .toContain("github.event_name == 'issue_comment' && github.event.issue.pull_request");
+    expect(workflow.jobs['acknowledge-bugbot-status-card'].if)
+      .toContain("needs.copilot.outputs.bugbot-review-started == 'true'");
+    expect(workflow.jobs.copilot.outputs['bugbot-review-started'])
+      .toContain('steps.copilot.outputs.bugbot-review-started');
     expect(workflow.jobs.copilot.steps.find((step: { id?: string }) => step.id === 'source_head').if)
       .toContain("github.event_name == 'pull_request_review_comment'");
+  });
+
+  it.each(['.github/workflows', 'setup/workflows'])('queues PR comment callbacks without canceling earlier work in %s', directory => {
+    const issue = loadMutationWorkflow(directory, 'copilot_issue_comment.yml');
+    const review = loadMutationWorkflow(directory, 'copilot_pull_request_comment.yml');
+    for (const { file, workflow } of [issue, review]) {
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      expect(workflow.concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });
+      expect(workflow.concurrency.group).toContain('github.run_id');
+    }
+    expect(issue.workflow.concurrency.group).toBe(review.workflow.concurrency.group);
+    review.workflow.concurrency.queue = 'single';
+    expect(() => validateWorkflow(review.file, review.workflow)).toThrow('native comment coordinator');
+  });
+
+  it('accepts reordered acknowledgment permissions but rejects an extra grant', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_pull_request.yml');
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    ack.permissions = { 'pull-requests': 'read', contents: 'read', checks: 'write', actions: 'read' };
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    ack.permissions.deployments = 'write';
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
   });
 
   it('does not exempt an unmanifested acknowledger in a commit workflow', () => {

@@ -3693,3 +3693,38 @@ CI, Codecov and Bugbot Review at the final SHA. The operator path is the PR
 Review Check, linked producer and writer runs, and the specific failure
 diagnostic. No new configuration is introduced; `BUGBOT_VERIFICATION_MODE`
 stays `disabled` until its independent qualification gates pass.
+
+## #1066 comment queue and acknowledgment follow-up
+
+The native Review of `8cb154906ed01b2f0352b4cc45806a5ea08b12e2`
+confirmed that the trusted writer and dependent acknowledgment succeeded and
+that the prior four findings were fixed. CI Check, build, static validation and
+coverage passed. Review remained neutral with three new actionable findings:
+later PR comment callbacks could occupy a self-hosted runner while waiting for
+the previous callback's writer, the installed workflow validator compared
+permissions by YAML mapping order, and passive inline comments started an
+acknowledgment job. This neutral verdict remains historical evidence.
+
+Both PR comment callers MUST use the same repository-and-PR-scoped workflow
+concurrency group with `cancel-in-progress: false` and `queue: max`. The queue
+holds later callbacks before runner acquisition until the previous caller's
+dependent acknowledgment ends. Ordinary issue comments fall back to their
+unique run ID and do not serialize unrelated issues. GitHub's 100-pending-run
+bound is retained; overflow is a canceled workflow, never a successful review.
+The self-hosted trusted writer uses a separate workflow and remains free to
+run. The source job emits `bugbot-review-started` only after a live Review Check
+is published for the authenticated selected head. The dependent comment
+acknowledger requires that output in addition to the existing PR event and
+source-job gates, so passive comments skip it while a failed review with a
+live Check still receives recovery. The installed PR acknowledgment validator
+MUST accept any mapping order of the four exact permissions and reject extra,
+missing or changed grants.
+
+Numeric test budget: at least five focused controls covering both generated
+caller families, shared FIFO queue and ordinary-issue fallback, the live
+Review Check marker, passive-comment acknowledgment exclusion, and reordered
+versus extra permissions. Regenerate installed and setup callers from their
+canonical source; run workflow, specification and documentation validators,
+typecheck, lint, complete hook and coverage budgets, then require CI, Codecov
+and Bugbot Review at the final SHA. No model selection, verification mode,
+private-case evidence, or approval authority changes in this follow-up.

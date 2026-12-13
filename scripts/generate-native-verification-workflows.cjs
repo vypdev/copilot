@@ -48,6 +48,11 @@ function commentWorkflow(file, source = false) {
   return {
     name: `Copilot - ${pr ? 'Pull Request' : 'Issue'} Comment`,
     on: { [pr ? 'pull_request_review_comment' : 'issue_comment']: { types: ['created', 'edited'] } },
+    concurrency: {
+      group: expr("format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.run_id)"),
+      'cancel-in-progress': false,
+      queue: 'max',
+    },
     jobs: { [pr ? 'copilot-pull-requests' : 'copilot-issues']: {
       if: expr(pr ? "(vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && github.event.pull_request.head.repo.full_name == github.repository" : "vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN"),
       uses: source ? SELF_WORKFLOW : REMOTE_WORKFLOW,
@@ -100,6 +105,7 @@ function runtimeWorkflow() {
   const handoffSteps = ['verification_complete', ...Array.from({ length: MAX_REQUESTS }, (_, index) =>
     `verification_continue_${MAX_REQUESTS - index}`), 'copilot'];
   const handoffOutput = expr(handoffSteps.map(id => `steps.${id}.outputs.bugbot-status-card-handoff`).join(' || '));
+  const reviewStartedOutput = expr(handoffSteps.map(id => `steps.${id}.outputs.bugbot-review-started`).join(' || '));
   const headOutput = expr([...handoffSteps, 'source_head'].map(id => 'steps.' + id + '.outputs.'
     + (id === 'source_head' ? 'result' : 'bugbot-status-card-head')).join(' || '));
   return { name: 'Copilot - Comment Runtime', on: { workflow_call: {
@@ -110,13 +116,14 @@ function runtimeWorkflow() {
     jobs: { copilot: { name: 'Copilot',
       if: expr("(vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && (github.event_name == 'issue_comment' || (github.event_name == 'pull_request_review_comment' && github.event.pull_request.head.repo.full_name == github.repository))"),
       'runs-on': expr(`fromJSON(github.repository == 'vypdev/copilot' && '${JSON.stringify(['self-hosted', 'codex', 'Linux'])}' || inputs['runs-on'])`), 'timeout-minutes': 120,
-      outputs: { 'bugbot-status-card-handoff': handoffOutput, 'bugbot-status-card-head': headOutput },
+      outputs: { 'bugbot-status-card-handoff': handoffOutput, 'bugbot-review-started': reviewStartedOutput,
+        'bugbot-status-card-head': headOutput },
       permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
       env: { COPILOT_BUGBOT_STATUS_CARD_ACK: expr("(github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && 'deferred-v1' || ''"),
         COPILOT_PREPARE_VERIFICATION: expr("github.repository == 'vypdev/copilot' && inputs.prepare-source-verification && vars.BUGBOT_AUTOFIX_VERIFY_COMMANDS != '' && ((contains(github.event.comment.body, '/copilot') && ((contains(github.event.comment.body, 'sync-branch') && !contains(github.event.comment.body, '--dry-run')) || contains(github.event.comment.body, 'implement') || contains(github.event.comment.body, 'fix') || contains(github.event.comment.body, 'remember'))) || (vars.COPILOT_BOT_LOGIN != '' && contains(github.event.comment.body, format('@{0}', vars.COPILOT_BOT_LOGIN)) && !contains(github.event.comment.body, '--dry-run')))" ) }, steps },
     'acknowledge-bugbot-status-card': {
       name: 'Acknowledge Bugbot status card', needs: 'copilot',
-      if: expr("always() && ((github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'pull_request_review_comment') && needs.copilot.result != 'skipped'"),
+      if: expr("always() && ((github.event_name == 'issue_comment' && github.event.issue.pull_request) || github.event_name == 'pull_request_review_comment') && needs.copilot.result != 'skipped' && needs.copilot.outputs.bugbot-review-started == 'true'"),
       'runs-on': 'ubuntu-latest', 'timeout-minutes': 120,
       permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
       steps: [
