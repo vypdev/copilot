@@ -402,6 +402,11 @@ seven-minute `workflow.status-card-writer-queued` result is retained as a
 failed historical attempt. A later successful retry does not rewrite it.
 Install the matching reviewed Action, PR/comment workflows and trusted writer
 before relying on the deferred acknowledgment path.
+Both `/copilot recheck` on the PR conversation and `/copilot review` on an
+inline review comment use that deferred path. The source job releases the
+self-hosted runner before the credential-free acknowledgment waits for the
+trusted writer. A missing handoff settles a matching live Review Check as a
+failure for either comment route; inspect the source and acknowledgment jobs.
 
 The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted

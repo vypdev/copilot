@@ -139,6 +139,14 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
     });
 
+    it('accepts the authenticated review-comment route on the same PR head', async () => {
+        const f = fixture();
+        f.sourceRun.event = 'pull_request_review_comment';
+        f.sourceRun.path = '.github/workflows/copilot_pull_request_comment.yml';
+        await runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), event: 'pull_request_review_comment' });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
+    });
+
     it('reconciles the original producer Check when only the acknowledgment job is rerun', async () => {
         const f = fixture();
         f.sourceRun.run_attempt = 2;

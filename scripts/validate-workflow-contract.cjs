@@ -175,6 +175,11 @@ function relativeWorkflow(file) {
   return path.relative(repositoryRoot, file).replaceAll(path.sep, '/');
 }
 
+function isDeferredAcknowledgmentJob(relativeFile, jobId) {
+  return ['copilot_pull_request.yml', commentContract.RUNTIME].includes(path.basename(relativeFile))
+    && jobId === 'acknowledge-bugbot-status-card';
+}
+
 function expectedCopilotAction(relativeFile) {
   if (path.basename(relativeFile) === commentContract.RUNTIME) return commentContract.SELF_ACTION;
   if (relativeFile.startsWith('setup/workflows/')) return DISTRIBUTED_COPILOT_ACTION;
@@ -235,7 +240,7 @@ function assertMajorActionReferences(file, workflow) {
 function assertCopilotActionInputs(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    if (jobId === 'acknowledge-bugbot-status-card') continue;
+    if (isDeferredAcknowledgmentJob(relativeFile, jobId)) continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       const supportedInputs = new Set(Object.keys(currentCopilotManifest.inputs ?? {}));
@@ -629,7 +634,7 @@ function assertAgentInputs(file, workflow) {
     ...roles.flatMap(role => AGENT_ROLE_INPUTS[role]),
   ];
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    if (jobId === 'acknowledge-bugbot-status-card') continue;
+    if (isDeferredAcknowledgmentJob(relativeFile, jobId)) continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       const missing = requiredAgentInputs.filter(input => !(input in (step.with ?? {})));
@@ -644,7 +649,7 @@ function assertRepositoryLocaleInputs(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   if (!WORKFLOW_AGENT_ROLES[path.basename(file)]) return;
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    if (jobId === 'acknowledge-bugbot-status-card') continue;
+    if (isDeferredAcknowledgmentJob(relativeFile, jobId)) continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       const invalid = Object.entries(REPOSITORY_LOCALE_INPUTS)
@@ -662,7 +667,7 @@ function assertRepositoryBugbotContextExclusions(file, workflow) {
   if (!relativeFile.startsWith('.github/workflows/')
     || !REPOSITORY_BUGBOT_WORKFLOW_FILES.has(path.basename(file))) return;
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    if (jobId === 'acknowledge-bugbot-status-card') continue;
+    if (isDeferredAcknowledgmentJob(relativeFile, jobId)) continue;
     for (const [stepIndex, step] of (job.steps ?? []).entries()) {
       if (!isCopilotAction(step)) continue;
       if (step.with?.['ai-ignore-files'] !== REPOSITORY_BUGBOT_CONTEXT_EXCLUSIONS) {
@@ -715,7 +720,7 @@ function assertAgentWorkflowPermissions(file, workflow) {
     ? { actions: 'read', checks: 'write', contents: 'read' }
     : { contents: 'read' };
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    const expectedPermissions = jobId === 'acknowledge-bugbot-status-card'
+    const expectedPermissions = isDeferredAcknowledgmentJob(relativeFile, jobId)
       || commentContract.CALLBACKS.includes(path.basename(file))
       || path.basename(file) === commentContract.RUNTIME
       ? { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' }
@@ -733,7 +738,7 @@ function assertAgentWorkflowPermissions(file, workflow) {
       assertCommentWorkflowCaller(file, workflow);
       continue;
     }
-    if (nativeEvidenceWorkflow && jobId !== 'acknowledge-bugbot-status-card' && !(job.steps ?? []).some(step =>
+    if (nativeEvidenceWorkflow && !isDeferredAcknowledgmentJob(relativeFile, jobId) && !(job.steps ?? []).some(step =>
       isCopilotAction(step) && step?.env?.COPILOT_EVIDENCE_TOKEN === '${{ github.token }}')) {
       throw new Error(`${relativeFile} job ${jobId} must scope COPILOT_EVIDENCE_TOKEN to the Action step for exact-head native Checks.`);
     }
@@ -1601,7 +1606,7 @@ function assertQueueWorkflow(file, workflow) {
   }
   assertIncrementalRangeFetch(relativeFile, manifest.file, queueJob);
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    if (jobId !== manifest.jobId && jobId !== 'acknowledge-bugbot-status-card' && (job.steps ?? []).some(isCopilotAction)) {
+    if (jobId !== manifest.jobId && !isDeferredAcknowledgmentJob(relativeFile, jobId) && (job.steps ?? []).some(isCopilotAction)) {
       throw new Error(`${relativeFile} unmanifested job ${jobId} invokes the Copilot action.`);
     }
   }
@@ -1662,7 +1667,7 @@ function assertIssueWorkflowProfileInput(file, workflow) {
   if (!ISSUE_WORKFLOW_PROFILE_FILES.has(path.basename(file))) return;
   const relativeFile = relativeWorkflow(file);
   const expectedAction = expectedCopilotAction(relativeFile);
-  const actionSteps = Object.entries(workflow.jobs ?? {}).filter(([jobId]) => jobId !== 'acknowledge-bugbot-status-card')
+  const actionSteps = Object.entries(workflow.jobs ?? {}).filter(([jobId]) => !isDeferredAcknowledgmentJob(relativeFile, jobId))
     .flatMap(([, job]) => job?.steps ?? [])
     .filter(step => step?.uses === expectedAction);
   if (actionSteps.length === 0 || actionSteps.some(step =>
@@ -1688,7 +1693,7 @@ function assertIssueBranchConfigurationInputs(file, workflow) {
       'pre-branch-sdd': branches.preBranchSdd,
       'verification-setup': "${{ vars.VERIFICATION_SETUP || 'false' }}",
     };
-  const actionSteps = Object.entries(workflow.jobs ?? {}).filter(([jobId]) => jobId !== 'acknowledge-bugbot-status-card')
+  const actionSteps = Object.entries(workflow.jobs ?? {}).filter(([jobId]) => !isDeferredAcknowledgmentJob(relativeFile, jobId))
     .flatMap(([, job]) => job?.steps ?? [])
     .filter(isCopilotAction);
   if (actionSteps.length === 0 || actionSteps.some(step =>

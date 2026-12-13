@@ -11,6 +11,7 @@ import { nativeBugbotAnalysisPath } from './github_bugbot_status_card_observatio
 import { nativePageSize, readCompleteNativeList } from './native_list_pagination';
 
 const commentPath = '.github/workflows/copilot_issue_comment.yml';
+const reviewCommentPath = '.github/workflows/copilot_pull_request_comment.yml';
 const writerWaitMs = 90 * 60_000;
 const pollMs = 15_000;
 
@@ -44,7 +45,7 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
         || input.runId !== handoff.sourceRunId || !parsePositiveSafeInteger(input.attempt)
         || input.attempt < handoff.sourceAttempt
         || (input.sourceHead !== undefined && input.sourceHead !== handoff.headSha)
-        || !['pull_request', 'issue_comment'].includes(input.event)
+        || !['pull_request', 'issue_comment', 'pull_request_review_comment'].includes(input.event)
         || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/iu.test(input.serverUrl)) {
         throw fail('provider.contract-invalid', 'The deferred Bugbot status card handoff is invalid or its source job did not succeed.');
     }
@@ -107,7 +108,8 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
         if (repository.id !== handoff.repositoryId || sourceRun.id !== handoff.sourceRunId
             || sourceRun.repository.id !== handoff.repositoryId || sourceRun.run_attempt !== input.attempt
             || sourceRun.event !== input.event
-            || sourceRun.path !== (input.event === 'pull_request' ? nativeBugbotAnalysisPath : commentPath)
+            || sourceRun.path !== (input.event === 'pull_request' ? nativeBugbotAnalysisPath
+                : input.event === 'issue_comment' ? commentPath : reviewCommentPath)
             || sourceRun.status !== 'in_progress') {
             throw fail('workflow.status-card-source-unverified', 'The source workflow run is not the active review attempt.');
         }

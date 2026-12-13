@@ -3607,3 +3607,24 @@ adapter test, operator recovery in `docs/bugbot/failure-scenarios.mdx`, and
 the reviewed bundle in `build/github_action/index.js`. Production A→B remains
 `disabled`; no private case, model response, credential, or corpus metric enters
 the hotfix or public Check.
+
+## #1066 review-comment and validator follow-up
+
+The deferred handoff MUST cover both supported PR comment events:
+`issue_comment` and `pull_request_review_comment`. The dependent, token-only
+acknowledger MUST validate the exact source event and matching workflow path,
+then settle only the live Check for the same PR and head. A missing handoff
+MUST fail a matching live Check on either route. The source runner MUST be
+released before writer observation. The workflow validator MUST exempt the
+acknowledgment job only in the two workflows with an exact acknowledger
+contract; an extra job with that ID in another queue workflow MUST be rejected
+as an unmanifested Copilot invocation and receive ordinary input and permission
+validation.
+
+Numeric test budget: five focused controls: review-comment source identity,
+review-comment deferred workflow wiring, review-comment missing-handoff
+reconciliation, unmanifested commit-job rejection, and ordinary input and
+permission rejection for that job. Run workflow validation, focused tests,
+typecheck, lint, specification and documentation validation, and the complete
+repository hook. The final SHA still requires independent CI, coverage and a
+terminal Bugbot Review. No configuration or model policy changes are involved.

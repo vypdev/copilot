@@ -1819,6 +1819,27 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).toThrow('canonical native comment runtime');
   });
 
+  it('defers review-comment publication and acknowledges it after the source runner exits', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_comment_runtime.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    expect(workflow.jobs.copilot.env.COPILOT_BUGBOT_STATUS_CARD_ACK).toContain("github.event_name == 'pull_request_review_comment'");
+    expect(workflow.jobs['acknowledge-bugbot-status-card'].if).toContain("github.event_name == 'pull_request_review_comment'");
+    expect(workflow.jobs.copilot.steps.find((step: { id?: string }) => step.id === 'source_head').if)
+      .toContain("github.event_name == 'pull_request_review_comment'");
+  });
+
+  it('does not exempt an unmanifested acknowledger in a commit workflow', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_commit.yml');
+    workflow.jobs['acknowledge-bugbot-status-card'] = {
+      'runs-on': ['self-hosted', 'codex', 'Linux'],
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
+      steps: [{ uses: './', with: { 'unknown-input': 'true' } }],
+    };
+    expect(() => assertQueueWorkflow(file, workflow)).toThrow('unmanifested job acknowledge-bugbot-status-card');
+    expect(() => assertCopilotActionInputs(file, workflow)).toThrow('unknown-input');
+    expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('job acknowledge-bugbot-status-card');
+  });
+
   it('requires every specialized role reachable from a workflow', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;

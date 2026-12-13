@@ -205,6 +205,8 @@ describe('runGitHubAction', () => {
       head: { sha: 'a'.repeat(40) } } }, 42, 'a'.repeat(40)],
     ['issue_comment', { repository: payloadRepository(17), issue: { number: 43, pull_request: {} } }, 43, undefined],
     ['issue_comment', { repository: payloadRepository(17), issue: { number: 43 } }, undefined, undefined],
+    ['pull_request_review_comment', { repository: payloadRepository(17), pull_request: { number: 44,
+      head: { sha: 'b'.repeat(40) } } }, 44, 'b'.repeat(40)],
   ])('settles a missing deferred handoff only for a live %s PR source', async (event, payload, pullNumber, eventHead) => {
     process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'read-v1';
     github.context.eventName = event;

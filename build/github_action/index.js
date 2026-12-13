@@ -96353,8 +96353,10 @@ async function runGitHubAction(verificationAuthority) {
             const pullNumber = github.context.eventName === 'pull_request'
                 ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.number)
                 : github.context.eventName === 'issue_comment' && github.context.payload.issue?.pull_request
-                    ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.issue.number) : undefined;
-            const eventHead = github.context.eventName === 'pull_request'
+                    ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.issue.number)
+                    : github.context.eventName === 'pull_request_review_comment'
+                        ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.number) : undefined;
+            const eventHead = ['pull_request', 'pull_request_review_comment'].includes(github.context.eventName)
                 ? github.context.payload.pull_request?.head.sha : undefined;
             await (0, github_bugbot_deferred_status_card_acknowledgment_1.settleBugbotMissingDeferredHandoff)(request, pullNumber, eventHead);
             (0, logger_1.logInfo)('No same-attempt live Bugbot Review Check requires deferred acknowledgment.');
@@ -166043,6 +166045,7 @@ const github_bugbot_status_card_installation_1 = __nccwpck_require__(31666);
 const github_bugbot_status_card_observation_1 = __nccwpck_require__(74646);
 const native_list_pagination_1 = __nccwpck_require__(60666);
 const commentPath = '.github/workflows/copilot_issue_comment.yml';
+const reviewCommentPath = '.github/workflows/copilot_pull_request_comment.yml';
 const writerWaitMs = 90 * 60000;
 const pollMs = 15000;
 const fail = (code, message) => new application_error_1.ApplicationError(code, message);
@@ -166053,7 +166056,7 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
         || input.runId !== handoff.sourceRunId || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(input.attempt)
         || input.attempt < handoff.sourceAttempt
         || (input.sourceHead !== undefined && input.sourceHead !== handoff.headSha)
-        || !['pull_request', 'issue_comment'].includes(input.event)
+        || !['pull_request', 'issue_comment', 'pull_request_review_comment'].includes(input.event)
         || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/iu.test(input.serverUrl)) {
         throw fail('provider.contract-invalid', 'The deferred Bugbot status card handoff is invalid or its source job did not succeed.');
     }
@@ -166118,7 +166121,8 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
         if (repository.id !== handoff.repositoryId || sourceRun.id !== handoff.sourceRunId
             || sourceRun.repository.id !== handoff.repositoryId || sourceRun.run_attempt !== input.attempt
             || sourceRun.event !== input.event
-            || sourceRun.path !== (input.event === 'pull_request' ? github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath : commentPath)
+            || sourceRun.path !== (input.event === 'pull_request' ? github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+                : input.event === 'issue_comment' ? commentPath : reviewCommentPath)
             || sourceRun.status !== 'in_progress') {
             throw fail('workflow.status-card-source-unverified', 'The source workflow run is not the active review attempt.');
         }

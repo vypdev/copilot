@@ -77,8 +77,10 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             const pullNumber = github.context.eventName === 'pull_request'
                 ? parsePositiveSafeInteger(github.context.payload.pull_request?.number)
                 : github.context.eventName === 'issue_comment' && github.context.payload.issue?.pull_request
-                    ? parsePositiveSafeInteger(github.context.payload.issue.number) : undefined;
-            const eventHead = github.context.eventName === 'pull_request'
+                    ? parsePositiveSafeInteger(github.context.payload.issue.number)
+                    : github.context.eventName === 'pull_request_review_comment'
+                        ? parsePositiveSafeInteger(github.context.payload.pull_request?.number) : undefined;
+            const eventHead = ['pull_request', 'pull_request_review_comment'].includes(github.context.eventName)
                 ? github.context.payload.pull_request?.head.sha : undefined;
             await settleBugbotMissingDeferredHandoff(request, pullNumber, eventHead);
             logInfo('No same-attempt live Bugbot Review Check requires deferred acknowledgment.');
