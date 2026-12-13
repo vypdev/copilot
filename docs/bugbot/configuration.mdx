@@ -278,7 +278,11 @@ pending. The trusted writer remains on a self-hosted runner and holds the
 configured PAT. The acknowledgment job runs with only `GITHUB_TOKEN` scoped
 to Actions read, Checks write, Contents read and Pull Requests read. It checks
 the exact writer run, job and publication step before it completes the
-original Check or uploads a verification receipt. Install the matching Action
+original Check or uploads a verification receipt. The PR job invokes a
+reviewed full-SHA action independently of the PR checkout; it does not execute
+PR-controlled action code with the Checks write token. The comment runtime
+records a PR head before analysis so a missing handoff can settle the original
+Check even if that PR advances. Install the matching Action
 version, PR workflow, comment runtime and trusted status writer together;
 an old partial installation cannot authorize a clean review. No project
 variable or additional secret controls this handoff. See [publication failure

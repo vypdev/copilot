@@ -1,5 +1,6 @@
 import { expectedNativeWorkflowGroup, hasNativeWorkflowCoordination } from '../native_workflow_coordination_policy';
 import type { PreviousWorkflowRunsQuery } from '../../ports/workflow_run_ports';
+import trustedAck from '../trusted_bugbot_ack_action.json';
 
 const group = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis';
 const native = {
@@ -22,8 +23,7 @@ describe('native workflow coordination policy', () => {
     'acknowledge-bugbot-status-card': { needs: 'copilot-pull-requests', 'runs-on': 'ubuntu-latest',
       if: "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}",
       permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
-      steps: [{ uses: 'actions/checkout@v5', with: { 'persist-credentials': false } },
-        { uses: './', with: { token: '${{ github.token }}' }, env: {
+      steps: [{ uses: trustedAck.action, with: { token: '${{ github.token }}' }, env: {
           COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
           COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
           COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
@@ -35,8 +35,16 @@ describe('native workflow coordination policy', () => {
   it('recognizes only the exact dependent Check acknowledger beside the native PR lane', () => {
     const value = dependent();
     expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(true);
-    value.jobs['acknowledge-bugbot-status-card'].steps[1].with.token = '${{ secrets.PAT }}';
+    value.jobs['acknowledge-bugbot-status-card'].steps[0].with.token = '${{ secrets.PAT }}';
     expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
+  it('rejects PR-controlled and mutable acknowledgment actions', () => {
+    expect(trustedAck.action).toMatch(/^vypdev\/copilot@[a-f\d]{40}$/u);
+    for (const action of ['./', 'vypdev/copilot@v3']) {
+      const value = dependent();
+      value.jobs['acknowledge-bugbot-status-card'].steps[0].uses = action;
+      expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+    }
   });
   it('does not bypass the predecessor queue for a missing ACK step or handoff output', () => {
     const missingStep = dependent();
@@ -49,7 +57,7 @@ describe('native workflow coordination policy', () => {
     missingHead.jobs['copilot-pull-requests'].outputs['bugbot-status-card-head'] = 'unrelated';
     expect(hasNativeWorkflowCoordination(missingHead, 'copilot-pull-requests', group)).toBe(false);
     const missingResult = dependent();
-    missingResult.jobs['acknowledge-bugbot-status-card'].steps[1].env!.COPILOT_BUGBOT_SOURCE_JOB_RESULT = 'unrelated';
+    missingResult.jobs['acknowledge-bugbot-status-card'].steps[0].env.COPILOT_BUGBOT_SOURCE_JOB_RESULT = 'unrelated';
     expect(hasNativeWorkflowCoordination(missingResult, 'copilot-pull-requests', group)).toBe(false);
   });
   it.each([

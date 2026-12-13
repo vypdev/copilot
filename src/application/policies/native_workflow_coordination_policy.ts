@@ -1,4 +1,5 @@
 import type { PreviousWorkflowRunsQuery } from '../ports/workflow_run_ports';
+import trustedAck from './trusted_bugbot_ack_action.json';
 
 const ISSUE_GROUP = 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}';
 const PUSH_GROUP = 'copilot-push-${{ github.repository }}-${{ github.ref_name }}';
@@ -53,13 +54,13 @@ function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, job
     source: Record<string, unknown> | undefined): boolean {
     const ack = record(jobs['acknowledge-bugbot-status-card']);
     const steps = ack?.steps;
-    if (!source || !ack || !Array.isArray(steps) || steps.length !== 2) return false;
+    if (!source || !ack || !Array.isArray(steps) || steps.length !== 1) return false;
     const output = record(source.outputs);
     const permissions = record(ack.permissions);
     const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
     const producer = Array.isArray(source.steps) ? source.steps.map(record).find(step => step?.id === 'copilot') : undefined;
     const action = producer?.uses;
-    const acknowledge = record(steps[1]);
+    const acknowledge = record(steps[0]);
     const environment = record(acknowledge?.env);
     return output?.['bugbot-status-card-handoff'] === '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
         && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
@@ -67,11 +68,9 @@ function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, job
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
         && JSON.stringify(permissions) === JSON.stringify(expectedPermissions)
-        && record(steps[0])?.uses === 'actions/checkout@v5'
-        && record(record(steps[0])?.with)?.['persist-credentials'] === false
         && (action === './' || action === 'vypdev/copilot@v3')
         && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
-        && acknowledge?.uses === action
+        && acknowledge?.uses === trustedAck.action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'

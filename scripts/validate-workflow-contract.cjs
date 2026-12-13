@@ -7,6 +7,7 @@ const path = require('node:path');
 const yaml = require('js-yaml');
 const commentContract = require('./generate-native-verification-workflows.cjs');
 const { assertCommentWorkflowCaller, assertCommentWorkflowRuntime } = require('./validate-comment-workflows.cjs');
+const TRUSTED_BUGBOT_ACK_ACTION = require('../src/application/policies/trusted_bugbot_ack_action.json').action;
 
 const repositoryRoot = path.resolve(__dirname, '..');
 const workflowDirectories = [
@@ -201,6 +202,8 @@ function assertMajorActionReferences(file, workflow) {
     const actionUses = [job.uses, ...(job.steps ?? []).map(step => step?.uses)]
       .filter(value => typeof value === 'string');
     for (const uses of actionUses) {
+      if (path.basename(file) === 'copilot_pull_request.yml'
+        && jobId === 'acknowledge-bugbot-status-card' && uses === TRUSTED_BUGBOT_ACK_ACTION) continue;
       if (isCopilotAction({ uses })) {
         const expected = expectedCopilotAction(relativeFile);
         if (uses !== expected) {
@@ -1718,11 +1721,11 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
     || ack['runs-on'] !== 'ubuntu-latest' || ack['timeout-minutes'] !== 120
     || JSON.stringify(ack.permissions) !== JSON.stringify(expectedPermissions)
     || ack.concurrency !== undefined || ack['continue-on-error'] !== undefined
-    || ack.steps?.length !== 2 || ack.steps[0]?.uses !== CHECKOUT_ACTION
-    || ack.steps[0]?.with?.['persist-credentials'] !== false
-    || ack.steps[1]?.name !== 'Acknowledge exact writer result' || ack.steps[1]?.uses !== action
-    || JSON.stringify(ack.steps[1].with) !== JSON.stringify({ token: '${{ github.token }}' })
-    || JSON.stringify(ack.steps[1].env) !== JSON.stringify({
+    || !/^vypdev\/copilot@[a-f\d]{40}$/u.test(TRUSTED_BUGBOT_ACK_ACTION)
+    || ack.steps?.length !== 1
+    || ack.steps[0]?.name !== 'Acknowledge exact writer result' || ack.steps[0]?.uses !== TRUSTED_BUGBOT_ACK_ACTION
+    || JSON.stringify(ack.steps[0].with) !== JSON.stringify({ token: '${{ github.token }}' })
+    || JSON.stringify(ack.steps[0].env) !== JSON.stringify({
       COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
       COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
       COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',

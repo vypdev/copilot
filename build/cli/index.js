@@ -63369,13 +63369,17 @@ function mergeSetupOverrides(fileOverrides, flagOverrides) {
 /***/ }),
 
 /***/ 70998:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
 
 "use strict";
 
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.expectedNativeWorkflowGroup = expectedNativeWorkflowGroup;
 exports.hasNativeWorkflowCoordination = hasNativeWorkflowCoordination;
+const trusted_bugbot_ack_action_json_1 = __importDefault(__nccwpck_require__(81345));
 const ISSUE_GROUP = 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}';
 const PUSH_GROUP = 'copilot-push-${{ github.repository }}-${{ github.ref_name }}';
 const PR_GROUP = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}';
@@ -63430,14 +63434,14 @@ function hasNativeWorkflowCoordination(workflow, jobId, expectedGroup) {
 function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
     const ack = record(jobs['acknowledge-bugbot-status-card']);
     const steps = ack?.steps;
-    if (!source || !ack || !Array.isArray(steps) || steps.length !== 2)
+    if (!source || !ack || !Array.isArray(steps) || steps.length !== 1)
         return false;
     const output = record(source.outputs);
     const permissions = record(ack.permissions);
     const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
     const producer = Array.isArray(source.steps) ? source.steps.map(record).find(step => step?.id === 'copilot') : undefined;
     const action = producer?.uses;
-    const acknowledge = record(steps[1]);
+    const acknowledge = record(steps[0]);
     const environment = record(acknowledge?.env);
     return output?.['bugbot-status-card-handoff'] === '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
         && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
@@ -63445,11 +63449,9 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
         && JSON.stringify(permissions) === JSON.stringify(expectedPermissions)
-        && record(steps[0])?.uses === 'actions/checkout@v5'
-        && record(record(steps[0])?.with)?.['persist-credentials'] === false
         && (action === './' || action === 'vypdev/copilot@v3')
         && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
-        && acknowledge?.uses === action
+        && acknowledge?.uses === trusted_bugbot_ack_action_json_1.default.action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
@@ -172218,6 +172220,14 @@ module.exports = JSON.parse('{"single":{"topLeft":"┌","top":"─","topRight":"
 
 "use strict";
 module.exports = {"version":"4.3.0"};
+
+/***/ }),
+
+/***/ 81345:
+/***/ ((module) => {
+
+"use strict";
+module.exports = JSON.parse('{"action":"vypdev/copilot@531a869df1d4750493a3d408aa33e5f4c6e02719"}');
 
 /***/ }),
 

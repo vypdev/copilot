@@ -3376,6 +3376,12 @@ The acknowledger MUST require the pending same-attempt Review Check and confirm 
 repository, branch, run, attempt, correlation title, job, and successful
 publication step before concluding the original Check. Approval and the A→B
 verification artifact MUST remain unavailable until that confirmation.
+The PR acknowledger MUST execute a reviewed immutable full-SHA action, with
+no PR checkout or local Action execution under its Checks write token. The
+workflow recognizer and validator MUST reject mutable or PR-local action
+references for that job. The comment runtime MUST capture the source PR head
+in a separate step before analysis and prefer it as the acknowledgment job
+output, so a source job timeout cannot erase the original Check identity.
 
 A failed-job-only rerun of the acknowledger MUST distinguish its current
 workflow attempt from the successful producer's attempt in the immutable

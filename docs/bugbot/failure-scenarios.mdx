@@ -311,7 +311,10 @@ cannot approve the PR or close the Check as successful while that writer is
 queued. Open the linked `Copilot - Bugbot Status Card` run to see its queue or
 publication state. The writer still runs on the trusted default branch and a
 self-hosted runner. The acknowledgment job has only a scoped `GITHUB_TOKEN`;
-it receives no PAT or model credential.
+it receives no PAT or model credential. In the PR workflow it invokes a
+reviewed full-SHA action without checking out or running action code from the
+PR. The comment runtime records the source PR head before analysis so an
+interrupted job can identify the original Check after a head change.
 
 If the exact writer run, job and **Publish canonical comment** step succeed
 for the same repository, PR head, base and attempt, acknowledgment closes the

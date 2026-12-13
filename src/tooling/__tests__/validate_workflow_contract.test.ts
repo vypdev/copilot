@@ -1785,14 +1785,36 @@ describe('workflow contract validator', () => {
     const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
     expect(() => validateWorkflow(file, workflow)).not.toThrow();
     const ack = workflow.jobs['acknowledge-bugbot-status-card'];
-    ack.steps[1].with.token = '${{ secrets.PAT }}';
+    ack.steps[0].with.token = '${{ secrets.PAT }}';
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it.each(['.github/workflows', 'setup/workflows'])('rejects a PR-controlled or mutable acknowledger in %s', directory => {
+    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    for (const action of ['./', 'vypdev/copilot@v3']) {
+      ack.steps[0].uses = action;
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    }
   });
 
   it('requires the dependent observer to run on a separate hosted lane', () => {
     const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_pull_request.yml');
     workflow.jobs['acknowledge-bugbot-status-card']['runs-on'] = ['self-hosted', 'codex', 'Linux'];
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('captures an issue-comment PR head before the model step and uses it for missing-handoff recovery', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_comment_runtime.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    const source = workflow.jobs.copilot;
+    const capture = source.steps.findIndex((step: { id?: string }) => step.id === 'source_head');
+    const analysis = source.steps.findIndex((step: { id?: string }) => step.id === 'copilot');
+    expect(capture).toBeGreaterThanOrEqual(0);
+    expect(capture).toBeLessThan(analysis);
+    expect(source.outputs['bugbot-status-card-head']).toContain('steps.source_head.outputs.result ||');
+    source.steps.splice(capture, 1);
+    expect(() => validateWorkflow(file, workflow)).toThrow('canonical native comment runtime');
   });
 
   it('requires every specialized role reachable from a workflow', () => {

@@ -272,6 +272,16 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
     });
 
+    it('settles the original comment Review Check using its head captured before interrupted analysis', async () => {
+        const f = fixture();
+        f.pull.head.sha = 'e'.repeat(40);
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff({ ...request, event: 'issue_comment', sourceHead: head }, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed' });
+        expect(f.api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
+    });
+
     it('does not create a failure Check for a comment without live review evidence', async () => {
         const f = fixture();
         f.api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });

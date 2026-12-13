@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 120
     outputs:
       bugbot-status-card-handoff: ${{ steps.verification_complete.outputs.bugbot-status-card-handoff || steps.verification_continue_20.outputs.bugbot-status-card-handoff || steps.verification_continue_19.outputs.bugbot-status-card-handoff || steps.verification_continue_18.outputs.bugbot-status-card-handoff || steps.verification_continue_17.outputs.bugbot-status-card-handoff || steps.verification_continue_16.outputs.bugbot-status-card-handoff || steps.verification_continue_15.outputs.bugbot-status-card-handoff || steps.verification_continue_14.outputs.bugbot-status-card-handoff || steps.verification_continue_13.outputs.bugbot-status-card-handoff || steps.verification_continue_12.outputs.bugbot-status-card-handoff || steps.verification_continue_11.outputs.bugbot-status-card-handoff || steps.verification_continue_10.outputs.bugbot-status-card-handoff || steps.verification_continue_9.outputs.bugbot-status-card-handoff || steps.verification_continue_8.outputs.bugbot-status-card-handoff || steps.verification_continue_7.outputs.bugbot-status-card-handoff || steps.verification_continue_6.outputs.bugbot-status-card-handoff || steps.verification_continue_5.outputs.bugbot-status-card-handoff || steps.verification_continue_4.outputs.bugbot-status-card-handoff || steps.verification_continue_3.outputs.bugbot-status-card-handoff || steps.verification_continue_2.outputs.bugbot-status-card-handoff || steps.verification_continue_1.outputs.bugbot-status-card-handoff || steps.copilot.outputs.bugbot-status-card-handoff }}
-      bugbot-status-card-head: ${{ steps.verification_complete.outputs.bugbot-status-card-head || steps.verification_continue_20.outputs.bugbot-status-card-head || steps.verification_continue_19.outputs.bugbot-status-card-head || steps.verification_continue_18.outputs.bugbot-status-card-head || steps.verification_continue_17.outputs.bugbot-status-card-head || steps.verification_continue_16.outputs.bugbot-status-card-head || steps.verification_continue_15.outputs.bugbot-status-card-head || steps.verification_continue_14.outputs.bugbot-status-card-head || steps.verification_continue_13.outputs.bugbot-status-card-head || steps.verification_continue_12.outputs.bugbot-status-card-head || steps.verification_continue_11.outputs.bugbot-status-card-head || steps.verification_continue_10.outputs.bugbot-status-card-head || steps.verification_continue_9.outputs.bugbot-status-card-head || steps.verification_continue_8.outputs.bugbot-status-card-head || steps.verification_continue_7.outputs.bugbot-status-card-head || steps.verification_continue_6.outputs.bugbot-status-card-head || steps.verification_continue_5.outputs.bugbot-status-card-head || steps.verification_continue_4.outputs.bugbot-status-card-head || steps.verification_continue_3.outputs.bugbot-status-card-head || steps.verification_continue_2.outputs.bugbot-status-card-head || steps.verification_continue_1.outputs.bugbot-status-card-head || steps.copilot.outputs.bugbot-status-card-head }}
+      bugbot-status-card-head: ${{ steps.source_head.outputs.result || steps.verification_complete.outputs.bugbot-status-card-head || steps.verification_continue_20.outputs.bugbot-status-card-head || steps.verification_continue_19.outputs.bugbot-status-card-head || steps.verification_continue_18.outputs.bugbot-status-card-head || steps.verification_continue_17.outputs.bugbot-status-card-head || steps.verification_continue_16.outputs.bugbot-status-card-head || steps.verification_continue_15.outputs.bugbot-status-card-head || steps.verification_continue_14.outputs.bugbot-status-card-head || steps.verification_continue_13.outputs.bugbot-status-card-head || steps.verification_continue_12.outputs.bugbot-status-card-head || steps.verification_continue_11.outputs.bugbot-status-card-head || steps.verification_continue_10.outputs.bugbot-status-card-head || steps.verification_continue_9.outputs.bugbot-status-card-head || steps.verification_continue_8.outputs.bugbot-status-card-head || steps.verification_continue_7.outputs.bugbot-status-card-head || steps.verification_continue_6.outputs.bugbot-status-card-head || steps.verification_continue_5.outputs.bugbot-status-card-head || steps.verification_continue_4.outputs.bugbot-status-card-head || steps.verification_continue_3.outputs.bugbot-status-card-head || steps.verification_continue_2.outputs.bugbot-status-card-head || steps.verification_continue_1.outputs.bugbot-status-card-head || steps.copilot.outputs.bugbot-status-card-head }}
     permissions:
       actions: read
       checks: write
@@ -63,6 +63,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Capture source PR head before analysis
+        id: source_head
+        if: ${{ github.event_name == 'issue_comment' && github.event.issue.pull_request }}
+        uses: actions/github-script@v9
+        with:
+          result-encoding: string
+          script: |-
+            const { data: pull } = await github.rest.pulls.get({
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: context.issue.number,
+            });
+            if (!/^[a-f\d]{40}$/u.test(pull.head.sha)) throw new Error('bugbot-source-head-invalid');
+            return pull.head.sha;
       - name: Prepare repository pnpm
         if: env.COPILOT_PREPARE_VERIFICATION == 'true'
         uses: pnpm/action-setup@v5

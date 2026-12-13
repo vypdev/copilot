@@ -149,11 +149,8 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
       - name: Acknowledge exact writer result
-        uses: vypdev/copilot@v3
+        uses: vypdev/copilot@531a869df1d4750493a3d408aa33e5f4c6e02719
         with:
           token: ${{ github.token }}
         env:

@@ -73,8 +73,18 @@ function runtimeWorkflow() {
       COPILOT_EVIDENCE_TOKEN: expr('github.token') } };
   initial.env.CURSOR_API_KEY = CURSOR_SECRET;
   const preparation = "env.COPILOT_PREPARE_VERIFICATION == 'true'";
+  const sourceHead = { name: 'Capture source PR head before analysis', id: 'source_head',
+    if: expr("github.event_name == 'issue_comment' && github.event.issue.pull_request"),
+    uses: 'actions/github-script@v9', with: { 'result-encoding': 'string', script: [
+      'const { data: pull } = await github.rest.pulls.get({',
+      '  owner: context.repo.owner, repo: context.repo.repo, pull_number: context.issue.number,',
+      '});',
+      "if (!/^[a-f\\d]{40}$/u.test(pull.head.sha)) throw new Error('bugbot-source-head-invalid');",
+      'return pull.head.sha;',
+    ].join('\n') } };
   const steps = [
     { name: 'Checkout Repository', uses: 'actions/checkout@v5', with: { 'persist-credentials': false, 'fetch-depth': 0 } },
+    sourceHead,
     { name: 'Prepare repository pnpm', if: preparation, uses: 'pnpm/action-setup@v5', with: { version: '10.12.4', standalone: false, dest: expr('runner.temp') + '/setup-pnpm-' + expr('github.run_id') + '-' + expr('github.run_attempt') + '-' + expr('github.job') } },
     { name: 'Prepare repository Node', if: preparation, uses: 'actions/setup-node@v7', with: { 'node-version': '24.x' } },
     { name: 'Seed trusted source build tools', if: preparation, run: 'pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --config.manage-package-manager-versions=false --prod=false', shell: 'bash' },
@@ -84,7 +94,8 @@ function runtimeWorkflow() {
   const handoffSteps = ['verification_complete', ...Array.from({ length: MAX_REQUESTS }, (_, index) =>
     `verification_continue_${MAX_REQUESTS - index}`), 'copilot'];
   const handoffOutput = expr(handoffSteps.map(id => `steps.${id}.outputs.bugbot-status-card-handoff`).join(' || '));
-  const headOutput = expr(handoffSteps.map(id => `steps.${id}.outputs.bugbot-status-card-head`).join(' || '));
+  const headOutput = expr(['source_head', ...handoffSteps].map(id => 'steps.' + id + '.outputs.'
+    + (id === 'source_head' ? 'result' : 'bugbot-status-card-head')).join(' || '));
   return { name: 'Copilot - Comment Runtime', on: { workflow_call: {
     inputs: { 'runs-on': { description: 'JSON runner labels or group retained by setup.', type: 'string', default: '"ubuntu-latest"' },
       ...Object.fromEntries(['issue-managed-branches', 'pre-branch-sdd', 'ai-ignore-files'].map(key => [key, { description: `Optional ${key} override; otherwise use the caller repository Variable.`, type: 'string', default: '' }])),
