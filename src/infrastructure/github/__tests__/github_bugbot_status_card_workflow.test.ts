@@ -217,6 +217,16 @@ it('rejects a completed failed source without accepting an active-job projection
     expect(mockIssueComments).not.toHaveBeenCalled();
 });
 
+it('rejects a source whose run status is absent before reading job evidence', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: null } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run is no longer active for this status card handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
 it('waits for the dependent acknowledgment to enter its active state', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 2, jobs: [
