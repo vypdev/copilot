@@ -704,7 +704,7 @@ function assertNoJobLevelSecrets(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
     const exposed = Object.entries(job.env ?? {})
-      .filter(([, value]) => String(value).includes('secrets.'))
+      .filter(([, value]) => /\bsecrets\s*(?:\.|\[)/iu.test(String(value)))
       .map(([name]) => name);
     if (exposed.length > 0) {
       throw new Error(`${relativeFile} job ${jobId} must scope Secrets to the exact step that consumes them: ${exposed.join(', ')}.`);
@@ -1726,6 +1726,8 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
   const action = expectedCopilotAction(relativeFile);
   const producer = source?.steps?.find(step => step.uses === action);
   const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
+  const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
+  const allowedAckStepFields = ['env', 'name', 'uses', 'with'];
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
     || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
@@ -1735,9 +1737,11 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
     || ack['runs-on'] !== 'ubuntu-latest' || ack['timeout-minutes'] !== 120
     || Object.keys(ack.permissions ?? {}).length !== Object.keys(expectedPermissions).length
     || Object.entries(expectedPermissions).some(([key, value]) => ack.permissions?.[key] !== value)
+    || !isDeepStrictEqual(Object.keys(ack).sort(), allowedAckFields)
     || ack.concurrency !== undefined || ack['continue-on-error'] !== undefined
     || !/^vypdev\/copilot@[a-f\d]{40}$/u.test(TRUSTED_BUGBOT_ACK_ACTION)
     || ack.steps?.length !== 1
+    || !isDeepStrictEqual(Object.keys(ack.steps[0] ?? {}).sort(), allowedAckStepFields)
     || ack.steps[0]?.name !== 'Acknowledge exact writer result' || ack.steps[0]?.uses !== TRUSTED_BUGBOT_ACK_ACTION
     || JSON.stringify(ack.steps[0].with) !== JSON.stringify({ token: '${{ github.token }}' })
     || JSON.stringify(ack.steps[0].env) !== JSON.stringify({
@@ -1746,7 +1750,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
       COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
       COPILOT_BUGBOT_SOURCE_JOB_RESULT: '${{ needs.copilot-pull-requests.result }}',
     })
-    || JSON.stringify(ack).includes('secrets.')) {
+    || /\bsecrets\s*(?:\.|\[)/iu.test(JSON.stringify(ack))) {
     throw new Error(`${relativeFile} must preserve the exact credential-free deferred Bugbot acknowledgment dependency and handoff.`);
   }
 }

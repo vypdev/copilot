@@ -1794,6 +1794,16 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
   });
 
+  it.each(['.github/workflows', 'setup/workflows'])('rejects indexed secrets and extra fields in the deferred acknowledgment in %s', directory => {
+    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    ack.env = { PAT: "${{ secrets['PAT'] }}" };
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    delete ack.env;
+    ack.steps[0].if = '${{ always() }}';
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
   it.each(['.github/workflows', 'setup/workflows'])('rejects a PR-controlled or mutable acknowledger in %s', directory => {
     const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
     const ack = workflow.jobs['acknowledge-bugbot-status-card'];
@@ -1818,8 +1828,10 @@ describe('workflow contract validator', () => {
     expect(capture).toBeGreaterThanOrEqual(0);
     expect(capture).toBeLessThan(analysis);
     expect(source.outputs['bugbot-status-card-head']).toContain('steps.source_head.outputs.result');
-    expect(source.outputs['bugbot-status-card-head'].indexOf('steps.copilot.outputs.bugbot-status-card-head'))
-      .toBeLessThan(source.outputs['bugbot-status-card-head'].indexOf('steps.source_head.outputs.result'));
+    const copilotHead = source.outputs['bugbot-status-card-head'].indexOf('steps.copilot.outputs.bugbot-status-card-head');
+    const sourceHead = source.outputs['bugbot-status-card-head'].indexOf('steps.source_head.outputs.result');
+    expect(copilotHead).toBeGreaterThanOrEqual(0);
+    expect(copilotHead).toBeLessThan(sourceHead);
     source.steps.splice(capture, 1);
     expect(() => validateWorkflow(file, workflow)).toThrow('canonical native comment runtime');
   });
@@ -1973,6 +1985,14 @@ describe('workflow contract validator', () => {
       jobs: {
         review: {
           env: { CODEX_API_KEY: '${{ secrets.CODEX_API_KEY }}' },
+          steps: [],
+        },
+      },
+    })).toThrow('must scope Secrets to the exact step');
+    expect(() => assertNoJobLevelSecrets(queueFile, {
+      jobs: {
+        review: {
+          env: { CODEX_API_KEY: '${{ secrets["CODEX_API_KEY"] }}' },
           steps: [],
         },
       },
