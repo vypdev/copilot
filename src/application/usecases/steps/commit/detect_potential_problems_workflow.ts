@@ -167,8 +167,12 @@ export async function runDetectPotentialProblemsWorkflow(
                 dryRun || verificationOnly, reviewContext.locale.pullRequest);
             await progress.record('preparing');
         }
+        // The trusted terminal card compares the live target branch independently
+        // of the PR's stored base SHA. Pin it for ordinary published reviews too.
+        const pinLiveBase = requiresReceipt || (reviewContext.analysis.reviewConfiguration.publicationMode === 'publish'
+            && Boolean(preflight.canonicalPullRequest?.baseSha));
         const context = await telemetry.measure('context', () =>
-            loadBugbotContext(contextRequest, dependencies.scm.context, preflight, dependencies.scm.reviewSource, requiresReceipt));
+            loadBugbotContext(contextRequest, dependencies.scm.context, preflight, dependencies.scm.reviewSource, pinLiveBase));
         telemetry.observeContext(context);
         if (reviewContext.signal?.aborted) return await canceled();
         progress?.pinComparison(context.canonicalPullRequest?.baseRefSha);
