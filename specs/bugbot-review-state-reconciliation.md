@@ -2112,6 +2112,49 @@ queued observation cannot restore a completed progress block. Native run and
 check listings are reconciled across up to ten pages of 100 unique records
 per listing. An incomplete or inconsistent listing keeps the existing card.
 
+For a terminal handoff, the writer MUST distinguish an invalid or superseded
+source from a temporary provider listing gap. After confirming the exact
+source run, repository, PR base/head, policy and attempt, it MAY repeat read-only
+native inventory checks at most eight times, two seconds apart. It MUST
+recheck the PR source before each repeat, use the exact run endpoint for that
+run's current state, and stop immediately for a newer attempt or changed
+source. It MUST NOT repeat a dispatch or comment mutation to repair a missing
+read. If the inventory remains incomplete, the writer fails with a specific
+source-observation diagnostic. The source or deferred ACK fails the Review
+Check; the prior verified card remains. Once the review is observed, a
+rejected card write MUST name whether the source, review, complete comment
+inventory, canonical-card
+uniqueness, projection, size, or final currentness guard failed. These reasons
+contain no review body, model response, credential, or private case. The bound
+read window is a fixed correctness guard, not a configurable model deadline.
+An exhausted native run or Check observation uses
+`workflow.status-card-observation-unavailable` and directs a recheck of the same
+PR head after the linked native observations are available. A changed source
+uses `workflow.status-card-source-unverified` and directs a new-head recovery.
+The eight-read budget is shared by the initial observation, snapshot read, and
+final currentness check of one writer invocation; it never resets between them.
+An older visible run for the same PR, head, and base is a temporary listing gap
+while the exact current run is absent; only a run ordered after the exact run
+can end the read window as superseding it.
+An identical rendered card still requires the final currentness guard before
+the writer acknowledges `unchanged`. If that guard fails, the writer rereads
+the PR source for diagnosis: a changed comparison is source-unverified, while
+a review or canonical-card-only change is a publication failure. Neither case
+acknowledges the terminal handoff as successful.
+
+For #1067, add at least six deterministic cases beyond the BRP-01–06 budget:
+one stale run-list state with an exact live run, one temporary missing run,
+one persistent missing run, one newer attempt, one PR head change during the
+read window, one older visible run before the exact run appears, one persistent
+older-only listing, one shared-budget exhaustion across writer phases, and one
+ambiguous canonical-card rejection. Add three race and diagnosis cases for an
+unchanged card with a changed source, a card-only change, and a final source
+change, plus English and Spanish recovery copy for an observation gap. Use an
+injected wait and no live provider
+calls. Acceptance also requires a same-head native
+terminal publication from the trusted default writer before treating the
+incident as fixed; a successful rerun of an unchanged writer is insufficient.
+
 Explicit cancellation from the Action reaches the active verifier and stops
 new verification sessions. If it arrives before publication, the current
 batch cannot replace the last verified result. Cancellation adds no session
@@ -3334,6 +3377,16 @@ repository, branch, run, attempt, correlation title, job, and successful
 publication step before concluding the original Check. Approval and the A→B
 verification artifact MUST remain unavailable until that confirmation.
 
+A failed-job-only rerun of the acknowledger MUST distinguish its current
+workflow attempt from the successful producer's attempt in the immutable
+handoff. It MUST verify the current native run, the original Check identity,
+and the original producer-bound receipt before settling that Check or uploading
+its artifact. The retry MUST NOT dispatch a new writer. If the handoff is
+missing after a PR head change, recovery MUST use the source event head or the
+producer's recorded head and select at most one live Check from the original
+run and an attempt no later than the current workflow attempt; the current PR
+head cannot substitute for that source identity. Ambiguous Checks fail closed.
+
 The pending handoff is an immutable operation identity and a bounded public
 evidence projection, not a second publisher or a source of independent review
 authority. A repeated observer may read the same operation but MUST NOT
@@ -3369,11 +3422,12 @@ remains `disabled` until its independent qualification and rollout gates pass.
 
 ### Test budget and acceptance
 
-At least **29 new distinct deterministic cases**: four pure transitions;
+At least **35 new distinct deterministic cases**: four pure transitions;
 six queue/replay/cancellation/head races; six identity and exact-job negative
 controls; four Check/receipt/approval controls; four workflow/setup/partial
 installation controls; three localized pending/failure/complete presentation
-controls; and two end-to-end route controls for PR and recheck. Keep the
+controls; two end-to-end route controls for PR and recheck; and six retry,
+source-head recovery, and producer-bound artifact controls. Keep the
 existing global coverage thresholds and require changed-module branch
 coverage, the full repository hook, typecheck, lint, build/bundle, workflow,
 documentation and specification validation, final-head CI, Codecov, and
@@ -3387,7 +3441,9 @@ writer can conclude the original Check and make an eligible PR approvable;
 (4) source/writer mismatch, missing job/step, timeout, cancellation, stale
 head/base, and duplicate/out-of-order operations fail closed; (5) a failed
 writer preserves the last verified card and a later attempt is distinct; and
-(6) both native PR and issue-comment recheck work after trusted installation.
+(6) both native PR and issue-comment recheck work after trusted installation;
+and (7) an acknowledgment-only rerun and a head change during missing-handoff
+recovery settle only the original Check and retain the original receipt.
 Map these requirements to the domain transition tests, application use-case
 tests, adapter identity tests, workflow contract tests, presentation fixtures,
 and the native runs. Update `docs/bugbot/failure-scenarios.mdx` and the

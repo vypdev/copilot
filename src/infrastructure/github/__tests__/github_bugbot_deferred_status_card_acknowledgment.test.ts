@@ -3,11 +3,12 @@ import { buildBugbotProgressCheckMarker } from '../../../application/policies/bu
 import { encodeBugbotDeferredStatusCardHandoff, type BugbotDeferredStatusCardHandoff } from '../../../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { readDeferredAcknowledgmentRuntime, runGithubBugbotDeferredStatusCardAcknowledgment, settleBugbotMissingDeferredHandoff,
     type DeferredStatusCardAcknowledgmentInput } from '../github_bugbot_deferred_status_card_acknowledgment';
+import { createGithubBugbotVerificationArtifacts } from '../github_bugbot_verification_artifact';
 
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn() }));
 const publishArtifact = jest.fn();
 jest.mock('../github_bugbot_verification_artifact', () => ({
-    createGithubBugbotVerificationArtifacts: () => ({ publish: publishArtifact }),
+    createGithubBugbotVerificationArtifacts: jest.fn(() => ({ publish: publishArtifact })),
 }));
 
 const base = 'b'.repeat(40);
@@ -138,6 +139,15 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
     });
 
+    it('reconciles the original producer Check when only the acknowledgment job is rerun', async () => {
+        const f = fixture();
+        f.sourceRun.run_attempt = 2;
+        await runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), attempt: 2 });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({
+            check_run_id: 31, conclusion: 'success',
+        }));
+    });
+
     it('fails the original Check if the analysis job did not succeed', async () => {
         const f = fixture();
         await expect(runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), sourceJobResult: 'failure' }))
@@ -199,6 +209,23 @@ describe('deferred status card acknowledgment', () => {
         });
         await runGithubBugbotDeferredStatusCardAcknowledgment(request);
         expect(publishArtifact).toHaveBeenCalledWith(31, withReceipt.evidence.verification);
+        expect(createGithubBugbotVerificationArtifacts).toHaveBeenCalledWith(undefined, {
+            runId: 11, sourceAttempt: 1, currentAttempt: 1,
+        });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
+    });
+
+    it('keeps the original verification receipt bound to its producer attempt after an acknowledgment-only rerun', async () => {
+        const f = fixture();
+        f.sourceRun.run_attempt = 2;
+        const value = handoff();
+        const verification = { runId: 11, attempt: 1, receipt: '<!-- copilot-bugbot-verification:v1 receipt -->' };
+        await runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), attempt: 2,
+            encoded: encodeBugbotDeferredStatusCardHandoff({ ...value, evidence: { ...value.evidence,
+                summary: `Current review.\n\n${verification.receipt}`, verification } })! });
+        expect(createGithubBugbotVerificationArtifacts).toHaveBeenCalledWith(undefined, {
+            runId: 11, sourceAttempt: 1, currentAttempt: 2,
+        });
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
     });
 
@@ -225,6 +252,26 @@ describe('deferred status card acknowledgment', () => {
         }));
     });
 
+    it('settles the source Check after the PR head advances before handoff recovery', async () => {
+        const f = fixture();
+        f.pull.head.sha = 'e'.repeat(40);
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff(request, 9, head)).rejects.toMatchObject({
+            code: 'workflow.status-card-publication-failed',
+        });
+        expect(f.api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
+    });
+
+    it('uses the producer head and attempt after an acknowledgment-only rerun with no handoff', async () => {
+        const f = fixture();
+        f.pull.head.sha = 'e'.repeat(40);
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff({ ...request, attempt: 2, sourceHead: head }, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed' });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
+    });
+
     it('does not create a failure Check for a comment without live review evidence', async () => {
         const f = fixture();
         f.api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });
@@ -234,7 +281,7 @@ describe('deferred status card acknowledgment', () => {
     });
 
     it.each([
-        { repositoryId: 8 }, { runId: 13 }, { attempt: 2 }, { event: 'pull_request_review' },
+        { repositoryId: 8 }, { runId: 13 }, { attempt: 0 }, { event: 'pull_request_review' },
         { serverUrl: 'http://github.com' }, { encoded: 'invalid' },
     ])('rejects invalid handoff runtime identity %j before any provider call', async patch => {
         fixture();
@@ -288,6 +335,10 @@ describe('deferred status card acknowledgment', () => {
             COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '', COPILOT_BUGBOT_SOURCE_JOB_RESULT: 'success',
             GITHUB_SERVER_URL: 'https://github.com' })).toEqual({ runId: 11, attempt: 1,
             encoded: '', sourceJobResult: 'success', serverUrl: 'https://github.com' });
+        expect(readDeferredAcknowledgmentRuntime({ GITHUB_RUN_ID: '11', GITHUB_RUN_ATTEMPT: '2',
+            COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '', COPILOT_BUGBOT_STATUS_CARD_HEAD: head,
+            COPILOT_BUGBOT_SOURCE_JOB_RESULT: 'success', GITHUB_SERVER_URL: 'https://github.com' }))
+            .toMatchObject({ runId: 11, attempt: 2, sourceHead: head });
         expect(readDeferredAcknowledgmentRuntime({ GITHUB_RUN_ID: 'no', GITHUB_RUN_ATTEMPT: '1',
             COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '', COPILOT_BUGBOT_SOURCE_JOB_RESULT: 'success',
             GITHUB_SERVER_URL: 'https://github.com' })).toBeUndefined();

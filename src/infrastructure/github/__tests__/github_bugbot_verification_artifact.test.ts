@@ -40,3 +40,20 @@ it.each([{ runId: 20 }, { attempt: 1 }, { receipt: 'unbound text' }])('rejects a
         .rejects.toThrow('bugbot-verification-artifact-binding');
     expect(upload).not.toHaveBeenCalled();
 });
+
+it('retains the producer attempt in a receipt uploaded by an acknowledgment-only rerun', async () => {
+    process.env.GITHUB_RUN_ATTEMPT = '3';
+    const upload = jest.fn(async (name: string, file: string) => {
+        expect(name).toBe('copilot-bugbot-verification-v1-19-2');
+        expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, checkRunId: 71, ...verification });
+        return { id: 37 };
+    });
+    const binding = { runId: 19, sourceAttempt: 2, currentAttempt: 3 };
+    await createGithubBugbotVerificationArtifacts(upload, binding).publish(71, verification);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await expect(createGithubBugbotVerificationArtifacts(upload, { ...binding, currentAttempt: 4 })
+        .publish(71, verification)).rejects.toThrow('bugbot-verification-artifact-binding');
+    await expect(createGithubBugbotVerificationArtifacts(upload, { ...binding, sourceAttempt: 3 })
+        .publish(71, verification)).rejects.toThrow('bugbot-verification-artifact-binding');
+    expect(upload).toHaveBeenCalledTimes(1);
+});

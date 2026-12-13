@@ -62,6 +62,7 @@ function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, job
     const acknowledge = record(steps[1]);
     const environment = record(acknowledge?.env);
     return output?.['bugbot-status-card-handoff'] === '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
+        && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
@@ -73,7 +74,8 @@ function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, job
         && acknowledge?.uses === action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
-        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}';
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

@@ -144,6 +144,7 @@ export async function finishGithubAction(
             if (!encoded) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
             if (!evidencePort?.deferReview) throw new ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
             const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
+            core.setOutput('bugbot-status-card-head', evidence.headSha);
             try {
                 await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo,
                     process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);

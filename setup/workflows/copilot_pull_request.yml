@@ -11,6 +11,7 @@ jobs:
     name: Copilot - Pull Request
     outputs:
       bugbot-status-card-handoff: ${{ steps.copilot.outputs.bugbot-status-card-handoff }}
+      bugbot-status-card-head: ${{ steps.copilot.outputs.bugbot-status-card-head }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
@@ -158,4 +159,5 @@ jobs:
         env:
           COPILOT_BUGBOT_STATUS_CARD_ACK: read-v1
           COPILOT_BUGBOT_STATUS_CARD_HANDOFF: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}
+          COPILOT_BUGBOT_STATUS_CARD_HEAD: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}
           COPILOT_BUGBOT_SOURCE_JOB_RESULT: ${{ needs.copilot-pull-requests.result }}

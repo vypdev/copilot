@@ -96354,7 +96354,9 @@ async function runGitHubAction(verificationAuthority) {
                 ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.number)
                 : github.context.eventName === 'issue_comment' && github.context.payload.issue?.pull_request
                     ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.issue.number) : undefined;
-            await (0, github_bugbot_deferred_status_card_acknowledgment_1.settleBugbotMissingDeferredHandoff)(request, pullNumber);
+            const eventHead = github.context.eventName === 'pull_request'
+                ? github.context.payload.pull_request?.head.sha : undefined;
+            await (0, github_bugbot_deferred_status_card_acknowledgment_1.settleBugbotMissingDeferredHandoff)(request, pullNumber, eventHead);
             (0, logger_1.logInfo)('No same-attempt live Bugbot Review Check requires deferred acknowledgment.');
             return;
         }
@@ -96912,6 +96914,7 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
         if (!evidencePort?.deferReview)
             throw new application_error_1.ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
         const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
+        core.setOutput('bugbot-status-card-head', evidence.headSha);
         try {
             await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo, process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
         }
@@ -101227,6 +101230,11 @@ const SPANISH_CONTENT = Object.freeze({
     'workflow.status-card-publication-failed': Object.freeze({
         impact: 'Bugbot completó el análisis, pero no publicó la tarjeta verificada de estado de la PR.',
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.status-card-observation-unavailable': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero el publicador confiable no pudo observar la ejecución y el Check nativos exactos.',
+        action: 'Inspecciona la ejecución y el Check nativos enlazados y repite la revisión del mismo SHA cuando sus observaciones estén disponibles.',
         retainedState: PRESERVED_STATE_ES,
     }),
     'workflow.status-card-source-unverified': Object.freeze({
@@ -105558,25 +105566,33 @@ function renderBugbotStatusCardUpdate(snapshot) {
         view.summary, '', renderUpcomingWork(displayed, labels), '', `### ${previousTitle}`,
     ].join('\n') + progressEnd + previous;
 }
-async function publishBugbotStatusCard(wakeup, lane) {
+async function publishBugbotStatusCard(wakeup, lane, onSkip) {
+    const skipped = (reason) => {
+        onSkip?.(reason);
+        return 'skipped';
+    };
     if (wakeup.dryRun)
         return 'dry-run';
     const { source, runId, attempt } = wakeup;
     if (!isBugbotStatusCardSource(source) || !positive(runId) || !positive(attempt))
-        return 'skipped';
+        return skipped('invalid-wakeup');
     return lane.exclusive(source.repositoryId, source.pullNumber, async (writer) => {
         const snapshot = await writer.read();
-        if (!snapshot || !sameSource(source, snapshot.source)
+        if (!snapshot)
+            return skipped('snapshot-unavailable');
+        if (!sameSource(source, snapshot.source)
             || snapshot.review.runId !== runId || snapshot.review.attempt !== attempt
             || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id)))
-            return 'skipped';
+            return skipped('snapshot-mismatch');
         const body = renderBugbotStatusCardUpdate(snapshot);
-        if (body === undefined || Buffer.byteLength(body, 'utf8') > maxCommentBytes)
-            return 'skipped';
+        if (body === undefined)
+            return skipped('projection-invalid');
+        if (Buffer.byteLength(body, 'utf8') > maxCommentBytes)
+            return skipped('body-too-large');
+        if (!await writer.isCurrent(snapshot))
+            return skipped('currentness-lost');
         if (body === snapshot.canonical?.body)
             return 'unchanged';
-        if (!await writer.isCurrent(snapshot))
-            return 'skipped';
         await writer.publish({ id: snapshot.canonical?.id, body });
         return snapshot.canonical ? 'updated' : 'created';
     });
@@ -109225,6 +109241,7 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
     const acknowledge = record(steps[1]);
     const environment = record(acknowledge?.env);
     return output?.['bugbot-status-card-handoff'] === '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
+        && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
@@ -109236,7 +109253,8 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && acknowledge?.uses === action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
-        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}';
 }
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -139036,6 +139054,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.status-card-observation-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the trusted writer could not observe the exact native review run and Check.',
+        action: 'Inspect the linked native review run and Check, then recheck the same PR head after their observations are available.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.status-card-source-unverified': {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the status card source could not be verified against the current PR and target branch.',
@@ -165940,7 +165964,9 @@ const fail = (code, message) => new application_error_1.ApplicationError(code, m
 async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date.now, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
     const handoff = (0, bugbot_deferred_status_card_handoff_policy_1.readBugbotDeferredStatusCardHandoff)(input.encoded);
     if (!handoff || input.repositoryId !== handoff.repositoryId
-        || input.runId !== handoff.sourceRunId || input.attempt !== handoff.sourceAttempt
+        || input.runId !== handoff.sourceRunId || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(input.attempt)
+        || input.attempt < handoff.sourceAttempt
+        || (input.sourceHead !== undefined && input.sourceHead !== handoff.headSha)
         || !['pull_request', 'issue_comment'].includes(input.event)
         || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/iu.test(input.serverUrl)) {
         throw fail('provider.contract-invalid', 'The deferred Bugbot status card handoff is invalid or its source job did not succeed.');
@@ -166004,7 +166030,7 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
             api.rest.repos.get(scope), api.rest.actions.getWorkflowRun({ ...scope, run_id: handoff.sourceRunId }),
         ]);
         if (repository.id !== handoff.repositoryId || sourceRun.id !== handoff.sourceRunId
-            || sourceRun.repository.id !== handoff.repositoryId || sourceRun.run_attempt !== handoff.sourceAttempt
+            || sourceRun.repository.id !== handoff.repositoryId || sourceRun.run_attempt !== input.attempt
             || sourceRun.event !== input.event
             || sourceRun.path !== (input.event === 'pull_request' ? github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath : commentPath)
             || sourceRun.status !== 'in_progress') {
@@ -166077,7 +166103,9 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
         if (!checkId || !progress)
             throw fail('workflow.status-card-source-unverified', 'The exact live Review Check was lost.');
         if (handoff.evidence.verification) {
-            await (0, github_bugbot_verification_artifact_1.createGithubBugbotVerificationArtifacts)().publish(checkId, handoff.evidence.verification);
+            await (0, github_bugbot_verification_artifact_1.createGithubBugbotVerificationArtifacts)(undefined, {
+                runId: handoff.sourceRunId, sourceAttempt: handoff.sourceAttempt, currentAttempt: input.attempt,
+            }).publish(checkId, handoff.evidence.verification);
         }
         await api.rest.checks.update({ ...scope, check_run_id: checkId, status: 'completed',
             conclusion: handoff.evidence.conclusion,
@@ -166101,14 +166129,17 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
 function readDeferredAcknowledgmentRuntime(environment) {
     const runId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(environment.GITHUB_RUN_ID);
     const attempt = (0, positive_integer_policy_1.parsePositiveSafeInteger)(environment.GITHUB_RUN_ATTEMPT);
+    const sourceHead = environment.COPILOT_BUGBOT_STATUS_CARD_HEAD?.trim();
     if (!runId || !attempt || environment.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === undefined
-        || !environment.COPILOT_BUGBOT_SOURCE_JOB_RESULT || !environment.GITHUB_SERVER_URL)
+        || !environment.COPILOT_BUGBOT_SOURCE_JOB_RESULT || !environment.GITHUB_SERVER_URL
+        || (sourceHead && (0, git_object_id_1.canonicalGitObjectId)(sourceHead) !== sourceHead))
         return undefined;
     return { runId, attempt, sourceJobResult: environment.COPILOT_BUGBOT_SOURCE_JOB_RESULT,
-        encoded: environment.COPILOT_BUGBOT_STATUS_CARD_HANDOFF, serverUrl: environment.GITHUB_SERVER_URL };
+        encoded: environment.COPILOT_BUGBOT_STATUS_CARD_HANDOFF, serverUrl: environment.GITHUB_SERVER_URL,
+        ...(sourceHead ? { sourceHead } : {}) };
 }
 /** Fail a stranded live Check when GitHub drops a job output or the producer omits it. */
-async function settleBugbotMissingDeferredHandoff(input, pullNumber) {
+async function settleBugbotMissingDeferredHandoff(input, pullNumber, eventHead) {
     if (!pullNumber || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(pullNumber))
         return;
     try {
@@ -166117,9 +166148,9 @@ async function settleBugbotMissingDeferredHandoff(input, pullNumber) {
         const { data: pull } = await api.rest.pulls.get({ ...scope, pull_number: pullNumber });
         if (pull.base.repo.id !== input.repositoryId || pull.head.repo?.id !== input.repositoryId)
             return;
-        const head = (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha);
+        const head = (0, git_object_id_1.canonicalGitObjectId)(eventHead ?? input.sourceHead ?? pull.head.sha);
         if (!head)
-            throw fail('workflow.status-card-source-unverified', 'The current pull request head could not be verified.');
+            throw fail('workflow.status-card-source-unverified', 'The source pull request head could not be verified.');
         const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
             const { data } = await api.rest.checks.listForRef({ ...scope, ref: head,
                 check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page });
@@ -166127,13 +166158,19 @@ async function settleBugbotMissingDeferredHandoff(input, pullNumber) {
         });
         if (!checks)
             throw fail('workflow.status-card-source-unverified', 'The complete Bugbot Review Check inventory is unavailable.');
-        const suffix = `:${input.runId}:${input.attempt}`;
-        const prefix = `bugbot:${pullNumber}:`;
-        const runUrl = `${input.serverUrl}/${input.owner}/${input.repository}/actions/runs/${input.runId}/attempts/${input.attempt}`;
-        const matching = checks.filter(check => check.name === 'Copilot / Review' && check.head_sha === head
-            && check.status === 'in_progress' && check.app?.slug === 'github-actions'
-            && check.external_id?.startsWith(prefix) && check.external_id.endsWith(suffix)
-            && (check.details_url === runUrl || check.details_url === `${input.serverUrl}/${input.owner}/${input.repository}/runs/${check.id}`));
+        const identity = new RegExp(`^bugbot:${pullNumber}:[a-f0-9]{40}:${head}:(?:default|[a-f0-9]{64}):${input.runId}:(\\d+)$`, 'u');
+        const matching = checks.filter(check => {
+            if (check.name !== 'Copilot / Review' || check.head_sha !== head
+                || check.status !== 'in_progress' || check.app?.slug !== 'github-actions'
+                || typeof check.external_id !== 'string' || !identity.test(check.external_id))
+                return false;
+            const sourceAttempt = (0, positive_integer_policy_1.parsePositiveSafeInteger)(check.external_id.split(':').at(-1));
+            if (!sourceAttempt || sourceAttempt > input.attempt)
+                return false;
+            const runUrl = `${input.serverUrl}/${input.owner}/${input.repository}/actions/runs/${input.runId}/attempts/${sourceAttempt}`;
+            return check.details_url === runUrl
+                || check.details_url === `${input.serverUrl}/${input.owner}/${input.repository}/runs/${check.id}`;
+        });
         if (!matching.length)
             return;
         if (matching.length !== 1)
@@ -166864,22 +166901,30 @@ const bugbot_review_presentation_policy_1 = __nccwpck_require__(43799);
  * group. All reads happen inside that job, including the check immediately
  * before the only canonical mutation.
  */
-function runAdmittedGithubBugbotStatusCardJob(wakeup, job) {
+function runAdmittedGithubBugbotStatusCardJob(wakeup, job, onSkip) {
     async function read() {
         const source = await job.readSource();
-        if (!source)
+        if (!source) {
+            onSkip?.('source-unavailable');
             return undefined;
+        }
         const review = await job.readReview();
-        if (!review)
+        if (!review) {
+            onSkip?.('review-unavailable');
             return undefined;
+        }
         const comments = await job.readComments();
-        if (!comments)
+        if (!comments) {
+            onSkip?.('comments-unavailable');
             return undefined;
+        }
         const candidates = comments.filter(comment => (0, bugbot_review_ownership_policy_1.isTrustedBugbotAuthor)(comment.user?.login ?? undefined, job.trustedAuthorLogin)
             && typeof comment.body === 'string'
             && ((0, bugbot_review_presentation_policy_1.isBugbotStatusComment)(comment.body) || (0, bugbot_status_card_publication_policy_1.isBugbotCanonicalStatusCard)(comment.body, job.pullNumber)));
-        if (candidates.length > 1)
+        if (candidates.length > 1) {
+            onSkip?.('ambiguous-card');
             return undefined;
+        }
         const [canonical] = candidates;
         return {
             source, review, locale: job.locale, repositoryUrl: job.repositoryUrl,
@@ -166888,8 +166933,10 @@ function runAdmittedGithubBugbotStatusCardJob(wakeup, job) {
         };
     }
     return (0, bugbot_status_card_publication_policy_1.publishBugbotStatusCard)(wakeup, { async exclusive(repositoryId, pullNumber, operation) {
-            if (job.repositoryId !== repositoryId || job.pullNumber !== pullNumber || !job.trustedAuthorLogin.trim())
+            if (job.repositoryId !== repositoryId || job.pullNumber !== pullNumber || !job.trustedAuthorLogin.trim()) {
+                onSkip?.('lane-mismatch');
                 return 'skipped';
+            }
             return operation({
                 read,
                 async isCurrent(snapshot) {
@@ -166900,7 +166947,7 @@ function runAdmittedGithubBugbotStatusCardJob(wakeup, job) {
                     return id === undefined ? job.createComment(body) : job.updateComment(id, body);
                 },
             });
-        } });
+        } }, onSkip);
 }
 
 
@@ -166963,6 +167010,7 @@ function readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, checks) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runGithubBugbotStatusCardWorkflow = runGithubBugbotStatusCardWorkflow;
 const native_list_pagination_1 = __nccwpck_require__(60666);
+const application_error_1 = __nccwpck_require__(75999);
 const github_1 = __nccwpck_require__(78227);
 const git_object_id_1 = __nccwpck_require__(88623);
 const pull_request_lifecycle_repository_1 = __nccwpck_require__(24189);
@@ -166979,7 +167027,26 @@ const sourceEvents = new Map([
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment'],
     ['.github/workflows/copilot_commit.yml', 'push'],
 ]);
-async function runGithubBugbotStatusCardWorkflow(binding) {
+const skipMessages = {
+    'invalid-wakeup': 'The status card handoff has an invalid source or attempt identity.',
+    'lane-mismatch': 'The trusted writer lane does not match the authorized repository, PR, or bot identity.',
+    'source-unavailable': 'The PR source is no longer an open matching comparison.',
+    'review-unavailable': 'The native review observation became unavailable before the card write.',
+    'comments-unavailable': 'The complete PR comment inventory is unavailable.',
+    'ambiguous-card': 'Multiple bot-owned canonical status cards require reconciliation before publication.',
+    'snapshot-unavailable': 'The trusted writer could not read a complete current status card snapshot.',
+    'snapshot-mismatch': 'The status card snapshot no longer matches the authorized source or attempt.',
+    'projection-invalid': 'The terminal card projection is invalid for the current PR head.',
+    'body-too-large': 'The terminal card exceeds the bounded comment size.',
+    'currentness-lost': 'The PR, review, or canonical card changed before the final status card write.',
+};
+const nativeVisibilityAttempts = 8;
+const nativeVisibilityPollMs = 2000;
+function compareNativeRunOrder(left, right) {
+    return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
+        || left.id - right.id;
+}
+async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
     const request = (0, github_bugbot_status_card_handoff_1.decodeGithubBugbotStatusCardHandoff)(binding.inputs);
     const correlation = typeof binding.inputs.operation === 'string'
         ? binding.inputs.operation.match(/^(0|[1-9]\d*):[a-f0-9]{64}$/u)?.[1] : undefined;
@@ -167004,6 +167071,10 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
     const pullRequests = new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)());
     const { source, runId, attempt, kind } = request;
     const repositoryUrl = binding.server + '/' + repository;
+    const sameSource = (current) => current !== undefined
+        && current.repositoryId === source.repositoryId && current.pullNumber === source.pullNumber
+        && current.base === source.base && current.baseRef === source.baseRef
+        && current.head === source.head && current.policy === source.policy;
     const readRun = async () => (await api.rest.actions.getWorkflowRun({ ...scope, run_id: runId })).data;
     const readSource = async () => {
         const identity = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository, source.pullNumber, binding.evidenceToken);
@@ -167016,9 +167087,12 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
             && base && baseRef && head ? { repositoryId: baseRepository.id, pullNumber, base, baseRef, head, policy: binding.policy } : undefined;
     };
     const initial = await readSource();
-    if (!initial || initial.base !== source.base || initial.baseRef !== source.baseRef || initial.head !== source.head)
-        return 'skipped';
-    const readReview = async () => {
+    if (!sameSource(initial)) {
+        if (kind === 'progress')
+            return 'skipped';
+        throw new application_error_1.ApplicationError('workflow.status-card-source-unverified', 'The PR source is no longer open with the authorized base, target, and head.');
+    }
+    const readReviewOnce = async () => {
         const [origin, runs] = await Promise.all([readRun(), (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
                 const { data } = await api.rest.actions.listWorkflowRuns({
                     ...scope, workflow_id: 'copilot_pull_request.yml', event: 'pull_request', head_sha: source.head,
@@ -167028,21 +167102,28 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
             })]);
         const originEvent = sourceEvents.get(origin.path ?? '');
         if (origin.id !== runId || origin.run_attempt !== attempt || origin.repository?.id !== source.repositoryId
-            || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event
-            || (kind !== 'progress' && origin.status !== 'in_progress')
-            || !runs)
-            return undefined;
+            || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
+            return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
+        }
+        if (kind !== 'progress' && origin.status !== 'in_progress') {
+            return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
+        }
+        if (!runs)
+            return { reason: 'The native review run inventory is incomplete.', retryable: true };
         const [active] = runs.filter(record => record.pull_requests?.some(pull => pull.number === source.pullNumber
             && pull.head.sha === source.head && pull.base.sha === source.base))
-            .sort((left, right) => (Date.parse(right.created_at ?? '') || 0) - (Date.parse(left.created_at ?? '') || 0) || right.id - left.id);
-        if (origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath && active?.id !== runId)
-            return undefined;
-        if (kind === 'analysis-result') {
-            return origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
-                ? { runId, attempt, state: 'complete', closeAttempt: true } : undefined;
+            .sort((left, right) => compareNativeRunOrder(right, left));
+        if (origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath && active?.id !== runId) {
+            const superseded = active !== undefined && compareNativeRunOrder(active, origin) > 0;
+            return { reason: superseded ? 'A newer native review run superseded this status card handoff.'
+                    : 'The exact native review run is not yet visible in the complete run inventory.', retryable: !superseded };
+        }
+        if (kind === 'analysis-result' && origin.path !== github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath) {
+            return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };
         }
         if (!active)
-            return kind === 'state-refresh' ? { runId, attempt, state: 'complete' } : undefined;
+            return kind === 'state-refresh' ? { review: { runId, attempt, state: 'complete' } }
+                : { reason: 'The native review run is not yet visible.', retryable: true };
         const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
             const { data } = await api.rest.checks.listForRef({
                 ...scope, ref: source.head, check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page,
@@ -167050,11 +167131,19 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
             return { total: data.total_count, items: data.check_runs };
         });
         if (!checks)
-            return undefined;
+            return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         const currentWork = { source, runId: active.id, attempt: active.run_attempt ?? 0, dryRun: false };
-        const current = (0, github_bugbot_status_card_observation_1.readNativeBugbotStatusCardReview)(currentWork, repositoryUrl, active, { total_count: checks.length, check_runs: checks });
+        // The list establishes the latest PR attempt. The exact run endpoint
+        // provides its current state while GitHub catches up the list projection.
+        const observedRun = origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath ? origin : active;
+        const current = (0, github_bugbot_status_card_observation_1.readNativeBugbotStatusCardReview)(currentWork, repositoryUrl, observedRun, { total_count: checks.length, check_runs: checks });
+        if (kind === 'analysis-result') {
+            return current?.state === 'active'
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true } }
+                : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
+        }
         if (current)
-            return current;
+            return { review: current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit issue-comment recheck is still an authenticated
         // current source run and may refresh the verified card for that head.
@@ -167062,12 +167151,37 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
             && origin.path === '.github/workflows/copilot_issue_comment.yml';
         return kind === 'state-refresh' && active.status === 'completed'
             && (active.conclusion === 'success' || skippedAfterRecheck)
-            ? { runId, attempt, state: 'complete' } : undefined;
+            ? { review: { runId, attempt, state: 'complete' } }
+            : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
+    };
+    let nativeObservations = 0;
+    const readReview = async () => {
+        while (nativeObservations < nativeVisibilityAttempts) {
+            nativeObservations += 1;
+            const result = await readReviewOnce();
+            if ('review' in result)
+                return result.review;
+            if (kind === 'progress')
+                return undefined;
+            if (!result.retryable || nativeObservations === nativeVisibilityAttempts) {
+                throw new application_error_1.ApplicationError(result.retryable ? 'workflow.status-card-observation-unavailable'
+                    : 'workflow.status-card-source-unverified', result.reason);
+            }
+            const current = await readSource();
+            if (!sameSource(current)) {
+                throw new application_error_1.ApplicationError('workflow.status-card-source-unverified', 'The pull request base or head changed while awaiting the native review observation.');
+            }
+            await pause(nativeVisibilityPollMs);
+        }
+        if (kind === 'progress')
+            return undefined;
+        throw new application_error_1.ApplicationError('workflow.status-card-observation-unavailable', 'The native review observation budget was exhausted before the final status card write.');
     };
     const observed = await readReview();
     if (!observed)
         return 'skipped';
-    return (0, github_bugbot_status_card_lane_1.runAdmittedGithubBugbotStatusCardJob)({ source, runId: observed.runId, attempt: observed.attempt, dryRun: false }, {
+    let skipReason;
+    const effect = await (0, github_bugbot_status_card_lane_1.runAdmittedGithubBugbotStatusCardJob)({ source, runId: observed.runId, attempt: observed.attempt, dryRun: false }, {
         repositoryId: repo.data.id, pullNumber: source.pullNumber, trustedAuthorLogin: authenticated.data.login, repositoryUrl,
         locale: binding.locale, ...(request.kind !== 'progress' ? { verifiedBody: request.verifiedBody } : {}),
         readSource, readReview,
@@ -167077,7 +167191,15 @@ async function runGithubBugbotStatusCardWorkflow(binding) {
         },
         createComment: body => scm.reconciliation.presentation.comments.addComment(source.pullNumber, body, { commitSha: source.head }),
         updateComment: (id, body) => scm.reconciliation.presentation.comments.updateComment(source.pullNumber, id, body, { commitSha: source.head }),
-    });
+    }, reason => { skipReason ?? (skipReason = reason); });
+    if (effect === 'skipped' && kind !== 'progress') {
+        const checkSource = skipReason === 'snapshot-mismatch' || skipReason === 'currentness-lost';
+        const sourceChanged = skipReason === 'source-unavailable'
+            || (checkSource && !sameSource(await readSource()));
+        throw new application_error_1.ApplicationError(sourceChanged ? 'workflow.status-card-source-unverified'
+            : 'workflow.status-card-publication-failed', skipReason ? skipMessages[skipReason] : 'The trusted writer rejected the current status card handoff.');
+    }
+    return effect;
 }
 
 
@@ -167221,12 +167343,17 @@ async function upload(name, file, directory) {
     return new DefaultArtifactClient().uploadArtifact(name, [file], directory);
 }
 /** The Actions runtime authenticates the immutable artifact to its native run. */
-function createGithubBugbotVerificationArtifacts(uploadArtifact = upload) {
+function createGithubBugbotVerificationArtifacts(uploadArtifact = upload, source) {
     return {
         async publish(checkRunId, verification) {
             const { runId, attempt, receipt } = verification;
             if (![checkRunId, runId, attempt].every(value => Number.isSafeInteger(value) && value > 0)
-                || String(runId) !== process.env.GITHUB_RUN_ID || String(attempt) !== process.env.GITHUB_RUN_ATTEMPT
+                || String(runId) !== process.env.GITHUB_RUN_ID
+                || (source
+                    ? source.runId !== runId || source.sourceAttempt !== attempt
+                        || String(source.currentAttempt) !== process.env.GITHUB_RUN_ATTEMPT
+                        || source.currentAttempt < source.sourceAttempt
+                    : String(attempt) !== process.env.GITHUB_RUN_ATTEMPT)
                 || !receipt.startsWith('<!-- copilot-bugbot-verification:v1 ') || Buffer.byteLength(receipt) > 4096) {
                 throw new Error('bugbot-verification-artifact-binding');
             }

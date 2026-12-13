@@ -56201,6 +56201,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.status-card-observation-unavailable': Object.freeze({
+        impact: 'Bugbot completó el análisis, pero el publicador confiable no pudo observar la ejecución y el Check nativos exactos.',
+        action: 'Inspecciona la ejecución y el Check nativos enlazados y repite la revisión del mismo SHA cuando sus observaciones estén disponibles.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.status-card-source-unverified': Object.freeze({
         impact: 'Bugbot completó el análisis, pero no se pudo verificar la fuente de la tarjeta frente a la PR y la rama destino actuales.',
         action: 'Inspecciona el head y la rama destino de la PR, sincroniza la rama gestionada y reintenta el nuevo SHA.',
@@ -63430,6 +63435,7 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
     const acknowledge = record(steps[1]);
     const environment = record(acknowledge?.env);
     return output?.['bugbot-status-card-handoff'] === '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
+        && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
         && ack.concurrency === undefined && ack.uses === undefined
@@ -63441,7 +63447,8 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && acknowledge?.uses === action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
-        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}';
 }
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -106786,6 +106793,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-observation-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the trusted writer could not observe the exact native review run and Check.',
+        action: 'Inspect the linked native review run and Check, then recheck the same PR head after their observations are available.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-source-unverified': {

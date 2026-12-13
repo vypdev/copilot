@@ -200,10 +200,11 @@ describe('runGitHubAction', () => {
   });
 
   it.each([
-    ['pull_request', { repository: payloadRepository(17), pull_request: { number: 42 } }, 42],
-    ['issue_comment', { repository: payloadRepository(17), issue: { number: 43, pull_request: {} } }, 43],
-    ['issue_comment', { repository: payloadRepository(17), issue: { number: 43 } }, undefined],
-  ])('settles a missing deferred handoff only for a live %s PR source', async (event, payload, pullNumber) => {
+    ['pull_request', { repository: payloadRepository(17), pull_request: { number: 42,
+      head: { sha: 'a'.repeat(40) } } }, 42, 'a'.repeat(40)],
+    ['issue_comment', { repository: payloadRepository(17), issue: { number: 43, pull_request: {} } }, 43, undefined],
+    ['issue_comment', { repository: payloadRepository(17), issue: { number: 43 } }, undefined, undefined],
+  ])('settles a missing deferred handoff only for a live %s PR source', async (event, payload, pullNumber, eventHead) => {
     process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'read-v1';
     github.context.eventName = event;
     github.context.payload = payload;
@@ -215,7 +216,7 @@ describe('runGitHubAction', () => {
     expect(mockSettleMissingDeferredHandoff).toHaveBeenCalledWith(expect.objectContaining({
       owner: 'test-owner', repository: 'test-repo', repositoryId: 17, event,
       runId: 11, attempt: 1, token: 'fake-token', serverUrl: 'https://github.com',
-    }), pullNumber);
+    }), pullNumber, eventHead);
     expect(mockRunDeferredAcknowledgment).not.toHaveBeenCalled();
     expect(mockMainRun).not.toHaveBeenCalled();
   });

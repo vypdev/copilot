@@ -16,7 +16,8 @@ const workflow = (concurrency: unknown = { group, 'cancel-in-progress': true }) 
 describe('native workflow coordination policy', () => {
   const dependent = () => ({ jobs: {
     'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
-      outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}' },
+      outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',
+        'bugbot-status-card-head': '${{ steps.copilot.outputs.bugbot-status-card-head }}' },
       concurrency: { group, 'cancel-in-progress': true } },
     'acknowledge-bugbot-status-card': { needs: 'copilot-pull-requests', 'runs-on': 'ubuntu-latest',
       if: "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}",
@@ -25,6 +26,7 @@ describe('native workflow coordination policy', () => {
         { uses: './', with: { token: '${{ github.token }}' }, env: {
           COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
           COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+          COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
         } }],
     },
   } });
@@ -42,6 +44,9 @@ describe('native workflow coordination policy', () => {
     const missingOutput = dependent();
     missingOutput.jobs['copilot-pull-requests'].outputs['bugbot-status-card-handoff'] = 'unrelated';
     expect(hasNativeWorkflowCoordination(missingOutput, 'copilot-pull-requests', group)).toBe(false);
+    const missingHead = dependent();
+    missingHead.jobs['copilot-pull-requests'].outputs['bugbot-status-card-head'] = 'unrelated';
+    expect(hasNativeWorkflowCoordination(missingHead, 'copilot-pull-requests', group)).toBe(false);
   });
   it.each([
     ['pull_request', undefined, 21, group],

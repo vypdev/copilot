@@ -172,7 +172,9 @@ describe('finishGithubAction', () => {
                 outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
             findingStates: completeFindingStates() } });
         const retire = jest.fn();
-        const deferReview = jest.fn().mockResolvedValue(undefined);
+        const deferReview = jest.fn().mockImplementation(async () => {
+            expect(core.setOutput).toHaveBeenCalledWith('bugbot-status-card-head', head);
+        });
         try {
             await finishGithubAction(action, [result], {} as never, {} as never,
                 { publish: mockEvidencePublish, retireLiveReviews: retire, deferReview }, undefined, undefined, undefined, undefined, pending);
@@ -214,6 +216,7 @@ describe('finishGithubAction', () => {
                 code: 'workflow.status-card-publication-failed',
             });
             expect((core.setOutput as jest.Mock).mock.calls.some(([key]) => key === 'bugbot-status-card-handoff')).toBe(false);
+            expect(core.setOutput).toHaveBeenCalledWith('bugbot-status-card-head', head);
             expect(mockEvidencePublish).not.toHaveBeenCalled();
         } finally {
             if (previous[0] === undefined) delete process.env.GITHUB_RUN_ID;

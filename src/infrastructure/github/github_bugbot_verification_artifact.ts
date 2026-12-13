@@ -8,6 +8,11 @@ import {
 } from '../../domain/bugbot/verification_artifact';
 
 type Upload = (name: string, file: string, directory: string) => Promise<{ id?: number }>;
+interface ArtifactSourceBinding {
+    readonly runId: number;
+    readonly sourceAttempt: number;
+    readonly currentAttempt: number;
+}
 
 async function upload(name: string, file: string, directory: string): Promise<{ id?: number }> {
     const { DefaultArtifactClient } = await import('@actions/artifact');
@@ -15,12 +20,19 @@ async function upload(name: string, file: string, directory: string): Promise<{ 
 }
 
 /** The Actions runtime authenticates the immutable artifact to its native run. */
-export function createGithubBugbotVerificationArtifacts(uploadArtifact: Upload = upload): CopilotVerificationArtifactPort {
+export function createGithubBugbotVerificationArtifacts(
+    uploadArtifact: Upload = upload, source?: ArtifactSourceBinding,
+): CopilotVerificationArtifactPort {
     return {
         async publish(checkRunId, verification) {
             const { runId, attempt, receipt } = verification;
             if (![checkRunId, runId, attempt].every(value => Number.isSafeInteger(value) && value > 0)
-                || String(runId) !== process.env.GITHUB_RUN_ID || String(attempt) !== process.env.GITHUB_RUN_ATTEMPT
+                || String(runId) !== process.env.GITHUB_RUN_ID
+                || (source
+                    ? source.runId !== runId || source.sourceAttempt !== attempt
+                        || String(source.currentAttempt) !== process.env.GITHUB_RUN_ATTEMPT
+                        || source.currentAttempt < source.sourceAttempt
+                    : String(attempt) !== process.env.GITHUB_RUN_ATTEMPT)
                 || !receipt.startsWith('<!-- copilot-bugbot-verification:v1 ') || Buffer.byteLength(receipt) > 4096) {
                 throw new Error('bugbot-verification-artifact-binding');
             }

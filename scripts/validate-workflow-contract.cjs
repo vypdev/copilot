@@ -1711,6 +1711,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
   const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
+    || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
     || producer?.id !== 'copilot' || producer.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== 'deferred-v1'
     || ack?.name !== 'Acknowledge Bugbot status card' || ack.needs !== 'copilot-pull-requests'
     || ack.if !== "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
@@ -1724,6 +1725,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
     || JSON.stringify(ack.steps[1].env) !== JSON.stringify({
       COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
       COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+      COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
       COPILOT_BUGBOT_SOURCE_JOB_RESULT: '${{ needs.copilot-pull-requests.result }}',
     })
     || JSON.stringify(ack).includes('secrets.')) {

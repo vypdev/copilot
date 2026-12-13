@@ -21,6 +21,7 @@ export interface DeferredStatusCardAcknowledgmentInput {
     readonly event: string;
     readonly runId: number;
     readonly attempt: number;
+    readonly sourceHead?: string;
     readonly sourceJobResult: string;
     readonly encoded: string;
     readonly token: string;
@@ -39,7 +40,9 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
 ): Promise<void> {
     const handoff = readBugbotDeferredStatusCardHandoff(input.encoded);
     if (!handoff || input.repositoryId !== handoff.repositoryId
-        || input.runId !== handoff.sourceRunId || input.attempt !== handoff.sourceAttempt
+        || input.runId !== handoff.sourceRunId || !parsePositiveSafeInteger(input.attempt)
+        || input.attempt < handoff.sourceAttempt
+        || (input.sourceHead !== undefined && input.sourceHead !== handoff.headSha)
         || !['pull_request', 'issue_comment'].includes(input.event)
         || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/iu.test(input.serverUrl)) {
         throw fail('provider.contract-invalid', 'The deferred Bugbot status card handoff is invalid or its source job did not succeed.');
@@ -101,7 +104,7 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
             api.rest.repos.get(scope), api.rest.actions.getWorkflowRun({ ...scope, run_id: handoff.sourceRunId }),
         ]);
         if (repository.id !== handoff.repositoryId || sourceRun.id !== handoff.sourceRunId
-            || sourceRun.repository.id !== handoff.repositoryId || sourceRun.run_attempt !== handoff.sourceAttempt
+            || sourceRun.repository.id !== handoff.repositoryId || sourceRun.run_attempt !== input.attempt
             || sourceRun.event !== input.event
             || sourceRun.path !== (input.event === 'pull_request' ? nativeBugbotAnalysisPath : commentPath)
             || sourceRun.status !== 'in_progress') {
@@ -171,7 +174,9 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
         await currentCheck();
         if (!checkId || !progress) throw fail('workflow.status-card-source-unverified', 'The exact live Review Check was lost.');
         if (handoff.evidence.verification) {
-            await createGithubBugbotVerificationArtifacts().publish(checkId, handoff.evidence.verification);
+            await createGithubBugbotVerificationArtifacts(undefined, {
+                runId: handoff.sourceRunId, sourceAttempt: handoff.sourceAttempt, currentAttempt: input.attempt,
+            }).publish(checkId, handoff.evidence.verification);
         }
         await api.rest.checks.update({ ...scope, check_run_id: checkId, status: 'completed',
             conclusion: handoff.evidence.conclusion,
@@ -193,39 +198,46 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
 }
 
 export function readDeferredAcknowledgmentRuntime(environment: NodeJS.ProcessEnv): Pick<DeferredStatusCardAcknowledgmentInput,
-    'runId' | 'attempt' | 'sourceJobResult' | 'encoded' | 'serverUrl'> | undefined {
+    'runId' | 'attempt' | 'sourceHead' | 'sourceJobResult' | 'encoded' | 'serverUrl'> | undefined {
     const runId = parsePositiveSafeInteger(environment.GITHUB_RUN_ID);
     const attempt = parsePositiveSafeInteger(environment.GITHUB_RUN_ATTEMPT);
+    const sourceHead = environment.COPILOT_BUGBOT_STATUS_CARD_HEAD?.trim();
     if (!runId || !attempt || environment.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === undefined
-        || !environment.COPILOT_BUGBOT_SOURCE_JOB_RESULT || !environment.GITHUB_SERVER_URL) return undefined;
+        || !environment.COPILOT_BUGBOT_SOURCE_JOB_RESULT || !environment.GITHUB_SERVER_URL
+        || (sourceHead && canonicalGitObjectId(sourceHead) !== sourceHead)) return undefined;
     return { runId, attempt, sourceJobResult: environment.COPILOT_BUGBOT_SOURCE_JOB_RESULT,
-        encoded: environment.COPILOT_BUGBOT_STATUS_CARD_HANDOFF, serverUrl: environment.GITHUB_SERVER_URL };
+        encoded: environment.COPILOT_BUGBOT_STATUS_CARD_HANDOFF, serverUrl: environment.GITHUB_SERVER_URL,
+        ...(sourceHead ? { sourceHead } : {}) };
 }
 
 /** Fail a stranded live Check when GitHub drops a job output or the producer omits it. */
 export async function settleBugbotMissingDeferredHandoff(input: Omit<DeferredStatusCardAcknowledgmentInput, 'encoded'>,
-    pullNumber: number | undefined): Promise<void> {
+    pullNumber: number | undefined, eventHead?: string): Promise<void> {
     if (!pullNumber || !parsePositiveSafeInteger(pullNumber)) return;
     try {
     const api = getOctokit(input.token);
     const scope = { owner: input.owner, repo: input.repository };
     const { data: pull } = await api.rest.pulls.get({ ...scope, pull_number: pullNumber });
     if (pull.base.repo.id !== input.repositoryId || pull.head.repo?.id !== input.repositoryId) return;
-    const head = canonicalGitObjectId(pull.head.sha);
-    if (!head) throw fail('workflow.status-card-source-unverified', 'The current pull request head could not be verified.');
+    const head = canonicalGitObjectId(eventHead ?? input.sourceHead ?? pull.head.sha);
+    if (!head) throw fail('workflow.status-card-source-unverified', 'The source pull request head could not be verified.');
     const checks = await readCompleteNativeList(async page => {
         const { data } = await api.rest.checks.listForRef({ ...scope, ref: head,
             check_name: 'Copilot / Review', filter: 'all', per_page: nativePageSize, page });
         return { total: data.total_count, items: data.check_runs };
     });
     if (!checks) throw fail('workflow.status-card-source-unverified', 'The complete Bugbot Review Check inventory is unavailable.');
-    const suffix = `:${input.runId}:${input.attempt}`;
-    const prefix = `bugbot:${pullNumber}:`;
-    const runUrl = `${input.serverUrl}/${input.owner}/${input.repository}/actions/runs/${input.runId}/attempts/${input.attempt}`;
-    const matching = checks.filter(check => check.name === 'Copilot / Review' && check.head_sha === head
-        && check.status === 'in_progress' && check.app?.slug === 'github-actions'
-        && check.external_id?.startsWith(prefix) && check.external_id.endsWith(suffix)
-        && (check.details_url === runUrl || check.details_url === `${input.serverUrl}/${input.owner}/${input.repository}/runs/${check.id}`));
+    const identity = new RegExp(`^bugbot:${pullNumber}:[a-f0-9]{40}:${head}:(?:default|[a-f0-9]{64}):${input.runId}:(\\d+)$`, 'u');
+    const matching = checks.filter(check => {
+        if (check.name !== 'Copilot / Review' || check.head_sha !== head
+            || check.status !== 'in_progress' || check.app?.slug !== 'github-actions'
+            || typeof check.external_id !== 'string' || !identity.test(check.external_id)) return false;
+        const sourceAttempt = parsePositiveSafeInteger(check.external_id.split(':').at(-1));
+        if (!sourceAttempt || sourceAttempt > input.attempt) return false;
+        const runUrl = `${input.serverUrl}/${input.owner}/${input.repository}/actions/runs/${input.runId}/attempts/${sourceAttempt}`;
+        return check.details_url === runUrl
+            || check.details_url === `${input.serverUrl}/${input.owner}/${input.repository}/runs/${check.id}`;
+    });
     if (!matching.length) return;
     if (matching.length !== 1) throw fail('workflow.status-card-source-unverified', 'Multiple same-attempt Bugbot Review Checks require manual reconciliation.');
     await api.rest.checks.update({ ...scope, check_run_id: matching[0].id, status: 'completed', conclusion: 'failure',

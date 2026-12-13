@@ -58,6 +58,7 @@ export type ApplicationErrorCode =
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
     | 'workflow.status-card-publication-failed'
+    | 'workflow.status-card-observation-unavailable'
     | 'workflow.status-card-source-unverified'
     | 'workflow.status-card-writer-queued'
     | 'timeout'
@@ -339,6 +340,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-observation-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the trusted writer could not observe the exact native review run and Check.',
+        action: 'Inspect the linked native review run and Check, then recheck the same PR head after their observations are available.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-source-unverified': {
