@@ -290,6 +290,17 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
     });
 
+    it('prefers the selected review head over a stale review-comment webhook head', async () => {
+        const f = fixture();
+        f.pull.head.sha = head;
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff({ ...request,
+            event: 'pull_request_review_comment', sourceHead: head }, 9, 'e'.repeat(40)))
+            .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed' });
+        expect(f.api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31 }));
+    });
+
     it('settles a missing-handoff Review Check with SHA-256 base and head object IDs', async () => {
         const f = fixture();
         const base256 = 'b'.repeat(64);

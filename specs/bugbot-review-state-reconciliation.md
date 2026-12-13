@@ -3628,3 +3628,24 @@ permission rejection for that job. Run workflow validation, focused tests,
 typecheck, lint, specification and documentation validation, and the complete
 repository hook. The final SHA still requires independent CI, coverage and a
 terminal Bugbot Review. No configuration or model policy changes are involved.
+
+The subsequent Review found two more source issues. Missing-handoff recovery
+MUST prefer the head selected by the live Check over a stale review-comment
+webhook head; an old event snapshot cannot leave the selected Check pending.
+For bot-authored PRs, `bugbot-fail-on-unresolved: true` MUST fail the Action as
+well as the Review Check when actionable findings remain. The failed Check
+is published before the Action reports failure, and no approval receipt or
+deferred success handoff is emitted. The route throws the semantic failure to
+the existing Action error boundary, keeping one locale-aware failure exit.
+Two bot-route controls (ordinary and
+pending-writer shapes) and one selected-head recovery control extend the
+numeric budget. The separate protected-code provenance finding was addressed
+by [#1085](https://github.com/vypdev/copilot/issues/1085) and
+[#1086](https://github.com/vypdev/copilot/pull/1086): the token-only
+acknowledger MUST invoke an immutable revision already installed on protected
+`master`. #1066 pins `ade819ebd780e49226faa7b1b63aa145ab89b104` and
+requires final-SHA CI, coverage, a terminal native Review, and a successful
+exact writer acknowledgment before merge. The workflow validator binds the
+pin to the reviewed JSON contract; merge ancestry of that SHA was verified
+against `origin/master` before this update. Historical neutral and failed
+attempts remain unchanged.

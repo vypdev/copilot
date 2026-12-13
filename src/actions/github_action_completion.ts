@@ -173,9 +173,23 @@ export async function finishBotAuthoredPullRequestReview(
         headSha: execution.inputs?.pull_request?.head?.sha,
         summary: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
         results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
+    const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
+        || results.some(result => getResultPayload(result.payload)?.dryRun === true);
+    const completionError = bugbotCompletionError(execution, results, dryRun);
     if (!evidence || evidence.name !== 'Copilot / Review') {
         if (pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+        if (completionError) throw completionError;
         return;
+    }
+    if (completionError) {
+        const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
+        try {
+            await evidencePort.publish(evidence, execution.owner, execution.repo, token);
+        } catch {
+            try { await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure'); }
+            catch { logInfo('The failed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
+        }
+        throw completionError;
     }
     if (pendingStatusCard) {
         await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);

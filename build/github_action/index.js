@@ -96952,10 +96952,30 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
         headSha: execution.inputs?.pull_request?.head?.sha,
         summary: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
         results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
+    const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
+        || results.some(result => (0, result_1.getResultPayload)(result.payload)?.dryRun === true);
+    const completionError = bugbotCompletionError(execution, results, dryRun);
     if (!evidence || evidence.name !== 'Copilot / Review') {
         if (pendingStatusCard)
             throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+        if (completionError)
+            throw completionError;
         return;
+    }
+    if (completionError) {
+        const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
+        try {
+            await evidencePort.publish(evidence, execution.owner, execution.repo, token);
+        }
+        catch {
+            try {
+                await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure');
+            }
+            catch {
+                (0, logger_1.logInfo)('The failed bot-authored Review Check could not be retired. Inspect the native workflow.');
+            }
+        }
+        throw completionError;
     }
     if (pendingStatusCard) {
         await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
@@ -166239,7 +166259,7 @@ async function settleBugbotMissingDeferredHandoff(input, pullNumber, eventHead) 
         const { data: pull } = await api.rest.pulls.get({ ...scope, pull_number: pullNumber });
         if (pull.base.repo.id !== input.repositoryId || pull.head.repo?.id !== input.repositoryId)
             return;
-        const head = (0, git_object_id_1.canonicalGitObjectId)(eventHead ?? input.sourceHead ?? pull.head.sha);
+        const head = (0, git_object_id_1.canonicalGitObjectId)(input.sourceHead ?? eventHead ?? pull.head.sha);
         if (!head)
             throw fail('workflow.status-card-source-unverified', 'The source pull request head could not be verified.');
         const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
@@ -252490,7 +252510,7 @@ module.exports = JSON.parse('{"single":{"topLeft":"┌","top":"─","topRight":"
 /***/ ((module) => {
 
 "use strict";
-module.exports = JSON.parse('{"action":"vypdev/copilot@3d9c64e18876775e915725f3e029500eabc330f0"}');
+module.exports = JSON.parse('{"action":"vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104"}');
 
 /***/ }),
 

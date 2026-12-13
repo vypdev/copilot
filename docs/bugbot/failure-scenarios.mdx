@@ -407,6 +407,11 @@ inline review comment use that deferred path. The source job releases the
 self-hosted runner before the credential-free acknowledgment waits for the
 trusted writer. A missing handoff settles a matching live Review Check as a
 failure for either comment route; inspect the source and acknowledgment jobs.
+If the reviewed PR head advances after the webhook, recovery uses the head
+selected by the live Review Check before the old webhook snapshot. A failed
+bot-authored review with `bugbot-fail-on-unresolved: true` also fails its Action
+invocation after completing the Review Check; bot authorship never grants an
+approval exemption.
 
 The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted

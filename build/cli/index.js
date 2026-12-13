@@ -172227,7 +172227,7 @@ module.exports = {"version":"4.3.0"};
 /***/ ((module) => {
 
 "use strict";
-module.exports = JSON.parse('{"action":"vypdev/copilot@3d9c64e18876775e915725f3e029500eabc330f0"}');
+module.exports = JSON.parse('{"action":"vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104"}');
 
 /***/ }),
 

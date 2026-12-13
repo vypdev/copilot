@@ -224,7 +224,7 @@ export async function settleBugbotMissingDeferredHandoff(input: Omit<DeferredSta
     const scope = { owner: input.owner, repo: input.repository };
     const { data: pull } = await api.rest.pulls.get({ ...scope, pull_number: pullNumber });
     if (pull.base.repo.id !== input.repositoryId || pull.head.repo?.id !== input.repositoryId) return;
-    const head = canonicalGitObjectId(eventHead ?? input.sourceHead ?? pull.head.sha);
+    const head = canonicalGitObjectId(input.sourceHead ?? eventHead ?? pull.head.sha);
     if (!head) throw fail('workflow.status-card-source-unverified', 'The source pull request head could not be verified.');
     const checks = await readCompleteNativeList(async page => {
         const { data } = await api.rest.checks.listForRef({ ...scope, ref: head,

@@ -230,6 +230,30 @@ describe('finishGithubAction', () => {
         }
     });
 
+    it.each([false, true])('fails a bot-authored review with actionable findings when deferred=%s', async deferred => {
+        const head = 'd'.repeat(40);
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { ...(deferred ? { statusCardOperation: 'pending' } : {}),
+                bugbotTelemetry: { schemaVersion: 1, outcome: 'completed', elapsedMs: 1,
+                    configuredEffort: 'smart', headSha: head }, findingStates: completeFindingStates({ open: 1 }) } });
+        const deferReview = jest.fn();
+        await expect(finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, deferReview }, deferred ? pending : undefined))
+            .rejects.toMatchObject({ code: 'workflow.failed' });
+        expect(mockEvidencePublish).toHaveBeenCalledWith(expect.objectContaining({
+            name: 'Copilot / Review', conclusion: 'failure', headSha: head,
+        }), 'test-owner', 'test-repo', 'product-pat');
+        expect(core.setFailed).not.toHaveBeenCalled();
+        expect(deferReview).not.toHaveBeenCalled();
+        expect((core.setOutput as jest.Mock).mock.calls.some(([key]) => key === 'bugbot-status-card-handoff')).toBe(false);
+    });
+
     it('does not expose a handoff if the pending Check update fails', async () => {
         const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT];
         process.env.GITHUB_RUN_ID = '11'; process.env.GITHUB_RUN_ATTEMPT = '1';

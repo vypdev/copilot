@@ -131,7 +131,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Acknowledge exact writer result
-        uses: vypdev/copilot@3d9c64e18876775e915725f3e029500eabc330f0
+        uses: vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104
         with:
           token: ${{ github.token }}
         env:
