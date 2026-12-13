@@ -209,24 +209,24 @@ describe('deferred status card acknowledgment', () => {
         });
         await runGithubBugbotDeferredStatusCardAcknowledgment(request);
         expect(publishArtifact).toHaveBeenCalledWith(31, withReceipt.evidence.verification);
-        expect(createGithubBugbotVerificationArtifacts).toHaveBeenCalledWith(undefined, {
-            runId: 11, sourceAttempt: 1, currentAttempt: 1,
-        });
+        expect(createGithubBugbotVerificationArtifacts).toHaveBeenCalledWith();
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
     });
 
-    it('keeps the original verification receipt bound to its producer attempt after an acknowledgment-only rerun', async () => {
+    it('fails and settles the Check when an acknowledgment-only rerun cannot qualify the original verification receipt', async () => {
         const f = fixture();
         f.sourceRun.run_attempt = 2;
         const value = handoff();
         const verification = { runId: 11, attempt: 1, receipt: '<!-- copilot-bugbot-verification:v1 receipt -->' };
-        await runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), attempt: 2,
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), attempt: 2,
             encoded: encodeBugbotDeferredStatusCardHandoff({ ...value, evidence: { ...value.evidence,
-                summary: `Current review.\n\n${verification.receipt}`, verification } })! });
-        expect(createGithubBugbotVerificationArtifacts).toHaveBeenCalledWith(undefined, {
-            runId: 11, sourceAttempt: 1, currentAttempt: 2,
-        });
-        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'success' }));
+                summary: `Current review.\n\n${verification.receipt}`, verification } })! }))
+            .rejects.toMatchObject({ code: 'workflow.status-card-verification-receipt-stale',
+                message: expect.stringContaining('Rerun the complete Review workflow') });
+        expect(createGithubBugbotVerificationArtifacts).not.toHaveBeenCalled();
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({
+            check_run_id: 31, conclusion: 'failure',
+        }));
     });
 
     it('fails and leaves no success Check if artifact publication fails', async () => {

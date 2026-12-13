@@ -3381,7 +3381,13 @@ A failed-job-only rerun of the acknowledger MUST distinguish its current
 workflow attempt from the successful producer's attempt in the immutable
 handoff. It MUST verify the current native run, the original Check identity,
 and the original producer-bound receipt before settling that Check or uploading
-its artifact. The retry MUST NOT dispatch a new writer. If the handoff is
+its artifact. A receipt-bearing acknowledgment-only rerun cannot qualify the
+original receipt for the newer native attempt required by guarded approval;
+it MUST fail and settle the original Check with a specific full-Review rerun
+action and `workflow.status-card-verification-receipt-stale`, without uploading
+an unreadable artifact or claiming success. A
+receipt-free acknowledgment retry may settle the original Check after all
+writer guards pass. The retry MUST NOT dispatch a new writer. If the handoff is
 missing after a PR head change, recovery MUST use the source event head or the
 producer's recorded head and select at most one live Check from the original
 run and an attempt no later than the current workflow attempt; the current PR

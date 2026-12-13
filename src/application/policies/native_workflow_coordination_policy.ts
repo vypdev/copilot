@@ -75,7 +75,8 @@ function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, job
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
-        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}';
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}'
+        && environment?.COPILOT_BUGBOT_SOURCE_JOB_RESULT === '${{ needs.copilot-pull-requests.result }}';
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

@@ -101232,6 +101232,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.status-card-verification-receipt-stale': Object.freeze({
+        impact: 'Un reintento solo del acuse no puede validar el recibo de verificación del intento original de revisión.',
+        action: 'Repite el workflow completo de revisión de Bugbot en el SHA actual de la PR para generar un recibo vinculado a ese intento.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.status-card-observation-unavailable': Object.freeze({
         impact: 'Bugbot completó el análisis, pero el publicador confiable no pudo observar la ejecución y el Check nativos exactos.',
         action: 'Inspecciona la ejecución y el Check nativos enlazados y repite la revisión del mismo SHA cuando sus observaciones estén disponibles.',
@@ -109254,7 +109259,8 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
-        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}';
+        && environment?.COPILOT_BUGBOT_STATUS_CARD_HEAD === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}'
+        && environment?.COPILOT_BUGBOT_SOURCE_JOB_RESULT === '${{ needs.copilot-pull-requests.result }}';
 }
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -139054,6 +139060,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.status-card-verification-receipt-stale': {
+        kind: 'workflow', retryable: true,
+        impact: 'An acknowledgment-only rerun cannot qualify the verification receipt from the original Review attempt.',
+        action: 'Rerun the complete Bugbot Review workflow on the current PR head to produce a receipt bound to that attempt.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.status-card-observation-unavailable': {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the trusted writer could not observe the exact native review run and Check.',
@@ -166037,6 +166049,9 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
             throw fail('workflow.status-card-source-unverified', 'The source workflow run is not the active review attempt.');
         }
         await currentSource();
+        if (handoff.evidence.verification && input.attempt !== handoff.sourceAttempt) {
+            throw fail('workflow.status-card-verification-receipt-stale', 'An acknowledgment-only rerun cannot publish the original attempt-bound verification receipt. Rerun the complete Review workflow on this head.');
+        }
         const deadline = now() + writerWaitMs;
         let jobVisibilityDeadline;
         let lastStatus = 'unavailable';
@@ -166103,9 +166118,7 @@ async function runGithubBugbotDeferredStatusCardAcknowledgment(input, now = Date
         if (!checkId || !progress)
             throw fail('workflow.status-card-source-unverified', 'The exact live Review Check was lost.');
         if (handoff.evidence.verification) {
-            await (0, github_bugbot_verification_artifact_1.createGithubBugbotVerificationArtifacts)(undefined, {
-                runId: handoff.sourceRunId, sourceAttempt: handoff.sourceAttempt, currentAttempt: input.attempt,
-            }).publish(checkId, handoff.evidence.verification);
+            await (0, github_bugbot_verification_artifact_1.createGithubBugbotVerificationArtifacts)().publish(checkId, handoff.evidence.verification);
         }
         await api.rest.checks.update({ ...scope, check_run_id: checkId, status: 'completed',
             conclusion: handoff.evidence.conclusion,
@@ -167343,17 +167356,12 @@ async function upload(name, file, directory) {
     return new DefaultArtifactClient().uploadArtifact(name, [file], directory);
 }
 /** The Actions runtime authenticates the immutable artifact to its native run. */
-function createGithubBugbotVerificationArtifacts(uploadArtifact = upload, source) {
+function createGithubBugbotVerificationArtifacts(uploadArtifact = upload) {
     return {
         async publish(checkRunId, verification) {
             const { runId, attempt, receipt } = verification;
             if (![checkRunId, runId, attempt].every(value => Number.isSafeInteger(value) && value > 0)
-                || String(runId) !== process.env.GITHUB_RUN_ID
-                || (source
-                    ? source.runId !== runId || source.sourceAttempt !== attempt
-                        || String(source.currentAttempt) !== process.env.GITHUB_RUN_ATTEMPT
-                        || source.currentAttempt < source.sourceAttempt
-                    : String(attempt) !== process.env.GITHUB_RUN_ATTEMPT)
+                || String(runId) !== process.env.GITHUB_RUN_ID || String(attempt) !== process.env.GITHUB_RUN_ATTEMPT
                 || !receipt.startsWith('<!-- copilot-bugbot-verification:v1 ') || Buffer.byteLength(receipt) > 4096) {
                 throw new Error('bugbot-verification-artifact-binding');
             }

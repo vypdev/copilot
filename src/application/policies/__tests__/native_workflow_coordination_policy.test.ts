@@ -27,6 +27,7 @@ describe('native workflow coordination policy', () => {
           COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
           COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
           COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
+          COPILOT_BUGBOT_SOURCE_JOB_RESULT: '${{ needs.copilot-pull-requests.result }}',
         } }],
     },
   } });
@@ -47,6 +48,9 @@ describe('native workflow coordination policy', () => {
     const missingHead = dependent();
     missingHead.jobs['copilot-pull-requests'].outputs['bugbot-status-card-head'] = 'unrelated';
     expect(hasNativeWorkflowCoordination(missingHead, 'copilot-pull-requests', group)).toBe(false);
+    const missingResult = dependent();
+    missingResult.jobs['acknowledge-bugbot-status-card'].steps[1].env!.COPILOT_BUGBOT_SOURCE_JOB_RESULT = 'unrelated';
+    expect(hasNativeWorkflowCoordination(missingResult, 'copilot-pull-requests', group)).toBe(false);
   });
   it.each([
     ['pull_request', undefined, 21, group],

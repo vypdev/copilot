@@ -327,6 +327,11 @@ A failed-job-only rerun can restart the acknowledgment without restarting
 the analysis job. The handoff, Review Check, and verification receipt stay
 bound to the producer's original attempt; the acknowledgment validates its
 own later attempt separately and never dispatches a second writer. If the
+original handoff contains an A→B verification receipt, an acknowledgment-only
+rerun cannot bind that producer receipt to the later native attempt expected
+by guarded approval. It closes the original Check as failed with an action to
+rerun the complete Review workflow on the current head; it never reports a
+verified or approvable review from an unreadable receipt. If the
 handoff is missing, recovery uses the source event head or the producer's
 recorded head, even when the PR has advanced, and closes only one matching
 live Check from that source run. Ambiguous matches fail closed. Inspect the
@@ -376,6 +381,9 @@ branch, live Check or writer identity changed or could not be verified.
 `workflow.status-card-observation-unavailable` means the exact
 native run or Review Check did not become visible within the bounded read
 window; retry the same SHA after inspecting those observations. Use
+`workflow.status-card-verification-receipt-stale` when an acknowledgment-only
+rerun cannot qualify the original verification receipt; rerun the complete
+Review workflow on the current head. Use
 `workflow.status-card-publication-failed` for other status-card failures and
 `workflow.review-presentation-failed` for a failed historical review-summary
 write. Evidence or navigation that cannot be verified uses

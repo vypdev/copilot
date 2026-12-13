@@ -29,7 +29,8 @@ export interface DeferredStatusCardAcknowledgmentInput {
 }
 
 const fail = (code: 'provider.contract-invalid' | 'workflow.status-card-source-unverified'
-    | 'workflow.status-card-writer-queued' | 'workflow.status-card-publication-failed', message: string) =>
+    | 'workflow.status-card-writer-queued' | 'workflow.status-card-publication-failed'
+    | 'workflow.status-card-verification-receipt-stale', message: string) =>
     new ApplicationError(code, message);
 
 /** This job has only GITHUB_TOKEN. The comment writer retains PAT on the self-hosted lane. */
@@ -111,6 +112,10 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
             throw fail('workflow.status-card-source-unverified', 'The source workflow run is not the active review attempt.');
         }
         await currentSource();
+        if (handoff.evidence.verification && input.attempt !== handoff.sourceAttempt) {
+            throw fail('workflow.status-card-verification-receipt-stale',
+                'An acknowledgment-only rerun cannot publish the original attempt-bound verification receipt. Rerun the complete Review workflow on this head.');
+        }
         const deadline = now() + writerWaitMs;
         let jobVisibilityDeadline: number | undefined;
         let lastStatus = 'unavailable';
@@ -174,9 +179,7 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
         await currentCheck();
         if (!checkId || !progress) throw fail('workflow.status-card-source-unverified', 'The exact live Review Check was lost.');
         if (handoff.evidence.verification) {
-            await createGithubBugbotVerificationArtifacts(undefined, {
-                runId: handoff.sourceRunId, sourceAttempt: handoff.sourceAttempt, currentAttempt: input.attempt,
-            }).publish(checkId, handoff.evidence.verification);
+            await createGithubBugbotVerificationArtifacts().publish(checkId, handoff.evidence.verification);
         }
         await api.rest.checks.update({ ...scope, check_run_id: checkId, status: 'completed',
             conclusion: handoff.evidence.conclusion,
