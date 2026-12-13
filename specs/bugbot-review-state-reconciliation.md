@@ -2127,6 +2127,10 @@ inventory, canonical-card
 uniqueness, projection, size, or final currentness guard failed. These reasons
 contain no review body, model response, credential, or private case. The bound
 read window is a fixed correctness guard, not a configurable model deadline.
+An exhausted native run or Check observation uses
+`workflow.status-card-observation-unavailable` and directs a recheck of the same
+PR head after the linked native observations are available. A changed source
+uses `workflow.status-card-source-unverified` and directs a new-head recovery.
 The eight-read budget is shared by the initial observation, snapshot read, and
 final currentness check of one writer invocation; it never resets between them.
 An older visible run for the same PR, head, and base is a temporary listing gap
@@ -2145,7 +2149,8 @@ read window, one older visible run before the exact run appears, one persistent
 older-only listing, one shared-budget exhaustion across writer phases, and one
 ambiguous canonical-card rejection. Add three race and diagnosis cases for an
 unchanged card with a changed source, a card-only change, and a final source
-change. Use an injected wait and no live provider
+change, plus English and Spanish recovery copy for an observation gap. Use an
+injected wait and no live provider
 calls. Acceptance also requires a same-head native
 terminal publication from the trusted default writer before treating the
 incident as fixed; a successful rerun of an unchanged writer is insufficient.

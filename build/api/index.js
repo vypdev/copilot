@@ -8915,6 +8915,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.status-card-observation-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'Bugbot completed the analysis, but the trusted writer could not observe the exact native review run and Check.',
+        action: 'Inspect the linked native review run and Check, then recheck the same PR head after their observations are available.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.status-card-source-unverified': {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the status card source could not be verified against the current PR and target branch.',

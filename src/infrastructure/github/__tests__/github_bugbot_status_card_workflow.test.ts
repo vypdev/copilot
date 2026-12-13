@@ -116,7 +116,7 @@ it('explains a persistent gap behind an older visible run without publishing', a
         total_count: 1, workflow_runs: [previous],
     } });
     await expect(invoke(terminal)).rejects.toMatchObject({
-        code: 'workflow.status-card-source-unverified',
+        code: 'workflow.status-card-observation-unavailable',
         message: 'The exact native review run is not yet visible in the complete run inventory.',
     });
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(8);
@@ -130,7 +130,7 @@ it('shares the eight-read terminal budget across initial, snapshot, and final gu
         mockApi.rest.actions.listWorkflowRuns.mockResolvedValueOnce(result);
     }
     await expect(invoke(terminal)).rejects.toMatchObject({
-        code: 'workflow.status-card-source-unverified',
+        code: 'workflow.status-card-observation-unavailable',
         message: 'The native review observation budget was exhausted before the final status card write.',
     });
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(8);
@@ -157,7 +157,7 @@ it('uses the bounded production wait for a temporarily invisible terminal run', 
 it('rejects a terminal run still absent after the bounded visibility window with a specific cause', async () => {
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     await expect(invoke(terminal)).rejects.toMatchObject({
-        code: 'workflow.status-card-source-unverified',
+        code: 'workflow.status-card-observation-unavailable',
         message: 'The exact native review run is not yet visible in the complete run inventory.',
     });
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(8);
@@ -197,7 +197,7 @@ it('rejects a completed source run without a visibility retry', async () => {
 it('does not publish a terminal card without the exact live Review Check', async () => {
     mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });
     await expect(invoke(terminal)).rejects.toMatchObject({
-        code: 'workflow.status-card-source-unverified',
+        code: 'workflow.status-card-observation-unavailable',
         message: 'The exact live Review Check or its progress marker is unavailable for terminal publication.',
     });
     expect(mockApi.rest.checks.listForRef).toHaveBeenCalledTimes(8);
@@ -210,7 +210,7 @@ it('explains an incomplete native Review Check inventory after the bounded termi
             details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } },
     ] } });
     await expect(invoke(terminal)).rejects.toMatchObject({
-        code: 'workflow.status-card-source-unverified',
+        code: 'workflow.status-card-observation-unavailable',
         message: 'The native Review Check inventory is incomplete.',
     });
     expect(mockApi.rest.checks.listForRef).toHaveBeenCalledTimes(8);
@@ -399,7 +399,7 @@ it('does not treat a skipped PR workflow as a recheck from another source workfl
     }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
 
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
-        code: 'workflow.status-card-source-unverified',
+        code: 'workflow.status-card-observation-unavailable',
         message: 'The exact live Review Check or its progress marker is unavailable.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();

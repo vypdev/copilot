@@ -160,7 +160,8 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             if ('review' in result) return result.review;
             if (kind === 'progress') return undefined;
             if (!result.retryable || nativeObservations === nativeVisibilityAttempts) {
-                throw new ApplicationError('workflow.status-card-source-unverified', result.reason);
+                throw new ApplicationError(result.retryable ? 'workflow.status-card-observation-unavailable'
+                    : 'workflow.status-card-source-unverified', result.reason);
             }
             const current = await readSource();
             if (!sameSource(current)) {
@@ -170,7 +171,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             await pause(nativeVisibilityPollMs);
         }
         if (kind === 'progress') return undefined;
-        throw new ApplicationError('workflow.status-card-source-unverified',
+        throw new ApplicationError('workflow.status-card-observation-unavailable',
             'The native review observation budget was exhausted before the final status card write.');
     };
 

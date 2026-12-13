@@ -333,7 +333,10 @@ snapshot and final guard. An older visible run is a listing gap, not a newer
 attempt. It rechecks the PR base and head before every repeat;
 a newer attempt or changed comparison stops immediately. The writer never
 redispatches or repeats a comment write for this condition. If the run remains
-invisible, the Check fails with the missing-inventory cause and the last
+invisible, the Check fails with
+`workflow.status-card-observation-unavailable`, directs inspection of the
+linked native run and Check, and asks for a recheck of the same SHA once those
+observations are available. The last
 verified card stays in place. A separate diagnostic names ambiguous cards,
 incomplete comments, invalid projection, or lost currentness when that is the
 actual publication guard. After correcting the named cause, use one
@@ -356,7 +359,9 @@ The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted
 terminal writer remained queued past the acknowledgment window.
 `workflow.status-card-source-unverified` means the checked PR head or target
-branch changed or the exact live native review could not be verified. Use
+branch changed. `workflow.status-card-observation-unavailable` means the exact
+native run or Review Check did not become visible within the bounded read
+window; retry the same SHA after inspecting those observations. Use
 `workflow.status-card-publication-failed` for other status-card failures and
 `workflow.review-presentation-failed` for a failed historical review-summary
 write. Evidence or navigation that cannot be verified uses

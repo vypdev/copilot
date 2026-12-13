@@ -263,6 +263,19 @@ describe('application error presentation policy', () => {
         expect(text).not.toContain(locale === 'es-ES' ? 'temporalmente' : 'temporarily');
     });
 
+    it.each([
+        { locale: 'en-US', sameHead: 'same PR head', newHead: 'retry the new head' },
+        { locale: 'es-ES', sameHead: 'mismo SHA', newHead: 'reintenta el nuevo SHA' },
+    ])('directs a native observation gap to a same-head recheck in $locale', ({ locale, sameHead, newHead }) => {
+        const error = new ApplicationError('workflow.status-card-observation-unavailable', 'Private run details.',
+            { correlationId: CORRELATION_ID });
+        const text = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog(locale).message);
+        expect(text).toContain('workflow.status-card-observation-unavailable');
+        expect(text).toContain(sameHead);
+        expect(text).not.toContain(newHead);
+        expect(text).not.toContain('Private run details.');
+    });
+
     it.each(Object.keys(APPLICATION_ERROR_METADATA) as ApplicationErrorCode[])(
         'renders the complete stable view for %s',
         (code) => {
