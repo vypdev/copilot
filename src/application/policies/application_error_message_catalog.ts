@@ -222,6 +222,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.status-card-verification-receipt-stale': Object.freeze({
+    impact: 'Un reintento solo del acuse no puede validar el recibo de verificación del intento original de revisión.',
+    action: 'Repite el workflow completo de revisión de Bugbot en el SHA actual de la PR para generar un recibo vinculado a ese intento.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
   'workflow.status-card-observation-unavailable': Object.freeze({
     impact: 'Bugbot completó el análisis, pero el publicador confiable no pudo observar la ejecución y el Check nativos exactos.',
     action: 'Inspecciona la ejecución y el Check nativos enlazados y repite la revisión del mismo SHA cuando sus observaciones estén disponibles.',

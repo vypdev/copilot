@@ -31,7 +31,7 @@ import { readGithubActionAiInputs } from './github_action_ai_inputs';
 import { activeAgentTasks, isUnaddressedCommentEvent } from '../application/policies/agent_task_activation_policy';
 import { createActorAuthorizationRepository } from '../infrastructure/composition/actor_authorization_composition_root';
 import { runAtApplicationErrorBoundary } from '../application/errors/application_error_context';
-import { toApplicationError } from '../application/errors/application_error';
+import { ApplicationError, toApplicationError } from '../application/errors/application_error';
 import { renderApplicationErrorMarkdown, renderApplicationErrorText } from '../application/policies/application_error_presentation_policy';
 import { bindIssueCommentPublication } from '../infrastructure/composition/push_single_action_capability_port_binding';
 import { bindPublicationSourceQuery } from '../infrastructure/composition/shared_capability_port_binding';
@@ -54,8 +54,42 @@ import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github
 import { readBugbotRolloutAuthority } from '../infrastructure/bugbot/verification_rollout_authority_adapter';
 import { readExactTrustedBugbotRolloutProducer, type ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
 import { runTrustedBugbotProducerAction } from './trusted_bugbot_producer_action';
+import { readDeferredAcknowledgmentRuntime, runGithubBugbotDeferredStatusCardAcknowledgment,
+    settleBugbotMissingDeferredHandoff } from '../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment';
+import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 
 export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+    if (process.env.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1') {
+        const runtime = readDeferredAcknowledgmentRuntime(process.env);
+        const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);
+        if (!runtime || !repositoryId) {
+            throw new ApplicationError('provider.contract-invalid', 'The Bugbot status card acknowledgment runtime is incomplete.');
+        }
+        const request = {
+            ...runtime,
+            owner: github.context.repo.owner,
+            repository: github.context.repo.repo,
+            repositoryId,
+            event: github.context.eventName,
+            token: getGithubActionInput(INPUT_KEYS.TOKEN, { required: true }),
+        };
+        if (!runtime.encoded) {
+            const pullNumber = github.context.eventName === 'pull_request'
+                ? parsePositiveSafeInteger(github.context.payload.pull_request?.number)
+                : github.context.eventName === 'issue_comment' && github.context.payload.issue?.pull_request
+                    ? parsePositiveSafeInteger(github.context.payload.issue.number)
+                    : github.context.eventName === 'pull_request_review_comment'
+                        ? parsePositiveSafeInteger(github.context.payload.pull_request?.number) : undefined;
+            const eventHead = ['pull_request', 'pull_request_review_comment'].includes(github.context.eventName)
+                ? github.context.payload.pull_request?.head.sha : undefined;
+            await settleBugbotMissingDeferredHandoff(request, pullNumber, eventHead);
+            logInfo('No same-attempt live Bugbot Review Check requires deferred acknowledgment.');
+            return;
+        }
+        await runGithubBugbotDeferredStatusCardAcknowledgment(request);
+        logInfo('The exact Bugbot status card writer and Review Check were acknowledged.');
+        return;
+    }
     if (process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1') {
         const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
         const { repo, eventName, payload, ref, actor, serverUrl } = github.context;

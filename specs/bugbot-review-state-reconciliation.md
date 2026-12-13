@@ -3373,3 +3373,47 @@ adapter test, operator recovery in `docs/bugbot/failure-scenarios.mdx`, and
 the reviewed bundle in `build/github_action/index.js`. Production A→B remains
 `disabled`; no private case, model response, credential, or corpus metric enters
 the hotfix or public Check.
+
+## Hotfix #1085: protected-code acknowledgment
+
+The dependent acknowledgment route is installed as immutable Action code on
+protected `master` before any PR workflow invokes it. The PR workflow may use
+only that reviewed full SHA, with `GITHUB_TOKEN` scoped to read actions and
+pull requests and write Checks. It MUST NOT checkout or execute PR code in
+the acknowledgment job. The trusted status-card writer keeps its existing
+self-hosted runner and credential boundary. This hotfix installs the Action
+route; #1066 will pin its workflow to the resulting protected `master` SHA.
+
+```text
+PR analysis -> one terminal writer dispatch -> release analysis runner
+protected master writer -> publish canonical card
+protected master acknowledger -> verify exact writer and Review Check -> settle Check
+```
+
+For the maintainer, the PR shows **Bugbot status publication pending** until
+the exact writer and acknowledgment complete. A queued, missing, foreign, or
+failed writer produces a named failed Review Check and retains the last
+verified card. A missing handoff settles only a matching live Check as failed.
+An acknowledgment-only retry of an A→B receipt from an earlier native attempt
+fails with `workflow.status-card-verification-receipt-stale` and directs a
+complete review rerun on the same head. Superseded heads cannot be approved.
+The acknowledgment consumes no model credential and has no new operator
+configuration. The public diagnostic names the next action without exposing
+model responses, private cases, or credentials.
+
+Clean Architecture boundaries: the two pure policies validate the bounded
+handoff and classify writer transitions; the GitHub adapter reads native runs,
+jobs, Checks, and current PR identity, then settles one exact Check. The Action
+entry only selects the route. No lower layer imports GitHub DTOs. The
+acknowledger performs no status-card comment write and never redispatches a
+writer. Its read loop has a finite 90-minute safety window.
+
+Numeric test budget: at least 14 deterministic controls, including complete
+handoff routing, four source-event/missing-handoff cases, two invalid-runtime
+cases, exact writer success, queued/failed/foreign writer, stale head,
+receipt-attempt mismatch, and no duplicate dispatch. Run focused Jest,
+typecheck, lint, workflow/specification/doc validators, bundle build, and the
+complete repository hook. CI, coverage, and Bugbot Review must pass on the
+final hotfix SHA before normal merge. Acceptance also requires #1066 to pin
+the installed SHA and show a successful native two-job review and trusted
+writer; this hotfix alone does not activate double verification.
