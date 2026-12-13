@@ -103,7 +103,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
     }
 
     type ReviewRead = { readonly review: BugbotStatusCardSnapshot['review'] }
-        | { readonly reason: string; readonly retryable: boolean };
+        | { readonly reason: string; readonly retryable: boolean; readonly missingAcknowledgment?: boolean };
     const readReviewOnce = async (): Promise<ReviewRead> => {
         const [origin, runs]: [NativeGithubRun, readonly NativeGithubRun[] | undefined] = await Promise.all([readRun(), readCompleteNativeList<NativeGithubRun>(async page => {
             const { data } = await api.rest.actions.listWorkflowRuns({
@@ -134,7 +134,14 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 return { total: data.total_count, items: data.jobs };
             });
             if (!jobs || jobs.length < 2) {
-                return { reason: 'The native producer and acknowledgment jobs are not yet visible together.', retryable: true };
+                const [producer] = jobs ?? [];
+                const missingAcknowledgment = jobs?.length === 1 && producer.name === nativeProducerJob
+                    && producer.head_sha === source.head && producer.run_attempt === attempt
+                    && producer.status === 'completed' && producer.conclusion === 'success';
+                return { reason: missingAcknowledgment
+                    ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
+                    : 'The native producer and acknowledgment jobs are not yet visible together.',
+                retryable: true, missingAcknowledgment };
             }
             const [producer] = jobs.filter(job => job.name === nativeProducerJob);
             const [acknowledgment] = jobs.filter(job => job.name === nativeAcknowledgmentJob);
@@ -203,8 +210,9 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             if ('review' in result) return result.review;
             if (kind === 'progress') return undefined;
             if (!result.retryable || nativeObservations === nativeVisibilityAttempts) {
-                throw new ApplicationError(result.retryable ? 'workflow.status-card-observation-unavailable'
-                    : 'workflow.status-card-source-unverified', result.reason);
+                throw new ApplicationError(result.missingAcknowledgment || !result.retryable
+                    ? 'workflow.status-card-source-unverified'
+                    : 'workflow.status-card-observation-unavailable', result.reason);
             }
             const current = await readSource();
             if (!sameSource(current)) {

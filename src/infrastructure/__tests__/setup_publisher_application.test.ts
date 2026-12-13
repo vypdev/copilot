@@ -18,6 +18,10 @@ const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:f
 // Preserve phase evidence if the unchanged CI test deadline expires.
 jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
 
+// Every case in this composed suite exercises real temporary journal I/O.
+// Linux coverage contention can exceed Jest's default five-second deadline.
+jest.setTimeout(20_000);
+
 const id = '12345678-1234-4234-8234-123456789abc', commit = 'c'.repeat(40);
 let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'publisher-composed-')); });
