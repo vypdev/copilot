@@ -208,3 +208,17 @@ it('rejects an oversized verified card without writing or truncating its evidenc
     expect(reasons).toEqual(['body-too-large']);
     expect(f.journal).toHaveLength(0);
 });
+
+it('rechecks the source before acknowledging an unchanged terminal card', async () => {
+    const body = terminal(source.head);
+    const f = setup(body);
+    const reasons: string[] = [];
+    f.set({ review: { ...native, state: 'complete' }, verifiedBody: body });
+    f.onRead(async () => {
+        f.onRead();
+        f.set({ source: { ...source, head: 'e'.repeat(40) } });
+    });
+    await expect(f.call({}, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['currentness-lost']);
+    expect(f.journal).toHaveLength(0);
+});

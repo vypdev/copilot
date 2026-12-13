@@ -28,6 +28,9 @@ jest.mock('../../composition/bugbot_composition_root', () => ({
 
 const source = { repositoryId: 19, pullNumber: 11, base: 'a'.repeat(40), baseRef: 'b'.repeat(40),
     head: 'c'.repeat(40), policy: 'default' };
+const identity = { number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: source.head,
+    baseRepository: { id: 19, owner: 'vypdev', name: 'copilot' },
+    headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open' };
 const url = 'https://github.com/vypdev/copilot';
 const runUrl = url + '/actions/runs/23/attempts/2';
 const runRef = 'vypdev/copilot/.github/workflows/copilot_bugbot_status_card.yml@refs/heads/develop';
@@ -72,11 +75,7 @@ beforeEach(() => {
         { id: 38, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
             details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } },
     ] } });
-    mockCurrent.mockResolvedValue({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: source.head,
-        baseRepository: { id: 19, owner: 'vypdev', name: 'copilot' }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot',
-        state: 'open',
-    });
+    mockCurrent.mockResolvedValue(identity);
     mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' }, value: [{ id: 55, body: oldBody, user: { login: 'vypbot' } }] });
 });
 
@@ -267,6 +266,38 @@ it('reports ambiguous canonical cards separately from native run visibility', as
     await expect(invoke(terminal)).rejects.toMatchObject({
         code: 'workflow.status-card-publication-failed',
         message: 'Multiple bot-owned canonical status cards require reconciliation before publication.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('classifies a canonical-card-only currentness change as publication failure', async () => {
+    mockIssueComments.mockResolvedValueOnce({ coverage: { status: 'complete' }, value: [
+        { id: 55, body: oldBody, user: { login: 'vypbot' } },
+    ] });
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' }, value: [
+        { id: 55, body: oldBody + '\nUpdated', user: { login: 'vypbot' } },
+    ] });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-publication-failed',
+        message: 'The PR, review, or canonical card changed before the final status card write.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('does not acknowledge an unchanged terminal card after a head change during observation', async () => {
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    const canonical = mockUpdate.mock.calls[0][2] as string;
+    mockUpdate.mockClear();
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' }, value: [
+        { id: 55, body: canonical, user: { login: 'vypbot' } },
+    ] });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValueOnce({ data: { total_count: 0, workflow_runs: [] } });
+    for (let read = 0; read < 4; read += 1) mockCurrent.mockResolvedValueOnce(identity);
+    mockCurrent.mockResolvedValue({ ...identity, headSha: 'd'.repeat(40) });
+
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The PR, review, or canonical card changed before the final status card write.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
 });

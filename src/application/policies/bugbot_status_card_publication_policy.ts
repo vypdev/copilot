@@ -212,8 +212,8 @@ export async function publishBugbotStatusCard(
         const body = renderBugbotStatusCardUpdate(snapshot);
         if (body === undefined) return skipped('projection-invalid');
         if (Buffer.byteLength(body, 'utf8') > maxCommentBytes) return skipped('body-too-large');
-        if (body === snapshot.canonical?.body) return 'unchanged';
         if (!await writer.isCurrent(snapshot)) return skipped('currentness-lost');
+        if (body === snapshot.canonical?.body) return 'unchanged';
         await writer.publish({ id: snapshot.canonical?.id, body });
         return snapshot.canonical ? 'updated' : 'created';
     });

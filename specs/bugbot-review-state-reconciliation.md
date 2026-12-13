@@ -2132,13 +2132,20 @@ final currentness check of one writer invocation; it never resets between them.
 An older visible run for the same PR, head, and base is a temporary listing gap
 while the exact current run is absent; only a run ordered after the exact run
 can end the read window as superseding it.
+An identical rendered card still requires the final currentness guard before
+the writer acknowledges `unchanged`. If that guard fails, the writer rereads
+the PR source for diagnosis: a changed comparison is source-unverified, while
+a review or canonical-card-only change is a publication failure. Neither case
+acknowledges the terminal handoff as successful.
 
 For #1067, add at least six deterministic cases beyond the BRP-01–06 budget:
 one stale run-list state with an exact live run, one temporary missing run,
 one persistent missing run, one newer attempt, one PR head change during the
 read window, one older visible run before the exact run appears, one persistent
 older-only listing, one shared-budget exhaustion across writer phases, and one
-ambiguous canonical-card rejection. Use an injected wait and no live provider
+ambiguous canonical-card rejection. Add three race and diagnosis cases for an
+unchanged card with a changed source, a card-only change, and a final source
+change. Use an injected wait and no live provider
 calls. Acceptance also requires a same-head native
 terminal publication from the trusted default writer before treating the
 incident as fixed; a successful rerun of an unchanged writer is insufficient.

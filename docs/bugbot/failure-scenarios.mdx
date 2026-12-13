@@ -328,7 +328,9 @@ still active.
 
 When GitHub briefly omits the exact review run from its complete listing, a
 current terminal writer repeats read-only observation for up to eight reads
-spaced two seconds apart. It rechecks the PR base and head before every repeat;
+spaced two seconds apart across the whole writer invocation, including the
+snapshot and final guard. An older visible run is a listing gap, not a newer
+attempt. It rechecks the PR base and head before every repeat;
 a newer attempt or changed comparison stops immediately. The writer never
 redispatches or repeats a comment write for this condition. If the run remains
 invisible, the Check fails with the missing-inventory cause and the last
@@ -337,6 +339,10 @@ incomplete comments, invalid projection, or lost currentness when that is the
 actual publication guard. After correcting the named cause, use one
 `/copilot recheck` on the same head and inspect its exact writer and Review
 Check before considering guarded approval.
+Even an unchanged card is acknowledged only after the final PR and card
+currentness check. If the PR comparison changed, the Check reports a source
+verification failure; if only the review or canonical card changed, it reports
+a publication failure. Neither result grants approval.
 
 If acknowledgment remains unavailable, inspect the native writer run and retry
 acknowledgment. The previous verified card and Review check remain authoritative;

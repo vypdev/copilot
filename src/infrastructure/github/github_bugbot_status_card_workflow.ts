@@ -68,6 +68,10 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
     const pullRequests = new PullRequestLifecycleRepository(createPullRequestLifecycleClient());
     const { source, runId, attempt, kind } = request;
     const repositoryUrl = binding.server + '/' + repository;
+    const sameSource = (current: BugbotStatusCardSource | undefined): boolean => current !== undefined
+        && current.repositoryId === source.repositoryId && current.pullNumber === source.pullNumber
+        && current.base === source.base && current.baseRef === source.baseRef
+        && current.head === source.head && current.policy === source.policy;
     const readRun = async () => (await api.rest.actions.getWorkflowRun({ ...scope, run_id: runId })).data;
     const readSource = async (): Promise<BugbotStatusCardSource | undefined> => {
         const identity = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository,
@@ -81,7 +85,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             && base && baseRef && head ? { repositoryId: baseRepository.id, pullNumber, base, baseRef, head, policy: binding.policy } : undefined;
     };
     const initial = await readSource();
-    if (!initial || initial.base !== source.base || initial.baseRef !== source.baseRef || initial.head !== source.head) {
+    if (!sameSource(initial)) {
         if (kind === 'progress') return 'skipped';
         throw new ApplicationError('workflow.status-card-source-unverified',
             'The PR source is no longer open with the authorized base, target, and head.');
@@ -159,8 +163,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 throw new ApplicationError('workflow.status-card-source-unverified', result.reason);
             }
             const current = await readSource();
-            if (!current || current.base !== source.base || current.baseRef !== source.baseRef
-                || current.head !== source.head) {
+            if (!sameSource(current)) {
                 throw new ApplicationError('workflow.status-card-source-unverified',
                     'The pull request base or head changed while awaiting the native review observation.');
             }
@@ -186,8 +189,9 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         updateComment: (id, body) => scm.reconciliation.presentation.comments.updateComment(source.pullNumber, id, body, { commitSha: source.head }),
     }, reason => { skipReason ??= reason; });
     if (effect === 'skipped' && kind !== 'progress') {
-        const sourceChanged = skipReason === 'source-unavailable' || skipReason === 'snapshot-mismatch'
-            || skipReason === 'currentness-lost';
+        const checkSource = skipReason === 'snapshot-mismatch' || skipReason === 'currentness-lost';
+        const sourceChanged = skipReason === 'source-unavailable'
+            || (checkSource && !sameSource(await readSource()));
         throw new ApplicationError(sourceChanged ? 'workflow.status-card-source-unverified'
             : 'workflow.status-card-publication-failed',
         skipReason ? skipMessages[skipReason] : 'The trusted writer rejected the current status card handoff.');
