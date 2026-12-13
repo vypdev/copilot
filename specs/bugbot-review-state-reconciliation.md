@@ -3333,6 +3333,13 @@ or duplicate jobs, wrong head or attempt, foreign workflows, changed PRs,
 superseding runs, and absent live Checks. Missing or queued job evidence gets
 only the existing bounded read-only observation window. Comment rechecks do
 not acquire this native-only exception. No second writer or comment is created.
+The current `master` native PR workflow has only the producer job. That legacy
+flow still requires an in-progress source run; a completed one-job run cannot
+claim an active acknowledgment. The writer waits at most the existing bounded
+window for a dependent job, then reports its absence with the specific
+source-unverified diagnostic and performs no write. This is a staged
+trusted-default prerequisite for the two-job workflow under review in #1066,
+not a claim that the old workflow already has an acknowledgment job.
 
 The operator sees **Review pending publication** during the transition,
 **Review incomplete** with the existing source or observation error after a
@@ -3348,10 +3355,12 @@ not change. Existing workflow and dependency contract checks enforce that
 boundary. Rollback restores the prior conservative writer; in-flight attempts
 remain failed and require a new current-head Review.
 
-Numeric test budget: **eight new deterministic adapter cases** — two active
+Numeric test budget: **ten new deterministic adapter cases** — two active
 acknowledgment projections (completed-success and queued run), one failed
 source, one acknowledgment visibility delay, two ended or contradictory
-acknowledgments, one wrong head/attempt, and one incomplete inventory. Each
+acknowledgments, one wrong head/attempt, one incomplete inventory, one
+temporarily single-job inventory that recovers, and one legacy single-job
+inventory that exhausts the bound with a specific no-write failure. Each
 retains the exact Review Check and no-write negative controls. Run focused
 tests, typecheck, lint, build/bundle, specification validation, the complete
 repository hook, CI, and Codecov on the final hotfix SHA. A native PR run must
@@ -3359,7 +3368,7 @@ show successful producer, trusted writer, current-head card, and terminal
 Review before promotion; after `master` installation, repeat #1066 and verify
 the same chain there. Local fakes alone do not prove the race resolved.
 Traceability: the bounded job proof lives in
-`github_bugbot_status_card_workflow.ts`, its eight controls in the matching
+`github_bugbot_status_card_workflow.ts`, its ten controls in the matching
 adapter test, operator recovery in `docs/bugbot/failure-scenarios.mdx`, and
 the reviewed bundle in `build/github_action/index.js`. Production A→B remains
 `disabled`; no private case, model response, credential, or corpus metric enters

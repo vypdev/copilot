@@ -226,6 +226,14 @@ it('waits for the dependent acknowledgment to enter its active state', async () 
     expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
 });
 
+it('waits when the producer appears before its dependent acknowledgment job', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
 it('fails closed when the dependent acknowledgment already failed', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
@@ -263,9 +271,20 @@ it('fails closed when the projected dependent job belongs to another SHA or atte
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it('reports an incomplete native job inventory without publishing', async () => {
+it('names the legacy one-job native workflow after the bounded acknowledgment wait', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The successful native producer has no visible dependent acknowledgment job for this handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('reports an incomplete job listing as observation unavailable without publishing', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [nativeJobs[0]] } });
     await expect(invoke(terminal)).rejects.toMatchObject({
         code: 'workflow.status-card-observation-unavailable',
         message: 'The native producer and acknowledgment jobs are not yet visible together.',

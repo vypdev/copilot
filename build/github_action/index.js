@@ -166646,7 +166646,14 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 return { total: data.total_count, items: data.jobs };
             });
             if (!jobs || jobs.length < 2) {
-                return { reason: 'The native producer and acknowledgment jobs are not yet visible together.', retryable: true };
+                const [producer] = jobs ?? [];
+                const missingAcknowledgment = jobs?.length === 1 && producer.name === nativeProducerJob
+                    && producer.head_sha === source.head && producer.run_attempt === attempt
+                    && producer.status === 'completed' && producer.conclusion === 'success';
+                return { reason: missingAcknowledgment
+                        ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
+                        : 'The native producer and acknowledgment jobs are not yet visible together.',
+                    retryable: true, missingAcknowledgment };
             }
             const [producer] = jobs.filter(job => job.name === nativeProducerJob);
             const [acknowledgment] = jobs.filter(job => job.name === nativeAcknowledgmentJob);
@@ -166720,8 +166727,9 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             if (kind === 'progress')
                 return undefined;
             if (!result.retryable || nativeObservations === nativeVisibilityAttempts) {
-                throw new application_error_1.ApplicationError(result.retryable ? 'workflow.status-card-observation-unavailable'
-                    : 'workflow.status-card-source-unverified', result.reason);
+                throw new application_error_1.ApplicationError(result.missingAcknowledgment || !result.retryable
+                    ? 'workflow.status-card-source-unverified'
+                    : 'workflow.status-card-observation-unavailable', result.reason);
             }
             const current = await readSource();
             if (!sameSource(current)) {
