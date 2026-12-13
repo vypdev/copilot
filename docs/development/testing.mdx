@@ -204,6 +204,9 @@ uses the `vypdev` group for internal reviews. It starts three independent jobs:
 
 - **CI / Static checks:** diff, lint, types, documentation, workflow and
   specification contracts, dependency audit, and deterministic Bugbot checks.
+  This job has a 20-minute execution bound so the complete shadow verification
+  controls can finish under concurrent Linux CI load. A cancellation at the
+  older 10-minute bound is an incomplete result, not a passing static check.
 - **CI / Build and package:** build, generated bundle and extension validation,
   and npm package validation and smoke test in the same checkout.
 - **CI / Tests and coverage:** repository and extension tests, coverage budgets,
