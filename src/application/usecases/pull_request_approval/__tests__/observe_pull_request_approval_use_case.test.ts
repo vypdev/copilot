@@ -25,6 +25,8 @@ function evidence(): ApprovalEvidence {
     rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
+    reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
+      conclusion: 'success', status: 'completed' },
     bugbot: { headSha: head, outcome: 'complete', coverage: 'complete', open: 0,
       reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0 },
     bugbotSeverity: 'info', bugbotDryRun: false, reviews: [], reviewHistoryComplete: true,
@@ -83,12 +85,44 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.submitApproval).toHaveBeenCalledWith(target, head, expect.stringContaining('copilot:guarded-approval:v1'));
     expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.objectContaining({ headSha: head }), expect.objectContaining({ code: 'approved' }), 7);
   });
+  it('does not treat a prior approval or card as authoritative after a later failed Review', async () => {
+    const current = evidence();
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...current,
+      reviewCheck: { ...current.reviewCheck!, id: 91, conclusion: 'failure' },
+      reviews: [approved],
+    }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-failed' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+      expect.objectContaining({ code: 'review-check-failed' }), undefined);
+  });
+  it('reevaluates the latest Review after GitHub accepts the approval POST', async () => {
+    const current = evidence();
+    const failed = { ...current, reviewCheck: { ...current.reviewCheck!, id: 91, conclusion: 'failure' }, reviews: [approved] };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current)
+      .mockResolvedValueOnce(current).mockResolvedValueOnce(failed) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-failed' });
+    expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+      expect.objectContaining({ code: 'review-check-failed' }), 7);
+  });
   it('supersedes a revision or policy change before the review POST', async () => {
     const gateway = port({
       loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockResolvedValueOnce({ ...evidence(), baseSha: 'c'.repeat(40) }),
     });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result.decision.code).toBe('superseded');
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
+  it('names a Review failure discovered at the pre-submit reread without posting', async () => {
+    const current = evidence();
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce({ ...current,
+      reviewCheck: { ...current.reviewCheck!, id: 91, conclusion: 'failure' },
+    }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision.code).toBe('review-check-failed');
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
   it('reports a failed pre-submit reread without posting an approval', async () => {

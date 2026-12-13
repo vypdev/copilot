@@ -22,6 +22,8 @@ const evidence = (): ApprovalEvidence => ({
   rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
   checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
     conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
+  reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
+    conclusion: 'success', status: 'completed' },
   bugbot: { headSha: head, outcome: 'complete', coverage: 'complete', open: 0,
     reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0 },
   bugbotSeverity: 'info', bugbotDryRun: false,
@@ -63,6 +65,33 @@ describe('guarded PR approval policy', () => {
   });
   it('accepts complete current-head evidence only', () => {
     expect(decidePullRequestApproval(policy, evidence()).status).toBe('eligible');
+  });
+  it('accepts a required native Review Check through its fixed producer gate', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check', 'Copilot / Review'] }).status)
+      .toBe('eligible');
+  });
+  it.each([
+    [undefined, 'review-check-missing'],
+    [{ ...evidence().reviewCheck!, status: 'in_progress', conclusion: null }, 'review-check-pending'],
+    [{ ...evidence().reviewCheck!, conclusion: 'failure' }, 'review-check-failed'],
+    [{ ...evidence().reviewCheck!, conclusion: 'neutral' }, 'review-check-failed'],
+    [{ ...evidence().reviewCheck!, sourceAppSlug: 'other-app' }, 'review-check-source'],
+    [{ ...evidence().reviewCheck!, headSha: base }, 'review-check-source'],
+    [{ ...evidence().reviewCheck!, externalId: '' }, 'review-check-source'],
+    [{ ...evidence().reviewCheck!, externalId: `bugbot:43:${base}:${head}:default:14:1` }, 'review-check-source'],
+    [{ ...evidence().reviewCheck!, externalId: `bugbot:42:${head}:${head}:default:14:1` }, 'review-check-source'],
+  ])('does not use an older clean Bugbot card when the latest Review Check is %j', (reviewCheck, code) => {
+    const current = evidence();
+    expect(decidePullRequestApproval(policy, { ...current, reviewCheck }).code).toBe(code);
+    expect(decidePullRequestApproval(policy, { ...current, reviewCheck,
+      reviews: [{ id: 7, userId: 20, state: 'APPROVED', commitId: head, submittedAt: '2026-01-01T00:00:00Z' }],
+    }).code).toBe(code);
+  });
+  it('keeps a human changes request blocking after an earlier bot approval', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), reviews: [
+      { id: 7, userId: 20, state: 'APPROVED', commitId: head, submittedAt: '2026-01-01T00:00:00Z' },
+      { id: 8, userId: 30, state: 'CHANGES_REQUESTED', commitId: head, submittedAt: '2026-01-01T00:01:00Z' },
+    ] }).code).toBe('changes-requested');
   });
   it.each([
     [{ draft: true }, 'unsupported-pr'],

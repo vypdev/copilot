@@ -133,6 +133,12 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             && pull.head.repo?.id === target.repositoryId && pull.base.repo?.id === target.repositoryId
             && hasExplicitClosingReference(pull.body ?? '', `${target.owner}/${target.repository}`, branchIssue);
         const checkRuns = [...headChecks, ...mergeChecks];
+        const reviewChecks = headChecks.filter(check => check.name === 'Copilot / Review');
+        if (reviewChecks.some(check => !Number.isSafeInteger(check.id) || check.id <= 0)
+            || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
+            throw approvalEvidenceError('head-checks', 'invalid-response');
+        }
+        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);
@@ -218,6 +224,14 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
             checks: checkFacts,
+            ...(latestReviewCheck ? { reviewCheck: {
+                id: latestReviewCheck.id,
+                sourceAppSlug: latestReviewCheck.app?.slug ?? '',
+                externalId: latestReviewCheck.external_id ?? '',
+                headSha: latestReviewCheck.head_sha,
+                conclusion: latestReviewCheck.conclusion,
+                status: latestReviewCheck.status,
+            } } : {}),
             bugbot,
             bugbotSeverity: this.settings.bugbotSeverity,
             bugbotDryRun: this.settings.bugbotDryRun,

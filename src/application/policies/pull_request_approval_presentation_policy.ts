@@ -34,15 +34,21 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
         && evidence.bugbot.coverage === 'complete';
+    const reviewCheck = evidence.reviewCheck;
+    const reviewStatus = reviewCheck ? `${escapeMarkdown(reviewCheck.status)}/${escapeMarkdown(reviewCheck.conclusion ?? 'unknown')}`
+        : (spanish ? 'ausente' : 'missing');
     const detail = spanish ? spanishDecisionReason(decision.code) : escapeMarkdown(decision.detail);
     const lines = [
         '<!-- copilot:approval-assessment:v1 -->',
         `### ${spanish ? 'Aprobación de Copilot' : 'Copilot approval'} · ${status}`,
         `**${spanish ? 'Estado' : 'Status'}:** ${detail}`,
-        `**${spanish ? 'Completado' : 'Completed'}:** ${completed}/${selected} ${spanish ? 'checks observados correctos' : 'observed checks succeeded'}; Bugbot ${bugbot ? (spanish ? 'completo' : 'complete') : (spanish ? 'no verificado' : 'unverified')}.`,
+        `**${spanish ? 'Completado' : 'Completed'}:** ${completed}/${selected} ${spanish ? 'checks de CI observados correctos' : 'observed CI checks succeeded'}; Bugbot ${bugbot ? (spanish ? 'completo' : 'complete') : (spanish ? 'no verificado' : 'unverified')}; Copilot / Review ${reviewStatus}.`,
         `**${spanish ? 'Acción necesaria' : 'Action required'}:** ${action}`,
         `**${spanish ? 'Impacto' : 'Impact'}:** ${approved
             ? (spanish ? 'Hay una revisión nativa para esta revisión; no se ha fusionado la PR.' : 'A native review exists for this revision; the PR was not merged.')
+            : decision.code.startsWith('review-check-')
+                ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Exige el Check Review en las reglas de merge.'
+                    : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Require the Review Check in merge rules.')
             : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
         input.reviewId ? `[${spanish ? 'Abrir aprobación' : 'Open approval'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
             : `[${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`,
@@ -75,6 +81,10 @@ const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze
     'check-ambiguous': 'Hay intentos recientes ambiguos para un check.',
     'check-pending': 'Se espera a que termine un check.',
     'check-failed': 'Un check obligatorio no terminó correctamente.',
+    'review-check-missing': 'Se espera el Check Copilot / Review de esta revisión.',
+    'review-check-source': 'El Check Copilot / Review más reciente tiene un origen o revisión inválidos.',
+    'review-check-pending': 'Se espera a que termine el Check Copilot / Review más reciente.',
+    'review-check-failed': 'El Check Copilot / Review más reciente no terminó correctamente.',
     'bugbot-missing': 'Se espera una revisión completa de Bugbot para esta revisión.',
     'bugbot-incomplete': 'La evidencia de Bugbot es parcial, fallida u obsoleta.',
     'bugbot-findings': 'Bugbot tiene hallazgos abiertos, desconocidos o descartados que bloquean.',
@@ -114,6 +124,7 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
         `- ${spanish ? 'Modo' : 'Mode'}: \`${escapeMarkdown(input.mode)}\`; ${spanish ? 'resultado' : 'result'}: \`${escapeMarkdown(input.decision.status)}\` (\`${escapeMarkdown(input.decision.code)}\`)`,
         `- ${spanish ? 'Revisión/base' : 'Head/base'}: \`${input.evidence.headSha}\` / \`${input.evidence.baseSha}\``,
         `- Bugbot: ${escapeMarkdown(input.evidence.bugbot?.outcome ?? 'missing')}/${escapeMarkdown(input.evidence.bugbot?.coverage ?? 'missing')}`,
+        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'}`,
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),

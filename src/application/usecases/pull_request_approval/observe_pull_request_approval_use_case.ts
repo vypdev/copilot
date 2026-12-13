@@ -79,8 +79,13 @@ export class ObservePullRequestApprovalUseCase {
             }
             if (current && currentPolicy !== rawPolicy) {
                 decision = { status: 'pending', code: 'superseded', detail: 'The approval policy changed before submission; recheck the current head.' };
+            } else if (current && (current.headSha !== initial.headSha || current.baseSha !== initial.baseSha)) {
+                decision = { status: 'pending', code: 'superseded', detail: 'The PR head or base changed before submission; recheck the current revision.' };
             } else if (current && !sameRevisionAndEvidence(initial, current)) {
-                decision = { status: 'pending', code: 'superseded', detail: 'PR revision, policy, or approval evidence changed before submission; recheck the current head.' };
+                const currentDecision = decidePullRequestApproval(policy, current);
+                decision = currentDecision.status === 'eligible' || currentDecision.status === 'already-approved'
+                    ? { status: 'pending', code: 'superseded', detail: 'PR revision, policy, or approval evidence changed before submission; recheck the current head.' }
+                    : currentDecision;
             } else if (current) {
                 decision = decidePullRequestApproval(policy, current);
                 if (decision.status === 'eligible') {
@@ -95,15 +100,20 @@ export class ObservePullRequestApprovalUseCase {
                         const botReviews = readback.reviews.filter(review => review.userId === current.botUserId)
                             .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id);
                         const observed = botReviews.find(review => review.state === 'APPROVED' && review.commitId === current.headSha);
+                        const readbackDecision = decidePullRequestApproval(policy, readback);
                         if (readback.diagnostics?.length) {
                             failure = approvalDiagnosticError(readback.diagnostics[0]);
                             decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
                         } else if (observed && observed.userId === current.botUserId
                             && observed.state === 'APPROVED' && observed.commitId === current.headSha
                             && !botReviews.some(review => review.state === 'DISMISSED' && review.commitId === current.headSha)
-                            && readback.headSha === current.headSha && readback.baseSha === current.baseSha) {
+                            && readback.headSha === current.headSha && readback.baseSha === current.baseSha
+                            && readbackDecision.status === 'already-approved') {
                             reviewId = observed.id;
                             decision = { status: 'already-approved', code: 'approved', detail: 'The bot approved this revision; GitHub still applies the configured branch rules.' };
+                        } else if (observed && readback.headSha === current.headSha && readback.baseSha === current.baseSha
+                            && readbackDecision.status !== 'already-approved') {
+                            decision = readbackDecision;
                         } else {
                             decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; rerun to read it before any new submission.' };
                         }

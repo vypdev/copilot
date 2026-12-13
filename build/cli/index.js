@@ -66924,16 +66924,22 @@ function renderApprovalAssessment(input) {
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
         && evidence.bugbot.coverage === 'complete';
+    const reviewCheck = evidence.reviewCheck;
+    const reviewStatus = reviewCheck ? `${escapeMarkdown(reviewCheck.status)}/${escapeMarkdown(reviewCheck.conclusion ?? 'unknown')}`
+        : (spanish ? 'ausente' : 'missing');
     const detail = spanish ? spanishDecisionReason(decision.code) : escapeMarkdown(decision.detail);
     const lines = [
         '<!-- copilot:approval-assessment:v1 -->',
         `### ${spanish ? 'Aprobación de Copilot' : 'Copilot approval'} · ${status}`,
         `**${spanish ? 'Estado' : 'Status'}:** ${detail}`,
-        `**${spanish ? 'Completado' : 'Completed'}:** ${completed}/${selected} ${spanish ? 'checks observados correctos' : 'observed checks succeeded'}; Bugbot ${bugbot ? (spanish ? 'completo' : 'complete') : (spanish ? 'no verificado' : 'unverified')}.`,
+        `**${spanish ? 'Completado' : 'Completed'}:** ${completed}/${selected} ${spanish ? 'checks de CI observados correctos' : 'observed CI checks succeeded'}; Bugbot ${bugbot ? (spanish ? 'completo' : 'complete') : (spanish ? 'no verificado' : 'unverified')}; Copilot / Review ${reviewStatus}.`,
         `**${spanish ? 'Acción necesaria' : 'Action required'}:** ${action}`,
         `**${spanish ? 'Impacto' : 'Impact'}:** ${approved
             ? (spanish ? 'Hay una revisión nativa para esta revisión; no se ha fusionado la PR.' : 'A native review exists for this revision; the PR was not merged.')
-            : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
+            : decision.code.startsWith('review-check-')
+                ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Exige el Check Review en las reglas de merge.'
+                    : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Require the Review Check in merge rules.')
+                : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
         input.reviewId ? `[${spanish ? 'Abrir aprobación' : 'Open approval'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
             : `[${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`,
         '<details>',
@@ -66964,6 +66970,10 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'check-ambiguous': 'Hay intentos recientes ambiguos para un check.',
     'check-pending': 'Se espera a que termine un check.',
     'check-failed': 'Un check obligatorio no terminó correctamente.',
+    'review-check-missing': 'Se espera el Check Copilot / Review de esta revisión.',
+    'review-check-source': 'El Check Copilot / Review más reciente tiene un origen o revisión inválidos.',
+    'review-check-pending': 'Se espera a que termine el Check Copilot / Review más reciente.',
+    'review-check-failed': 'El Check Copilot / Review más reciente no terminó correctamente.',
     'bugbot-missing': 'Se espera una revisión completa de Bugbot para esta revisión.',
     'bugbot-incomplete': 'La evidencia de Bugbot es parcial, fallida u obsoleta.',
     'bugbot-findings': 'Bugbot tiene hallazgos abiertos, desconocidos o descartados que bloquean.',
@@ -66996,6 +67006,7 @@ function renderApprovalRunSummary(input) {
         `- ${spanish ? 'Modo' : 'Mode'}: \`${escapeMarkdown(input.mode)}\`; ${spanish ? 'resultado' : 'result'}: \`${escapeMarkdown(input.decision.status)}\` (\`${escapeMarkdown(input.decision.code)}\`)`,
         `- ${spanish ? 'Revisión/base' : 'Head/base'}: \`${input.evidence.headSha}\` / \`${input.evidence.baseSha}\``,
         `- Bugbot: ${escapeMarkdown(input.evidence.bugbot?.outcome ?? 'missing')}/${escapeMarkdown(input.evidence.bugbot?.coverage ?? 'missing')}`,
+        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'}`,
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),
@@ -116700,6 +116711,12 @@ class PullRequestApprovalRepository {
             && pull.head.repo?.id === target.repositoryId && pull.base.repo?.id === target.repositoryId
             && (0, pull_request_closing_reference_1.hasExplicitClosingReference)(pull.body ?? '', `${target.owner}/${target.repository}`, branchIssue);
         const checkRuns = [...headChecks, ...mergeChecks];
+        const reviewChecks = headChecks.filter(check => check.name === 'Copilot / Review');
+        if (reviewChecks.some(check => !Number.isSafeInteger(check.id) || check.id <= 0)
+            || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
+            throw (0, approval_evidence_error_1.approvalEvidenceError)('head-checks', 'invalid-response');
+        }
+        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);
@@ -116786,6 +116803,14 @@ class PullRequestApprovalRepository {
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
             checks: checkFacts,
+            ...(latestReviewCheck ? { reviewCheck: {
+                    id: latestReviewCheck.id,
+                    sourceAppSlug: latestReviewCheck.app?.slug ?? '',
+                    externalId: latestReviewCheck.external_id ?? '',
+                    headSha: latestReviewCheck.head_sha,
+                    conclusion: latestReviewCheck.conclusion,
+                    status: latestReviewCheck.status,
+                } } : {}),
             bugbot,
             bugbotSeverity: this.settings.bugbotSeverity,
             bugbotDryRun: this.settings.bugbotDryRun,
@@ -124816,7 +124841,10 @@ function matchesGlob(path, glob) {
 function decideApprovalChecks(policy, evidence) {
     const stop = (status, code, detail) => ({ status, code, detail });
     const selected = [...policy.testChecks];
-    const required = new Set([...evidence.requiredChecks, ...selected.map(check => check.name)]);
+    // The native Review Check has a fixed producer gate below. Treating it as
+    // configurable CI would make a protected branch permanently ineligible.
+    const required = new Set([...evidence.requiredChecks.filter(name => name !== 'Copilot / Review'),
+        ...selected.map(check => check.name)]);
     for (const name of required) {
         const producer = selected.find(check => check.name === name);
         if (!producer) {
@@ -124844,6 +124872,20 @@ function decideApprovalChecks(policy, evidence) {
 /** Canonical bugbot gate shared by approval and read-only status. */
 function decideApprovalBugbot(policy, evidence) {
     const stop = (status, code, detail) => ({ status, code, detail });
+    const reviewCheck = evidence.reviewCheck;
+    if (!reviewCheck)
+        return stop('pending', 'review-check-missing', 'Waiting for the current-head Copilot / Review Check.');
+    if (!Number.isSafeInteger(reviewCheck.id) || reviewCheck.id <= 0 || reviewCheck.headSha !== evidence.headSha
+        || reviewCheck.sourceAppSlug !== 'github-actions'
+        || !reviewCheckBoundToTarget(reviewCheck.externalId, evidence)) {
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has an invalid source or revision.');
+    }
+    if (reviewCheck.status !== 'completed') {
+        return stop('pending', 'review-check-pending', 'Waiting for the latest Copilot / Review Check to finish.');
+    }
+    if (reviewCheck.conclusion !== 'success') {
+        return stop('blocked', 'review-check-failed', 'The latest Copilot / Review Check did not succeed.');
+    }
     const bugbot = evidence.bugbot;
     if (!bugbot || bugbot.headSha !== evidence.headSha)
         return stop('pending', 'bugbot-missing', 'Waiting for a complete Bugbot review of this head.');
@@ -124855,6 +124897,16 @@ function decideApprovalBugbot(policy, evidence) {
         return stop('blocked', 'bugbot-findings', 'Bugbot has unresolved, unknown, or policy-blocked dismissed findings.');
     }
     return undefined;
+}
+function reviewCheckBoundToTarget(externalId, evidence) {
+    if (typeof externalId !== 'string')
+        return false;
+    const parts = externalId.split(':');
+    return parts.length === 7 && parts[0] === 'bugbot' && parts[1] === String(evidence.pullNumber)
+        && parts[2] === evidence.baseSha && parts[3] === evidence.headSha
+        && /^(?:default|[a-f0-9]{64})$/u.test(parts[4])
+        && /^[1-9]\d*$/u.test(parts[5]) && Number.isSafeInteger(Number(parts[5]))
+        && /^[1-9]\d*$/u.test(parts[6]) && Number.isSafeInteger(Number(parts[6]));
 }
 /** Canonical coverage gate shared by approval and read-only status. */
 function decideApprovalCoverage(policy, evidence) {
@@ -124885,15 +124937,15 @@ function decideApprovalReviews(policy, evidence) {
     if (botReviewsForHead.some(review => review.state === 'DISMISSED')) {
         return stop('recommend', 'approval-dismissed', 'A maintainer dismissed the bot approval for this revision.');
     }
-    if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
-        return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');
-    }
     const latestByUser = new Map();
     for (const review of [...evidence.reviews].sort((left, right) => left.submittedAt.localeCompare(right.submittedAt) || left.id - right.id)) {
         latestByUser.set(review.userId, review);
     }
     if ([...latestByUser.values()].some(review => review.userId !== evidence.botUserId && review.state === 'CHANGES_REQUESTED')) {
         return stop('blocked', 'changes-requested', 'A human reviewer requested changes.');
+    }
+    if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
+        return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');
     }
     if (policy.skipWhenHumanApproved && [...latestByUser.values()].some(review => review.userId !== evidence.botUserId && review.state === 'APPROVED' && review.commitId === evidence.headSha)) {
         return stop('recommend', 'human-approved', 'A human has already approved this revision.');

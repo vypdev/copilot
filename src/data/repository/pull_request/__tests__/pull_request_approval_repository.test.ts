@@ -103,7 +103,11 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       }, ...(attempt === 2 ? [{
         id: 71, name: 'CI Check', app: { id: 15368 }, head_sha: testedMerge,
         status: 'completed', conclusion: 'failure', check_suite: { id: 9 },
-      }] : [])] : [] } };
+      }] : [])] : [{
+        id: 90, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+        external_id: `bugbot:42:${base}:${head}:default:14:1`,
+        status: 'completed', conclusion: 'success',
+      }] } };
       else if (method === listWorkflowRunsForRepo) yield { data: { workflow_runs: params.head_sha === testedMerge ? [{
         id: 50, name: 'CI Check', head_sha: testedMerge, check_suite_id: 9, run_attempt: attempt,
         status: 'completed', conclusion: runConclusion ?? (attempt === 2 ? 'failure' : 'success'),
@@ -347,6 +351,65 @@ describe('PullRequestApprovalRepository', () => {
     expect(snapshot.checks).toEqual([expect.objectContaining({
       name: 'CI Check', conclusion: 'failure', attempt: 2,
     })]);
+  });
+
+  it('projects the newest same-head Review Check ahead of an older success and clean card', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:1`,
+            status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:2`,
+            status: 'completed', conclusion: 'failure' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ id: 91, headSha: head, conclusion: 'failure' });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe('review-check-failed');
+  });
+
+  it('keeps a new in-progress or foreign Review Check non-authorizing', async () => {
+    for (const newer of [
+      { status: 'in_progress', conclusion: null, app: { slug: 'github-actions' } },
+      { status: 'completed', conclusion: 'success', app: { slug: 'foreign-app' } },
+    ]) {
+      const f = evidenceFixture();
+      const original = f.pat.paginate.iterator.getMockImplementation()!;
+      f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+        if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+          yield { data: { check_runs: [{ id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' },
+            head_sha: head, external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:2`, ...newer }] } };
+        } else yield* original(method, params);
+      });
+      const snapshot = await f.repository.loadEvidence(target);
+      const decision = decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot);
+      expect(decision.code).toBe(newer.status === 'in_progress' ? 'review-check-pending' : 'review-check-source');
+    }
+  });
+
+  it('rejects duplicate Review Check identity instead of choosing a convenient conclusion', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success' },
+          { id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'failure' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    await expect(f.repository.loadEvidence(target)).rejects.toMatchObject({
+      recovery: { variables: { operation: 'head-checks', reason: 'invalid-response' } },
+    });
   });
 
   it('does not treat a successful job in a failed workflow run as passing CI', async () => {
@@ -843,7 +906,8 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
     run_attempt: 1, status: 'completed', conclusion, pull_requests: association,
   });
   const check = (id: number, override: Record<string, unknown> = {}) => ({
-    id: id + 400, name: 'Copilot / Review', app: { id: 15368 }, head_sha: head,
+    id: id + 400, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+    external_id: `bugbot:42:${base}:${head}:default:${id}:1`,
     status: 'completed', conclusion: 'success', check_suite: { id: id + 1000 },
     output: { summary: `<!-- copilot-bugbot-verification:v1 ${JSON.stringify({
       version: 1, repositoryId: 17, pullNumber: 42, headSha: head, baseSha: base,
@@ -881,7 +945,10 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
         yield* original(method, params);
         yield { data: { workflow_runs: nativeRuns.filter(item => item.head_sha === testedMerge) } };
       } else if (method === f.pat.rest.checks.listForRef && params.ref === head) {
-        yield { data: { check_runs: checks } };
+        yield { data: { check_runs: [{ id: 90, name: 'Copilot / Review',
+          app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+          external_id: `bugbot:42:${base}:${head}:default:14:1`,
+          status: 'completed', conclusion: 'success' }, ...checks] } };
       } else yield* original(method, params);
     });
     return f.repository.loadEvidence(target);
@@ -941,7 +1008,7 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
       expect(decidePullRequestApproval(await approvalPolicy(), fact).status).toBe('eligible');
     } else {
       expect(fact.bugbot).toBeUndefined();
-      expect(decidePullRequestApproval(await approvalPolicy(), fact).code).toBe('bugbot-missing');
+      expect(decidePullRequestApproval(await approvalPolicy(), fact).code).toBe('review-check-source');
     }
   });
 

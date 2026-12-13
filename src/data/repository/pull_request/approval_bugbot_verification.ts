@@ -25,10 +25,11 @@ export interface ApprovalBugbotVerificationRun {
 export interface ApprovalBugbotVerificationCheck {
     readonly id: number;
     readonly name: string;
-    readonly app?: { readonly id?: number } | null;
+    readonly app?: { readonly id?: number; readonly slug?: string } | null;
     readonly head_sha: string;
     readonly conclusion: string | null;
     readonly status: string;
+    readonly external_id?: string | null;
     readonly check_suite?: { readonly id: number } | null;
     readonly output?: { readonly summary?: string | null };
 }
