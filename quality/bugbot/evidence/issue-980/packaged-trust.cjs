@@ -53,7 +53,7 @@ function fixture(scenario) {
         findingStates: { open: 0, reopened: 0, dismissed: 0, fixed: 0, obsolete: 0, verificationRequired: 0, unknown: 0 } };
     Object.assign(receipt, scenario.receipt);
     const check = { id: 101, name: 'Copilot / Review', app: { id: 12, slug: 'github-actions' }, head_sha: head,
-        external_id: `bugbot:${pr}:${base}:${head}:default:82:1`, check_suite: { id: 151 },
+        external_id: `bugbot:${pr}:${base}:${head}:${authority.policyDigest}:82:1`, check_suite: { id: 151 },
         status: 'completed', conclusion: 'success', output: { summary: '<!-- copilot-bugbot-verification:v1 ' + JSON.stringify(receipt) + ' -->' } };
     if (scenario.foreignApp) check.app = { id: 13, slug: 'foreign-app' };
     const ciCheck = { id: 102, name: 'Fixture CI', app: { id: 12 }, head_sha: merge, status: 'completed', conclusion: 'success' };
