@@ -161,7 +161,7 @@ export async function finishBotAuthoredPullRequestReview(
     pendingStatusCard?: PendingBugbotStatusCard,
     verificationAuthority?: BugbotVerificationAuthority,
     reviewCatalog?: ActionSummaryMessageCatalog,
-): Promise<void> {
+): Promise<string | undefined> {
     const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
     if (pendingStatusCard || pendingResults.length) {
         if (!pendingStatusCard || pendingResults.length !== 1) {
@@ -183,6 +183,10 @@ export async function finishBotAuthoredPullRequestReview(
         ?? (results.some(result => !result.success)
             ? new ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
             : bugbotCompletionError(execution, results, dryRun));
+    if (dryRun) {
+        if (completionError) throw completionError;
+        return;
+    }
     if (!evidence || evidence.name !== 'Copilot / Review') {
         if (completionError) {
             const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
@@ -207,8 +211,18 @@ export async function finishBotAuthoredPullRequestReview(
         await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
         return;
     }
-    await evidencePort.publish(evidence, execution.owner, execution.repo,
-        process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token);
+    const dedicatedToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim();
+    const token = dedicatedToken || execution.tokens.token;
+    try {
+        await evidencePort.publish(evidence, execution.owner, execution.repo, token);
+    } catch (error) {
+        const diagnostic = optionalCheckDiagnostic(evidence,
+            dedicatedToken ? 'dedicated-evidence-token' : 'action-token-fallback', error, catalog);
+        logInfo(diagnostic);
+        try { await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure'); }
+        catch { logInfo('The unconfirmed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
+        return diagnostic;
+    }
 }
 
 async function stageBugbotDeferredStatusCard(

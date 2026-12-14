@@ -1796,6 +1796,17 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
   });
 
+  it('accepts an inherited producer acknowledgment setting but rejects a conflicting step override', () => {
+    const { file, workflow } = loadMutationWorkflow('setup/workflows', 'copilot_pull_request.yml');
+    const source = workflow.jobs['copilot-pull-requests'];
+    const producer = source.steps.find((step: { id?: string }) => step.id === 'copilot');
+    delete producer.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
+    source.env = { ...source.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    producer.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'disabled';
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
   it('accepts an acknowledger only when its revision is already on protected master', () => {
     expect(isProtectedBugbotAckAction('vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104')).toBe(true);
     expect(isProtectedBugbotAckAction(`vypdev/copilot@${'f'.repeat(40)}`)).toBe(false);

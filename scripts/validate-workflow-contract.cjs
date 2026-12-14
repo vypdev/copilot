@@ -1746,13 +1746,16 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
   const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
   const action = expectedCopilotAction(relativeFile);
   const producer = source?.steps?.find(step => step.uses === action);
+  const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
+  const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
   const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
   const allowedAckStepFields = ['env', 'name', 'uses', 'with'];
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
     || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
-    || producer?.id !== 'copilot' || producer.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== 'deferred-v1'
+    || producer?.id !== 'copilot' || (stepAck ?? inheritedAck) !== 'deferred-v1'
+    || (stepAck !== undefined && inheritedAck !== undefined && stepAck !== inheritedAck)
     || ack?.name !== 'Acknowledge Bugbot status card' || ack.needs !== 'copilot-pull-requests'
     || ack.if !== "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
     || ack['runs-on'] !== 'ubuntu-latest' || ack['timeout-minutes'] !== 120

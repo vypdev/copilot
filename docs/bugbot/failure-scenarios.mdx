@@ -340,6 +340,13 @@ the same message.
 If that bot-authored analysis fails, the Review Check is published as failed
 or its live progress Check is retired as failed before the Action reports the
 semantic error. No successful handoff or approval receipt is emitted. For a
+dry-run, even a failed analysis writes no Review Check; inspect the original
+analysis error in the Job Summary. If a successful bot-authored analysis has
+no deferred handoff and its optional Check publication is unconfirmed, the
+required analysis result remains successful. The Job Summary gives a sanitized
+Check diagnostic and the Action attempts to retire any matching live progress
+Check. Inspect the exact head and native run before retrying; an unconfirmed
+write may already have reached GitHub. For a
 comment-triggered review whose workflow briefly appears completed, the writer
 accepts only the matching successful producer and active acknowledgment jobs
 for that exact caller and attempt. Inspect those two jobs when the source

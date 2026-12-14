@@ -139,6 +139,7 @@ const projectCompositionSpy = jest.spyOn(projectBoardCompositionRoot, 'createPro
 const executionBuilderSpy = jest.spyOn(executionBuilder, 'buildGithubActionExecution');
 const agentProvisioningSpy = jest.spyOn(agentRuntime, 'prepareGithubAgentRuntime');
 const finishActionSpy = jest.spyOn(actionCompletion, 'finishGithubAction');
+const finishBotReviewSpy = jest.spyOn(actionCompletion, 'finishBotAuthoredPullRequestReview');
 
 describe('runGitHubAction', () => {
   const payloadRepository = (id: number) => ({ id, name: 'test-repo', owner: { login: 'test-owner' } });
@@ -306,6 +307,26 @@ describe('runGitHubAction', () => {
     expect(mockReviewOnly.mock.calls[0][0].issueNumber).toBe(42);
     expect(mockMainRun).not.toHaveBeenCalled();
     expect(finishActionSpy).not.toHaveBeenCalled();
+  });
+
+  it('includes an optional bot-authored Review Check diagnostic in the Job Summary', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop' } },
+    };
+    finishBotReviewSpy.mockResolvedValueOnce('### Optional Check Run publication not confirmed');
+
+    await runGitHubAction();
+
+    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining(
+      '### Optional Check Run publication not confirmed',
+    ));
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
   });
 
   it('keeps bot-authored review available when an optional PR translation runtime fails', async () => {

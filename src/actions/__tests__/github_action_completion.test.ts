@@ -288,6 +288,43 @@ describe('finishGithubAction', () => {
         expect(mockPublishInvoke).not.toHaveBeenCalled();
     });
 
+    it('keeps a successful bot-authored analysis when its optional Check write is unconfirmed', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'no-findings', elapsedMs: 1,
+                configuredEffort: 'smart', headSha: head }, findingStates: completeFindingStates() } });
+        const retireLiveReviews = jest.fn().mockResolvedValue(undefined);
+        mockEvidencePublish.mockRejectedValueOnce(new Error('Fixture Check response lost.'));
+
+        const diagnostic = await finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, retireLiveReviews });
+        expect(diagnostic).toContain('operation=checks.create');
+        expect(diagnostic).toContain('error=unexpected');
+        expect(diagnostic).not.toContain('Fixture Check response lost.');
+        expect(retireLiveReviews).toHaveBeenCalledWith('test-owner', 'test-repo', 'product-pat', 'failure');
+        expect(core.setFailed).not.toHaveBeenCalled();
+    });
+
+    it('does not publish a Check when bot-authored dry-run analysis fails', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const failure = new ApplicationError('workflow.failed', 'Fixture dry-run analysis failure.');
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: false, executed: true,
+            errors: [failure], payload: { dryRun: true, bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'failed', elapsedMs: 1, configuredEffort: 'smart', headSha: head } } });
+        const retireLiveReviews = jest.fn();
+
+        await expect(finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, retireLiveReviews })).rejects.toBe(failure);
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(retireLiveReviews).not.toHaveBeenCalled();
+    });
+
     it.each([
         [false, false, false], [true, false, false],
         [false, true, false], [true, true, true],

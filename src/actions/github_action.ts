@@ -338,12 +338,12 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             execution.ai.getAgentConfiguration('planner'),
             new ResolveMessageCatalogUseCase(botLanguageRuntimeAvailable ? createLanguageQueryPort() : undefined),
         );
-        await finishBotAuthoredPullRequestReview(execution, results, evidence,
+        const optionalReviewDiagnostic = await finishBotAuthoredPullRequestReview(execution, results, evidence,
             dispatcher?.pendingTerminal(), verificationAuthority, botCatalog);
         const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,
             execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw([botCatalog.message('summary.botAuthoredReview'),
-            shadowSummary].filter(Boolean).join('\n\n')).write();
+            shadowSummary, optionalReviewDiagnostic].filter(Boolean).join('\n\n')).write();
         return;
     }
     logDebugInfo(

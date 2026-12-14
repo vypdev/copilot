@@ -96611,10 +96611,10 @@ async function runGitHubAction(verificationAuthority) {
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
         const botCatalog = await (0, action_summary_message_catalog_1.resolveActionSummaryCatalog)(execution.locale.pullRequest, execution.ai.getAgentConfiguration('planner'), new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(botLanguageRuntimeAvailable ? (0, agent_capability_composition_root_1.createLanguageQueryPort)() : undefined));
-        await (0, github_action_completion_1.finishBotAuthoredPullRequestReview)(execution, results, evidence, dispatcher?.pendingTerminal(), verificationAuthority, botCatalog);
+        const optionalReviewDiagnostic = await (0, github_action_completion_1.finishBotAuthoredPullRequestReview)(execution, results, evidence, dispatcher?.pendingTerminal(), verificationAuthority, botCatalog);
         const shadowSummary = (0, github_action_completion_1.emitBugbotShadowSummary)(results, verificationAuthority?.mode, execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
         await core.summary.addRaw([botCatalog.message('summary.botAuthoredReview'),
-            shadowSummary].filter(Boolean).join('\n\n')).write();
+            shadowSummary, optionalReviewDiagnostic].filter(Boolean).join('\n\n')).write();
         return;
     }
     (0, logger_1.logDebugInfo)(`Execution built. Event will be resolved in mainRun. Single action: ${execution.singleAction.currentSingleAction ?? 'none'}, ` +
@@ -96969,6 +96969,11 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
         ?? (results.some(result => !result.success)
             ? new application_error_1.ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
             : bugbotCompletionError(execution, results, dryRun));
+    if (dryRun) {
+        if (completionError)
+            throw completionError;
+        return;
+    }
     if (!evidence || evidence.name !== 'Copilot / Review') {
         if (completionError) {
             const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
@@ -97003,7 +97008,22 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
         await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
         return;
     }
-    await evidencePort.publish(evidence, execution.owner, execution.repo, process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token);
+    const dedicatedToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim();
+    const token = dedicatedToken || execution.tokens.token;
+    try {
+        await evidencePort.publish(evidence, execution.owner, execution.repo, token);
+    }
+    catch (error) {
+        const diagnostic = (0, optional_check_diagnostic_policy_1.optionalCheckDiagnostic)(evidence, dedicatedToken ? 'dedicated-evidence-token' : 'action-token-fallback', error, catalog);
+        (0, logger_1.logInfo)(diagnostic);
+        try {
+            await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure');
+        }
+        catch {
+            (0, logger_1.logInfo)('The unconfirmed bot-authored Review Check could not be retired. Inspect the native workflow.');
+        }
+        return diagnostic;
+    }
 }
 async function stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority) {
     const encoded = (0, bugbot_deferred_status_card_handoff_policy_1.encodeBugbotDeferredStatusCardHandoff)({

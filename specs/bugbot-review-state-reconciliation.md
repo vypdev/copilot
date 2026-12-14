@@ -3769,3 +3769,26 @@ SHA, pre-write recovery output under a lost response, and passive comment
 exclusion; retain existing same-head, writer, and acknowledgment controls.
 Run the specification, documentation, type, lint, complete hook, coverage, CI
 and final-SHA Review gates. The two neutral findings remain historical evidence.
+
+The next Review, on `7b9d410feb3dcc2c05cff97b7a808a51379c7f7e`,
+confirmed the writer and acknowledgment and fixed both findings above, but
+remained neutral with three new findings. The workflow validator MUST accept
+the exact `deferred-v1` setting either on the producer step or inherited from
+its job, while rejecting conflicting values. The installed and setup
+templates presently use the step scope; their successful workflow validation
+does not erase the neutral finding. A bot-authored analysis with no deferred
+handoff MUST keep a successful result if optional Check publication is
+unconfirmed, append a sanitized diagnostic to its Job Summary, and attempt to
+retire an exact live progress Check. A required analysis failure remains a
+failure. A bot-authored dry-run MUST perform no Check write even when analysis
+fails; the original failure remains visible. The operator sees the existing
+Review Check outcome or the optional-publication diagnostic, never a generic
+success claim for an unconfirmed Check. No approval receipt, credential,
+workflow permission, model setting, or production verification mode changes.
+Numeric follow-up budget: at least four distinct controls for inherited
+acknowledgment settings, conflicting settings, optional Check failure with
+retained successful analysis and Job Summary, and failed dry-run without Check
+writes. Retain all earlier security and recovery controls, run the full hook
+and coverage budgets, and require final-SHA CI, Codecov, and Review with no
+open actionable findings before merge. The three neutral findings remain
+historical evidence.
