@@ -392,6 +392,17 @@ live Check from that source run. It accepts both supported 40- and 64-character
 Git object IDs for the Check identity. Ambiguous matches fail closed. Inspect the
 original and rerun attempts before rechecking the current PR head.
 
+For a review with a dependent acknowledgment job, the analysis job releases
+its runner after dispatching one terminal writer. The acknowledgment invokes
+an immutable Action revision installed on protected `master`, using only its
+scoped `GITHUB_TOKEN`. It checks the exact writer run, publication step, PR
+head and base, source attempt, and live Review Check before closing that Check.
+A missing handoff closes an exact live Check as failed; a failed-job-only retry
+cannot turn an A→B receipt from the original attempt into a new approval
+receipt. In that case, rerun the complete Review workflow on the current head.
+The writer remains on the self-hosted lane. A queued or failed writer leaves
+the prior verified card in place and the Review Check unsuccessful.
+
 If the terminal writer starts only after the source review has failed, the
 specific inactive-source diagnostic is the expected stale-source guard.
 Inspect both native runs and the Linux runner queue; do not treat the late
