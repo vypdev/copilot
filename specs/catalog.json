@@ -665,9 +665,9 @@
       "id": "bugbot-review-state-reconciliation",
       "title": "Bugbot review-state reconciliation",
       "status": "implemented",
-      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer. Release the self-hosted analysis runner after dispatch, then confirm the exact writer run, job and step in a dependent credential-free Check acknowledger before completing Review or exposing an approval receipt. Require bounded read-only native inventory recovery, specific writer rejection reasons, queued run visibility, authenticated same-head rechecks after managed branch sync, and producer-attempt-bound acknowledgment retries with source-head missing-handoff recovery and fail-closed full-Review recovery for receipt-bearing reruns. Pin the PR acknowledger to a reviewed immutable action without a PR checkout, carry authenticated comment source head and base through native phases for the live Review Check, prefer the completed handoff head over the captured recovery head, support 40- and 64-character Git object IDs, preserve deferred Review evidence for bot-authored same-repository PRs without an approval receipt, and confirm exact producer and active acknowledgment jobs during transient non-active native run projections. Queue PR comment callbacks before runner acquisition until the prior writer acknowledgment ends, start comment acknowledgment only after a live Review Check exists, and compare the exact acknowledgment permissions independent of YAML mapping order.",
+      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer. Release the self-hosted analysis runner after dispatch, then confirm the exact writer run, job and step in a dependent credential-free Check acknowledger before completing Review or exposing an approval receipt. Require bounded read-only native inventory recovery, specific writer rejection reasons, queued run visibility, authenticated same-head rechecks after managed branch sync, and producer-attempt-bound acknowledgment retries with source-head missing-handoff recovery and fail-closed full-Review recovery for receipt-bearing reruns. Pin the PR acknowledger to a reviewed immutable action without a PR checkout, carry authenticated comment source head and base through native phases for the live Review Check, prefer the completed handoff head over the captured recovery head, support 40- and 64-character Git object IDs, preserve deferred Review evidence for bot-authored same-repository PRs without an approval receipt, and confirm exact producer and active acknowledgment jobs during transient non-active native run projections. Queue PR comment callbacks before runner acquisition until the prior writer acknowledgment ends, start comment acknowledgment only after a live Review Check exists, and compare the exact acknowledgment permissions independent of YAML mapping order. Require the acknowledgment Action revision to be reachable from the official protected master independent of the PR manifest, compare exact acknowledgment fields without YAML-order sensitivity, and resolve bot-authored Review Checks and Job Summaries from the effective PR locale with the documented fallback.",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-13",
+      "lastVerified": "2026-12-14",
       "specs": [
         "specs/bugbot-review-state-reconciliation.md"
       ],
@@ -755,7 +755,9 @@
         "quality/bugbot/evidence/issue-950/ev07-shadow/full-review.cjs",
         "quality/bugbot/evidence/issue-950/ev07-shadow/launch-full-review.cjs",
         "quality/bugbot/evidence/issue-977/installation-state.cjs",
-        "quality/bugbot/evidence/issue-977/packaged-canary.cjs"
+        "quality/bugbot/evidence/issue-977/packaged-canary.cjs",
+        "src/application/policies/action_summary_message_catalog.ts",
+        "src/application/policies/trusted_bugbot_ack_action.json"
       ],
       "tests": [
         "src/domain/bugbot/__tests__/review_state.test.ts",
@@ -813,7 +815,9 @@
         "quality/bugbot/evidence/issue-950/ev07-shadow/review-runtime.test.cjs",
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/cancellation.test.cjs",
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/authenticated-fixture.cjs",
-        "quality/bugbot/evidence/issue-977/installation-state.test.cjs"
+        "quality/bugbot/evidence/issue-977/installation-state.test.cjs",
+        "src/actions/__tests__/github_action.test.ts",
+        "src/application/policies/__tests__/action_summary_message_catalog.test.ts"
       ],
       "documentation": [
         "docs/bugbot/detection.mdx",

@@ -10,6 +10,7 @@ import { selectedSetupRunsOn } from '../../application/policies/setup_runner_pol
 const CRLF_WHITESPACE = 'core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol';
 
 interface ContractModule {
+  isProtectedBugbotAckAction(action: string): boolean;
   issueAdmissionConfigurationExpression(workflow: Record<string, unknown>): string;
   assertQueueWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertDirectEventTriggers(file: string, workflow: Record<string, unknown>): void;
@@ -39,6 +40,7 @@ interface ContractModule {
 }
 
 const {
+  isProtectedBugbotAckAction,
   issueAdmissionConfigurationExpression,
   assertQueueWorkflow,
   assertDirectEventTriggers,
@@ -1794,6 +1796,12 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
   });
 
+  it('accepts an acknowledger only when its revision is already on protected master', () => {
+    expect(isProtectedBugbotAckAction('vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104')).toBe(true);
+    expect(isProtectedBugbotAckAction(`vypdev/copilot@${'f'.repeat(40)}`)).toBe(false);
+    expect(isProtectedBugbotAckAction('vypdev/copilot@v3')).toBe(false);
+  });
+
   it.each(['.github/workflows', 'setup/workflows'])('rejects indexed secrets and extra fields in the deferred acknowledgment in %s', directory => {
     const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
     const ack = workflow.jobs['acknowledge-bugbot-status-card'];
@@ -1868,6 +1876,8 @@ describe('workflow contract validator', () => {
     const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_pull_request.yml');
     const ack = workflow.jobs['acknowledge-bugbot-status-card'];
     ack.permissions = { 'pull-requests': 'read', contents: 'read', checks: 'write', actions: 'read' };
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    ack.steps[0].env = Object.fromEntries(Object.entries(ack.steps[0].env).reverse());
     expect(() => validateWorkflow(file, workflow)).not.toThrow();
     ack.permissions.deployments = 'write';
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');

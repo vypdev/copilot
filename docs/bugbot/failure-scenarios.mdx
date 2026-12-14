@@ -313,7 +313,12 @@ publication state. The writer still runs on the trusted default branch and a
 self-hosted runner. The acknowledgment job has only a scoped `GITHUB_TOKEN`;
 it receives no PAT or model credential. In the PR workflow it invokes a
 reviewed full-SHA action without checking out or running action code from the
-PR. The comment runtime records the source PR head and base before analysis
+PR. Workflow validation checks that this SHA already belongs to the protected
+`vypdev/copilot` `master` history. If the official remote or its full history
+is unavailable, validation stops with a specific pin diagnostic; fetch the
+official remote before retrying. Changing the PR's manifest and workflow
+together cannot admit a PR-only action revision. The comment runtime records
+the source PR head and base before analysis
 from an authenticated GitHub read. It passes both through native continuation
 phases for recovery. A comment review binds its live Review Check to the PR
 head and base selected during analysis, after checking that comparison against
@@ -326,6 +331,10 @@ used only when no selected head was recorded. Both 40- and 64-character Git obje
 IDs are supported. The analysis-only route for a bot-authored same-repository
 PR also records Review progress and hands off its terminal writer, while
 remaining ineligible for automatic approval.
+Its Review Check title and summary follow the effective PR locale. English
+and Spanish are bundled; another locale uses the configured catalog resolver
+and falls back to English if translation is unavailable. The Job Summary uses
+the same message.
 
 If that bot-authored analysis fails, the Review Check is published as failed
 or its live progress Check is retired as failed before the Action reports the

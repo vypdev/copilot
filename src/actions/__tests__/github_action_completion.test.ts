@@ -203,6 +203,7 @@ describe('finishGithubAction', () => {
         const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
             pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
         const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            locale: { repository: 'en-US', issue: 'en-US', pullRequest: 'es-ES' },
             pullRequest: { number: 9, action: 'opened' },
             inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
         const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
@@ -215,7 +216,11 @@ describe('finishGithubAction', () => {
                 { publish: mockEvidencePublish, deferReview }, pending);
             const encoded = (core.setOutput as jest.Mock).mock.calls.find(([key]) => key === 'bugbot-status-card-handoff')?.[1];
             expect(readBugbotDeferredStatusCardHandoff(encoded)).toMatchObject({
-                pullNumber: 9, headSha: head, evidence: { name: 'Copilot / Review', conclusion: 'success' },
+                pullNumber: 9, headSha: head, evidence: {
+                    name: 'Copilot / Review', conclusion: 'success',
+                    title: 'Copilot terminó correctamente',
+                    summary: 'Copilot analizó esta solicitud de cambio creada por el bot. El bot nunca puede aprobarla.',
+                },
             });
             expect(deferReview).toHaveBeenCalledTimes(1);
             expect(mockEvidencePublish).not.toHaveBeenCalled();

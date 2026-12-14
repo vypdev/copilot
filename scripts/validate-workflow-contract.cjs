@@ -3,6 +3,7 @@ const { assertSourceHealthPolicy } = require('./credential-health-source-contrac
 const replacementContract = require('./deployment-replacement-contract.cjs');
 
 const { readFileSync, readdirSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const yaml = require('js-yaml');
@@ -11,6 +12,23 @@ const { assertCommentWorkflowCaller, assertCommentWorkflowRuntime } = require('.
 const TRUSTED_BUGBOT_ACK_ACTION = require('../src/application/policies/trusted_bugbot_ack_action.json').action;
 
 const repositoryRoot = path.resolve(__dirname, '..');
+
+function isProtectedBugbotAckAction(action) {
+  const revision = /^vypdev\/copilot@([a-f\d]{40})$/u.exec(action)?.[1];
+  if (!revision) return false;
+  try {
+    const remote = execFileSync('git', ['remote', 'get-url', 'origin'], {
+      cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (!/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)vypdev\/copilot(?:\.git)?\/?$/iu.test(remote)) return false;
+    execFileSync('git', ['merge-base', '--is-ancestor', revision, 'refs/remotes/origin/master'], {
+      cwd: repositoryRoot, stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 const workflowDirectories = [
   path.join(repositoryRoot, '.github', 'workflows'),
   path.join(repositoryRoot, 'setup', 'workflows'),
@@ -1721,6 +1739,9 @@ function assertNativeVerificationWorkflow(file, workflow) {
 function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
   if (path.basename(file) !== 'copilot_pull_request.yml') return;
   const relativeFile = relativeWorkflow(file);
+  if (!isProtectedBugbotAckAction(TRUSTED_BUGBOT_ACK_ACTION)) {
+    throw new Error(`${relativeFile} must pin the acknowledger to a full SHA already on protected origin/master; fetch the official remote with full history before validation.`);
+  }
   const source = workflow.jobs?.['copilot-pull-requests'];
   const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
   const action = expectedCopilotAction(relativeFile);
@@ -1739,12 +1760,11 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
     || Object.entries(expectedPermissions).some(([key, value]) => ack.permissions?.[key] !== value)
     || !isDeepStrictEqual(Object.keys(ack).sort(), allowedAckFields)
     || ack.concurrency !== undefined || ack['continue-on-error'] !== undefined
-    || !/^vypdev\/copilot@[a-f\d]{40}$/u.test(TRUSTED_BUGBOT_ACK_ACTION)
     || ack.steps?.length !== 1
     || !isDeepStrictEqual(Object.keys(ack.steps[0] ?? {}).sort(), allowedAckStepFields)
     || ack.steps[0]?.name !== 'Acknowledge exact writer result' || ack.steps[0]?.uses !== TRUSTED_BUGBOT_ACK_ACTION
-    || JSON.stringify(ack.steps[0].with) !== JSON.stringify({ token: '${{ github.token }}' })
-    || JSON.stringify(ack.steps[0].env) !== JSON.stringify({
+    || !isDeepStrictEqual(ack.steps[0].with, { token: '${{ github.token }}' })
+    || !isDeepStrictEqual(ack.steps[0].env, {
       COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
       COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
       COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
@@ -1819,6 +1839,7 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
+  isProtectedBugbotAckAction,
   assertSourceCiPredicate,
   issueAdmissionConfigurationExpression,
   assertNativeVerificationWorkflow,

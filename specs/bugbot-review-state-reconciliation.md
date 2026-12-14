@@ -3379,7 +3379,14 @@ verification artifact MUST remain unavailable until that confirmation.
 The PR acknowledger MUST execute a reviewed immutable full-SHA action, with
 no PR checkout or local Action execution under its Checks write token. The
 workflow recognizer and validator MUST reject mutable or PR-local action
-references for that job. The comment runtime MUST capture the source PR head
+references for that job. Source workflow validation MUST establish that the
+pin is already an ancestor of the official protected `origin/master`, using a
+full-history checkout independent of the PR manifest. An unavailable or
+foreign remote, missing history, and a PR-only commit MUST fail with an
+actionable pin diagnostic before the acknowledger can be accepted. Exact
+permission and environment mappings MUST ignore YAML key order while
+rejecting extra fields and both dot and indexed secret-context access. The
+comment runtime MUST capture the source PR head
 and base in a separate authenticated step before analysis and pass them through
 every native continuation. A valid final handoff head MUST take precedence in
 the acknowledgment job. After the first live Check write, the selected head
@@ -3396,7 +3403,10 @@ publication; the earlier workflow capture cannot override the selected head.
 Both IDs MUST accept the supported 40- and 64-character Git object formats.
 The bot-authored same-repository PR route MUST also attach live progress and
 the exact deferred terminal handoff to its Review Check, while suppressing any
-approval receipt or generic result/configuration publication.
+approval receipt or generic result/configuration publication. Its Review Check
+title, summary, and Job Summary MUST use the effective PR locale and the same
+catalog resolution policy as other PR evidence, including explicit fallback
+when a translation is unavailable.
 
 A failed-job-only rerun of the acknowledger MUST distinguish its current
 workflow attempt from the successful producer's attempt in the immutable
@@ -3495,6 +3505,12 @@ coverage, the full repository hook, typecheck, lint, build/bundle, workflow,
 documentation and specification validation, final-head CI, Codecov, and
 native trust-chain evidence. Use fake clocks and API adapters for race tests;
 do not make real provider calls or use private fixtures in public tests.
+Within this budget, require separate regression cases for a protected-master
+acknowledger pin, an untrusted pin, reordered acknowledgment environment
+fields, indexed job-level secrets, and localized bot-authored Review evidence.
+An unavailable optional translation runtime MUST retain the review and use the
+documented bundled fallback; it cannot turn a completed analysis into a generic
+failure.
 
 Acceptance includes: (1) with only one available self-hosted runner, the
 analysis job releases it and the exact trusted writer can start; (2) no

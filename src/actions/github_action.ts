@@ -41,6 +41,7 @@ import { createLanguageQueryPort } from '../infrastructure/composition/agent_cap
 import { ResolveMessageCatalogUseCase } from '../application/usecases/localization/resolve_message_catalog_use_case';
 import { readGithubActionLocaleInputs } from './github_action_locale_inputs';
 import { publicationLocaleNeedsDynamicCatalog } from '../application/policies/publication_message_catalog';
+import { resolveActionSummaryCatalog } from '../application/policies/action_summary_message_catalog';
 import {
     resolveStaticApplicationErrorCatalog,
     type ApplicationErrorMessageReader,
@@ -312,6 +313,15 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         // side effect is Bugbot's PR analysis and its own bounded presentation.
         execution.issueNumber = execution.pullRequest.number;
         prepareGithubAgentRuntime(aiInputs.requestedAgentTasks, ['reviewer']);
+        let botLanguageRuntimeAvailable = false;
+        if (publicationLocaleNeedsDynamicCatalog(execution.locale.pullRequest)) {
+            try {
+                prepareGithubAgentRuntime(aiInputs.requestedAgentTasks, ['planner']);
+                botLanguageRuntimeAvailable = true;
+            } catch {
+                logInfo('Bot-authored PR review translation is unavailable; using the bundled catalog fallback.');
+            }
+        }
         prepareShadowRuntime();
         const results = await createPullRequestUseCaseCompositionRoot({
             owner: execution.owner,
@@ -323,11 +333,16 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
+        const botCatalog = await resolveActionSummaryCatalog(
+            execution.locale.pullRequest,
+            execution.ai.getAgentConfiguration('planner'),
+            new ResolveMessageCatalogUseCase(botLanguageRuntimeAvailable ? createLanguageQueryPort() : undefined),
+        );
         await finishBotAuthoredPullRequestReview(execution, results, evidence,
-            dispatcher?.pendingTerminal(), verificationAuthority);
+            dispatcher?.pendingTerminal(), verificationAuthority, botCatalog);
         const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,
             execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
-        await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+        await core.summary.addRaw([botCatalog.message('summary.botAuthoredReview'),
             shadowSummary].filter(Boolean).join('\n\n')).write();
         return;
     }

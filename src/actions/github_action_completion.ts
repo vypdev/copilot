@@ -19,7 +19,7 @@ import {
     type LocalizationSummaryLabels,
 } from '../application/policies/action_summary_policy';
 import type { CatalogResolutionObservation } from '../domain/message_catalog';
-import { resolveActionSummaryCatalog, resolveStaticActionSummaryCatalog } from '../application/policies/action_summary_message_catalog';
+import { resolveActionSummaryCatalog, resolveStaticActionSummaryCatalog, type ActionSummaryMessageCatalog } from '../application/policies/action_summary_message_catalog';
 import { lifecycleStateFromLabels } from '../domain/copilot_lifecycle';
 import type { CopilotEvidencePort } from '../application/ports/copilot_evidence_ports';
 import { buildCopilotEvidence } from '../application/policies/copilot_evidence_policy';
@@ -160,6 +160,7 @@ export async function finishBotAuthoredPullRequestReview(
     evidencePort: CopilotEvidencePort,
     pendingStatusCard?: PendingBugbotStatusCard,
     verificationAuthority?: BugbotVerificationAuthority,
+    reviewCatalog?: ActionSummaryMessageCatalog,
 ): Promise<void> {
     const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
     if (pendingStatusCard || pendingResults.length) {
@@ -169,9 +170,12 @@ export async function finishBotAuthoredPullRequestReview(
     }
     // Omit an approval receipt: the bot-authored route can report its Review
     // Check but must never become an approval authority for its own PR.
+    const catalog = reviewCatalog ?? resolveStaticActionSummaryCatalog(execution.locale.pullRequest);
     const evidence = buildCopilotEvidence({ eventName: execution.eventName,
         headSha: execution.inputs?.pull_request?.head?.sha,
-        summary: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+        summary: catalog.message('summary.botAuthoredReview'),
+        locale: execution.locale.pullRequest,
+        catalog,
         results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
     const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
         || results.some(result => getResultPayload(result.payload)?.dryRun === true);

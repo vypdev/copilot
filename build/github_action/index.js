@@ -96322,6 +96322,7 @@ const agent_capability_composition_root_1 = __nccwpck_require__(85079);
 const resolve_message_catalog_use_case_1 = __nccwpck_require__(99961);
 const github_action_locale_inputs_1 = __nccwpck_require__(58893);
 const publication_message_catalog_1 = __nccwpck_require__(34223);
+const action_summary_message_catalog_1 = __nccwpck_require__(61544);
 const application_error_message_catalog_1 = __nccwpck_require__(64809);
 const github_action_runtime_1 = __nccwpck_require__(96382);
 const pull_request_approval_action_1 = __nccwpck_require__(56480);
@@ -96588,6 +96589,16 @@ async function runGitHubAction(verificationAuthority) {
         // side effect is Bugbot's PR analysis and its own bounded presentation.
         execution.issueNumber = execution.pullRequest.number;
         (0, github_action_runtime_1.prepareGithubAgentRuntime)(aiInputs.requestedAgentTasks, ['reviewer']);
+        let botLanguageRuntimeAvailable = false;
+        if ((0, publication_message_catalog_1.publicationLocaleNeedsDynamicCatalog)(execution.locale.pullRequest)) {
+            try {
+                (0, github_action_runtime_1.prepareGithubAgentRuntime)(aiInputs.requestedAgentTasks, ['planner']);
+                botLanguageRuntimeAvailable = true;
+            }
+            catch {
+                (0, logger_1.logInfo)('Bot-authored PR review translation is unavailable; using the bundled catalog fallback.');
+            }
+        }
         prepareShadowRuntime();
         const results = await (0, pull_request_use_case_composition_root_1.createPullRequestUseCaseCompositionRoot)({
             owner: execution.owner,
@@ -96599,9 +96610,10 @@ async function runGitHubAction(verificationAuthority) {
             ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
-        await (0, github_action_completion_1.finishBotAuthoredPullRequestReview)(execution, results, evidence, dispatcher?.pendingTerminal(), verificationAuthority);
+        const botCatalog = await (0, action_summary_message_catalog_1.resolveActionSummaryCatalog)(execution.locale.pullRequest, execution.ai.getAgentConfiguration('planner'), new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(botLanguageRuntimeAvailable ? (0, agent_capability_composition_root_1.createLanguageQueryPort)() : undefined));
+        await (0, github_action_completion_1.finishBotAuthoredPullRequestReview)(execution, results, evidence, dispatcher?.pendingTerminal(), verificationAuthority, botCatalog);
         const shadowSummary = (0, github_action_completion_1.emitBugbotShadowSummary)(results, verificationAuthority?.mode, execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
-        await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+        await core.summary.addRaw([botCatalog.message('summary.botAuthoredReview'),
             shadowSummary].filter(Boolean).join('\n\n')).write();
         return;
     }
@@ -96935,7 +96947,7 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
         core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(completionError, summary.errorMessage));
 }
 /** The PAT-authored PR route owns only review presentation and its Check. */
-async function finishBotAuthoredPullRequestReview(execution, results, evidencePort, pendingStatusCard, verificationAuthority) {
+async function finishBotAuthoredPullRequestReview(execution, results, evidencePort, pendingStatusCard, verificationAuthority, reviewCatalog) {
     const pendingResults = results.filter(result => (0, result_1.getResultPayload)(result.payload)?.statusCardOperation === 'pending');
     if (pendingStatusCard || pendingResults.length) {
         if (!pendingStatusCard || pendingResults.length !== 1) {
@@ -96944,9 +96956,12 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
     }
     // Omit an approval receipt: the bot-authored route can report its Review
     // Check but must never become an approval authority for its own PR.
+    const catalog = reviewCatalog ?? (0, action_summary_message_catalog_1.resolveStaticActionSummaryCatalog)(execution.locale.pullRequest);
     const evidence = (0, copilot_evidence_policy_1.buildCopilotEvidence)({ eventName: execution.eventName,
         headSha: execution.inputs?.pull_request?.head?.sha,
-        summary: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+        summary: catalog.message('summary.botAuthoredReview'),
+        locale: execution.locale.pullRequest,
+        catalog,
         results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
     const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
         || results.some(result => (0, result_1.getResultPayload)(result.payload)?.dryRun === true);
@@ -99357,7 +99372,7 @@ const SIMPLE_MESSAGE_KEYS = Object.freeze([
     'none', 'resultSucceeded', 'resultFailed', 'resultSkipped',
     'evidenceActionableFindings', 'evidenceActionableFailures',
     'evidencePartialCoverage', 'evidenceSuperseded', 'evidenceSkipped',
-    'evidenceNoActionableResult', 'evidenceCompleted',
+    'evidenceNoActionableResult', 'evidenceCompleted', 'botAuthoredReview',
     'optionalEvidenceHeading',
     'optionalEvidenceImpact',
     'optionalEvidenceRetained',
@@ -99447,6 +99462,7 @@ const ENGLISH_SIMPLE = Object.freeze({
     evidenceSkipped: 'Copilot review was skipped',
     evidenceNoActionableResult: 'Copilot review produced no actionable result',
     evidenceCompleted: 'Copilot completed successfully',
+    botAuthoredReview: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
     optionalEvidenceHeading: "Optional Check Run publication not confirmed",
     optionalEvidenceImpact: "Impact: Native check status is not confirmed. The workflow result and existing Job Summary remain authoritative.",
     optionalEvidenceRetained: "Retained state: Required-stage results and completed external effects were preserved. This optional diagnostic does not change workflow success or failure.",
@@ -99514,6 +99530,7 @@ const SPANISH_SIMPLE = Object.freeze({
     evidenceSkipped: 'La revisión de Copilot fue omitida',
     evidenceNoActionableResult: 'La revisión de Copilot no produjo resultados que requieran atención',
     evidenceCompleted: 'Copilot terminó correctamente',
+    botAuthoredReview: 'Copilot analizó esta solicitud de cambio creada por el bot. El bot nunca puede aprobarla.',
     optionalEvidenceHeading: "Publicación del Check Run opcional no confirmada",
     optionalEvidenceImpact: "Impacto: El estado del check nativo no está confirmado. Se conservan el resultado del workflow y el Job Summary existente.",
     optionalEvidenceRetained: "Estado conservado: Se preservan los resultados de las etapas requeridas y los efectos externos completados. Este diagnóstico opcional no cambia el éxito o fallo del workflow.",
