@@ -325,8 +325,9 @@ head and base selected during analysis, after checking that comparison against
 the current authenticated PR identity. A newer push stops progress publication.
 The final handoff
 head is used for acknowledgment when a completed analysis reviewed a newer
-revision. After a live Check is written, its selected head is also recorded
-for recovery if the job ends without a handoff; the earlier captured head is
+revision. Immediately before the first live Check write, its authenticated
+selected head is recorded for recovery if the job ends without a handoff or
+GitHub accepts creation but loses the response; the earlier captured head is
 used only when no selected head was recorded. Both 40- and 64-character Git object
 IDs are supported. The analysis-only route for a bot-authored same-repository
 PR also records Review progress and hands off its terminal writer, while
@@ -349,11 +350,15 @@ PR conversation and inline-comment callbacks share a PR-scoped GitHub queue
 with `queue: max`. Later callbacks wait before taking a runner while the
 earlier callback's writer and acknowledgment finish; ordinary issue comments
 use their own run ID and do not enter that PR queue. GitHub bounds the queue at
-100 pending runs. The comment acknowledger starts only after the source has
-published a live Review Check and emitted its `bugbot-review-started` output.
-Passive inline comments therefore do not start an acknowledgment job. If a
-review fails after its live Check was published, the same marker still permits
-the acknowledgment to settle the original Check.
+100 pending runs. The comment acknowledger starts only after the source
+authenticates a PR comparison and emits `bugbot-review-started` just before
+attempting the live Review Check write. Passive inline comments do not start
+it. If no Check was created, recovery finds nothing and does not invent a
+failure Check. If creation succeeded but the response was lost, recovery can
+find and fail the exact pending Check rather than leaving it open indefinitely.
+For comment workflows, the writer matches producer and acknowledgment job
+SHAs to their GitHub workflow run revision; the reviewed PR head is verified
+separately through the current PR identity and Review Check.
 
 If the exact writer run, job and **Publish canonical comment** step succeed
 for the same repository, PR head, base and attempt, acknowledgment closes the

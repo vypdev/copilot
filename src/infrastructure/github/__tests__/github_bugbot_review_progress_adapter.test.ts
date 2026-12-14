@@ -69,7 +69,7 @@ it('binds a comment review to the selected current head, even when the earlier w
     expect(check).toHaveBeenCalledTimes(2);
 });
 
-it('does not expose a selected-head recovery output when the live Check was not created', async () => {
+it('records recovery identity before a Check create whose response may be lost', async () => {
     const publish = jest.fn().mockResolvedValue(undefined);
     const current = jest.fn().mockResolvedValue({ headSha, baseSha, baseRefSha: baseSha, state: 'open' });
     const check = jest.fn().mockRejectedValue(new Error('check unavailable'));
@@ -77,7 +77,8 @@ it('does not expose a selected-head recovery output when the live Check was not 
     const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
         pullNumber: 951, allowSelectedHead: true }, { publish }, current, check, undefined, recordSelectedHead);
     await expect(port.observe({ ...observation, stage: 'preparing' }, false, 'en')).rejects.toThrow('check unavailable');
-    expect(recordSelectedHead).not.toHaveBeenCalled();
+    expect(recordSelectedHead).toHaveBeenCalledWith(headSha);
+    expect(recordSelectedHead.mock.invocationCallOrder[0]).toBeLessThan(check.mock.invocationCallOrder[0]);
 });
 
 it('requires a current authenticated PR identity before selecting a comment head', async () => {

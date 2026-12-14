@@ -52,10 +52,13 @@ export function githubBugbotReviewProgress(
         selectedBase = observation.baseSha;
         const externalId = `bugbot:${observation.pullNumber}:${observation.baseSha}:${observation.headSha}:${context.policy ?? 'default'}:${context.runId}:${context.attempt}`;
         const observationMarker = buildBugbotProgressCheckMarker(observation, externalId);
+        // The Check create can succeed even when its response is lost. Emit the
+        // recovery identity before that write so the dependent job can inspect
+        // and settle the exact live Check on an interrupted source run.
+        recordSelectedHead?.(observation.headSha);
         await observeCheck({ ...view, summary: observationMarker ? view.summary + '\n\n' + observationMarker : view.summary,
             headSha: observation.headSha, runUrl: context.runUrl, externalId });
         checkStarted = true;
-        recordSelectedHead?.(observation.headSha);
         if (observationMarker) await wakeStatusCard?.(observation, false, locale);
     } };
 }

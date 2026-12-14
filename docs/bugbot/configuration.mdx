@@ -282,7 +282,9 @@ original Check or uploads a verification receipt. The PR job invokes a
 reviewed full-SHA action independently of the PR checkout; it does not execute
 PR-controlled action code with the Checks write token. The comment runtime
 records a PR head before analysis so a missing handoff can settle the original
-Check even if that PR advances. Install the matching Action
+Check even if that PR advances. It records the authenticated head selected for
+review immediately before attempting the Check write, allowing recovery when
+GitHub accepts creation but loses its response. Install the matching Action
 version, PR workflow, comment runtime and trusted status writer together;
 an old partial installation cannot authorize a clean review. No project
 variable or additional secret controls this handoff. See [publication failure

@@ -210,16 +210,34 @@ it.each([
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
     ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],
 ] as const)('bridges a completed %s run only with its exact active dependent acknowledgment', async (path, event, prefix) => {
+    const workflowHead = 'f'.repeat(40);
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, path, event,
-        status: 'completed', conclusion: 'success' } });
+        head_sha: workflowHead, status: 'completed', conclusion: 'success' } });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
-        { ...nativeJobs[0], name: `${prefix} / Copilot` },
-        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card` },
+        { ...nativeJobs[0], name: `${prefix} / Copilot`, head_sha: workflowHead },
+        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card`, head_sha: workflowHead },
     ] } });
 
     await expect(invoke({ ...terminal, kind: 'state-refresh' })).resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+});
+
+it('rejects comment jobs whose SHA does not match their source workflow revision', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',
+        head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot' },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card' },
+    ] } });
+
+    await expect(invoke({ ...terminal, kind: 'state-refresh' })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 it('rejects a completed comment workflow with a foreign producer job', async () => {

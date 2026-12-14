@@ -3389,8 +3389,10 @@ rejecting extra fields and both dot and indexed secret-context access. The
 comment runtime MUST capture the source PR head
 and base in a separate authenticated step before analysis and pass them through
 every native continuation. A valid final handoff head MUST take precedence in
-the acknowledgment job. After the first live Check write, the selected head
-MUST be recorded as a source-step recovery output; the earlier captured head
+the acknowledgment job. After authenticating the selected PR comparison and
+before attempting the first live Check write, the selected head MUST be
+recorded as a source-step recovery output. GitHub may accept Check creation
+and lose its response; the earlier captured head
 is the fallback only when no selected head output or handoff exists. This
 preserves the original Check identity after a missing handoff even if a
 comment review selected a later PR revision.
@@ -3728,11 +3730,13 @@ dependent acknowledgment ends. Ordinary issue comments fall back to their
 unique run ID and do not serialize unrelated issues. GitHub's 100-pending-run
 bound is retained; overflow is a canceled workflow, never a successful review.
 The self-hosted trusted writer uses a separate workflow and remains free to
-run. The source job emits `bugbot-review-started` only after a live Review Check
-is published for the authenticated selected head. The dependent comment
+run. The source job emits `bugbot-review-started` after authenticating the
+selected comparison and immediately before attempting the first live Review
+Check write. GitHub may accept creation and lose its response. The dependent comment
 acknowledger requires that output in addition to the existing PR event and
-source-job gates, so passive comments skip it while a failed review with a
-live Check still receives recovery. The installed PR acknowledgment validator
+source-job gates. Passive comments skip it; a failed write with no live Check
+leads to a no-op recovery, while a created Check with a lost response is found
+and settled. The installed PR acknowledgment validator
 MUST accept any mapping order of the four exact permissions and reject extra,
 missing or changed grants.
 
@@ -3744,3 +3748,24 @@ canonical source; run workflow, specification and documentation validators,
 typecheck, lint, complete hook and coverage budgets, then require CI, Codecov
 and Bugbot Review at the final SHA. No model selection, verification mode,
 private-case evidence, or approval authority changes in this follow-up.
+
+The final-SHA Review of `869bbf7a8ce1e5943fefc53c736effeb995daf12`
+confirmed the producer, writer, and acknowledgment but remained neutral with
+two actionable findings. For a comment-origin run, the producer and
+acknowledgment job SHAs MUST match the authenticated workflow run's `head_sha`,
+which can differ from the analyzed PR head. GitHub documents the different
+[`issue_comment` and `pull_request_review_comment` event SHAs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
+The PR comparison remains bound by
+the current PR identity and the exact Review Check. An absent, malformed, or
+contradictory run/job SHA MUST fail closed. For an eligible comment review, the
+recovery output MUST precede the Check creation request so an accepted write
+with a lost response cannot strand a live Check when the source job ends.
+This changes neither the approval authority nor the `disabled` A→B mode.
+The operator sees the existing pending Check, then a completed Review or an
+explicit missing-handoff failure with the source run link; no new comment or
+configuration input is introduced. Numeric follow-up budget: at least five
+distinct controls for both comment event SHA identities, a contradictory job
+SHA, pre-write recovery output under a lost response, and passive comment
+exclusion; retain existing same-head, writer, and acknowledgment controls.
+Run the specification, documentation, type, lint, complete hook, coverage, CI
+and final-SHA Review gates. The two neutral findings remain historical evidence.

@@ -166506,10 +166506,13 @@ function githubBugbotReviewProgress(context, summary, current, observeCheck, wak
             selectedBase = observation.baseSha;
             const externalId = `bugbot:${observation.pullNumber}:${observation.baseSha}:${observation.headSha}:${context.policy ?? 'default'}:${context.runId}:${context.attempt}`;
             const observationMarker = (0, bugbot_progress_check_observation_policy_1.buildBugbotProgressCheckMarker)(observation, externalId);
+            // The Check create can succeed even when its response is lost. Emit the
+            // recovery identity before that write so the dependent job can inspect
+            // and settle the exact live Check on an interrupted source run.
+            recordSelectedHead?.(observation.headSha);
             await observeCheck({ ...view, summary: observationMarker ? view.summary + '\n\n' + observationMarker : view.summary,
                 headSha: observation.headSha, runUrl: context.runUrl, externalId });
             checkStarted = true;
-            recordSelectedHead?.(observation.headSha);
             if (observationMarker)
                 await wakeStatusCard?.(observation, false, locale);
         } };
@@ -167278,10 +167281,15 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 });
                 return { total: data.total_count, items: data.jobs };
             });
+            // Comment job SHA follows its native run (default branch for an
+            // issue comment, merge ref for a review comment), while source.head
+            // remains the PR revision that Bugbot actually reviewed.
+            const jobHead = origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+                ? source.head : (0, git_object_id_1.canonicalGitObjectId)(origin.head_sha);
             if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
                 const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
-                    && producer.head_sha === source.head && producer.run_attempt === attempt
+                    && producer.head_sha === jobHead && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === 'success';
                 return { reason: missingAcknowledgment
                         ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
@@ -167291,7 +167299,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             const [producer] = jobs.filter(job => job.name === jobNames.producer);
             const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
             if (jobs.length !== 2 || !producer || !acknowledgment
-                || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== source.head)
+                || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
                 || producer.status !== 'completed' || producer.conclusion !== 'success') {
                 return { reason: 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
             }

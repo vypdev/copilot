@@ -141,10 +141,15 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 });
                 return { total: data.total_count, items: data.jobs };
             });
+            // Comment job SHA follows its native run (default branch for an
+            // issue comment, merge ref for a review comment), while source.head
+            // remains the PR revision that Bugbot actually reviewed.
+            const jobHead = origin.path === nativeBugbotAnalysisPath
+                ? source.head : canonicalGitObjectId(origin.head_sha);
             if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
                 const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
-                    && producer.head_sha === source.head && producer.run_attempt === attempt
+                    && producer.head_sha === jobHead && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === 'success';
                 return { reason: missingAcknowledgment
                     ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
@@ -154,7 +159,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             const [producer] = jobs.filter(job => job.name === jobNames.producer);
             const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
             if (jobs.length !== 2 || !producer || !acknowledgment
-                || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== source.head)
+                || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
                 || producer.status !== 'completed' || producer.conclusion !== 'success') {
                 return { reason: 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
             }
