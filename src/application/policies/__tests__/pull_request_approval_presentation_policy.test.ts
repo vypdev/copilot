@@ -92,4 +92,11 @@ describe('approval assessment presentation', () => {
     expect(summary).toContain('Copilot / Review: completed/failure · Check 91 · executable verified');
     expect(summary).toContain('Diagnóstico: review-executable (http-403) · repository-read');
   });
+  it('names a missing Review Check and its unverified executable in the Job Summary', () => {
+    const withoutReview = { ...evidence, reviewCheck: undefined } as unknown as ApprovalEvidence;
+    const summary = renderApprovalRunSummary({ target, evidence: withoutReview,
+      decision: { status: 'pending', code: 'review-check-missing', detail: 'Waiting for Review.' },
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'en-US' });
+    expect(summary).toContain('Copilot / Review: missing/unknown · Check missing · executable unverified');
+  });
 });
