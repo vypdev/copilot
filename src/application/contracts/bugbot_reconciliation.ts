@@ -100,6 +100,6 @@ export interface BugbotPresentationReport {
   readonly projection: BugbotReviewProjection;
   readonly reviewUpdates: number;
   readonly pendingReviewUpdates: number;
-  readonly statusCardOperation: 'created' | 'updated' | 'unchanged' | 'published' | 'failed';
+  readonly statusCardOperation: 'created' | 'updated' | 'unchanged' | 'published' | 'pending' | 'failed';
   readonly errors: readonly Error[];
 }

@@ -50,7 +50,10 @@ describe('verification setup installation contract', () => {
                     expect(caller.with?.['verification-setup']).toBeUndefined();
                     workflow = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/copilot_comment_runtime.yml'), 'utf8')) as Workflow;
                 }
-                const actions = Object.values(workflow.jobs).flatMap(job => job.steps ?? []).filter(step => step.uses === '$/' || step.uses === './' || step.uses?.startsWith('vypdev/copilot@'));
+                const actions = Object.entries(workflow.jobs)
+                    .filter(([jobId]) => jobId !== 'acknowledge-bugbot-status-card')
+                    .flatMap(([, job]) => job.steps ?? [])
+                    .filter(step => step.uses === '$/' || step.uses === './' || step.uses?.startsWith('vypdev/copilot@'));
                 expect(actions.length).toBeGreaterThan(0);
                 for (const action of actions) expect(action.with?.['verification-setup']).toBe("${{ vars.VERIFICATION_SETUP || 'false' }}");
             }

@@ -33,6 +33,9 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
     if (installation === 'absent') return undefined;
     const pullRequests = new PullRequestLifecycleRepository(createPullRequestLifecycleClient());
     const acknowledge = createGithubBugbotStatusCardAcknowledgment({ read, write, scope, ref, runId, attempt, repositoryId });
+    let pendingTerminal: { readonly writerRunId: number; readonly title: string; readonly pullNumber: number;
+        readonly baseSha: string; readonly baseRefSha: string; readonly headSha: string } | undefined;
+    const deferTerminal = environment.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1';
     const dispatch = async (request: Parameters<typeof encodeGithubBugbotStatusCardHandoff>[0], sequence?: number,
         publicationUntil?: number) => {
         const inputs = encodeGithubBugbotStatusCardHandoff(request);
@@ -55,7 +58,12 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
             const until = Date.now() + 7 * 60_000;
             const effect = await dispatch({ kind: binding.event === 'pull_request' ? 'analysis-result' : 'state-refresh',
                 runId, attempt, source: { repositoryId, pullNumber: source.number, base, baseRef, head: source.headSha, policy: binding.policy },
-                verifiedBody: input.body }, undefined, until);
+                verifiedBody: input.body }, undefined, deferTerminal ? undefined : until);
+            if (deferTerminal) {
+                pendingTerminal = { writerRunId: effect.id, title: effect.title, pullNumber: source.number,
+                    baseSha: base, baseRefSha: baseRef, headSha: source.headSha };
+                return 'pending';
+            }
             // This deadline is only for acknowledging the short comment job.
             let writerQueued = false;
             while (Date.now() < until) {
@@ -96,6 +104,7 @@ export async function createGithubBugbotStatusCardDispatcher(binding: {
     };
     return {
         terminal,
+        pendingTerminal: () => pendingTerminal,
         async wake(observation: BugbotReviewProgressObservation) {
             if (installation !== 'installed' || !observation.baseSha) return;
             if (progressWake) return progressWake;

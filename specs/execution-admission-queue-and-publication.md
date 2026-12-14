@@ -2,7 +2,7 @@
 
 - Status: As-built baseline with review-evidence and native coordination hardening
 - Date: 2026-09-15
-- Last verified: 2026-10-25; issue #692 coordination regression verification
+- Last verified: 2026-12-13; issue #692 coordination regression and #1065 dependent acknowledgment
 - Owners: Copilot maintainers
 - Scope: the shared GitHub Action lifecycle from an incoming event to visible results and persisted execution state
 - Related issues/PRs: architecture quality and scalability hardening SDD;
@@ -213,12 +213,17 @@ retains the predecessor fence; errors never grant permission to execute.
 The entrypoint MUST use GitHub's workflow ref, workflow commit SHA and current
 job ID, bound to the current repository, rather than a checked-out file, workflow
 display name or filename allowlist. Single actions, missing/invalid metadata,
-tag pushes, unrelated events, reusable or multi-job workflows, workflow-level concurrency and
+tag pushes, unrelated events, reusable or unrecognized multi-job workflows, workflow-level concurrency and
 nonmatching groups MUST retain the existing workflow queue. The source read is
 limited to a normal YAML workflow file at a full 40-hex commit SHA, at most
 256 KiB. Parsing uses the JSON schema and executes no expressions or tags.
-Recognition requires one direct job, preventing a reusable callee's job ID from
-being mistaken for another protected job in the caller's workflow context.
+Recognition normally requires one direct job, preventing a reusable callee's
+job ID from being mistaken for another protected job in the caller's workflow
+context. The sole multi-job exception is the exact PR analysis job plus its
+dependent, credential-free status-card Check acknowledger. The second job has
+no runner or concurrency claim on the analysis lane; the pinned workflow
+inspection verifies its dependency, token scope, handoff and action identity.
+Any other second job retains conservative polling.
 Missing/malformed provider content, YAML errors, provider errors and exhausted
 retry/deadline budgets MUST fail closed through the existing sanitized queue
 failure. There is no disk fallback or read from a moving branch.
@@ -468,6 +473,10 @@ read permissions, shared-runner recovery and unchanged safety guards.
     recognition uses only the executing repository/workflow SHA/job and rejects
     nonmatching contracts. Policy and adapter tests enforce the inspection bound
     and prohibit executable YAML tags.
+21. Given the exact dependent #1065 Check acknowledger, the PR analysis job
+    still proves its native lane and avoids a cross-PR predecessor deadlock;
+    a foreign second job, PAT in the acknowledger or changed dependency restores
+    conservative polling. Policy and native workflow fixture tests enforce this.
 
 ## 17. Requirements traceability
 

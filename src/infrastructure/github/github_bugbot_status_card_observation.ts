@@ -7,6 +7,7 @@ export const nativeBugbotAnalysisPath = '.github/workflows/copilot_pull_request.
 
 export interface NativeGithubRun {
     readonly id: number;
+    readonly head_sha?: string | null;
     readonly created_at?: string;
     readonly run_attempt?: number;
     readonly path?: string;

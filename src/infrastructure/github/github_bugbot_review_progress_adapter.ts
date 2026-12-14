@@ -12,6 +12,7 @@ interface NativeReviewProgressContext {
     readonly pullNumber?: number;
     readonly expectedHead?: string;
     readonly expectedBase?: string;
+    readonly allowSelectedHead?: boolean;
     readonly policy?: string;
 }
 
@@ -22,16 +23,21 @@ export function githubBugbotReviewProgress(
     current: (number: number) => Promise<{ headSha?: string; baseSha?: string; baseRefSha?: string; state?: string } | undefined>,
     observeCheck: (check: CopilotLiveReviewCheck) => Promise<void>,
     wakeStatusCard?: BugbotReviewProgressPort['observe'],
+    recordSelectedHead?: (headSha: string) => void,
 ): BugbotReviewProgressPort {
     let checkStarted = false;
     let sequence = 0;
+    let selectedHead = context.expectedHead;
+    let selectedBase = context.expectedBase;
     return { async observe(observation, dryRun, locale) {
         if (!Number.isSafeInteger(observation.sequence) || observation.sequence <= sequence) return;
         sequence = observation.sequence;
         const view = renderBugbotLiveProgress(observation, locale, context.runUrl);
         if (observation.stage === 'finished') await summary.publish(view.summary + '\n\n');
         if (dryRun || observation.outcome === 'superseded' || observation.pullNumber !== context.pullNumber
-            || observation.headSha !== context.expectedHead || observation.baseSha !== context.expectedBase || !observation.baseSha
+            || (!context.allowSelectedHead && (!selectedHead || !selectedBase))
+            || (selectedHead !== undefined && observation.headSha !== selectedHead)
+            || (selectedBase !== undefined && observation.baseSha !== selectedBase) || !observation.baseSha
             || (observation.stage === 'finished' && !checkStarted)) return;
         const live = await current(observation.pullNumber);
         // Preparation precedes comparison pinning. Only this trusted read may
@@ -42,8 +48,14 @@ export function githubBugbotReviewProgress(
         }
         if (live?.state !== 'open' || canonicalGitObjectId(live.headSha) !== observation.headSha
             || live.baseSha !== observation.baseSha || live.baseRefSha !== (observation.baseRefSha ?? observation.baseSha)) return;
+        selectedHead = observation.headSha;
+        selectedBase = observation.baseSha;
         const externalId = `bugbot:${observation.pullNumber}:${observation.baseSha}:${observation.headSha}:${context.policy ?? 'default'}:${context.runId}:${context.attempt}`;
         const observationMarker = buildBugbotProgressCheckMarker(observation, externalId);
+        // The Check create can succeed even when its response is lost. Emit the
+        // recovery identity before that write so the dependent job can inspect
+        // and settle the exact live Check on an interrupted source run.
+        recordSelectedHead?.(observation.headSha);
         await observeCheck({ ...view, summary: observationMarker ? view.summary + '\n\n' + observationMarker : view.summary,
             headSha: observation.headSha, runUrl: context.runUrl, externalId });
         checkStarted = true;

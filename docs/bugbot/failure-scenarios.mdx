@@ -286,11 +286,12 @@ PR or merging develop does not establish installation.
 
 After the writer is installed, a terminal dispatch may be accepted while its
 run is still absent from GitHub's listing or has a provisional queued title.
-Progress wakes wait up to 30 seconds for an exact inventory match. Terminal
-publication shares one seven-minute window across inventory visibility, queued
-run metadata and the exact writer job. It accepts no
-provisional title as a receipt. A queued job may still fail closed after those
-bounds; the last verified card remains intact.
+Progress wakes wait up to 30 seconds for an exact inventory match. The deferred
+terminal route resolves the accepted writer identity, then gives the separate
+acknowledgment job a finite 90-minute safety window to inspect completion. It
+accepts no provisional title as a receipt. An older Action's synchronous
+terminal route used a seven-minute window; its failures remain historical.
+The last verified card remains intact after either failure.
 
 A PR's stored base SHA can lag behind the current target branch. A normal
 published review now reads and pins the live target SHA before analysis,
@@ -303,19 +304,93 @@ progress card alone is not a terminal publication. Bug #1064 records the
 earlier failure where the ordinary path omitted the live-target pin and the
 terminal writer was never dispatched.
 
-If the native Review run finishes analysis but waits in “Reconciling and
-publishing,” inspect the `Copilot - Bugbot Status Card` runs for that PR. The
-dispatcher sends at most one progress writer per review attempt; a queued
-writer reads the latest progress when it starts. Later observations remain
-visible in the native Check and do not add jobs ahead of the terminal result.
-Runner or GitHub queue
-delays can still outlast the seven-minute terminal acknowledgment window. In
-that case, the Review diagnostic identifies an observed queued trusted writer;
-inspect its native run, preserve the failed Review and last verified card, clear
-the operational queue fault, and rerun the same head once. If no exact queued
-writer was observed, use the generic publication diagnostic and inspect the
-writer identity and permissions before retrying. A queued or merely
-accepted writer is never a successful publication or approval receipt.
+When analysis finishes, the Review Check can say **Bugbot status publication
+pending**. The analysis job has dispatched one exact terminal writer and freed
+its self-hosted runner. A dependent acknowledgment job waits separately; it
+cannot approve the PR or close the Check as successful while that writer is
+queued. Open the linked `Copilot - Bugbot Status Card` run to see its queue or
+publication state. The writer still runs on the trusted default branch and a
+self-hosted runner. The acknowledgment job has only a scoped `GITHUB_TOKEN`;
+it receives no PAT or model credential. In the PR workflow it invokes a
+reviewed full-SHA action without checking out or running action code from the
+PR. Workflow validation checks that this SHA already belongs to the protected
+`vypdev/copilot` `master` history. If the official remote or its full history
+is unavailable, validation stops with a specific pin diagnostic; fetch the
+official remote before retrying. Changing the PR's manifest and workflow
+together cannot admit a PR-only action revision. The comment runtime records
+the source PR head and base before analysis
+from an authenticated GitHub read. It passes both through native continuation
+phases for recovery. A comment review binds its live Review Check to the PR
+head and base selected during analysis, after checking that comparison against
+the current authenticated PR identity. A newer push stops progress publication.
+The final handoff
+head is used for acknowledgment when a completed analysis reviewed a newer
+revision. Immediately before the first live Check write, its authenticated
+selected head is recorded for recovery if the job ends without a handoff or
+GitHub accepts creation but loses the response; the earlier captured head is
+used only when no selected head was recorded. Both 40- and 64-character Git object
+IDs are supported. The analysis-only route for a bot-authored same-repository
+PR also records Review progress and hands off its terminal writer, while
+remaining ineligible for automatic approval.
+Its Review Check title and summary follow the effective PR locale. English
+and Spanish are bundled; another locale uses the configured catalog resolver
+and falls back to English if translation is unavailable. The Job Summary uses
+the same message.
+
+If that bot-authored analysis fails, the Review Check is published as failed
+or its live progress Check is retired as failed before the Action reports the
+semantic error. No successful handoff or approval receipt is emitted. For a
+dry-run, even a failed analysis writes no Review Check; inspect the original
+analysis error in the Job Summary. If a successful bot-authored analysis has
+no deferred handoff and its optional Check publication is unconfirmed, the
+required analysis result remains successful. The Job Summary gives a sanitized
+Check diagnostic and the Action attempts to retire any matching live progress
+Check. Inspect the exact head and native run before retrying; an unconfirmed
+write may already have reached GitHub. For a
+comment-triggered review whose workflow briefly appears completed, the writer
+accepts only the matching successful producer and active acknowledgment jobs
+for that exact caller and attempt. Inspect those two jobs when the source
+diagnostic rejects a mismatched or ended acknowledgment. Ordinary issue
+comments do not start an acknowledgment job.
+
+PR conversation and inline-comment callbacks share a PR-scoped GitHub queue
+with `queue: max`. Later callbacks wait before taking a runner while the
+earlier callback's writer and acknowledgment finish; ordinary issue comments
+use their own run ID and do not enter that PR queue. GitHub bounds the queue at
+100 pending runs. The comment acknowledger starts only after the source
+authenticates a PR comparison and emits `bugbot-review-started` just before
+attempting the live Review Check write. Passive inline comments do not start
+it. If no Check was created, recovery finds nothing and does not invent a
+failure Check. If creation succeeded but the response was lost, recovery can
+find and fail the exact pending Check rather than leaving it open indefinitely.
+For comment workflows, the writer matches producer and acknowledgment job
+SHAs to their GitHub workflow run revision; the reviewed PR head is verified
+separately through the current PR identity and Review Check.
+
+If the exact writer run, job and **Publish canonical comment** step succeed
+for the same repository, PR head, base and attempt, acknowledgment closes the
+original Check and makes the verified result available to the approval
+observer. A missing, foreign, failed or still queued writer at the finite
+safety bound closes that Check as failed with a specific diagnostic. The last
+verified card remains; correct the writer, runner or permission fault and
+run `/copilot recheck` on the current head. An absent handoff closes any exact
+live Check from that attempt as failed instead of leaving it pending forever.
+No retry sends the terminal writer operation a second time.
+
+A failed-job-only rerun can restart the acknowledgment without restarting
+the analysis job. The handoff, Review Check, and verification receipt stay
+bound to the producer's original attempt; the acknowledgment validates its
+own later attempt separately and never dispatches a second writer. If the
+original handoff contains an A→B verification receipt, an acknowledgment-only
+rerun cannot bind that producer receipt to the later native attempt expected
+by guarded approval. It closes the original Check as failed with an action to
+rerun the complete Review workflow on the current head; it never reports a
+verified or approvable review from an unreadable receipt. If the
+handoff is missing, recovery uses the source event head or the producer's
+recorded head, even when the PR has advanced, and closes only one matching
+live Check from that source run. It accepts both supported 40- and 64-character
+Git object IDs for the Check identity. Ambiguous matches fail closed. Inspect the
+original and rerun attempts before rechecking the current PR head.
 
 If the terminal writer starts only after the source review has failed, the
 specific inactive-source diagnostic is the expected stale-source guard.
@@ -342,26 +417,53 @@ incomplete comments, invalid projection, or lost currentness when that is the
 actual publication guard. After correcting the named cause, use one
 `/copilot recheck` on the same head and inspect its exact writer and Review
 Check before considering guarded approval.
+GitHub can briefly project the native workflow as completed or queued after
+its analysis job finishes while the dependent acknowledgment job starts. For
+that transition, the writer requires the exact successful producer and an
+active acknowledgment job from the same run, attempt, and PR head, plus the
+current Review Check. It repeats read-only observation within the same bound
+when those jobs are not yet visible. A failed producer, ended acknowledgment,
+or mismatched job identity remains a source-verification failure; no card is
+published and the old Review result is retained. Inspect the two jobs in the
+linked native run before retrying the current SHA.
+An older one-job workflow on the trusted default branch has no dependent acknowledgment job.
+It still requires an active source run; if that run ends before publication,
+the writer waits only for the bounded visibility window and then reports that
+the acknowledgment job is absent. This staged guard becomes applicable when
+the reviewed two-job workflow from #1065 is installed. It never treats the
+one-job run as proof of publication after it ends.
 Even an unchanged card is acknowledged only after the final PR and card
 currentness check. If the PR comparison changed, the Check reports a source
 verification failure; if only the review or canonical card changed, it reports
 a publication failure. Neither result grants approval.
 
-If acknowledgment remains unavailable, inspect the native writer run and retry
-acknowledgment. The previous verified card and Review check remain authoritative;
-no completed publication receipt or unqueued card fallback is issued. A retry in
-the same producer adapter reads the accepted operation instead of repeating its
-POST. A native rerun creates a new producer attempt and retains the existing
-source/head/policy fences. This is not a durable exactly-once guarantee across
-arbitrary process restarts.
+Earlier Action versions waited for the writer inside the analysis job. Their
+seven-minute `workflow.status-card-writer-queued` result is retained as a
+failed historical attempt. A later successful retry does not rewrite it.
+Install the matching reviewed Action, PR/comment workflows and trusted writer
+before relying on the deferred acknowledgment path.
+Both `/copilot recheck` on the PR conversation and `/copilot review` on an
+inline review comment use that deferred path. The source job releases the
+self-hosted runner before the credential-free acknowledgment waits for the
+trusted writer. A missing handoff settles a matching live Review Check as a
+failure for either comment route; inspect the source and acknowledgment jobs.
+If the reviewed PR head advances after the webhook, recovery uses the head
+selected by the live Review Check before the old webhook snapshot. A failed
+bot-authored review with `bugbot-fail-on-unresolved: true` also fails its Action
+invocation after completing the Review Check; bot authorship never grants an
+approval exemption.
 
 The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted
 terminal writer remained queued past the acknowledgment window.
-`workflow.status-card-source-unverified` means the checked PR head or target
-branch changed. `workflow.status-card-observation-unavailable` means the exact
+`workflow.status-card-source-unverified` means the checked PR head, target
+branch, live Check or writer identity changed or could not be verified.
+`workflow.status-card-observation-unavailable` means the exact
 native run or Review Check did not become visible within the bounded read
 window; retry the same SHA after inspecting those observations. Use
+`workflow.status-card-verification-receipt-stale` when an acknowledgment-only
+rerun cannot qualify the original verification receipt; rerun the complete
+Review workflow on the current head. Use
 `workflow.status-card-publication-failed` for other status-card failures and
 `workflow.review-presentation-failed` for a failed historical review-summary
 write. Evidence or navigation that cannot be verified uses
@@ -388,6 +490,7 @@ managed branch by a contributor also triggers the ordinary PR workflow, but
 does not erase the failed recheck or make its Check successful.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
-closed. The bounded lookup applies to this short publication acknowledgment;
-it imposes no model investigation deadline or token/turn/read limit. Operation
-correlation establishes data/run identity, not independent code attestation.
+closed. The acknowledgment has a finite 90-minute safety bound for the writer
+queue, separate from the model investigation. It imposes no model token,
+turn, read or latency target. Operation correlation establishes data/run
+identity, not independent code attestation.

@@ -665,18 +665,22 @@
       "id": "bugbot-review-state-reconciliation",
       "title": "Bugbot review-state reconciliation",
       "status": "implemented",
-      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer, including bounded read-only native inventory recovery, specific writer rejection reasons, queued run visibility, and an authenticated same-head recheck after a managed branch sync, before treating a review as published.",
+      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer. Release the self-hosted analysis runner after dispatch, then confirm the exact writer run, job and step in a dependent credential-free Check acknowledger before completing Review or exposing an approval receipt. Require bounded read-only native inventory recovery, specific writer rejection reasons, queued run visibility, authenticated same-head rechecks after managed branch sync, and producer-attempt-bound acknowledgment retries with source-head missing-handoff recovery and fail-closed full-Review recovery for receipt-bearing reruns. Pin the PR acknowledger to a reviewed immutable action without a PR checkout, carry authenticated comment source head and base through native phases for the live Review Check, prefer the completed handoff head over the captured recovery head, support 40- and 64-character Git object IDs, preserve deferred Review evidence for bot-authored same-repository PRs without an approval receipt, and confirm exact producer and active acknowledgment jobs during transient non-active native run projections. Queue PR comment callbacks before runner acquisition until the prior writer acknowledgment ends, start comment acknowledgment after the selected PR comparison is authenticated and its pre-write recovery marker is emitted, and compare the exact acknowledgment permissions independent of YAML mapping order. Require the acknowledgment Action revision to be reachable from the official protected master independent of the PR manifest, compare exact acknowledgment fields without YAML-order sensitivity, and resolve bot-authored Review Checks and Job Summaries from the effective PR locale with the documented fallback; match comment producer and acknowledgment jobs to the authenticated workflow-run SHA while binding the reviewed PR head separately, and emit the selected-head recovery output before Check creation to settle accepted writes whose responses are lost; accept an exact inherited producer acknowledgment setting without conflicting step override, preserve successful bot-authored analysis with a sanitized optional Check diagnostic and progress retirement on unconfirmed direct publication, and suppress all bot-authored dry-run Check writes while retaining required failures",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-13",
+      "lastVerified": "2026-12-14",
       "specs": [
         "specs/bugbot-review-state-reconciliation.md"
       ],
       "workflows": [
         ".github/workflows/copilot_commit.yml",
         ".github/workflows/copilot_pull_request.yml",
+        ".github/workflows/copilot_comment_runtime.yml",
+        ".github/workflows/copilot_issue_comment.yml",
         ".github/workflows/copilot_pull_request_comment.yml",
         ".github/workflows/copilot_pull_request_review_state.yml",
         "setup/workflows/copilot_pull_request.yml",
+        "setup/workflows/copilot_issue_comment.yml",
+        "setup/workflows/copilot_pull_request_comment.yml",
         "setup/workflows/copilot_pull_request_review_state.yml",
         ".github/workflows/copilot_bugbot_status_card.yml"
       ],
@@ -684,6 +688,7 @@
         "src/application/usecases/steps/commit/detect_potential_problems_workflow.ts",
         "src/application/usecases/steps/commit/bugbot/reconcile_bugbot_review_state_use_case.ts",
         "src/actions/github_action_completion.ts",
+        "src/actions/github_action.ts",
         "src/api.ts"
       ],
       "code": [
@@ -717,6 +722,8 @@
         "src/application/usecases/steps/commit/bugbot/analyze_bugbot_revision_use_case.ts",
         "src/application/usecases/steps/commit/bugbot/publish_findings_use_case.ts",
         "scripts/validate-workflow-contract.cjs",
+        "scripts/generate-native-verification-workflows.cjs",
+        "src/infrastructure/composition/bugbot_review_progress_composition_root.ts",
         "src/application/policies/bugbot_resolution_eligibility_policy.ts",
         "src/application/usecases/steps/commit/bugbot/resolve_pull_request_finding.ts",
         "src/application/usecases/steps/commit/bugbot/mark_findings_resolved_workflow.ts",
@@ -728,10 +735,14 @@
         "src/application/policies/bugbot_commit_progress_link_policy.ts",
         "src/infrastructure/github/github_bugbot_interrupted_check.ts",
         "src/application/policies/bugbot_progress_check_observation_policy.ts",
+        "src/application/policies/bugbot_deferred_status_card_handoff_policy.ts",
+        "src/application/policies/bugbot_deferred_status_card_transition_policy.ts",
         "src/application/policies/bugbot_status_card_publication_policy.ts",
         "src/application/ports/bugbot_status_card_publication_error.ts",
         "src/infrastructure/github/github_bugbot_status_card_workflow.ts",
         "src/infrastructure/github/github_bugbot_status_card_dispatch.ts",
+        "src/infrastructure/github/github_bugbot_deferred_status_card_acknowledgment.ts",
+        "src/data/repository/copilot_evidence_repository.ts",
         "src/infrastructure/github/native_list_pagination.ts",
         "src/infrastructure/github/github_bugbot_status_card_acknowledgment.ts",
         "src/infrastructure/github/github_bugbot_status_card_handoff.ts",
@@ -744,7 +755,11 @@
         "quality/bugbot/evidence/issue-950/ev07-shadow/full-review.cjs",
         "quality/bugbot/evidence/issue-950/ev07-shadow/launch-full-review.cjs",
         "quality/bugbot/evidence/issue-977/installation-state.cjs",
-        "quality/bugbot/evidence/issue-977/packaged-canary.cjs"
+        "quality/bugbot/evidence/issue-977/packaged-canary.cjs",
+        "src/application/policies/action_summary_message_catalog.ts",
+        "src/application/policies/trusted_bugbot_ack_action.json",
+        "src/infrastructure/github/github_bugbot_status_card_observation.ts",
+        "src/infrastructure/github/github_bugbot_review_progress_adapter.ts"
       ],
       "tests": [
         "src/domain/bugbot/__tests__/review_state.test.ts",
@@ -784,6 +799,8 @@
         "src/application/policies/__tests__/bugbot_commit_progress_link_policy.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_interrupted_check.test.ts",
         "src/application/policies/__tests__/bugbot_progress_check_observation_policy.test.ts",
+        "src/application/policies/__tests__/bugbot_deferred_status_card_handoff_policy.test.ts",
+        "src/application/policies/__tests__/bugbot_deferred_status_card_transition_policy.test.ts",
         "src/data/repository/__tests__/copilot_evidence_repository.test.ts",
         "quality/bugbot/evidence/issue-950/status-card-publication/publisher.test.cjs",
         "quality/bugbot/evidence/issue-950/status-card-publication/packaged-canary.cjs",
@@ -791,14 +808,19 @@
         "src/infrastructure/github/__tests__/github_bugbot_status_card_workflow.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_status_card_lane.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_status_card_dispatch.test.ts",
+        "src/infrastructure/github/__tests__/github_bugbot_deferred_status_card_acknowledgment.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_status_card_observation.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_status_card_handoff.test.ts",
+        "src/infrastructure/composition/__tests__/bugbot_review_progress_composition_root.test.ts",
         "quality/bugbot/evidence/issue-950/qualification-bootstrap.test.cjs",
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/paths.test.cjs",
         "quality/bugbot/evidence/issue-950/ev07-shadow/review-runtime.test.cjs",
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/cancellation.test.cjs",
         "quality/bugbot/evidence/issue-950/normal-flow-shadow/authenticated-fixture.cjs",
-        "quality/bugbot/evidence/issue-977/installation-state.test.cjs"
+        "quality/bugbot/evidence/issue-977/installation-state.test.cjs",
+        "src/actions/__tests__/github_action.test.ts",
+        "src/application/policies/__tests__/action_summary_message_catalog.test.ts",
+        "src/infrastructure/github/__tests__/github_bugbot_review_progress_adapter.test.ts"
       ],
       "documentation": [
         "docs/bugbot/detection.mdx",
@@ -821,7 +843,7 @@
       "status": "implemented",
       "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-10-29",
+      "lastVerified": "2026-12-13",
       "specs": [
         "specs/execution-admission-queue-and-publication.md",
         "specs/execution-error-and-context-hardening.md",
