@@ -471,6 +471,55 @@ describe('PullRequestApprovalRepository', () => {
     expect(evidence.diagnostics).toContainEqual({ operation: 'review-parse', reason: 'artifact-mismatch', permission: 'actions-read' });
   });
 
+  it('rejects a protected writer run without a native attempt', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, run_attempt: undefined } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('rejects a writer whose installed workflow no longer matches its run', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+      const response = await original(params);
+      return params.workflow_id === 32 ? { data: { ...response.data, state: 'disabled_manually' } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ArrayBuffer', (zip: Buffer) => Uint8Array.from(zip).buffer, true],
+    ['binary string', (zip: Buffer) => zip.toString('binary'), true],
+    ['missing bytes', (_zip: Buffer) => null, false],
+  ])('binds the writer receipt when its download is %s', async (_name, convert, expected) => {
+    const f = evidenceFixture();
+    const original = await f.pat.rest.actions.downloadArtifact();
+    f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: convert(Buffer.from(original.data)) });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(expected);
+    if (!expected) expect(evidence.diagnostics).toContainEqual({
+      operation: 'review-parse', reason: 'artifact-mismatch', permission: 'actions-read',
+    });
+  });
+
+  it('names an artifact download failure and refuses approval', async () => {
+    const f = evidenceFixture();
+    f.pat.rest.actions.downloadArtifact.mockRejectedValueOnce({ status: 403 });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(evidence.diagnostics).toContainEqual({
+      operation: 'review-download', reason: 'http-403', permission: 'actions-read',
+    });
+  });
+
   it('projects the newest same-head Review Check ahead of an older success and clean card', async () => {
     const f = evidenceFixture();
     const original = f.pat.paginate.iterator.getMockImplementation()!;

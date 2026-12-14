@@ -63,3 +63,17 @@ it('binds a comment recheck to its own Check ID and rejects an unrelated PR asso
         path: '.github/workflows/unknown.yml', event: undefined },
     { total_count: 1, check_runs: [check] })).toBeUndefined();
 });
+
+it('requires a native PR association for live review and never presents a comment run as native', () => {
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, pull_requests: [] },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, pull_requests: undefined },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, path: undefined },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, { ...run, path: undefined },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, {
+        ...run, path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', pull_requests: [],
+    }, { total_count: 1, check_runs: [check] })).toBeUndefined();
+});

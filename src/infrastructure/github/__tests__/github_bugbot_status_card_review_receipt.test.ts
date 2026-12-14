@@ -1,6 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { publishGithubBugbotStatusCardReviewReceipt } from '../github_bugbot_status_card_review_receipt';
 import { STATUS_CARD_REVIEW_RECEIPT_FILE, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
+
+const mockDefaultUpload = jest.fn();
+jest.mock('@actions/artifact', () => ({
+    DefaultArtifactClient: jest.fn().mockImplementation(() => ({ uploadArtifact: mockDefaultUpload })),
+}));
 
 const source = { repositoryId: 17, pullNumber: 42, base: 'a'.repeat(40), baseRef: 'b'.repeat(40),
     head: 'c'.repeat(40), policy: 'default' };
@@ -25,6 +31,30 @@ it('publishes the protected writer identity and exact observed Check ID in a pri
         await publishGithubBugbotStatusCardReviewReceipt(source, 14, 1, 90, upload);
         expect(upload).toHaveBeenCalledTimes(1);
     } finally {
+        if (previousRun === undefined) delete process.env.GITHUB_RUN_ID;
+        else process.env.GITHUB_RUN_ID = previousRun;
+        if (previousAttempt === undefined) delete process.env.GITHUB_RUN_ATTEMPT;
+        else process.env.GITHUB_RUN_ATTEMPT = previousAttempt;
+    }
+});
+
+it('uses the Actions artifact client for the protected writer by default', async () => {
+    const previousRun = process.env.GITHUB_RUN_ID;
+    const previousAttempt = process.env.GITHUB_RUN_ATTEMPT;
+    process.env.GITHUB_RUN_ID = '80';
+    process.env.GITHUB_RUN_ATTEMPT = '2';
+    mockDefaultUpload.mockImplementation(async (name: string, files: string[], directory: string) => {
+        expect(name).toBe(statusCardReviewReceiptName(14, 1, 90));
+        expect(files).toHaveLength(1);
+        expect(files[0]).toBe(join(directory, STATUS_CARD_REVIEW_RECEIPT_FILE));
+        expect(JSON.parse(readFileSync(files[0], 'utf8'))).toMatchObject({ checkRunId: 90, writerRunId: 80 });
+        return { id: 100 };
+    });
+    try {
+        await expect(publishGithubBugbotStatusCardReviewReceipt(source, 14, 1, 90)).resolves.toBeUndefined();
+        expect(mockDefaultUpload).toHaveBeenCalledTimes(1);
+    } finally {
+        mockDefaultUpload.mockReset();
         if (previousRun === undefined) delete process.env.GITHUB_RUN_ID;
         else process.env.GITHUB_RUN_ID = previousRun;
         if (previousAttempt === undefined) delete process.env.GITHUB_RUN_ATTEMPT;
