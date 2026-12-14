@@ -43,14 +43,16 @@ code into a retry recommendation.
 
 When a description read fails, the result names `issues.get`, its safe HTTP
 status or allowlisted transport cause, and the required `issues-read` access.
-For `http-401`, or `http-403` classified as `authorization.denied`, check the
-Action credential's Issues read permission for the target repository. For
-`http-404`, verify that the target exists and is accessible. For `http-429`,
-or `http-403` classified as `provider.rate-limited`, wait for the GitHub rate
-limit to reset. For an HTTP 5xx or an identified transport failure, wait for
-the API or connection to recover, then run one `/copilot recheck` on the same PR head (or
-repeat the issue workflow event). `no-http-status` means the adapter could not
-identify a trustworthy HTTP or transport cause; inspect the correlation
+For `http-401` classified as `authorization.credential-invalid`, replace or
+configure the Action credential. For `http-403` classified as
+`authorization.denied`, check its Issues read permission for the target
+repository. For `http-404`, verify that the target exists and is accessible.
+For `http-429`, or `http-403` classified as `provider.rate-limited`, wait for
+the GitHub rate limit to reset. For an HTTP 5xx or an identified transport
+failure, wait for the API or connection to recover, then run one
+`/copilot recheck` on the same PR head (or repeat the issue workflow event).
+`no-http-status` means the adapter could not identify a trustworthy HTTP or
+transport cause; inspect the correlation
 reference before retrying. The failed run stays failed and does not treat the
 unread description as empty. Provider response text and the description never
 appear in these facts.

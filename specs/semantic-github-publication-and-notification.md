@@ -2602,6 +2602,7 @@ grant or provider write is introduced.
 |---|---|---|
 | HTTP 503 | `issues.get`, `http-503`, `provider.unavailable` | Wait for API recovery; recheck the same PR head |
 | Transport timeout | `issues.get`, `transport-timeout`, `provider.unavailable` | Restore connectivity; recheck the same head |
+| HTTP 401 | `issues.get`, `http-401`, `authorization.credential-invalid` | Replace or configure the Action credential before retrying |
 | HTTP 403 without rate-limit evidence | `issues.get`, `http-403`, `authorization.denied` | Check `issues-read` access before retrying |
 | HTTP 403 with rate-limit evidence | `issues.get`, `http-403`, `provider.rate-limited` | Wait for the GitHub limit to reset before retrying |
 | No trustworthy status | `issues.get`, `no-http-status`, `provider.unavailable` | Inspect the correlation reference before one retry |

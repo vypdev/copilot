@@ -134,6 +134,18 @@ describe('IssueContentRepository', () => {
         });
     });
 
+    it('guides a 401 description read toward credential repair in both supported locales', async () => {
+        mockGet.mockRejectedValue({ status: 401, message: 'PRIVATE-PROVIDER-BODY' });
+        const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(cause => cause);
+        const english = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog('en-US').message);
+        const spanish = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog('es-ES').message);
+
+        expect(english).toContain('Action: Replace or configure the required credential and retry.');
+        expect(spanish).toContain('Acción: Sustituye o configura la credencial necesaria y reinténtalo.');
+        expect(english).not.toContain('PRIVATE-PROVIDER-BODY');
+        expect(spanish).not.toContain('PRIVATE-PROVIDER-BODY');
+    });
+
     it('publishes exactly the semantic body without a visible branding footer', async () => {
         mockCreateComment.mockResolvedValue(undefined);
         mockUpdateComment.mockResolvedValue(undefined);
