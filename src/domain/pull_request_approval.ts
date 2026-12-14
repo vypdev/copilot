@@ -26,6 +26,8 @@ export interface ApprovalReviewCheckFact {
     readonly status: string;
     /** Authenticated installed workflow run, or an exact trusted receipt for this Check. */
     readonly producerRunVerified: boolean;
+    /** The Review Action executable was outside candidate control for this exact source run. */
+    readonly executableVerified: boolean;
 }
 
 export interface ApprovalReviewFact {
@@ -210,6 +212,9 @@ export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence
     }
     const bugbot = evidence.bugbot;
     if (!bugbot || bugbot.headSha !== evidence.headSha) return stop('pending', 'bugbot-missing', 'Waiting for a complete Bugbot review of this head.');
+    if (policy.mode === 'guarded' && !reviewCheck.executableVerified) {
+        return stop('blocked', 'review-executable-untrusted', 'The Review executable could not be verified as independent of PR-controlled code. Install the published Action and rerun Bugbot on this head.');
+    }
     if (!reviewCheck.producerRunVerified || (bugbot.verificationReceipt !== undefined && (
         bugbot.verificationReceipt.checkRunId !== reviewCheck.id
         || bugbot.verificationReceipt.runId !== identity.runId

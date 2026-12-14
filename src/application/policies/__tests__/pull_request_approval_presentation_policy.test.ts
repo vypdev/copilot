@@ -64,4 +64,20 @@ describe('approval assessment presentation', () => {
     expect(spanish).toContain('El Check Copilot / Review más reciente no terminó correctamente');
     expect(spanish).toContain('Una aprobación anterior puede seguir en el historial');
   });
+  it('names the untrusted executable and recovery in English and Spanish', () => {
+    const detail = 'The Review executable could not be verified. Install the published Action and rerun Bugbot.';
+    expect(card('blocked', 'review-executable-untrusted', 'en-US', detail)).toContain('Install the published Action');
+    expect(card('blocked', 'review-executable-untrusted', 'es-ES', detail)).toContain('Instala la Action publicada');
+  });
+  it('keeps a denied executable read causal in the Job Summary', () => {
+    const withDiagnostic = { ...evidence, diagnostics: [{ operation: 'review-executable-base', reason: 'http-403', permission: 'contents-read' }] } as unknown as ApprovalEvidence;
+    const summary = renderApprovalRunSummary({ target, evidence: withDiagnostic,
+      decision: { status: 'blocked', code: 'evidence-unavailable', detail: 'Unavailable.' },
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'en-US' });
+    expect(summary).toContain('Diagnostic: review-executable-base (http-403) · contents-read');
+    expect(summary).not.toContain('Unavailable.');
+    const assessment = renderApprovalAssessment({ target, evidence: withDiagnostic,
+      decision: { status: 'blocked', code: 'evidence-unavailable', detail: 'Unavailable.' }, locale: 'es-ES' });
+    expect(assessment).toContain('review-executable-base, http-403');
+  });
 });

@@ -239,6 +239,14 @@ describe('workflow contract validator', () => {
     }
   });
 
+  it('rejects a source PR Review that executes the candidate checkout as its Action', () => {
+    const file = path.join(process.cwd(), '.github/workflows/copilot_pull_request.yml');
+    const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+    const producer = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
+    producer.uses = './';
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
   it.each(['.github/workflows', 'setup/workflows'])(
     'keeps the Codex model fallback and exact allowlist synchronized in %s',
     directory => {
@@ -1769,14 +1777,14 @@ describe('workflow contract validator', () => {
     );
   });
 
-  it('executes the pull request workflow against the current checkout', () => {
+  it('executes the source pull request Review through the published Action', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
     const action = workflow.jobs['copilot-pull-requests'].steps.find(
-      (step: { uses?: string }) => step.uses === './',
+      (step: { id?: string }) => step.id === 'copilot',
     );
 
-    expect(action).toBeDefined();
+    expect(action.uses).toBe('vypdev/copilot@v3');
     expect(() => assertMajorActionReferences(file, workflow)).not.toThrow();
   });
 
@@ -1909,7 +1917,7 @@ describe('workflow contract validator', () => {
   it('requires every specialized role reachable from a workflow', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
-    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { uses?: string }) => step.uses === './');
+    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
     delete action.with['planner-provider'];
 
     expect(() => validateWorkflow(file, workflow)).toThrow('missing agent inputs: planner-provider');
@@ -1963,7 +1971,7 @@ describe('workflow contract validator', () => {
     const file = path.join(process.cwd(), '.github/workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
     const action = workflow.jobs['copilot-pull-requests'].steps.find(
-      (step: { uses?: string }) => step.uses === './',
+      (step: { id?: string }) => step.id === 'copilot',
     );
     action.with['ai-ignore-files'] = 'build/*';
 
@@ -1975,7 +1983,7 @@ describe('workflow contract validator', () => {
   it('rejects a source review that includes generated pilot logs in its diff context', () => {
     const file = path.join(process.cwd(), '.github/workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
-    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { uses?: string }) => step.uses === './');
+    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
     action.with['ai-ignore-files'] = 'build/*,specs/CATALOG.md';
     expect(() => validateWorkflow(file, workflow)).toThrow('recorded Bugbot pilot logs');
   });

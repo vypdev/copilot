@@ -26,7 +26,7 @@ function evidence(): ApprovalEvidence {
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
     reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
-      conclusion: 'success', status: 'completed', producerRunVerified: true },
+      conclusion: 'success', status: 'completed', producerRunVerified: true, executableVerified: true },
     bugbot: { headSha: head, outcome: 'complete', coverage: 'complete', open: 0,
       reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0 },
     bugbotSeverity: 'info', bugbotDryRun: false, reviews: [], reviewHistoryComplete: true,
