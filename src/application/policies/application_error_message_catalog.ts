@@ -380,6 +380,11 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     retainedState: 'No approval is authorized by this failed read. Existing PRs, reviews and completed external effects were preserved.',
 
   }),
+  'issue-description-read-failed': Object.freeze({
+    impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
+    action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
+    retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+  }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
     action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
@@ -632,6 +637,11 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: 'Comprueba el acceso {permission} de la credencial de ejecución y la respuesta indicada. Corrige los errores de autorización, recurso o esquema antes de reejecutar; reintenta los fallos transitorios solo tras recuperarse el proveedor o restablecerse el límite.',
     retainedState: 'Esta lectura fallida no autoriza ninguna aprobación. Se conservaron las PRs, revisiones y efectos externos completados.',
 
+  }),
+  'issue-description-read-failed': Object.freeze({
+    impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
+    action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
+    retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
   }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
