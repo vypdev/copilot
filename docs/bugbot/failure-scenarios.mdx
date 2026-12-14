@@ -497,6 +497,15 @@ card refresh. A contributor commit on the managed branch also triggers the
 ordinary PR workflow, but does not erase the failed recheck or make its Check successful. A refreshed card alone does not
 authorize automatic approval.
 
+If a recheck stops before analysis while reading the PR description, use the
+`issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
+distinguishes an access, missing-resource, rate-limit or temporary API problem;
+`no-http-status` asks you to inspect the correlation reference before retrying.
+After correcting the named cause, run one `/copilot recheck` on the same current
+head. The failed attempt stays failed and cannot supply review or approval
+evidence. The original #1100 failed run remains visible separately from its
+successful retry.
+
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The acknowledgment has a finite 90-minute safety bound for the writer
 queue, separate from the model investigation. It imposes no model token,

@@ -2563,3 +2563,57 @@ regenerate/validate specifications and retain normal hooks plus exact-head nativ
 CI, Codecov and review. No credentials, raw responses, URLs, new timeout or runtime
 configuration is exposed. Rollback retains the original freshness fences; it must
 not accept a missing head or roll back already completed provider effects.
+
+## Description-read failure diagnosis — issue #1101
+
+An authenticated `/copilot recheck` on #1100 failed before analysis while the
+description adapter called GitHub `issues.get`. The old public result named only
+`provider.unavailable`; its duplicate log lines did not distinguish an HTTP
+failure from a transport failure. A later successful read does not prove which
+cause affected the failed run, and that run remains failed.
+
+The operator flow is: request the current issue or PR description -> map the
+provider failure to the existing semantic code -> attach a closed, serialized
+diagnostic -> render the same localized cause and action in logs and the Job
+Summary -> fix the named cause -> rerun the current event. For a PR recheck,
+the recovery command applies to the same current head. No failed read may
+become an empty description or a clean review.
+
+```text
+GitHub issues.get failure → bounded HTTP status or allowlisted transport cause
+→ typed recovery facts → localized impact and action → one terminal log
+```
+
+The diagnostic admits only `issues.get`, `issues-read`, a three-digit HTTP
+status, an allowlisted timeout/reset/DNS/refusal cause, or `no-http-status`.
+The last value means the adapter has no trustworthy cause; it does not claim a
+GitHub outage. The existing 401, 403, 404, 409/412, 400/422, 429 and 5xx
+semantic classifications and retryability remain unchanged. The Action's
+credential needs [Issues read permission for `issues.get`](https://docs.github.com/en/rest/issues/issues?apiVersion=latest#get-an-issue)
+on a private target. No provider body, headers, credential, PR description or
+model output enters the recovery facts. The command is inserted after locale
+resolution as trusted content, so dynamic translation cannot alter it. The
+data adapter owns error reduction; the domain owns the closed fact contract;
+application presentation owns localized recovery; GitHub workflow entrypoints
+retain the terminal failure boundary. No new setting, retry loop, permission
+grant or provider write is introduced.
+
+| Safe cause | Visible result | Recovery |
+|---|---|---|
+| HTTP 503 | `issues.get`, `http-503`, `provider.unavailable` | Wait for API recovery; recheck the same PR head |
+| Transport timeout | `issues.get`, `transport-timeout`, `provider.unavailable` | Restore connectivity; recheck the same head |
+| HTTP 403 | `issues.get`, `http-403`, `authorization.denied` | Check `issues-read` access before retrying |
+| No trustworthy status | `issues.get`, `no-http-status`, `provider.unavailable` | Inspect the correlation reference before one retry |
+
+The additional numeric budget is **six distinct controls**: HTTP status
+classification including 401/403/404/429/503; allowlisted transport reasons;
+unknown status handling; public English and Spanish recovery with the trusted
+same-head command; rejection of forged operation, permission, status and extra
+provider fields; and one terminal log with no adapter duplicate. Existing
+description-read tests keep the no-empty-body contract. Acceptance requires
+those controls, no private sentinel in serialized or rendered output, full
+repository hook, typecheck, lint, build and bundle validation, specification
+and documentation validation, and exact-head CI, Codecov and Bugbot review.
+Update the operator error reference and Bugbot failure guide with the same
+cause/action mapping. Rollback keeps the original failed run and its semantic
+code; it cannot reclassify the failed read as a successful review.

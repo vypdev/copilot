@@ -1,5 +1,8 @@
 import { IssueContentRepository } from "../issue_content_repository";
 import { OctokitIssueContentClientAdapter } from "../../../../infrastructure/github/octokit_issue_adapters";
+import { renderApplicationErrorText } from '../../../../application/policies/application_error_presentation_policy';
+import { resolveStaticApplicationErrorCatalog } from '../../../../application/policies/application_error_message_catalog';
+import { logError } from '../../../../utils/logger';
 
 jest.mock('../../../../utils/logger', () => ({
     logError: jest.fn(),
@@ -55,7 +58,11 @@ describe('IssueContentRepository', () => {
 
         await expect(repository.getDescription('owner', 'repo', 7, 'token')).rejects.toMatchObject({
             code: 'provider.unavailable', retryable: true,
+            recovery: { id: 'issue-description-read-failed', variables: {
+                operation: 'issues.get', reason: 'no-http-status', permission: 'issues-read',
+            } },
         });
+        expect(logError).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -71,9 +78,53 @@ describe('IssueContentRepository', () => {
     ])('maps description-read HTTP %s to %s without exposing provider text', async (status, code, retryable) => {
         mockGet.mockRejectedValue({ status, message: 'PRIVATE-PROVIDER-BODY' });
         const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(error => error);
-        expect(error).toMatchObject({ code, retryable });
+        expect(error).toMatchObject({ code, retryable, recovery: { id: 'issue-description-read-failed', variables: {
+            operation: 'issues.get', reason: `http-${status}`, permission: 'issues-read',
+        } } });
         expect(JSON.stringify(error)).not.toContain('PRIVATE-PROVIDER-BODY');
+        expect(renderApplicationErrorText(error)).not.toContain('PRIVATE-PROVIDER-BODY');
+        expect(logError).not.toHaveBeenCalled();
         expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('renders the failed operation, safe HTTP cause, permission and current-head recovery in both locales', async () => {
+        mockGet.mockRejectedValue({ status: 503, message: 'PRIVATE-PROVIDER-BODY',
+            response: { data: { body: 'PRIVATE-DESCRIPTION' } } });
+        const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(cause => cause);
+        for (const locale of ['en-US', 'es-ES'] as const) {
+            const text = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog(locale).message);
+            expect(text).toContain('issues.get');
+            expect(text).toContain('http-503');
+            expect(text).toContain('issues-read');
+            expect(text).toContain('/copilot recheck');
+            expect(text).not.toMatch(/PRIVATE-PROVIDER-BODY|PRIVATE-DESCRIPTION/);
+        }
+    });
+
+    it.each([
+        ['ETIMEDOUT', 'transport-timeout'],
+        ['ESOCKETTIMEDOUT', 'transport-timeout'],
+        ['UND_ERR_CONNECT_TIMEOUT', 'transport-timeout'],
+        ['ECONNRESET', 'transport-reset'],
+        ['ENOTFOUND', 'transport-dns'],
+        ['EAI_AGAIN', 'transport-dns'],
+        ['ECONNREFUSED', 'transport-refused'],
+        ['UNKNOWN_PRIVATE_CODE', 'no-http-status'],
+    ])('reports only an allowlisted safe transport cause for %s', async (transportCode, reason) => {
+        mockGet.mockRejectedValue({ code: transportCode, message: 'PRIVATE-PROVIDER-BODY' });
+        const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(cause => cause);
+        expect(error).toMatchObject({ code: 'provider.unavailable', retryable: true,
+            recovery: { id: 'issue-description-read-failed', variables: {
+                operation: 'issues.get', reason, permission: 'issues-read',
+            } } });
+        expect(JSON.stringify(error)).not.toContain('PRIVATE');
+    });
+
+    it('does not trust an out-of-range provider status', async () => {
+        mockGet.mockRejectedValue({ status: 999, message: 'PRIVATE-PROVIDER-BODY' });
+        const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(cause => cause);
+        expect(error.recovery?.variables.reason).toBe('no-http-status');
+        expect(JSON.stringify(error)).not.toContain('PRIVATE');
     });
 
     it('preserves rate-limit semantics for a 403 description read', async () => {

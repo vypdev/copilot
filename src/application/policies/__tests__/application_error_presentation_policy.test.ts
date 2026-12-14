@@ -152,6 +152,13 @@ const RECOVERY_CASES: readonly Readonly<{
         spanish: 'Esta lectura fallida no autoriza ninguna aprobación. Se conservaron las PRs, revisiones y efectos externos completados.',
     },
     {
+        recovery: { id: 'issue-description-read-failed', variables: {
+            operation: 'issues.get', reason: 'http-503', permission: 'issues-read',
+        } },
+        english: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+        spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    },
+    {
         recovery: { id: 'branch-sync-resolution-invalid', variables: { validationCode: 'sdd-catalog-invalid', command: '/copilot sync-branch' } },
         english: 'No synchronization commit was pushed; remote branches were preserved.',
         spanish: 'No se publicó ningún commit de sincronización; se conservaron las ramas remotas.',
