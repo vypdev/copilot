@@ -10,6 +10,17 @@ const CORRELATION_ID = '6f173f89-96a3-4fc8-b90e-4f8f48e0e319';
 
 describe('ApplicationError', () => {
     it.each([
+        { operation: 'issues.update', reason: 'http-503', permission: 'issues-read' },
+        { operation: 'issues.get', reason: 'http-503;PRIVATE', permission: 'issues-read' },
+        { operation: 'issues.get', reason: 'http-999', permission: 'issues-read' },
+        { operation: 'issues.get', reason: 'http-503', permission: 'contents-write' },
+        { operation: 'issues.get', reason: 'http-503', permission: 'issues-read', body: 'PRIVATE' },
+    ])('rejects forged description-read recovery facts %#', variables => {
+        expect(() => new ApplicationError('provider.unavailable', 'Safe.', {
+            recovery: { id: 'issue-description-read-failed', variables } as never,
+        })).toThrow(TypeError);
+    });
+    it.each([
         { phase: 'PRIVATE', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'completed' },
         { phase: 'profile-compatibility', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'PRIVATE' },
         { phase: 'profile-compatibility', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'completed', secret: 'PRIVATE' },
