@@ -17,6 +17,17 @@ describe('authenticated Review Check producer binding', () => {
   it('accepts the unique Check of the exact installed PR run after its trusted acknowledgment succeeds', () => {
     expect(isBoundApprovalReviewProducer(input)).toBe(true);
   });
+  it('uses the protected writer receipt when GitHub omits a comment run PR association', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+      event: 'issue_comment', pull_requests: [] };
+    const comment = { ...input, run: commentRun,
+      installedWorkflow: { ...installedWorkflow, path: commentRun.path },
+      jobs: [{ ...jobs[0], name: 'copilot-issues / Acknowledge Bugbot status card' }] };
+    expect(isBoundApprovalReviewProducer(comment)).toBe(false);
+    expect(isBoundApprovalReviewProducer({ ...comment, trustedWriterReceiptVerified: true })).toBe(true);
+    expect(isBoundApprovalReviewProducer({ ...comment, trustedWriterReceiptVerified: true,
+      run: { ...commentRun, pull_requests: [{ number: 43, head: { sha: head }, base: { sha: base } }] } })).toBe(false);
+  });
   it.each([
     [{ run: { ...run, workflow_id: 32 } }, 'foreign workflow'],
     [{ run: { ...run, run_attempt: 2 } }, 'other attempt'],

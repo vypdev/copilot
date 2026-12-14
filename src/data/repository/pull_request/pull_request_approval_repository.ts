@@ -29,6 +29,8 @@ import { bugbotVerificationArtifactName, type BugbotVerificationArtifact } from 
 import { readApprovalBugbotArtifact } from './approval_bugbot_artifact';
 import { readApprovalReviewCheckIdentity } from '../../../domain/pull_request_approval';
 import { isBoundApprovalReviewProducer } from './approval_review_check_producer';
+import { isBoundStatusCardReviewReceipt, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
+import { readApprovalStatusCardReviewReceipt } from './approval_status_card_review_receipt';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -198,7 +200,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
         const reviewIdentity = latestReviewCheck && readApprovalReviewCheckIdentity(latestReviewCheck.external_id ?? '');
         let producerRunVerified = false;
-        if (latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+        if (policy.mode === 'guarded' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
             && latestReviewCheck.conclusion === 'success') {
             const receipt = bugbot?.verificationReceipt;
             if (receipt && receipt.checkRunId === latestReviewCheck.id
@@ -221,11 +223,14 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                                 attempt_number: reviewIdentity.attempt,
                             }),
                         ]);
-                        producerRunVerified = isBoundApprovalReviewProducer({
+                        const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(
+                            target, reviewIdentity, latestReviewCheck.id, diagnostics);
+                        producerRunVerified = trustedWriterReceiptVerified && isBoundApprovalReviewProducer({
                             identity: reviewIdentity, repositoryId: target.repositoryId,
                             pullNumber: target.pullNumber, headSha, baseSha,
                             run, installedWorkflow: workflowResponse.data, jobs,
                             matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
+                            trustedWriterReceiptVerified,
                         });
                     }
                 } catch (cause) { collectDiagnostic(diagnostics, cause); }
@@ -312,6 +317,59 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             if (!attestation) throw approvalEvidenceError('bugbot-parse', 'artifact-invalid');
             return attestation;
         } catch (cause) { collectDiagnostic(diagnostics, cause); return undefined; }
+    }
+
+    private async trustedReviewCheckReceipt(
+        target: ApprovalObservationTarget,
+        identity: NonNullable<ReturnType<typeof readApprovalReviewCheckIdentity>>,
+        checkRunId: number,
+        diagnostics: ApprovalEvidenceDiagnostic[],
+    ): Promise<boolean> {
+        try {
+            const name = statusCardReviewReceiptName(identity.runId, identity.attempt, checkRunId);
+            const artifacts = await this.allPages<ApprovalBugbotArtifact>('review-artifacts', this.octokit.rest.actions.listArtifactsForRepo, {
+                owner: target.owner, repo: target.repository, name,
+            });
+            const matches = artifacts.filter(artifact => artifact.name === name && !artifact.expired
+                && Number.isSafeInteger(artifact.size_in_bytes) && artifact.size_in_bytes > 0
+                && artifact.size_in_bytes <= 64 * 1024 && artifact.workflow_run?.repository_id === target.repositoryId
+                && artifact.workflow_run.head_repository_id === target.repositoryId);
+            if (matches.length < 1 || matches.length > 20) throw approvalEvidenceError('review-artifacts', 'artifact-unavailable');
+            const repository = await readApprovalEvidence('review-writer-repository', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            for (const artifact of matches) {
+                try {
+                    const writer = (await readApprovalEvidence('review-writer-run', () => this.octokit.rest.actions.getWorkflowRun({
+                        owner: target.owner, repo: target.repository, run_id: artifact.workflow_run!.id,
+                    }))).data;
+                    const writerAttempt = writer.run_attempt ?? 0;
+                    if (writer.id !== artifact.workflow_run?.id || writer.head_sha !== artifact.workflow_run.head_sha
+                        || writer.path !== '.github/workflows/copilot_bugbot_status_card.yml'
+                        || writer.event !== 'workflow_dispatch' || writer.head_branch !== repository.data.default_branch
+                        || writer.repository?.id !== target.repositoryId || writer.head_repository?.id !== target.repositoryId
+                        || writer.status !== 'completed' || writer.conclusion !== 'success'
+                        || !Number.isSafeInteger(writer.workflow_id) || writer.workflow_id <= 0
+                        || !Number.isSafeInteger(writerAttempt) || writerAttempt <= 0) continue;
+                    const workflow = (await readApprovalEvidence('review-writer-workflow', () => this.octokit.rest.actions.getWorkflow({
+                        owner: target.owner, repo: target.repository, workflow_id: writer.workflow_id,
+                    }))).data;
+                    if (workflow.id !== writer.workflow_id || workflow.path !== writer.path || workflow.state !== 'active') continue;
+                    const response = await readApprovalEvidence('review-download', () => this.octokit.rest.actions.downloadArtifact({
+                        owner: target.owner, repo: target.repository, artifact_id: artifact.id, archive_format: 'zip',
+                    }));
+                    const data = response.data;
+                    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data)
+                        : data instanceof Uint8Array ? data : typeof data === 'string' ? Buffer.from(data, 'binary') : undefined;
+                    const receipt = bytes ? readApprovalStatusCardReviewReceipt(bytes) : undefined;
+                    if (receipt && isBoundStatusCardReviewReceipt(receipt, {
+                        repositoryId: target.repositoryId, checkRunId, identity,
+                        writerRunId: writer.id, writerAttempt,
+                    })) return true;
+                } catch (cause) { collectDiagnostic(diagnostics, cause); }
+            }
+            throw approvalEvidenceError('review-parse', 'artifact-mismatch');
+        } catch (cause) { collectDiagnostic(diagnostics, cause); return false; }
     }
 
     private async numericCoverage(

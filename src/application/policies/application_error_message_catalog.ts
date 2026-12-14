@@ -222,6 +222,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.status-card-receipt-unavailable': Object.freeze({
+    impact: 'El publicador protegido no pudo acreditar el ID exacto del Check de Bugbot; la aprobación automática sigue bloqueada.',
+    action: 'Inspecciona la carga del artefacto del publicador y repite la revisión completa de Bugbot en el SHA actual.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
   'workflow.status-card-verification-receipt-stale': Object.freeze({
     impact: 'Un reintento solo del acuse no puede validar el recibo de verificación del intento original de revisión.',
     action: 'Repite el workflow completo de revisión de Bugbot en el SHA actual de la PR para generar un recibo vinculado a ese intento.',

@@ -55,6 +55,8 @@ export function isBoundApprovalReviewProducer(input: {
     readonly installedWorkflow: ApprovalInstalledReviewWorkflow;
     readonly jobs: readonly ApprovalReviewProducerJob[];
     readonly matchingCheckCount: number;
+    /** A protected writer receipt can supply the PR binding omitted by comment-run API projections. */
+    readonly trustedWriterReceiptVerified?: boolean;
 }): boolean {
     const { identity, repositoryId, pullNumber, headSha, baseSha, run, installedWorkflow, jobs } = input;
     const producer = producers.get(run.path ?? '');
@@ -67,8 +69,10 @@ export function isBoundApprovalReviewProducer(input: {
         || input.matchingCheckCount !== 1) return false;
     const associated = run.pull_requests?.some(pull => pull.number === pullNumber
         && pull.head?.sha === headSha && pull.base?.sha === baseSha) === true;
-    // Comment events are accepted only when GitHub supplies an exact PR association.
-    if (!associated || (run.event === 'pull_request' && run.head_sha !== headSha)) return false;
+    const commentAssociationFromWriter = run.event !== 'pull_request' && input.trustedWriterReceiptVerified === true
+        && (run.pull_requests === undefined || run.pull_requests === null || run.pull_requests.length === 0);
+    if ((!associated && !commentAssociationFromWriter)
+        || (run.event === 'pull_request' && run.head_sha !== headSha)) return false;
     const matchingJobs = jobs.filter(job => job.name === producer.acknowledgment
         && job.run_attempt === identity.attempt && job.head_sha === run.head_sha);
     return matchingJobs.length === 1 && matchingJobs[0].status === 'completed'
