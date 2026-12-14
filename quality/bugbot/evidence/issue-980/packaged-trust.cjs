@@ -70,6 +70,7 @@ function fixture(scenario) {
     const reviewReceipt = { version: 1, repositoryId, pullNumber: pr, baseSha: base, headSha: head,
         policy: authority.policyDigest, sourceRunId: 82, sourceAttempt: 1, checkRunId: check.id,
         writerRunId: writer.id, writerAttempt: writer.run_attempt };
+    const reviewWorkflow = Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64');
     const state = { pullHeads: [], mutations: [], comments: [], reviews: scenario.human ? [{
         id: 300, user: { id: 11 }, state: scenario.human, commit_id: head, submitted_at: '2026-11-19T10:00:00Z',
     }] : [] };
@@ -92,6 +93,10 @@ function fixture(scenario) {
         }
         if (resource === prefix + '/actions/variables/PR_APPROVAL_POLICY') return reply({ value: JSON.stringify(policy) });
         if (resource === prefix) return reply({ id: repositoryId, default_branch: 'develop' });
+        if (resource === prefix + '/contents/.github/workflows/copilot_pull_request.yml'
+            && [base, head].includes(url.searchParams.get('ref'))) {
+            return reply({ type: 'file', encoding: 'base64', content: reviewWorkflow });
+        }
         if (resource === prefix + '/pulls/42') {
             state.pullHeads.push(pull.head.sha); return reply(pull);
         }
