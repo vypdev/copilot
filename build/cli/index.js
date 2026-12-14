@@ -143463,7 +143463,6 @@ class ConfigurationHandler extends issue_content_interface_1.IssueContentInterfa
             }
             catch (cause) {
                 const semanticError = (0, application_error_1.toApplicationError)(cause, 'provider.unavailable', 'Unable to read issue configuration.');
-                (0, logger_1.logError)(semanticError);
                 throw semanticError;
             }
             const variables = { issueNumber: query.issueNumber, expectedVersion: config_1.CONFIG_SCHEMA_VERSION };

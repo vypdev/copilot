@@ -18,6 +18,7 @@ import { createPullRequestUseCaseCompositionRoot } from '../../infrastructure/co
 import { ACTIONS } from '../../data/model/action_types';
 import { INPUT_KEYS } from '../../application/contracts/input_keys';
 import { ApplicationError } from '../../application/errors/application_error';
+import { logError } from '../../utils/logger';
 
 const mockResolveApprovalTargets = jest.fn();
 const mockRunApprovalAction = jest.fn();
@@ -1130,7 +1131,17 @@ describe('runGitHubActionEntry', () => {
       } },
     });
 
-    await runGitHubActionEntry(async () => { throw failure; });
+    const { ConfigurationHandler: RealHandler } = jest.requireActual<typeof import('../../manager/description/configuration_handler')>('../../manager/description/configuration_handler');
+    const reader = new RealHandler({
+      getDescription: jest.fn().mockRejectedValue(failure),
+      updateDescription: jest.fn(),
+    });
+    const propagated = await reader.get({ owner: 'o', repository: 'r', issueNumber: 144, token: 'fixture' })
+      .catch(error => error);
+    expect(propagated).toBe(failure);
+    expect(logError).not.toHaveBeenCalled();
+
+    await runGitHubActionEntry(async () => { throw propagated; });
 
     const annotation = (core.setFailed as jest.Mock).mock.calls[0][0] as string;
     const markdown = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
@@ -1144,6 +1155,7 @@ describe('runGitHubActionEntry', () => {
     }
     expect(core.summary.write).toHaveBeenCalledTimes(1);
     expect(core.setFailed).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(logError).mock.calls.filter(([error]) => error === failure)).toHaveLength(1);
   });
 
   it('keeps a description-read failure when its early summary cannot be written', async () => {

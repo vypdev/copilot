@@ -2594,8 +2594,9 @@ on a private target. No provider body, headers, credential, PR description or
 model output enters the recovery facts. The command is inserted after locale
 resolution as trusted content, so dynamic translation cannot alter it. The
 data adapter owns error reduction; the domain owns the closed fact contract;
-application presentation owns localized recovery; GitHub workflow entrypoints
-retain the terminal failure boundary. No new setting, retry loop, permission
+application presentation owns localized recovery; the configuration reader
+preserves the error without logging it; GitHub workflow entrypoints retain
+the single terminal failure log. No new setting, retry loop, permission
 grant or provider write is introduced.
 
 | Safe cause | Visible result | Recovery |
