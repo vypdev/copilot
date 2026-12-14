@@ -120,8 +120,8 @@ describe('IssueContentRepository', () => {
         expect(JSON.stringify(error)).not.toContain('PRIVATE');
     });
 
-    it('does not trust an out-of-range provider status', async () => {
-        mockGet.mockRejectedValue({ status: 999, message: 'PRIVATE-PROVIDER-BODY' });
+    it.each([99, 600, 999, 1.5, Number.NaN])('does not trust an out-of-range provider status %s', async status => {
+        mockGet.mockRejectedValue({ status, message: 'PRIVATE-PROVIDER-BODY' });
         const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(cause => cause);
         expect(error.recovery?.variables.reason).toBe('no-http-status');
         expect(JSON.stringify(error)).not.toContain('PRIVATE');
