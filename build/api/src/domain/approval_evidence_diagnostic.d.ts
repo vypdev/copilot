@@ -13,6 +13,9 @@ export declare const APPROVAL_EVIDENCE_PERMISSIONS: Readonly<{
     readonly 'head-runs': "actions-read";
     readonly 'review-run': "actions-read";
     readonly 'review-workflow': "actions-read";
+    readonly 'review-executable-base': "contents-read";
+    readonly 'review-executable-head': "contents-read";
+    readonly 'review-executable': "repository-read";
     readonly 'review-jobs': "actions-read";
     readonly 'review-artifacts': "actions-read";
     readonly 'review-writer-run': "actions-read";

@@ -37,7 +37,9 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
     const reviewCheck = evidence.reviewCheck;
     const reviewStatus = reviewCheck ? `${escapeMarkdown(reviewCheck.status)}/${escapeMarkdown(reviewCheck.conclusion ?? 'unknown')}`
         : (spanish ? 'ausente' : 'missing');
-    const detail = spanish ? spanishDecisionReason(decision.code) : escapeMarkdown(decision.detail);
+    const cause = decision.code === 'evidence-unavailable' ? evidence.diagnostics?.[0] : undefined;
+    const detail = `${spanish ? spanishDecisionReason(decision.code) : escapeMarkdown(decision.detail)}`
+        + (cause ? ` (${cause.operation}, ${cause.reason})` : '');
     const lines = [
         '<!-- copilot:approval-assessment:v1 -->',
         `### ${spanish ? 'Aprobación de Copilot' : 'Copilot approval'} · ${status}`,
@@ -83,6 +85,7 @@ const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze
     'check-failed': 'Un check obligatorio no terminó correctamente.',
     'review-check-missing': 'Se espera el Check Copilot / Review de esta revisión.',
     'review-check-source': 'El Check Copilot / Review más reciente tiene un origen o revisión inválidos.',
+    'review-executable-untrusted': 'No se pudo verificar que el ejecutable de Review fuera independiente del código de la PR. Instala la Action publicada y repite Bugbot en esta revisión.',
     'review-check-pending': 'Se espera a que termine el Check Copilot / Review más reciente.',
     'review-check-failed': 'El Check Copilot / Review más reciente no terminó correctamente.',
     'bugbot-missing': 'Se espera una revisión completa de Bugbot para esta revisión.',
@@ -124,7 +127,8 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
         `- ${spanish ? 'Modo' : 'Mode'}: \`${escapeMarkdown(input.mode)}\`; ${spanish ? 'resultado' : 'result'}: \`${escapeMarkdown(input.decision.status)}\` (\`${escapeMarkdown(input.decision.code)}\`)`,
         `- ${spanish ? 'Revisión/base' : 'Head/base'}: \`${input.evidence.headSha}\` / \`${input.evidence.baseSha}\``,
         `- Bugbot: ${escapeMarkdown(input.evidence.bugbot?.outcome ?? 'missing')}/${escapeMarkdown(input.evidence.bugbot?.coverage ?? 'missing')}`,
-        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'}`,
+        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'} · executable ${input.evidence.reviewCheck?.executableVerified === true ? 'verified' : 'unverified'}`,
+        ...(input.evidence.diagnostics?.[0] ? [`- ${spanish ? 'Diagnóstico' : 'Diagnostic'}: ${input.evidence.diagnostics[0].operation} (${input.evidence.diagnostics[0].reason}) · ${input.evidence.diagnostics[0].permission}`] : []),
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),

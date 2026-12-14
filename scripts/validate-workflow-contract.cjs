@@ -201,6 +201,7 @@ function isDeferredAcknowledgmentJob(relativeFile, jobId) {
 
 function expectedCopilotAction(relativeFile) {
   if (path.basename(relativeFile) === commentContract.RUNTIME) return commentContract.SELF_ACTION;
+  if (relativeFile === '.github/workflows/copilot_pull_request.yml') return DISTRIBUTED_COPILOT_ACTION;
   if (relativeFile.startsWith('setup/workflows/')) return DISTRIBUTED_COPILOT_ACTION;
   const native = require('./generate-native-verification-workflows.cjs');
   return native.CALLBACKS.includes(path.basename(relativeFile)) ? native.SOURCE_ACTION : './';
