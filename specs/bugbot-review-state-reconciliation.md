@@ -3836,3 +3836,70 @@ writes. Retain all earlier security and recovery controls, run the full hook
 and coverage budgets, and require final-SHA CI, Codecov, and Review with no
 open actionable findings before merge. The three neutral findings remain
 historical evidence.
+
+## Bugfix #1098: review-comment recheck after a skipped PR workflow
+
+Observed failure: the closed #1096 promotion retained a neutral Bugbot Review
+finding. A current `pull_request_review_comment` recheck can finish after a
+managed branch sync skips the ordinary PR workflow, while the trusted status
+card writer waits for a live PR Review and rejects that recheck. The earlier
+issue-comment exception from #1061 does not cover this source. The failed
+Review and writer attempts remain historical evidence.
+
+The operator journey is: managed sync -> skipped native PR run -> addressed
+review comment -> current Review Check -> trusted writer -> one updated PR
+status card and exact writer receipt -> completed Review. In text, the writer
+must first authenticate the source workflow, run, attempt, successful producer
+and active acknowledgment jobs, then re-read the current PR head/base and
+Review Check before publishing. The PR conversation recheck follows the same
+journey. The PR card and Review Check remain the primary visible surfaces; a
+pending writer stays pending, an invalid source names its failed guard, and a
+completed refresh updates the existing card instead of posting another one.
+No new workflow, comment type, configuration or locale text is introduced.
+
+| Source after skipped PR run | Result | Operator action |
+|---|---|---|
+| Current issue or review comment with exact source and current comparison | Refresh the existing card and bind the exact Check receipt | Inspect the completed Review |
+| Source and comparison match, but the exact live Review Check is absent | Keep the prior card; retry bounded native observation, then name the missing Check | Inspect the source Check and retry on the same head |
+| Wrong workflow event, foreign job, stale head/base, or incomplete inventory | Reject the handoff; preserve prior card and failed Check | Correct the named source or recheck the current revision |
+| Push or unrelated event | Reject the skipped-run exception | Use a supported recheck or a new ordinary PR run |
+
+The exception MUST admit only the two named comment workflows, and only for
+`state-refresh` when the newest matching PR run is completed and skipped.
+Source event/path, repository, run/attempt, producer and acknowledgment job
+SHA, current PR comparison, complete native inventory, and the exact Review
+Check remain separate mandatory evidence. GitHub documents that
+[`pull_request_review_comment` runs on a PR merge ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
+so the source run and its jobs use that authenticated SHA while the Check and
+card stay bound to the reviewed PR head. A refreshed card by itself MUST NOT
+create an approval receipt; the guarded approval observer retains its separate
+executable and Check provenance gates. This is a fixed safety boundary, not a
+configurable setting. The infrastructure observation adapter owns the native
+run and job mapping; the existing application publication policy owns card
+currentness and idempotent upsert. No dependency direction or durable schema
+changes. Rollback restores the previous admission rule but leaves failed runs,
+Checks and historical card content intact.
+
+Live review of #1100 exposed a second path: a complete native PR-run inventory
+can have no matching run, and the writer previously returned a completed
+`state-refresh` before checking whether the comment source had an exact Review
+Check. In that case the writer MUST retain the prior card, wait within the
+existing native observation budget, and report that the source Check is absent.
+This applies equally to issue-comment and review-comment rechecks. A completed
+comment-source run and an unrelated Check do not attest the refresh.
+
+The risk-derived addition is **six distinct cases**: a completed
+review-comment source with exact jobs and Check receipt after a skipped PR run;
+a path/event mismatch; a head change before publication; and an unrelated
+Check that must leave the prior card untouched after bounded observation; plus
+issue-comment and review-comment sources with no matching PR run and no exact
+Check, each leaving the prior card untouched. The
+existing issue-comment, foreign push, partial inventory, stale run, and idempotent card
+cases remain in force. Focused tests MUST prove the former rejection before
+the fix and all six passing afterward. Run typecheck, lint, build and bundle
+validation, specification and documentation validators, the full local hook,
+coverage budgets, and CI/Codecov/Bugbot Review on the final SHA. Update the
+operator failure guide and catalog evidence with this contract. Acceptance is
+one current card with an exact writer receipt for the valid case and zero
+card or receipt writes for the five invalid cases; no approval follows from a
+card refresh alone.

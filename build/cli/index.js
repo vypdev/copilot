@@ -56356,6 +56356,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Inspect {permission} access for the runtime credential and the named evidence response. Correct authorization, missing-resource or schema errors before rerunning; retry transient failures only after provider recovery or rate-limit reset.',
         retainedState: 'No approval is authorized by this failed read. Existing PRs, reviews and completed external effects were preserved.',
     }),
+    'issue-description-read-failed': Object.freeze({
+        impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
+        action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
+        retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+    }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
@@ -56607,6 +56612,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Comprueba el acceso {permission} de la credencial de ejecución y la respuesta indicada. Corrige los errores de autorización, recurso o esquema antes de reejecutar; reintenta los fallos transitorios solo tras recuperarse el proveedor o restablecerse el límite.',
         retainedState: 'Esta lectura fallida no autoriza ninguna aprobación. Se conservaron las PRs, revisiones y efectos externos completados.',
     }),
+    'issue-description-read-failed': Object.freeze({
+        impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
+        action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
+        retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
         action: 'Comprueba que single-action-issue apunta a la issue existente y restaura el contexto verificado de su operación. Reintenta el workflow compatible con el mismo single-action-operation-id y single-action-version solo cuando ese estado esté disponible.',
@@ -56817,43 +56827,46 @@ function buildApplicationErrorPresentation(error, message = application_error_me
         : `error.${error.code}`;
     const variables = error.recovery?.id === 'progress-evidence-capacity-exceeded'
         ? (0, progress_capacity_presentation_policy_1.progressCapacityPresentation)(error.recovery.variables, message)
-        : error.recovery?.id === 'sdd-draft-response-too-short'
-            ? { ...error.recovery.variables, observed: error.recovery.variables.observed === 'unavailable'
-                    ? message('error.label.draftLengthUnavailable') : error.recovery.variables.observed }
-            : error.recovery?.id === 'issue-assignment-failed'
-                ? (0, issue_assignment_diagnostic_presentation_1.assignmentDiagnosticPresentation)(error.recovery.variables, error.code, message)
-                : error.recovery?.id === 'sdd-source-context-unavailable'
-                    ? { ...(0, agent_source_snapshot_1.sourceContextDiagnostic)(error.recovery.variables) }
-                    : error.recovery?.id === 'progress-partition-length-invalid' || error.recovery?.id === 'progress-partition-bytes-invalid'
-                        ? (0, progress_partition_length_failure_1.progressPartitionLengthPresentation)(error.recovery.variables)
-                        : error.recovery?.id === 'bugbot-review-incomplete'
-                            ? { ...error.recovery.variables, countKind: error.recovery.variables.countKind === 'at-least' ? '≥' : '=',
-                                resource: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_RESOURCE_LABELS[error.recovery.variables.resource]}`),
-                                unit: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_UNIT_LABELS[error.recovery.variables.unit]}`) }
-                            : error.recovery?.id === 'progress-inventory-incomplete'
-                                ? (0, progress_inventory_diagnostic_1.progressInventoryPresentation)(error.recovery.variables)
-                                : error.recovery?.id === 'progress-binary-evidence-unavailable'
-                                    ? (0, progress_binary_evidence_diagnostic_1.progressBinaryEvidencePresentation)(error.recovery.variables)
-                                    : error.recovery?.id === 'issue-workflow-admission-blocked'
-                                        ? (0, issue_workflow_diagnostic_1.issueWorkflowDiagnosticPresentation)(error.recovery.variables)
-                                        : error.recovery && (0, copilot_command_validation_1.isCopilotCommandValidationReason)(error.recovery.id)
-                                            ? (0, comment_command_validation_presentation_policy_1.commandValidationPresentationVariables)(error.recovery.id, error.recovery.variables.command)
-                                            : error.recovery?.id === 'branch-sync-verification-failed'
-                                                ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch' }
-                                                : error.recovery?.id === 'branch-sync-workflow-write-required' || error.recovery?.id === 'branch-sync-publication-failed'
-                                                    ? {
-                                                        reason: error.recovery.variables.reason, originalSha: error.recovery.variables.originalSha,
-                                                        candidateSha: error.recovery.variables.candidateSha, observedSha: error.recovery.variables.observedSha,
-                                                        pushStatus: message(error.recovery.variables.pushAttempted ? 'error.label.syncPushAttempted' : 'error.label.syncPushNotAttempted'),
-                                                        remoteStatus: message(error.recovery.variables.remoteState === 'unchanged' ? 'error.label.syncRemoteUnchanged'
-                                                            : error.recovery.variables.remoteState === 'changed' ? 'error.label.syncRemoteChanged' : 'error.label.syncRemoteUnverified'),
-                                                        publicationGuide: BRANCH_SYNC_PUBLICATION_RECOVERY_URL, syncCommand: '/copilot sync-branch',
-                                                    }
-                                                    : error.recovery?.id === 'branch-sync-catalog-incompatible'
-                                                        ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch', catalogGuide: BRANCH_SYNC_CATALOG_RECOVERY_URL }
-                                                        : error.recovery?.id.startsWith('stored-configuration-')
-                                                            ? { ...error.recovery.variables, recoveryGuide: STORED_CONFIGURATION_RECOVERY_URL }
-                                                            : error.recovery?.variables;
+        : error.recovery?.id === 'issue-description-read-failed'
+            ? { ...error.recovery.variables, codeAction: message(`error.${error.recovery.variables.reason === 'no-http-status'
+                    ? 'unexpected' : error.code}.action`), recheckCommand: '/copilot recheck' }
+            : error.recovery?.id === 'sdd-draft-response-too-short'
+                ? { ...error.recovery.variables, observed: error.recovery.variables.observed === 'unavailable'
+                        ? message('error.label.draftLengthUnavailable') : error.recovery.variables.observed }
+                : error.recovery?.id === 'issue-assignment-failed'
+                    ? (0, issue_assignment_diagnostic_presentation_1.assignmentDiagnosticPresentation)(error.recovery.variables, error.code, message)
+                    : error.recovery?.id === 'sdd-source-context-unavailable'
+                        ? { ...(0, agent_source_snapshot_1.sourceContextDiagnostic)(error.recovery.variables) }
+                        : error.recovery?.id === 'progress-partition-length-invalid' || error.recovery?.id === 'progress-partition-bytes-invalid'
+                            ? (0, progress_partition_length_failure_1.progressPartitionLengthPresentation)(error.recovery.variables)
+                            : error.recovery?.id === 'bugbot-review-incomplete'
+                                ? { ...error.recovery.variables, countKind: error.recovery.variables.countKind === 'at-least' ? '≥' : '=',
+                                    resource: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_RESOURCE_LABELS[error.recovery.variables.resource]}`),
+                                    unit: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_UNIT_LABELS[error.recovery.variables.unit]}`) }
+                                : error.recovery?.id === 'progress-inventory-incomplete'
+                                    ? (0, progress_inventory_diagnostic_1.progressInventoryPresentation)(error.recovery.variables)
+                                    : error.recovery?.id === 'progress-binary-evidence-unavailable'
+                                        ? (0, progress_binary_evidence_diagnostic_1.progressBinaryEvidencePresentation)(error.recovery.variables)
+                                        : error.recovery?.id === 'issue-workflow-admission-blocked'
+                                            ? (0, issue_workflow_diagnostic_1.issueWorkflowDiagnosticPresentation)(error.recovery.variables)
+                                            : error.recovery && (0, copilot_command_validation_1.isCopilotCommandValidationReason)(error.recovery.id)
+                                                ? (0, comment_command_validation_presentation_policy_1.commandValidationPresentationVariables)(error.recovery.id, error.recovery.variables.command)
+                                                : error.recovery?.id === 'branch-sync-verification-failed'
+                                                    ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch' }
+                                                    : error.recovery?.id === 'branch-sync-workflow-write-required' || error.recovery?.id === 'branch-sync-publication-failed'
+                                                        ? {
+                                                            reason: error.recovery.variables.reason, originalSha: error.recovery.variables.originalSha,
+                                                            candidateSha: error.recovery.variables.candidateSha, observedSha: error.recovery.variables.observedSha,
+                                                            pushStatus: message(error.recovery.variables.pushAttempted ? 'error.label.syncPushAttempted' : 'error.label.syncPushNotAttempted'),
+                                                            remoteStatus: message(error.recovery.variables.remoteState === 'unchanged' ? 'error.label.syncRemoteUnchanged'
+                                                                : error.recovery.variables.remoteState === 'changed' ? 'error.label.syncRemoteChanged' : 'error.label.syncRemoteUnverified'),
+                                                            publicationGuide: BRANCH_SYNC_PUBLICATION_RECOVERY_URL, syncCommand: '/copilot sync-branch',
+                                                        }
+                                                        : error.recovery?.id === 'branch-sync-catalog-incompatible'
+                                                            ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch', catalogGuide: BRANCH_SYNC_CATALOG_RECOVERY_URL }
+                                                            : error.recovery?.id.startsWith('stored-configuration-')
+                                                                ? { ...error.recovery.variables, recoveryGuide: STORED_CONFIGURATION_RECOVERY_URL }
+                                                                : error.recovery?.variables;
     return {
         impact: message(`${descriptor}.impact`, variables),
         code: error.code,
@@ -66932,7 +66945,9 @@ function renderApprovalAssessment(input) {
     const reviewCheck = evidence.reviewCheck;
     const reviewStatus = reviewCheck ? `${escapeMarkdown(reviewCheck.status)}/${escapeMarkdown(reviewCheck.conclusion ?? 'unknown')}`
         : (spanish ? 'ausente' : 'missing');
-    const detail = spanish ? spanishDecisionReason(decision.code) : escapeMarkdown(decision.detail);
+    const cause = decision.code === 'evidence-unavailable' ? evidence.diagnostics?.[0] : undefined;
+    const detail = `${spanish ? spanishDecisionReason(decision.code) : escapeMarkdown(decision.detail)}`
+        + (cause ? ` (${cause.operation}, ${cause.reason})` : '');
     const lines = [
         '<!-- copilot:approval-assessment:v1 -->',
         `### ${spanish ? 'Aprobación de Copilot' : 'Copilot approval'} · ${status}`,
@@ -66977,6 +66992,7 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'check-failed': 'Un check obligatorio no terminó correctamente.',
     'review-check-missing': 'Se espera el Check Copilot / Review de esta revisión.',
     'review-check-source': 'El Check Copilot / Review más reciente tiene un origen o revisión inválidos.',
+    'review-executable-untrusted': 'No se pudo verificar que el ejecutable de Review fuera independiente del código de la PR. Instala la Action publicada y repite Bugbot en esta revisión.',
     'review-check-pending': 'Se espera a que termine el Check Copilot / Review más reciente.',
     'review-check-failed': 'El Check Copilot / Review más reciente no terminó correctamente.',
     'bugbot-missing': 'Se espera una revisión completa de Bugbot para esta revisión.',
@@ -67011,7 +67027,8 @@ function renderApprovalRunSummary(input) {
         `- ${spanish ? 'Modo' : 'Mode'}: \`${escapeMarkdown(input.mode)}\`; ${spanish ? 'resultado' : 'result'}: \`${escapeMarkdown(input.decision.status)}\` (\`${escapeMarkdown(input.decision.code)}\`)`,
         `- ${spanish ? 'Revisión/base' : 'Head/base'}: \`${input.evidence.headSha}\` / \`${input.evidence.baseSha}\``,
         `- Bugbot: ${escapeMarkdown(input.evidence.bugbot?.outcome ?? 'missing')}/${escapeMarkdown(input.evidence.bugbot?.coverage ?? 'missing')}`,
-        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'}`,
+        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'} · executable ${input.evidence.reviewCheck?.executableVerified === true ? 'verified' : 'unverified'}`,
+        ...(input.evidence.diagnostics?.[0] ? [`- ${spanish ? 'Diagnóstico' : 'Diagnostic'}: ${input.evidence.diagnostics[0].operation} (${input.evidence.diagnostics[0].reason}) · ${input.evidence.diagnostics[0].permission}`] : []),
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),
@@ -106618,6 +106635,7 @@ const issue_assignment_diagnostic_1 = __nccwpck_require__(52616);
 const copilot_command_validation_1 = __nccwpck_require__(44237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(21565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(98205);
+const issue_description_read_diagnostic_1 = __nccwpck_require__(89824);
 const branch_sync_validation_1 = __nccwpck_require__(90981);
 const verification_failure_1 = __nccwpck_require__(60177);
 const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(15677);
@@ -106656,6 +106674,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
+    'issue-description-read-failed',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
     'issue-assignment-count-invalid',
@@ -106942,6 +106961,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'stored-configuration-invalid': Object.freeze(['issueNumber', 'expectedVersion']),
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
@@ -107093,6 +107113,9 @@ function normalizeApplicationErrorRecovery(recovery) {
             || !approval_evidence_diagnostic_1.APPROVAL_EVIDENCE_REASONS.some(reason => reason === variables.reason)
             || approval_evidence_diagnostic_1.APPROVAL_EVIDENCE_PERMISSIONS[variables.operation] !== variables.permission)) {
         throw new TypeError('Approval evidence diagnostic is invalid.');
+    }
+    if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
+        throw new TypeError('Issue description read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!(0, progress_response_diagnostic_2.isProgressResponseDiagnosticFacts)(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {
@@ -113179,6 +113202,7 @@ function combineOrganizationAccess(secrets, variables) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
+exports.githubIssueDescriptionReadReason = githubIssueDescriptionReadReason;
 exports.githubReadErrorCode = githubReadErrorCode;
 const getGithubErrorStatus = (error) => {
     if (typeof error !== "object" || error === null)
@@ -113189,6 +113213,23 @@ const getGithubErrorStatus = (error) => {
 exports.getGithubErrorStatus = getGithubErrorStatus;
 const isGithubNotFound = (error) => (0, exports.getGithubErrorStatus)(error) === 404;
 exports.isGithubNotFound = isGithubNotFound;
+/** Reduces an untrusted description-read exception to an HTTP status or allowlisted transport cause. */
+function githubIssueDescriptionReadReason(error) {
+    const status = (0, exports.getGithubErrorStatus)(error);
+    if (status !== undefined && Number.isSafeInteger(status) && status >= 100 && status <= 599) {
+        return `http-${status}`;
+    }
+    const code = readRecord(error)?.code;
+    if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT')
+        return 'transport-timeout';
+    if (code === 'ECONNRESET')
+        return 'transport-reset';
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN')
+        return 'transport-dns';
+    if (code === 'ECONNREFUSED')
+        return 'transport-refused';
+    return 'no-http-status';
+}
 /** Maps failed metadata reads without copying untrusted provider text. */
 function githubReadErrorCode(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
@@ -114267,9 +114308,12 @@ class IssueContentRepository {
                 return issue.body ?? '';
             }
             catch (error) {
-                const semanticError = (0, application_error_1.toApplicationError)(error, (0, github_error_policy_1.githubReadErrorCode)(error), 'Unable to read the issue or pull-request description.');
-                (0, logger_1.logError)(semanticError);
-                throw semanticError;
+                const reason = (0, github_error_policy_1.githubIssueDescriptionReadReason)(error);
+                throw (0, application_error_1.toApplicationError)(error, (0, github_error_policy_1.githubReadErrorCode)(error), `GitHub issues.get could not read the issue or pull-request description (${reason}).`, {
+                    recovery: { id: 'issue-description-read-failed', variables: {
+                            operation: 'issues.get', reason, permission: 'issues-read',
+                        } },
+                });
             }
         };
         this.getIssueDescription = async (owner, repository, issueNumber, token) => {
@@ -116570,6 +116614,58 @@ function isBoundApprovalReviewProducer(input) {
 
 /***/ }),
 
+/***/ 31513:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.readApprovalWorkflowFile = readApprovalWorkflowFile;
+exports.hasTrustedPullRequestReviewExecutable = hasTrustedPullRequestReviewExecutable;
+const js_yaml_1 = __nccwpck_require__(783);
+const MAX_WORKFLOW_BYTES = 256 * 1024;
+const TRUSTED_ACTION = /^vypdev\/copilot@(?:v3|[a-f0-9]{40})$/u;
+/** GitHub file responses are data. Reject partial, oversized or noncanonical encodings. */
+function readApprovalWorkflowFile(value) {
+    if (!value || Array.isArray(value) || typeof value !== 'object')
+        return undefined;
+    const file = value;
+    if (file.type !== 'file' || file.encoding !== 'base64' || typeof file.content !== 'string'
+        || file.content.length > MAX_WORKFLOW_BYTES * 2)
+        return undefined;
+    const encoded = file.content.replace(/\s/gu, '');
+    const bytes = Buffer.from(encoded, 'base64');
+    return bytes.length <= MAX_WORKFLOW_BYTES && bytes.toString('base64') === encoded ? bytes : undefined;
+}
+/** A PR may supply review data, but cannot supply the Action executable used for approval evidence. */
+function hasTrustedPullRequestReviewExecutable(base, head) {
+    if (!base.equals(head))
+        return false;
+    try {
+        const workflow = (0, js_yaml_1.load)(base.toString('utf8'), { schema: js_yaml_1.JSON_SCHEMA });
+        if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow))
+            return false;
+        const jobs = workflow.jobs;
+        if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs))
+            return false;
+        const producer = jobs['copilot-pull-requests'];
+        if (!producer || typeof producer !== 'object' || Array.isArray(producer))
+            return false;
+        const steps = producer.steps;
+        if (!Array.isArray(steps))
+            return false;
+        const actionSteps = steps.filter(step => step && typeof step === 'object' && !Array.isArray(step)
+            && step.id === 'copilot');
+        return actionSteps.length === 1 && TRUSTED_ACTION.test(actionSteps[0].uses);
+    }
+    catch {
+        return false;
+    }
+}
+
+
+/***/ }),
+
 /***/ 208:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -116709,6 +116805,7 @@ const verification_artifact_1 = __nccwpck_require__(2399);
 const approval_bugbot_artifact_1 = __nccwpck_require__(23824);
 const pull_request_approval_1 = __nccwpck_require__(8024);
 const approval_review_check_producer_1 = __nccwpck_require__(17955);
+const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const status_card_review_receipt_1 = __nccwpck_require__(18219);
 const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
@@ -116857,13 +116954,17 @@ class PullRequestApprovalRepository {
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
         const reviewIdentity = latestReviewCheck && (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latestReviewCheck.external_id ?? '');
         let producerRunVerified = false;
+        let executableVerified = false;
         if (policy.mode === 'guarded' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
             && latestReviewCheck.conclusion === 'success') {
             const receipt = bugbot?.verificationReceipt;
-            if (receipt && receipt.checkRunId === latestReviewCheck.id
-                && receipt.runId === reviewIdentity.runId && receipt.attempt === reviewIdentity.attempt) {
-                // The exact Check ID is bound by the trusted producer artifact and current signed policy.
+            if (receipt && verificationRun?.id === receipt.runId && verificationRun.run_attempt === receipt.attempt
+                && verificationRun.source_head_sha === headSha && verificationRun.head_sha !== headSha
+                && receipt.checkRunId === latestReviewCheck.id && receipt.runId === reviewIdentity.runId
+                && receipt.attempt === reviewIdentity.attempt) {
+                // The signed rollout policy selects a separate default-branch verification workflow.
                 producerRunVerified = true;
+                executableVerified = true;
             }
             else {
                 try {
@@ -116881,14 +116982,16 @@ class PullRequestApprovalRepository {
                                 attempt_number: reviewIdentity.attempt,
                             }),
                         ]);
+                        executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
                         const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(target, reviewIdentity, latestReviewCheck.id, diagnostics);
-                        producerRunVerified = trustedWriterReceiptVerified && (0, approval_review_check_producer_1.isBoundApprovalReviewProducer)({
-                            identity: reviewIdentity, repositoryId: target.repositoryId,
-                            pullNumber: target.pullNumber, headSha, baseSha,
-                            run, installedWorkflow: workflowResponse.data, jobs,
-                            matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
-                            trustedWriterReceiptVerified,
-                        });
+                        producerRunVerified = executableVerified && trustedWriterReceiptVerified
+                            && (0, approval_review_check_producer_1.isBoundApprovalReviewProducer)({
+                                identity: reviewIdentity, repositoryId: target.repositoryId,
+                                pullNumber: target.pullNumber, headSha, baseSha,
+                                run, installedWorkflow: workflowResponse.data, jobs,
+                                matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
+                                trustedWriterReceiptVerified,
+                            });
                     }
                 }
                 catch (cause) {
@@ -116941,6 +117044,7 @@ class PullRequestApprovalRepository {
                     conclusion: latestReviewCheck.conclusion,
                     status: latestReviewCheck.status,
                     producerRunVerified,
+                    executableVerified,
                 } } : {}),
             bugbot,
             bugbotSeverity: this.settings.bugbotSeverity,
@@ -116949,6 +117053,30 @@ class PullRequestApprovalRepository {
             reviewHistoryComplete: reviews.length < 3000,
             ...(numericCoverage ? { numericCoverage } : {}),
         };
+    }
+    async trustedReviewExecutable(target, run, baseSha, headSha) {
+        if (run.event === 'pull_request' && run.path === '.github/workflows/copilot_pull_request.yml'
+            && run.head_sha === headSha) {
+            const operations = ['review-executable-base', 'review-executable-head'];
+            const [base, head] = await Promise.all(operations.map(async (operation, index) => {
+                const response = await (0, approval_evidence_read_1.readApprovalEvidence)(operation, () => this.octokit.rest.repos.getContent({
+                    owner: target.owner, repo: target.repository, path: run.path, ref: index === 0 ? baseSha : headSha,
+                }));
+                const bytes = (0, approval_review_executable_provenance_1.readApprovalWorkflowFile)(response.data);
+                if (!bytes)
+                    throw (0, approval_evidence_error_1.approvalEvidenceError)(operation, 'invalid-response');
+                return bytes;
+            }));
+            return (0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(base, head);
+        }
+        else if (run.event === 'issue_comment') {
+            const response = await (0, approval_evidence_read_1.readApprovalEvidence)('review-executable', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
+                && /^[a-f0-9]{40}$/iu.test(run.head_sha);
+        }
+        return false;
     }
     async bugbotVerificationArtifact(target, run, diagnostics) {
         try {
@@ -119886,6 +120014,9 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'head-runs': 'actions-read',
     'review-run': 'actions-read',
     'review-workflow': 'actions-read',
+    'review-executable-base': 'contents-read',
+    'review-executable-head': 'contents-read',
+    'review-executable': 'repository-read',
     'review-jobs': 'actions-read',
     'review-artifacts': 'actions-read',
     'review-writer-run': 'actions-read',
@@ -122624,6 +122755,30 @@ function planIssueCompletion(facts, configuration) {
 
 /***/ }),
 
+/***/ 89824:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isIssueDescriptionReadDiagnostic = isIssueDescriptionReadDiagnostic;
+function isIssueDescriptionReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    if (facts.operation !== 'issues.get' || facts.permission !== 'issues-read')
+        return false;
+    if (typeof facts.reason !== 'string')
+        return false;
+    if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
+        .includes(facts.reason))
+        return true;
+    return /^http-[1-5]\d\d$/u.test(facts.reason);
+}
+
+
+/***/ }),
+
 /***/ 38572:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -125117,6 +125272,9 @@ function decideApprovalBugbot(policy, evidence) {
     const bugbot = evidence.bugbot;
     if (!bugbot || bugbot.headSha !== evidence.headSha)
         return stop('pending', 'bugbot-missing', 'Waiting for a complete Bugbot review of this head.');
+    if (policy.mode === 'guarded' && !reviewCheck.executableVerified) {
+        return stop('blocked', 'review-executable-untrusted', 'The Review executable could not be verified as independent of PR-controlled code. Install the published Action and rerun Bugbot on this head.');
+    }
     if (!reviewCheck.producerRunVerified || (bugbot.verificationReceipt !== undefined && (bugbot.verificationReceipt.checkRunId !== reviewCheck.id
         || bugbot.verificationReceipt.runId !== identity.runId
         || bugbot.verificationReceipt.attempt !== identity.attempt
@@ -143305,7 +143463,6 @@ class ConfigurationHandler extends issue_content_interface_1.IssueContentInterfa
             }
             catch (cause) {
                 const semanticError = (0, application_error_1.toApplicationError)(cause, 'provider.unavailable', 'Unable to read issue configuration.');
-                (0, logger_1.logError)(semanticError);
                 throw semanticError;
             }
             const variables = { issueNumber: query.issueNumber, expectedVersion: config_1.CONFIG_SCHEMA_VERSION };

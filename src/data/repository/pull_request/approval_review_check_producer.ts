@@ -7,6 +7,7 @@ export interface ApprovalReviewProducerRun {
     readonly path?: string;
     readonly event?: string;
     readonly head_sha: string;
+    readonly head_branch?: string | null;
     readonly status: string | null;
     readonly conclusion: string | null;
     readonly repository?: { readonly id?: number } | null;

@@ -32692,6 +32692,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Inspect {permission} access for the runtime credential and the named evidence response. Correct authorization, missing-resource or schema errors before rerunning; retry transient failures only after provider recovery or rate-limit reset.',
         retainedState: 'No approval is authorized by this failed read. Existing PRs, reviews and completed external effects were preserved.',
     }),
+    'issue-description-read-failed': Object.freeze({
+        impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
+        action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
+        retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+    }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
@@ -32942,6 +32947,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'No se pudo verificar la evidencia de aprobación: {operation} ({reason}).',
         action: 'Comprueba el acceso {permission} de la credencial de ejecución y la respuesta indicada. Corrige los errores de autorización, recurso o esquema antes de reejecutar; reintenta los fallos transitorios solo tras recuperarse el proveedor o restablecerse el límite.',
         retainedState: 'Esta lectura fallida no autoriza ninguna aprobación. Se conservaron las PRs, revisiones y efectos externos completados.',
+    }),
+    'issue-description-read-failed': Object.freeze({
+        impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
+        action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
+        retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
@@ -34153,6 +34163,7 @@ const issue_assignment_diagnostic_1 = __nccwpck_require__(2616);
 const copilot_command_validation_1 = __nccwpck_require__(4237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(1565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(8205);
+const issue_description_read_diagnostic_1 = __nccwpck_require__(9824);
 const branch_sync_validation_1 = __nccwpck_require__(981);
 const verification_failure_1 = __nccwpck_require__(177);
 const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(5677);
@@ -34191,6 +34202,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
+    'issue-description-read-failed',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
     'issue-assignment-count-invalid',
@@ -34477,6 +34489,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'stored-configuration-invalid': Object.freeze(['issueNumber', 'expectedVersion']),
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
@@ -34628,6 +34641,9 @@ function normalizeApplicationErrorRecovery(recovery) {
             || !approval_evidence_diagnostic_1.APPROVAL_EVIDENCE_REASONS.some(reason => reason === variables.reason)
             || approval_evidence_diagnostic_1.APPROVAL_EVIDENCE_PERMISSIONS[variables.operation] !== variables.permission)) {
         throw new TypeError('Approval evidence diagnostic is invalid.');
+    }
+    if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
+        throw new TypeError('Issue description read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!(0, progress_response_diagnostic_2.isProgressResponseDiagnosticFacts)(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {
@@ -35204,6 +35220,7 @@ function invalid() {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
+exports.githubIssueDescriptionReadReason = githubIssueDescriptionReadReason;
 exports.githubReadErrorCode = githubReadErrorCode;
 const getGithubErrorStatus = (error) => {
     if (typeof error !== "object" || error === null)
@@ -35214,6 +35231,23 @@ const getGithubErrorStatus = (error) => {
 exports.getGithubErrorStatus = getGithubErrorStatus;
 const isGithubNotFound = (error) => (0, exports.getGithubErrorStatus)(error) === 404;
 exports.isGithubNotFound = isGithubNotFound;
+/** Reduces an untrusted description-read exception to an HTTP status or allowlisted transport cause. */
+function githubIssueDescriptionReadReason(error) {
+    const status = (0, exports.getGithubErrorStatus)(error);
+    if (status !== undefined && Number.isSafeInteger(status) && status >= 100 && status <= 599) {
+        return `http-${status}`;
+    }
+    const code = readRecord(error)?.code;
+    if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT')
+        return 'transport-timeout';
+    if (code === 'ECONNRESET')
+        return 'transport-reset';
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN')
+        return 'transport-dns';
+    if (code === 'ECONNREFUSED')
+        return 'transport-refused';
+    return 'no-http-status';
+}
 /** Maps failed metadata reads without copying untrusted provider text. */
 function githubReadErrorCode(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
@@ -35405,6 +35439,9 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'head-runs': 'actions-read',
     'review-run': 'actions-read',
     'review-workflow': 'actions-read',
+    'review-executable-base': 'contents-read',
+    'review-executable-head': 'contents-read',
+    'review-executable': 'repository-read',
     'review-jobs': 'actions-read',
     'review-artifacts': 'actions-read',
     'review-writer-run': 'actions-read',
@@ -36660,6 +36697,30 @@ function isIssueAssignmentDiagnostic(value) {
 }
 function validCount(value) {
     return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10;
+}
+
+
+/***/ }),
+
+/***/ 9824:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isIssueDescriptionReadDiagnostic = isIssueDescriptionReadDiagnostic;
+function isIssueDescriptionReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    if (facts.operation !== 'issues.get' || facts.permission !== 'issues-read')
+        return false;
+    if (typeof facts.reason !== 'string')
+        return false;
+    if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
+        .includes(facts.reason))
+        return true;
+    return /^http-[1-5]\d\d$/u.test(facts.reason);
 }
 
 

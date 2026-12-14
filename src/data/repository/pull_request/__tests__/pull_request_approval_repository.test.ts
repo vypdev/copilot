@@ -112,7 +112,11 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
         }, STATUS_CARD_REVIEW_RECEIPT_FILE) }) },
       git: { ...pat.rest.git, getCommit: jest.fn().mockResolvedValue({ data: { parents: mergeParents.map(sha => ({ sha })) } }) },
       repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
-        get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }) },
+        get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }),
+        getContent: jest.fn().mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+          content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64'),
+        } }),
+      },
     },
     request: jest.fn().mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }] }),
     paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string; run_id?: number }): AsyncGenerator<{ data: unknown }> {
@@ -394,6 +398,52 @@ describe('PullRequestApprovalRepository', () => {
       .toBe('review-check-source');
   });
 
+  it('rejects a successful Review whose workflow executes the PR checkout as its Action', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    f.pat.rest.repos.getContent.mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+      content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: ./\n').toString('base64'),
+    } });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
+  });
+
+  it('rejects a candidate-edited Review workflow even when both versions name the published Action', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === head
+      ? { data: { type: 'file', encoding: 'base64',
+        content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n# candidate change\n').toString('base64'),
+      } } : original(params));
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.executableVerified).toBe(false);
+    expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: base }));
+    expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
+  });
+
+  it('names a denied trusted-base workflow read and withholds approval', async () => {
+    const f = evidenceFixture();
+    f.pat.rest.repos.getContent.mockImplementation(async ({ ref }: { ref: string }) => {
+      if (ref === base) throw { status: 403 };
+      return { data: { type: 'file', encoding: 'base64', content: 'am9iczoge30=' } };
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-executable-base', reason: 'http-403', permission: 'contents-read' });
+  });
+
+  it('names a malformed trusted-base workflow response and withholds approval', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === base
+      ? { data: { type: 'dir' } } : original(params));
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-executable-base', reason: 'invalid-response', permission: 'contents-read' });
+  });
+
   it('rejects a synthetic successful Check even when the source acknowledgment succeeded', async () => {
     const f = evidenceFixture();
     const original = f.pat.paginate.iterator.getMockImplementation()!;
@@ -420,7 +470,7 @@ describe('PullRequestApprovalRepository', () => {
     f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
       const response = await originalRun(params);
       return params.run_id === 14 ? { data: { ...response.data,
-        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', head_sha: writerHead,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', head_sha: writerHead, head_branch: 'main',
         pull_requests: [],
       } } : response;
     });
@@ -443,6 +493,27 @@ describe('PullRequestApprovalRepository', () => {
     expect(evidence.reviewCheck?.producerRunVerified).toBe(true);
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).status)
       .toBe('eligible');
+    const commentRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await commentRun(params);
+      return params.run_id === 14 ? { data: { ...response.data, head_branch: 'feature/candidate' } } : response;
+    });
+    const wrongBranch = await f.repository.loadEvidence(target);
+    expect(wrongBranch.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await commentRun(params);
+      return params.run_id === 14 ? { data: { ...response.data,
+        event: 'pull_request_review_comment', path: '.github/workflows/copilot_pull_request_comment.yml',
+        head_branch: 'main',
+      } } : response;
+    });
+    const reviewComment = await f.repository.loadEvidence(target);
+    expect(reviewComment.reviewCheck?.executableVerified).toBe(false);
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(commentRun);
+    f.pat.rest.repos.get.mockRejectedValueOnce({ status: 403 });
+    const deniedMetadata = await f.repository.loadEvidence(target);
+    expect(deniedMetadata.reviewCheck?.executableVerified).toBe(false);
+    expect(deniedMetadata.diagnostics).toContainEqual({ operation: 'review-executable', reason: 'http-403', permission: 'repository-read' });
   });
 
   it('rejects a receipt artifact from a workflow other than the protected default-branch writer', async () => {
