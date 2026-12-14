@@ -55,6 +55,9 @@ const summary = buildBugbotProgressCheckMarker({
     pullNumber: source.pullNumber, elapsedMs: 250000, observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
     partitions: { completed: 18, total: 50 },
 }, externalId);
+const nativeReviewCheck = { id: 38, name: 'Copilot / Review', head_sha: source.head,
+    external_id: externalId, details_url: runUrl, status: 'in_progress',
+    app: { slug: 'github-actions' }, output: { summary } };
 const oldBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.base, verifiedHeadSha: source.base,
     findings: [], coverage: { status: 'complete', sources: [] },
@@ -68,11 +71,35 @@ const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     findings: [], coverage: { status: 'complete', sources: [] },
 }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
 const terminal = { source, runId: 23, attempt: 2, kind: 'analysis-result' as const, verifiedBody };
+const commentRun = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
+    event: 'issue_comment', head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'success', pull_requests: [] };
+const commentExternalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 24, 1].join(':');
+const commentSummary = buildBugbotProgressCheckMarker({
+    stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
+    pullNumber: source.pullNumber, elapsedMs: 250000, observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+    partitions: { completed: 18, total: 50 },
+}, commentExternalId);
+const commentCheck = { id: 39, name: 'Copilot / Review', head_sha: source.head,
+    external_id: commentExternalId, details_url: url + '/actions/runs/24/attempts/1', status: 'in_progress',
+    app: { slug: 'github-actions' }, output: { summary: commentSummary } };
 
 function invoke(request: Parameters<typeof encodeGithubBugbotStatusCardHandoff>[0] = progress,
     overrides: Partial<typeof base> = {}) {
     const wire = encodeGithubBugbotStatusCardHandoff(request)!;
     return runGithubBugbotStatusCardWorkflow({ ...base, ...overrides, inputs: { pullNumber: wire.pull_number, work: wire.work, operation: githubBugbotStatusCardOperation(wire.work, request.kind === 'progress' ? 0 : undefined) } }, async () => {});
+}
+
+function configureCommentReview(checks: readonly unknown[], workflowRuns: readonly unknown[] = []) {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: commentRun });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: {
+        total_count: workflowRuns.length, workflow_runs: workflowRuns,
+    } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
+            head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: checks.length, check_runs: checks } });
 }
 
 beforeEach(() => {
@@ -82,10 +109,7 @@ beforeEach(() => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [run] } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
-    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
-        { id: 38, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
-            details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } },
-    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [nativeReviewCheck] } });
     mockCurrent.mockResolvedValue(identity);
     mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' }, value: [{ id: 55, body: oldBody, user: { login: 'vypbot' } }] });
 });
@@ -119,27 +143,27 @@ it('keeps the protected terminal writer failed when its exact Check receipt cann
 });
 
 it('attests the exact comment recheck Check when no native PR run is active', async () => {
-    const commentRun = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
-        event: 'issue_comment', head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'success',
-        pull_requests: [] };
-    const commentExternalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 24, 1].join(':');
-    const commentSummary = buildBugbotProgressCheckMarker({
-        stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
-        pullNumber: source.pullNumber, elapsedMs: 250000, observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
-        partitions: { completed: 18, total: 50 },
-    }, commentExternalId);
-    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: commentRun });
-    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
-    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
-        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
-        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
-            head_sha: commentRun.head_sha, run_attempt: 1 },
-    ] } });
-    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
-        id: 39, name: 'Copilot / Review', head_sha: source.head, external_id: commentExternalId,
-        details_url: url + '/actions/runs/24/attempts/1', status: 'in_progress',
-        app: { slug: 'github-actions' }, output: { summary: commentSummary },
-    }] } });
+    configureCommentReview([commentCheck]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('can refresh the card without publishing a receipt for an unrelated comment Check', async () => {
+    configureCommentReview([{ ...commentCheck, external_id: commentExternalId + ':other' }]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('binds the comment Check while preserving active native PR progress', async () => {
+    configureCommentReview([nativeReviewCheck, commentCheck], [run]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate.mock.calls[0][2]).toContain('18/50 partitions validated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('binds the comment Check after a managed PR workflow is skipped', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [skipped]);
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
 });
