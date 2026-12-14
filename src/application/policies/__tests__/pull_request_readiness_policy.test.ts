@@ -125,6 +125,12 @@ describe('independent canonical readiness evidence', () => {
     it('retains other verified facts when a trusted check fails', () => {
         const e = readinessEvidence(); expect(project({ ...e, checks: [{ ...e.checks[0], conclusion: 'failure' }] })).toMatchObject({ readiness: 'blocked', action: 'resolve', evidence: { ci: 'blocked', bugbot: 'satisfied' } });
     });
+    it('shows a later failed Review as blocked even when the previous Bugbot card is clean', () => {
+        const e = readinessEvidence();
+        expect(project({ ...e, reviewCheck: { ...e.reviewCheck!, id: 91, conclusion: 'failure' } }))
+            .toMatchObject({ readiness: 'blocked', code: 'review-check-failed', action: 'resolve',
+                evidence: { ci: 'satisfied', bugbot: 'blocked' } });
+    });
     it('waits for an unfinished current-head check', () => {
         const e = readinessEvidence(); expect(project({ ...e, checks: [{ ...e.checks[0], status: 'in_progress', conclusion: null }] })).toMatchObject({ readiness: 'pending', action: 'wait' });
     });

@@ -27,6 +27,8 @@ import { renderApprovalAssessment } from '../../../application/policies/pull_req
 import { hasExplicitClosingReference } from '../../../domain/pull_request_closing_reference';
 import { bugbotVerificationArtifactName, type BugbotVerificationArtifact } from '../../../domain/bugbot/verification_artifact';
 import { readApprovalBugbotArtifact } from './approval_bugbot_artifact';
+import { readApprovalReviewCheckIdentity } from '../../../domain/pull_request_approval';
+import { isBoundApprovalReviewProducer } from './approval_review_check_producer';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -47,7 +49,14 @@ interface ApprovalGithubReview { readonly id: number; readonly user?: { readonly
 interface ApprovalGithubComment { readonly id: number; readonly user?: { readonly id?: number } | null; readonly body?: string | null }
 interface ApprovalGithubCheck extends ApprovalBugbotVerificationCheck { readonly id: number }
 interface ApprovalGithubRun extends ApprovalBugbotVerificationRun { readonly name: string }
-interface ApprovalGithubJob { readonly check_run_url?: string | null }
+interface ApprovalGithubJob {
+    readonly check_run_url?: string | null;
+    readonly name?: string | null;
+    readonly status?: string;
+    readonly conclusion?: string | null;
+    readonly head_sha?: string;
+    readonly run_attempt?: number;
+}
 interface ApprovalGithubArtifact { readonly id: number; readonly name: string; readonly expired: boolean; readonly size_in_bytes: number }
 interface ApprovalBugbotArtifact extends ApprovalGithubArtifact {
     readonly workflow_run?: { readonly id: number; readonly repository_id: number; readonly head_repository_id: number; readonly head_sha: string };
@@ -133,6 +142,12 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             && pull.head.repo?.id === target.repositoryId && pull.base.repo?.id === target.repositoryId
             && hasExplicitClosingReference(pull.body ?? '', `${target.owner}/${target.repository}`, branchIssue);
         const checkRuns = [...headChecks, ...mergeChecks];
+        const reviewChecks = headChecks.filter(check => check.name === 'Copilot / Review');
+        if (reviewChecks.some(check => !Number.isSafeInteger(check.id) || check.id <= 0)
+            || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
+            throw approvalEvidenceError('head-checks', 'invalid-response');
+        }
+        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);
@@ -181,6 +196,41 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
         const bugbot = verification?.requireReceipt
             ? readApprovalBugbotVerification(verification, verificationScope, verificationRuns, checkRuns, receiptArtifact)
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
+        const reviewIdentity = latestReviewCheck && readApprovalReviewCheckIdentity(latestReviewCheck.external_id ?? '');
+        let producerRunVerified = false;
+        if (latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+            && latestReviewCheck.conclusion === 'success') {
+            const receipt = bugbot?.verificationReceipt;
+            if (receipt && receipt.checkRunId === latestReviewCheck.id
+                && receipt.runId === reviewIdentity.runId && receipt.attempt === reviewIdentity.attempt) {
+                // The exact Check ID is bound by the trusted producer artifact and current signed policy.
+                producerRunVerified = true;
+            } else {
+                try {
+                    const runResponse = await readApprovalEvidence('review-run', () => this.octokit.rest.actions.getWorkflowRun({
+                        owner: target.owner, repo: target.repository, run_id: reviewIdentity.runId,
+                    }));
+                    const run = runResponse.data;
+                    if (Number.isSafeInteger(run.workflow_id) && run.workflow_id > 0) {
+                        const [workflowResponse, jobs] = await Promise.all([
+                            readApprovalEvidence('review-workflow', () => this.octokit.rest.actions.getWorkflow({
+                                owner: target.owner, repo: target.repository, workflow_id: run.workflow_id,
+                            })),
+                            this.allPages<ApprovalGithubJob>('review-jobs', this.octokit.rest.actions.listJobsForWorkflowRunAttempt, {
+                                owner: target.owner, repo: target.repository, run_id: reviewIdentity.runId,
+                                attempt_number: reviewIdentity.attempt,
+                            }),
+                        ]);
+                        producerRunVerified = isBoundApprovalReviewProducer({
+                            identity: reviewIdentity, repositoryId: target.repositoryId,
+                            pullNumber: target.pullNumber, headSha, baseSha,
+                            run, installedWorkflow: workflowResponse.data, jobs,
+                            matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
+                        });
+                    }
+                } catch (cause) { collectDiagnostic(diagnostics, cause); }
+            }
+        }
         const reviewFacts: ApprovalReviewFact[] = reviews.map((review: ApprovalGithubReview) => ({
             id: review.id,
             userId: review.user?.id ?? 0,
@@ -218,6 +268,15 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
             checks: checkFacts,
+            ...(latestReviewCheck ? { reviewCheck: {
+                id: latestReviewCheck.id,
+                sourceAppSlug: latestReviewCheck.app?.slug ?? '',
+                externalId: latestReviewCheck.external_id ?? '',
+                headSha: latestReviewCheck.head_sha,
+                conclusion: latestReviewCheck.conclusion,
+                status: latestReviewCheck.status,
+                producerRunVerified,
+            } } : {}),
             bugbot,
             bugbotSeverity: this.settings.bugbotSeverity,
             bugbotDryRun: this.settings.bugbotDryRun,

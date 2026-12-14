@@ -17,6 +17,17 @@ export interface ApprovalCheckFact {
     readonly attempt: number;
 }
 
+export interface ApprovalReviewCheckFact {
+    readonly id: number;
+    readonly sourceAppSlug: string;
+    readonly externalId: string;
+    readonly headSha: string;
+    readonly conclusion: string | null;
+    readonly status: string;
+    /** Authenticated installed workflow run, or an exact trusted receipt for this Check. */
+    readonly producerRunVerified: boolean;
+}
+
 export interface ApprovalReviewFact {
     readonly id: number;
     readonly userId: number;
@@ -27,7 +38,7 @@ export interface ApprovalReviewFact {
 
 export interface ApprovalBugbotFact {
     readonly headSha: string;
-    readonly verificationReceipt?: { readonly runId: number; readonly attempt: number;
+    readonly verificationReceipt?: { readonly runId: number; readonly attempt: number; readonly checkRunId: number;
         readonly generation: number; readonly policyDigest: string };
     readonly outcome: string;
     readonly coverage: string;
@@ -64,6 +75,7 @@ export interface ApprovalEvidence {
     readonly dismissesStaleReviews: boolean;
     readonly requiredChecks: readonly string[];
     readonly checks: readonly ApprovalCheckFact[];
+    readonly reviewCheck?: ApprovalReviewCheckFact;
     readonly bugbot?: ApprovalBugbotFact;
     readonly bugbotSeverity: string;
     readonly bugbotDryRun: boolean;
@@ -152,7 +164,10 @@ function matchesGlob(path: string, glob: string): boolean {
 export function decideApprovalChecks(policy: PullRequestApprovalPolicy, evidence: ApprovalEvidence): ApprovalDecision | undefined {
     const stop = (status: ApprovalDecisionStatus, code: string, detail: string): ApprovalDecision => ({ status, code, detail });
     const selected = [...policy.testChecks];
-    const required = new Set([...evidence.requiredChecks, ...selected.map(check => check.name)]);
+    // The native Review Check has a fixed producer gate below. Treating it as
+    // configurable CI would make a protected branch permanently ineligible.
+    const required = new Set([...evidence.requiredChecks.filter(name => name !== 'Copilot / Review'),
+        ...selected.map(check => check.name)]);
     for (const name of required) {
         const producer = selected.find(check => check.name === name);
         if (!producer) {
@@ -178,8 +193,30 @@ export function decideApprovalChecks(policy: PullRequestApprovalPolicy, evidence
 /** Canonical bugbot gate shared by approval and read-only status. */
 export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence: ApprovalEvidence): ApprovalDecision | undefined {
     const stop = (status: ApprovalDecisionStatus, code: string, detail: string): ApprovalDecision => ({ status, code, detail });
+    const reviewCheck = evidence.reviewCheck;
+    if (!reviewCheck) return stop('pending', 'review-check-missing', 'Waiting for the current-head Copilot / Review Check.');
+    const identity = readApprovalReviewCheckIdentity(reviewCheck.externalId);
+    if (!Number.isSafeInteger(reviewCheck.id) || reviewCheck.id <= 0 || reviewCheck.headSha !== evidence.headSha
+        || reviewCheck.sourceAppSlug !== 'github-actions'
+        || !identity || identity.pullNumber !== evidence.pullNumber || identity.baseSha !== evidence.baseSha
+        || identity.headSha !== evidence.headSha) {
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has an invalid source or revision.');
+    }
+    if (reviewCheck.status !== 'completed') {
+        return stop('pending', 'review-check-pending', 'Waiting for the latest Copilot / Review Check to finish.');
+    }
+    if (reviewCheck.conclusion !== 'success') {
+        return stop('blocked', 'review-check-failed', 'The latest Copilot / Review Check did not succeed.');
+    }
     const bugbot = evidence.bugbot;
     if (!bugbot || bugbot.headSha !== evidence.headSha) return stop('pending', 'bugbot-missing', 'Waiting for a complete Bugbot review of this head.');
+    if (!reviewCheck.producerRunVerified || (bugbot.verificationReceipt !== undefined && (
+        bugbot.verificationReceipt.checkRunId !== reviewCheck.id
+        || bugbot.verificationReceipt.runId !== identity.runId
+        || bugbot.verificationReceipt.attempt !== identity.attempt
+        || bugbot.verificationReceipt.policyDigest !== identity.policy))) {
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no verified producer binding.');
+    }
     if (bugbot.outcome !== 'complete' || bugbot.coverage !== 'complete') {
         return stop('blocked', 'bugbot-incomplete', 'Bugbot review evidence is partial, failed, or superseded.');
     }
@@ -188,6 +225,28 @@ export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence
         return stop('blocked', 'bugbot-findings', 'Bugbot has unresolved, unknown, or policy-blocked dismissed findings.');
     }
     return undefined;
+}
+
+export interface ApprovalReviewCheckIdentity {
+    readonly pullNumber: number;
+    readonly baseSha: string;
+    readonly headSha: string;
+    readonly policy: string;
+    readonly runId: number;
+    readonly attempt: number;
+}
+
+/** Parse only the closed Review identity; provider run facts are checked separately. */
+export function readApprovalReviewCheckIdentity(externalId: string): ApprovalReviewCheckIdentity | undefined {
+    if (typeof externalId !== 'string') return undefined;
+    const parts = externalId.split(':');
+    if (parts.length !== 7 || parts[0] !== 'bugbot' || !/^[1-9]\d*$/u.test(parts[1])
+        || !/^[a-f0-9]{40,64}$/u.test(parts[2]) || !/^[a-f0-9]{40,64}$/u.test(parts[3])
+        || !/^(?:default|[a-f0-9]{64})$/u.test(parts[4])
+        || !/^[1-9]\d*$/u.test(parts[5]) || !/^[1-9]\d*$/u.test(parts[6])) return undefined;
+    const pullNumber = Number(parts[1]), runId = Number(parts[5]), attempt = Number(parts[6]);
+    if (![pullNumber, runId, attempt].every(Number.isSafeInteger)) return undefined;
+    return { pullNumber, baseSha: parts[2], headSha: parts[3], policy: parts[4], runId, attempt };
 }
 
 /** Canonical coverage gate shared by approval and read-only status. */
@@ -219,15 +278,15 @@ export function decideApprovalReviews(policy: PullRequestApprovalPolicy, evidenc
     if (botReviewsForHead.some(review => review.state === 'DISMISSED')) {
         return stop('recommend', 'approval-dismissed', 'A maintainer dismissed the bot approval for this revision.');
     }
-    if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
-        return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');
-    }
     const latestByUser = new Map<number, ApprovalReviewFact>();
     for (const review of [...evidence.reviews].sort((left, right) => left.submittedAt.localeCompare(right.submittedAt) || left.id - right.id)) {
         latestByUser.set(review.userId, review);
     }
     if ([...latestByUser.values()].some(review => review.userId !== evidence.botUserId && review.state === 'CHANGES_REQUESTED')) {
         return stop('blocked', 'changes-requested', 'A human reviewer requested changes.');
+    }
+    if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
+        return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');
     }
     if (policy.skipWhenHumanApproved && [...latestByUser.values()].some(review =>
         review.userId !== evidence.botUserId && review.state === 'APPROVED' && review.commitId === evidence.headSha)) {

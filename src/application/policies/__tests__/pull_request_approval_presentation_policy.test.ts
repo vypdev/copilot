@@ -6,6 +6,8 @@ const evidence = {
   headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40),
   checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check',
     headSha: 'a'.repeat(40), status: 'completed', conclusion: 'success', runId: 8, attempt: 1 }],
+  reviewCheck: { id: 91, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${'b'.repeat(40)}:${'a'.repeat(40)}:default:14:1`, headSha: 'a'.repeat(40),
+    status: 'completed', conclusion: 'failure' },
   bugbot: { headSha: 'a'.repeat(40), outcome: 'complete', coverage: 'complete' },
 } as unknown as ApprovalEvidence;
 
@@ -52,5 +54,14 @@ describe('approval assessment presentation', () => {
     expect(summary).toContain('App 15368');
     expect(summary).not.toContain('Card/Check: failed');
     expect(summary).toContain('Tarjeta/Check: failed');
+    expect(summary).toContain('Copilot / Review: completed/failure · Check 91');
+  });
+  it('explains a later failed Review even when an older approval remains in history', () => {
+    const english = card('blocked', 'review-check-failed', 'en-US', 'The latest Copilot / Review Check did not succeed.');
+    const spanish = card('blocked', 'review-check-failed', 'es-ES', 'The latest Copilot / Review Check did not succeed.');
+    expect(english).toContain('Copilot / Review completed/failure');
+    expect(english).toContain('An earlier approval may remain in history');
+    expect(spanish).toContain('El Check Copilot / Review más reciente no terminó correctamente');
+    expect(spanish).toContain('Una aprobación anterior puede seguir en el historial');
   });
 });
