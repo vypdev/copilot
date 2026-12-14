@@ -56,12 +56,21 @@ describe('IssueContentRepository', () => {
     it('preserves issue access failures instead of presenting them as an empty description', async () => {
         mockGet.mockRejectedValue(new Error('Not Found'));
 
-        await expect(repository.getDescription('owner', 'repo', 7, 'token')).rejects.toMatchObject({
+        const error = await repository.getDescription('owner', 'repo', 7, 'token').catch(cause => cause);
+        expect(error).toMatchObject({
             code: 'provider.unavailable', retryable: true,
             recovery: { id: 'issue-description-read-failed', variables: {
                 operation: 'issues.get', reason: 'no-http-status', permission: 'issues-read',
             } },
         });
+        const english = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog('en-US').message);
+        const spanish = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog('es-ES').message);
+        expect(english).toContain('Use the correlation ID to investigate before retrying.');
+        expect(spanish).toContain('Usa el ID de correlación para investigar antes de reintentarlo.');
+        for (const text of [english, spanish]) {
+            expect(text).toContain('no-http-status');
+            expect(text).not.toContain('Not Found');
+        }
         expect(logError).not.toHaveBeenCalled();
     });
 
