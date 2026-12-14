@@ -32537,6 +32537,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.status-card-receipt-unavailable': Object.freeze({
+        impact: 'El publicador protegido no pudo acreditar el ID exacto del Check de Bugbot; la aprobación automática sigue bloqueada.',
+        action: 'Inspecciona la carga del artefacto del publicador y repite la revisión completa de Bugbot en el SHA actual.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.status-card-verification-receipt-stale': Object.freeze({
         impact: 'Un reintento solo del acuse no puede validar el recibo de verificación del intento original de revisión.',
         action: 'Repite el workflow completo de revisión de Bugbot en el SHA actual de la PR para generar un recibo vinculado a ese intento.',
@@ -34351,6 +34356,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.status-card-receipt-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'The protected status-card writer could not attest the exact Review Check ID; automatic approval remains blocked.',
+        action: 'Inspect the protected writer artifact upload and rerun the complete Bugbot review on the current PR head.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.status-card-verification-receipt-stale': {
         kind: 'workflow', retryable: true,
         impact: 'An acknowledgment-only rerun cannot qualify the verification receipt from the original Review attempt.',
@@ -35395,6 +35406,12 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'review-run': 'actions-read',
     'review-workflow': 'actions-read',
     'review-jobs': 'actions-read',
+    'review-artifacts': 'actions-read',
+    'review-writer-run': 'actions-read',
+    'review-writer-workflow': 'actions-read',
+    'review-writer-repository': 'repository-read',
+    'review-download': 'actions-read',
+    'review-parse': 'actions-read',
     'merge-runs': 'actions-read',
     'jobs': 'actions-read',
     'rules': 'metadata-read',

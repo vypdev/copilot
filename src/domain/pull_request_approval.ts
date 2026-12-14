@@ -215,7 +215,7 @@ export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence
         || bugbot.verificationReceipt.runId !== identity.runId
         || bugbot.verificationReceipt.attempt !== identity.attempt
         || bugbot.verificationReceipt.policyDigest !== identity.policy))) {
-        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no verified producer binding.');
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no exact trusted receipt bound to its Check ID.');
     }
     if (bugbot.outcome !== 'complete' || bugbot.coverage !== 'complete') {
         return stop('blocked', 'bugbot-incomplete', 'Bugbot review evidence is partial, failed, or superseded.');

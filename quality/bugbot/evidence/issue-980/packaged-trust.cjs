@@ -15,8 +15,8 @@ const repositoryId = 27;
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40);
 const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 12 };
 
-function receiptZip(value) {
-    const name = Buffer.from('copilot-bugbot-verification.json');
+function receiptZip(value, file = 'copilot-bugbot-verification.json') {
+    const name = Buffer.from(file);
     const data = Buffer.from(JSON.stringify(value));
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50);
@@ -63,6 +63,13 @@ function fixture(scenario) {
         status: 'completed', conclusion: 'success', run_attempt: 1,
         pull_requests: [{ number: pr, head: { sha: head }, base: { sha: base } }] };
     const ciRun = { id: 83, name: 'CI', head_sha: merge, status: 'completed', conclusion: 'success', run_attempt: 1 };
+    const writer = { id: 84, name: 'Bugbot status card', workflow_id: 32, head_sha: base, head_branch: 'develop',
+        path: '.github/workflows/copilot_bugbot_status_card.yml', event: 'workflow_dispatch',
+        repository: { id: repositoryId }, head_repository: { id: repositoryId },
+        status: 'completed', conclusion: 'success', run_attempt: 1 };
+    const reviewReceipt = { version: 1, repositoryId, pullNumber: pr, baseSha: base, headSha: head,
+        policy: authority.policyDigest, sourceRunId: 82, sourceAttempt: 1, checkRunId: check.id,
+        writerRunId: writer.id, writerAttempt: writer.run_attempt };
     const state = { pullHeads: [], mutations: [], comments: [], reviews: scenario.human ? [{
         id: 300, user: { id: 11 }, state: scenario.human, commit_id: head, submitted_at: '2026-11-19T10:00:00Z',
     }] : [] };
@@ -84,6 +91,7 @@ function fixture(scenario) {
             throw new Error('Unexpected mutation');
         }
         if (resource === prefix + '/actions/variables/PR_APPROVAL_POLICY') return reply({ value: JSON.stringify(policy) });
+        if (resource === prefix) return reply({ id: repositoryId, default_branch: 'develop' });
         if (resource === prefix + '/pulls/42') {
             state.pullHeads.push(pull.head.sha); return reply(pull);
         }
@@ -96,7 +104,9 @@ function fixture(scenario) {
         if (resource === prefix + '/commits/' + merge + '/check-runs') return reply({ total_count: 1, check_runs: [ciCheck] });
         if (resource === prefix + '/actions/runs') return reply({ total_count: 1, workflow_runs: [url.searchParams.get('head_sha') === head ? run : ciRun] });
         if (resource === prefix + '/actions/runs/82') return reply(run);
+        if (resource === prefix + '/actions/runs/84') return reply(writer);
         if (resource === prefix + '/actions/workflows/31') return reply({ id: 31, path: run.path, state: 'active' });
+        if (resource === prefix + '/actions/workflows/32') return reply({ id: 32, path: writer.path, state: 'active' });
         if (resource === prefix + '/actions/runs/82/attempts/1/jobs') return reply({ total_count: 1, jobs: [{
             name: 'Acknowledge Bugbot status card', head_sha: head, run_attempt: 1,
             status: 'completed', conclusion: 'success',
@@ -109,6 +119,13 @@ function fixture(scenario) {
             version: 1, runId: 82, attempt: 1,
             checkRunId: check.id, receipt: check.output.summary,
         }));
+        if (resource === prefix + '/actions/artifacts') return reply({ total_count: 1, artifacts: [{
+            id: 701, name: 'copilot-status-card-review-receipt-v1-82-1-101', expired: false,
+            size_in_bytes: 2000, workflow_run: { id: writer.id, repository_id: repositoryId,
+                head_repository_id: repositoryId, head_sha: writer.head_sha },
+        }] });
+        if (resource === prefix + '/actions/artifacts/701/zip') return reply(receiptZip(reviewReceipt,
+            'copilot-status-card-review-receipt.json'));
         if (resource === prefix + '/actions/runs/83/attempts/1/jobs') return reply({ total_count: 1, jobs: [{ check_run_url: 'https://api.github.com/repos/' + ownerRepo + '/check-runs/102' }] });
         if (resource === prefix + '/rules/branches/develop') return reply([{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }]);
         if (resource === prefix + '/branches/develop/protection') return reply({ message: 'Not found' }, 404);
