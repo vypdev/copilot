@@ -96673,12 +96673,13 @@ async function runGitHubActionEntry(run = runGitHubAction) {
             (0, logger_1.logError)(semanticError);
             const message = earlyGithubActionErrorMessage();
             core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(semanticError, message));
-            if (semanticError.recovery?.id.startsWith('stored-configuration-')) {
+            if (semanticError.recovery?.id.startsWith('stored-configuration-')
+                || semanticError.recovery?.id === 'issue-description-read-failed') {
                 try {
                     await (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)().publish((0, application_error_presentation_policy_1.renderApplicationErrorMarkdown)(semanticError, message));
                 }
                 catch (summaryCause) {
-                    (0, logger_1.logError)((0, application_error_1.toApplicationError)(summaryCause, 'provider.unavailable', 'Unable to publish the configuration failure summary.'));
+                    (0, logger_1.logError)((0, application_error_1.toApplicationError)(summaryCause, 'provider.unavailable', 'Unable to publish the early failure summary.'));
                 }
             }
         }
