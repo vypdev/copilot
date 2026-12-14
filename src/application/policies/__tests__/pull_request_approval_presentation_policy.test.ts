@@ -80,4 +80,16 @@ describe('approval assessment presentation', () => {
       decision: { status: 'blocked', code: 'evidence-unavailable', detail: 'Unavailable.' }, locale: 'es-ES' });
     expect(assessment).toContain('review-executable-base, http-403');
   });
+  it('shows verified Review provenance and a causal diagnostic in the Spanish summary', () => {
+    const verifiedEvidence = {
+      ...evidence,
+      reviewCheck: { ...evidence.reviewCheck, executableVerified: true },
+      diagnostics: [{ operation: 'review-executable', reason: 'http-403', permission: 'repository-read' }],
+    } as unknown as ApprovalEvidence;
+    const summary = renderApprovalRunSummary({ target, evidence: verifiedEvidence,
+      decision: { status: 'blocked', code: 'evidence-unavailable', detail: 'Unavailable.' },
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'es-ES' });
+    expect(summary).toContain('Copilot / Review: completed/failure · Check 91 · executable verified');
+    expect(summary).toContain('Diagnóstico: review-executable (http-403) · repository-read');
+  });
 });
