@@ -482,12 +482,18 @@ publisher is repaired. A failed publication does not certify a clean review
 or approve the PR.
 
 A managed branch sync can leave the ordinary PR workflow `skipped` because the
-sync commit is bot-authored. A current `/copilot recheck` is then the review
-source. If its writer rejects the handoff, check that the installed trusted
-default includes the recheck-after-sync admission fix (#1061), and inspect the
-source and writer runs before retrying once on the same head. A commit on the
-managed branch by a contributor also triggers the ordinary PR workflow, but
-does not erase the failed recheck or make its Check successful.
+sync commit is bot-authored. A current `/copilot recheck` in the PR conversation
+or on a review comment can then supply the review source. If its writer rejects
+the handoff, check that the trusted default includes the conversation recheck
+fix (#1061) and the review-comment follow-up (#1098). Inspect the exact source
+run, its producer and acknowledgment jobs, the current PR head/base, and the
+Review Check before retrying once on the same head. A review-comment workflow
+runs on GitHub's PR merge ref, which can differ from the reviewed PR head; the
+writer binds both identities separately. If the exact live Review Check is not
+visible, the writer keeps the prior card and names that missing Check after a
+bounded wait. A contributor commit on the managed branch also triggers the
+ordinary PR workflow, but does not erase the failed recheck or make its Check successful. A refreshed card alone does not
+authorize automatic approval.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The acknowledgment has a finite 90-minute safety bound for the writer
