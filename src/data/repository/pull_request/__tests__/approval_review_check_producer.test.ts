@@ -1,0 +1,32 @@
+import { isBoundApprovalReviewProducer } from '../approval_review_check_producer';
+
+const head = 'a'.repeat(40), base = 'b'.repeat(40);
+const identity = { pullNumber: 42, baseSha: base, headSha: head, policy: 'default', runId: 82, attempt: 1 };
+const run = { id: 82, workflow_id: 31, run_attempt: 1,
+  path: '.github/workflows/copilot_pull_request.yml', event: 'pull_request',
+  head_sha: head, status: 'completed', conclusion: 'success',
+  repository: { id: 27 }, head_repository: { id: 27 },
+  pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base } }] };
+const installedWorkflow = { id: 31, path: run.path, state: 'active' };
+const jobs = [{ name: 'Acknowledge Bugbot status card', head_sha: head, run_attempt: 1,
+  status: 'completed', conclusion: 'success' }];
+const input = { identity, repositoryId: 27, pullNumber: 42, headSha: head, baseSha: base,
+  run, installedWorkflow, jobs, matchingCheckCount: 1 };
+
+describe('authenticated Review Check producer binding', () => {
+  it('accepts the unique Check of the exact installed PR run after its trusted acknowledgment succeeds', () => {
+    expect(isBoundApprovalReviewProducer(input)).toBe(true);
+  });
+  it.each([
+    [{ run: { ...run, workflow_id: 32 } }, 'foreign workflow'],
+    [{ run: { ...run, run_attempt: 2 } }, 'other attempt'],
+    [{ run: { ...run, pull_requests: [] } }, 'unassociated PR'],
+    [{ run: { ...run, head_sha: base } }, 'other head'],
+    [{ run: { ...run, repository: { id: 28 } } }, 'other repository'],
+    [{ installedWorkflow: { ...installedWorkflow, state: 'disabled_manually' } }, 'disabled installed workflow'],
+    [{ jobs: [{ ...jobs[0], conclusion: 'failure' }] }, 'failed acknowledgment'],
+    [{ matchingCheckCount: 2 }, 'ambiguous Check identity'],
+  ])('rejects %s (%s)', (override, _label) => {
+    expect(isBoundApprovalReviewProducer({ ...input, ...override })).toBe(false);
+  });
+});

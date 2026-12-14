@@ -99,3 +99,5 @@ is not a new positive scenario or a model qualification measurement. Fake write
 attempts remain counted; real GitHub/evaluated-PR writes and model calls stay zero.
 
 All 141 shadow controls pass with the publication assertions. The earlier sandbox run passed 140 and could not bind loopback for the packaged wrapper (EPERM); its exact raw output is retained, followed by the permitted localhost-only full pass.
+
+2026-12-14 integration with #1078: the current packaged fixture now supplies the Review Check identity, authenticated source run, installed workflow, exact PR association and terminal acknowledgment expected by the guarded observer. Its foreign-app case stops at the earlier Review-source gate. The fourteen historical producer-trust controls and their retained ledgers/hashes above are unchanged; the first #1089 static check failure remains visible.

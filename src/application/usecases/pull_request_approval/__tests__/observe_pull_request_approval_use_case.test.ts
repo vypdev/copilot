@@ -26,7 +26,7 @@ function evidence(): ApprovalEvidence {
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
     reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
-      conclusion: 'success', status: 'completed' },
+      conclusion: 'success', status: 'completed', producerRunVerified: true },
     bugbot: { headSha: head, outcome: 'complete', coverage: 'complete', open: 0,
       reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0 },
     bugbotSeverity: 'info', bugbotDryRun: false, reviews: [], reviewHistoryComplete: true,
@@ -105,8 +105,10 @@ describe('ObservePullRequestApprovalUseCase', () => {
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-failed' });
     expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
-    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target,
+      expect.objectContaining({ reviewCheck: expect.objectContaining({ id: 91, conclusion: 'failure' }) }),
       expect.objectContaining({ code: 'review-check-failed' }), 7);
+    expect(result.evidence?.reviewCheck?.id).toBe(91);
   });
   it('supersedes a revision or policy change before the review POST', async () => {
     const gateway = port({
@@ -124,6 +126,10 @@ describe('ObservePullRequestApprovalUseCase', () => {
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result.decision.code).toBe('review-check-failed');
     expect(gateway.submitApproval).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target,
+      expect.objectContaining({ reviewCheck: expect.objectContaining({ id: 91, conclusion: 'failure' }) }),
+      expect.objectContaining({ code: 'review-check-failed' }), undefined);
+    expect(result.evidence?.reviewCheck?.id).toBe(91);
   });
   it('reports a failed pre-submit reread without posting an approval', async () => {
     const gateway = port({

@@ -89,12 +89,21 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       pulls: { ...pat.rest.pulls, listFiles, listReviews },
       checks: { listForRef },
       actions: { ...pat.rest.actions, listWorkflowRunsForRepo, listJobsForWorkflowRunAttempt,
+        getWorkflowRun: jest.fn().mockResolvedValue({ data: {
+          id: 14, workflow_id: 31, run_attempt: 1, path: '.github/workflows/copilot_pull_request.yml',
+          event: 'pull_request', head_sha: head, status: 'completed', conclusion: 'success',
+          repository: { id: 17 }, head_repository: { id: 17 },
+          pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base } }],
+        } }),
+        getWorkflow: jest.fn().mockResolvedValue({ data: {
+          id: 31, path: '.github/workflows/copilot_pull_request.yml', state: 'active',
+        } }),
         listWorkflowRunArtifacts: jest.fn(), downloadArtifact: jest.fn() },
       git: { ...pat.rest.git, getCommit: jest.fn().mockResolvedValue({ data: { parents: mergeParents.map(sha => ({ sha })) } }) },
       repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }) },
     },
     request: jest.fn().mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }] }),
-    paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string }): AsyncGenerator<{ data: unknown }> {
+    paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string; run_id?: number }): AsyncGenerator<{ data: unknown }> {
       if (method === listFiles) yield { data: [{ filename: 'src/feature.ts' }] };
       else if (method === listReviews || method === pat.rest.issues.listComments) yield { data: [] };
       else if (method === listForRef) yield { data: { check_runs: params.ref === testedMerge ? [{
@@ -112,9 +121,10 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
         id: 50, name: 'CI Check', head_sha: testedMerge, check_suite_id: 9, run_attempt: attempt,
         status: 'completed', conclusion: runConclusion ?? (attempt === 2 ? 'failure' : 'success'),
       }] : [] } };
-      else if (method === listJobsForWorkflowRunAttempt) yield { data: { jobs: [{
-        check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${attempt === 2 ? 71 : 70}`,
-      }] } };
+      else if (method === listJobsForWorkflowRunAttempt) yield { data: { jobs: params.run_id === 14 ? [{
+        name: 'Acknowledge Bugbot status card', head_sha: head, run_attempt: 1,
+        status: 'completed', conclusion: 'success',
+      }] : [{ check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${attempt === 2 ? 71 : 70}` }] } };
     }) },
   };
   return client;
@@ -351,6 +361,21 @@ describe('PullRequestApprovalRepository', () => {
     expect(snapshot.checks).toEqual([expect.objectContaining({
       name: 'CI Check', conclusion: 'failure', attempt: 2,
     })]);
+  });
+
+  it('binds a successful Review to the authenticated installed run and exact acknowledgment', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const valid = await f.repository.loadEvidence(target);
+    expect(valid.reviewCheck?.producerRunVerified).toBe(true);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), valid).status)
+      .toBe('eligible');
+    const response = await f.pat.rest.actions.getWorkflowRun();
+    f.pat.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...response.data, id: 15 } });
+    const forged = await f.repository.loadEvidence(target);
+    expect(forged.reviewCheck?.producerRunVerified).toBe(false);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), forged).code)
+      .toBe('review-check-source');
   });
 
   it('projects the newest same-head Review Check ahead of an older success and clean card', async () => {
@@ -907,7 +932,7 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
   });
   const check = (id: number, override: Record<string, unknown> = {}) => ({
     id: id + 400, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
-    external_id: `bugbot:42:${base}:${head}:default:${id}:1`,
+    external_id: `bugbot:42:${base}:${head}:${enforced.policyDigest}:${id}:1`,
     status: 'completed', conclusion: 'success', check_suite: { id: id + 1000 },
     output: { summary: `<!-- copilot-bugbot-verification:v1 ${JSON.stringify({
       version: 1, repositoryId: 17, pullNumber: 42, headSha: head, baseSha: base,
@@ -1053,7 +1078,8 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
       headSha: head, baseSha: base, coverage: 'complete', verification: 'complete',
       publication: 'verified', outcome: 'complete', findingStates: states }, native, head);
     expect(summary).toBeDefined();
-    const current = { ...check(81), output: { summary: summary! } };
+    const current = { ...check(81), external_id: `bugbot:42:${base}:${head}:${rollback.policyDigest}:81:1`,
+      output: { summary: summary! } };
     const fresh = await evidence(rollback, [run(80), run(81)], [check(80), current]);
     expect(fresh.bugbot?.verificationReceipt).toMatchObject({ generation: 3, runId: 81 });
     expect(decidePullRequestApproval(await approvalPolicy(), fresh).status).toBe('eligible');

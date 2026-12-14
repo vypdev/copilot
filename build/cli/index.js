@@ -116399,12 +116399,12 @@ function readApprovalBugbotVerification(policy, scope, runs, checks, artifact) {
         const matches = [...summary.matchAll(marker)];
         if (matches.length !== 1 || matches[0][0] !== artifact.receipt)
             return [];
-        const fact = parseReceipt(matches[0][1], scope, policy, latest, check.conclusion);
+        const fact = parseReceipt(matches[0][1], scope, policy, latest, check.conclusion, check.id);
         return fact ? [fact] : [];
     });
     return facts.length === 1 ? facts[0] : undefined;
 }
-function parseReceipt(json, scope, policy, run, checkConclusion) {
+function parseReceipt(json, scope, policy, run, checkConclusion, checkRunId) {
     let receipt;
     try {
         receipt = JSON.parse(json);
@@ -116426,7 +116426,7 @@ function parseReceipt(json, scope, policy, run, checkConclusion) {
         return undefined;
     return {
         headSha: scope.headSha, outcome: 'complete', coverage: 'complete',
-        verificationReceipt: { runId: run.id, attempt: run.run_attempt,
+        verificationReceipt: { runId: run.id, attempt: run.run_attempt, checkRunId,
             generation: policy.generation, policyDigest: policy.policyDigest },
         open: state.open, reopened: state.reopened, dismissed: state.dismissed,
         verificationRequired: state.verificationRequired, unknown: state.unknown,
@@ -116508,6 +116508,50 @@ async function readApprovalEvidence(operation, read) {
                     : status === undefined ? 'transport-unavailable' : 'invalid-response';
         throw (0, approval_evidence_error_1.approvalEvidenceError)(operation, reason);
     }
+}
+
+
+/***/ }),
+
+/***/ 17955:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBoundApprovalReviewProducer = isBoundApprovalReviewProducer;
+const producers = new Map([
+    ['.github/workflows/copilot_pull_request.yml', {
+            event: 'pull_request', acknowledgment: 'Acknowledge Bugbot status card',
+        }],
+    ['.github/workflows/copilot_issue_comment.yml', {
+            event: 'issue_comment', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
+        }],
+    ['.github/workflows/copilot_pull_request_comment.yml', {
+            event: 'pull_request_review_comment', acknowledgment: 'copilot-pull-requests / Acknowledge Bugbot status card',
+        }],
+]);
+/** Authenticated provider facts; a syntactically valid Check external ID is never sufficient. */
+function isBoundApprovalReviewProducer(input) {
+    const { identity, repositoryId, pullNumber, headSha, baseSha, run, installedWorkflow, jobs } = input;
+    const producer = producers.get(run.path ?? '');
+    if (!producer || installedWorkflow.state !== 'active' || installedWorkflow.path !== run.path
+        || !Number.isSafeInteger(run.workflow_id) || run.workflow_id <= 0
+        || installedWorkflow.id !== run.workflow_id || run.id !== identity.runId
+        || run.run_attempt !== identity.attempt || run.event !== producer.event
+        || run.repository?.id !== repositoryId || run.head_repository?.id !== repositoryId
+        || run.status !== 'completed' || run.conclusion !== 'success'
+        || input.matchingCheckCount !== 1)
+        return false;
+    const associated = run.pull_requests?.some(pull => pull.number === pullNumber
+        && pull.head?.sha === headSha && pull.base?.sha === baseSha) === true;
+    // Comment events are accepted only when GitHub supplies an exact PR association.
+    if (!associated || (run.event === 'pull_request' && run.head_sha !== headSha))
+        return false;
+    const matchingJobs = jobs.filter(job => job.name === producer.acknowledgment
+        && job.run_attempt === identity.attempt && job.head_sha === run.head_sha);
+    return matchingJobs.length === 1 && matchingJobs[0].status === 'completed'
+        && matchingJobs[0].conclusion === 'success';
 }
 
 
@@ -116622,6 +116666,8 @@ const pull_request_approval_presentation_policy_1 = __nccwpck_require__(79017);
 const pull_request_closing_reference_1 = __nccwpck_require__(21390);
 const verification_artifact_1 = __nccwpck_require__(2399);
 const approval_bugbot_artifact_1 = __nccwpck_require__(23824);
+const pull_request_approval_1 = __nccwpck_require__(8024);
+const approval_review_check_producer_1 = __nccwpck_require__(17955);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -116766,6 +116812,45 @@ class PullRequestApprovalRepository {
         const bugbot = verification?.requireReceipt
             ? (0, approval_bugbot_verification_1.readApprovalBugbotVerification)(verification, verificationScope, verificationRuns, checkRuns, receiptArtifact)
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
+        const reviewIdentity = latestReviewCheck && (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latestReviewCheck.external_id ?? '');
+        let producerRunVerified = false;
+        if (latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+            && latestReviewCheck.conclusion === 'success') {
+            const receipt = bugbot?.verificationReceipt;
+            if (receipt && receipt.checkRunId === latestReviewCheck.id
+                && receipt.runId === reviewIdentity.runId && receipt.attempt === reviewIdentity.attempt) {
+                // The exact Check ID is bound by the trusted producer artifact and current signed policy.
+                producerRunVerified = true;
+            }
+            else {
+                try {
+                    const runResponse = await (0, approval_evidence_read_1.readApprovalEvidence)('review-run', () => this.octokit.rest.actions.getWorkflowRun({
+                        owner: target.owner, repo: target.repository, run_id: reviewIdentity.runId,
+                    }));
+                    const run = runResponse.data;
+                    if (Number.isSafeInteger(run.workflow_id) && run.workflow_id > 0) {
+                        const [workflowResponse, jobs] = await Promise.all([
+                            (0, approval_evidence_read_1.readApprovalEvidence)('review-workflow', () => this.octokit.rest.actions.getWorkflow({
+                                owner: target.owner, repo: target.repository, workflow_id: run.workflow_id,
+                            })),
+                            this.allPages('review-jobs', this.octokit.rest.actions.listJobsForWorkflowRunAttempt, {
+                                owner: target.owner, repo: target.repository, run_id: reviewIdentity.runId,
+                                attempt_number: reviewIdentity.attempt,
+                            }),
+                        ]);
+                        producerRunVerified = (0, approval_review_check_producer_1.isBoundApprovalReviewProducer)({
+                            identity: reviewIdentity, repositoryId: target.repositoryId,
+                            pullNumber: target.pullNumber, headSha, baseSha,
+                            run, installedWorkflow: workflowResponse.data, jobs,
+                            matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
+                        });
+                    }
+                }
+                catch (cause) {
+                    collectDiagnostic(diagnostics, cause);
+                }
+            }
+        }
         const reviewFacts = reviews.map((review) => ({
             id: review.id,
             userId: review.user?.id ?? 0,
@@ -116810,6 +116895,7 @@ class PullRequestApprovalRepository {
                     headSha: latestReviewCheck.head_sha,
                     conclusion: latestReviewCheck.conclusion,
                     status: latestReviewCheck.status,
+                    producerRunVerified,
                 } } : {}),
             bugbot,
             bugbotSeverity: this.settings.bugbotSeverity,
@@ -119695,6 +119781,9 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'head-checks': 'checks-read',
     'merge-checks': 'checks-read',
     'head-runs': 'actions-read',
+    'review-run': 'actions-read',
+    'review-workflow': 'actions-read',
+    'review-jobs': 'actions-read',
     'merge-runs': 'actions-read',
     'jobs': 'actions-read',
     'rules': 'metadata-read',
@@ -124766,6 +124855,7 @@ exports.decidePullRequestApproval = decidePullRequestApproval;
 exports.isDocumentationOnlyDiff = isDocumentationOnlyDiff;
 exports.decideApprovalChecks = decideApprovalChecks;
 exports.decideApprovalBugbot = decideApprovalBugbot;
+exports.readApprovalReviewCheckIdentity = readApprovalReviewCheckIdentity;
 exports.decideApprovalCoverage = decideApprovalCoverage;
 exports.decideApprovalReviews = decideApprovalReviews;
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
@@ -124875,9 +124965,11 @@ function decideApprovalBugbot(policy, evidence) {
     const reviewCheck = evidence.reviewCheck;
     if (!reviewCheck)
         return stop('pending', 'review-check-missing', 'Waiting for the current-head Copilot / Review Check.');
+    const identity = readApprovalReviewCheckIdentity(reviewCheck.externalId);
     if (!Number.isSafeInteger(reviewCheck.id) || reviewCheck.id <= 0 || reviewCheck.headSha !== evidence.headSha
         || reviewCheck.sourceAppSlug !== 'github-actions'
-        || !reviewCheckBoundToTarget(reviewCheck.externalId, evidence)) {
+        || !identity || identity.pullNumber !== evidence.pullNumber || identity.baseSha !== evidence.baseSha
+        || identity.headSha !== evidence.headSha) {
         return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has an invalid source or revision.');
     }
     if (reviewCheck.status !== 'completed') {
@@ -124889,6 +124981,12 @@ function decideApprovalBugbot(policy, evidence) {
     const bugbot = evidence.bugbot;
     if (!bugbot || bugbot.headSha !== evidence.headSha)
         return stop('pending', 'bugbot-missing', 'Waiting for a complete Bugbot review of this head.');
+    if (!reviewCheck.producerRunVerified || (bugbot.verificationReceipt !== undefined && (bugbot.verificationReceipt.checkRunId !== reviewCheck.id
+        || bugbot.verificationReceipt.runId !== identity.runId
+        || bugbot.verificationReceipt.attempt !== identity.attempt
+        || bugbot.verificationReceipt.policyDigest !== identity.policy))) {
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no verified producer binding.');
+    }
     if (bugbot.outcome !== 'complete' || bugbot.coverage !== 'complete') {
         return stop('blocked', 'bugbot-incomplete', 'Bugbot review evidence is partial, failed, or superseded.');
     }
@@ -124898,15 +124996,20 @@ function decideApprovalBugbot(policy, evidence) {
     }
     return undefined;
 }
-function reviewCheckBoundToTarget(externalId, evidence) {
+/** Parse only the closed Review identity; provider run facts are checked separately. */
+function readApprovalReviewCheckIdentity(externalId) {
     if (typeof externalId !== 'string')
-        return false;
+        return undefined;
     const parts = externalId.split(':');
-    return parts.length === 7 && parts[0] === 'bugbot' && parts[1] === String(evidence.pullNumber)
-        && parts[2] === evidence.baseSha && parts[3] === evidence.headSha
-        && /^(?:default|[a-f0-9]{64})$/u.test(parts[4])
-        && /^[1-9]\d*$/u.test(parts[5]) && Number.isSafeInteger(Number(parts[5]))
-        && /^[1-9]\d*$/u.test(parts[6]) && Number.isSafeInteger(Number(parts[6]));
+    if (parts.length !== 7 || parts[0] !== 'bugbot' || !/^[1-9]\d*$/u.test(parts[1])
+        || !/^[a-f0-9]{40,64}$/u.test(parts[2]) || !/^[a-f0-9]{40,64}$/u.test(parts[3])
+        || !/^(?:default|[a-f0-9]{64})$/u.test(parts[4])
+        || !/^[1-9]\d*$/u.test(parts[5]) || !/^[1-9]\d*$/u.test(parts[6]))
+        return undefined;
+    const pullNumber = Number(parts[1]), runId = Number(parts[5]), attempt = Number(parts[6]);
+    if (![pullNumber, runId, attempt].every(Number.isSafeInteger))
+        return undefined;
+    return { pullNumber, baseSha: parts[2], headSha: parts[3], policy: parts[4], runId, attempt };
 }
 /** Canonical coverage gate shared by approval and read-only status. */
 function decideApprovalCoverage(policy, evidence) {

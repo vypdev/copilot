@@ -23,7 +23,7 @@ const evidence = (): ApprovalEvidence => ({
   checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
     conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
   reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
-    conclusion: 'success', status: 'completed' },
+    conclusion: 'success', status: 'completed', producerRunVerified: true },
   bugbot: { headSha: head, outcome: 'complete', coverage: 'complete', open: 0,
     reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0 },
   bugbotSeverity: 'info', bugbotDryRun: false,
@@ -66,6 +66,20 @@ describe('guarded PR approval policy', () => {
   it('accepts complete current-head evidence only', () => {
     expect(decidePullRequestApproval(policy, evidence()).status).toBe('eligible');
   });
+  it('rejects a Review Check that differs from the exact trusted verification artifact', () => {
+    const current = evidence();
+    const receipt = { runId: 14, attempt: 1, checkRunId: 90, generation: 1, policyDigest: '1'.repeat(64) };
+    expect(decidePullRequestApproval(policy, { ...current, bugbot: { ...current.bugbot!, verificationReceipt: receipt } }).code)
+      .toBe('review-check-source');
+    expect(decidePullRequestApproval(policy, { ...current,
+      reviewCheck: { ...current.reviewCheck!, externalId: `bugbot:42:${base}:${head}:${receipt.policyDigest}:14:1` },
+      bugbot: { ...current.bugbot!, verificationReceipt: receipt },
+    }).status).toBe('eligible');
+    expect(decidePullRequestApproval(policy, { ...current,
+      reviewCheck: { ...current.reviewCheck!, externalId: `bugbot:42:${base}:${head}:${'2'.repeat(64)}:14:1` },
+      bugbot: { ...current.bugbot!, verificationReceipt: receipt },
+    }).code).toBe('review-check-source');
+  });
   it('accepts a required native Review Check through its fixed producer gate', () => {
     expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check', 'Copilot / Review'] }).status)
       .toBe('eligible');
@@ -76,6 +90,7 @@ describe('guarded PR approval policy', () => {
     [{ ...evidence().reviewCheck!, conclusion: 'failure' }, 'review-check-failed'],
     [{ ...evidence().reviewCheck!, conclusion: 'neutral' }, 'review-check-failed'],
     [{ ...evidence().reviewCheck!, sourceAppSlug: 'other-app' }, 'review-check-source'],
+    [{ ...evidence().reviewCheck!, producerRunVerified: false }, 'review-check-source'],
     [{ ...evidence().reviewCheck!, headSha: base }, 'review-check-source'],
     [{ ...evidence().reviewCheck!, externalId: '' }, 'review-check-source'],
     [{ ...evidence().reviewCheck!, externalId: `bugbot:43:${base}:${head}:default:14:1` }, 'review-check-source'],

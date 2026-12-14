@@ -3646,7 +3646,7 @@
       "status": "proposed",
       "scope": "Provide revision-bound native bot approvals using validated explicit issue references, evidence gates, safe setup defaults and explainable recovery",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-13",
+      "lastVerified": "2026-12-14",
       "specs": [
         "specs/guarded-pull-request-approval.md",
         "specs/guarded-pull-request-approval-setup-and-doctor.md",
@@ -3720,7 +3720,8 @@
         "src/data/repository/pull_request/approval_bugbot_artifact.ts",
         "src/data/repository/github/read_single_json_artifact.ts",
         "src/infrastructure/github/github_bugbot_verification_artifact.ts",
-        "quality/bugbot/evidence/issue-980/packaged-trust.cjs"
+        "quality/bugbot/evidence/issue-980/packaged-trust.cjs",
+        "src/data/repository/pull_request/approval_review_check_producer.ts"
       ],
       "tests": [
         "src/application/policies/__tests__/setup_questionnaire_policy.test.ts",
@@ -3758,7 +3759,8 @@
         "src/application/policies/__tests__/pull_request_description_content_policy.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/update_pull_request_description_use_case.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_verification_artifact.test.ts",
-        "quality/bugbot/evidence/issue-980/packaged-trust.test.cjs"
+        "quality/bugbot/evidence/issue-980/packaged-trust.test.cjs",
+        "src/data/repository/pull_request/__tests__/approval_review_check_producer.test.ts"
       ],
       "documentation": [
         "docs/authentication.mdx",

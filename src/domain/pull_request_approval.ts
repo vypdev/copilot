@@ -24,6 +24,8 @@ export interface ApprovalReviewCheckFact {
     readonly headSha: string;
     readonly conclusion: string | null;
     readonly status: string;
+    /** Authenticated installed workflow run, or an exact trusted receipt for this Check. */
+    readonly producerRunVerified: boolean;
 }
 
 export interface ApprovalReviewFact {
@@ -36,7 +38,7 @@ export interface ApprovalReviewFact {
 
 export interface ApprovalBugbotFact {
     readonly headSha: string;
-    readonly verificationReceipt?: { readonly runId: number; readonly attempt: number;
+    readonly verificationReceipt?: { readonly runId: number; readonly attempt: number; readonly checkRunId: number;
         readonly generation: number; readonly policyDigest: string };
     readonly outcome: string;
     readonly coverage: string;
@@ -193,9 +195,11 @@ export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence
     const stop = (status: ApprovalDecisionStatus, code: string, detail: string): ApprovalDecision => ({ status, code, detail });
     const reviewCheck = evidence.reviewCheck;
     if (!reviewCheck) return stop('pending', 'review-check-missing', 'Waiting for the current-head Copilot / Review Check.');
+    const identity = readApprovalReviewCheckIdentity(reviewCheck.externalId);
     if (!Number.isSafeInteger(reviewCheck.id) || reviewCheck.id <= 0 || reviewCheck.headSha !== evidence.headSha
         || reviewCheck.sourceAppSlug !== 'github-actions'
-        || !reviewCheckBoundToTarget(reviewCheck.externalId, evidence)) {
+        || !identity || identity.pullNumber !== evidence.pullNumber || identity.baseSha !== evidence.baseSha
+        || identity.headSha !== evidence.headSha) {
         return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has an invalid source or revision.');
     }
     if (reviewCheck.status !== 'completed') {
@@ -206,6 +210,13 @@ export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence
     }
     const bugbot = evidence.bugbot;
     if (!bugbot || bugbot.headSha !== evidence.headSha) return stop('pending', 'bugbot-missing', 'Waiting for a complete Bugbot review of this head.');
+    if (!reviewCheck.producerRunVerified || (bugbot.verificationReceipt !== undefined && (
+        bugbot.verificationReceipt.checkRunId !== reviewCheck.id
+        || bugbot.verificationReceipt.runId !== identity.runId
+        || bugbot.verificationReceipt.attempt !== identity.attempt
+        || bugbot.verificationReceipt.policyDigest !== identity.policy))) {
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no verified producer binding.');
+    }
     if (bugbot.outcome !== 'complete' || bugbot.coverage !== 'complete') {
         return stop('blocked', 'bugbot-incomplete', 'Bugbot review evidence is partial, failed, or superseded.');
     }
@@ -216,14 +227,26 @@ export function decideApprovalBugbot(policy: PullRequestApprovalPolicy, evidence
     return undefined;
 }
 
-function reviewCheckBoundToTarget(externalId: string, evidence: ApprovalEvidence): boolean {
-    if (typeof externalId !== 'string') return false;
+export interface ApprovalReviewCheckIdentity {
+    readonly pullNumber: number;
+    readonly baseSha: string;
+    readonly headSha: string;
+    readonly policy: string;
+    readonly runId: number;
+    readonly attempt: number;
+}
+
+/** Parse only the closed Review identity; provider run facts are checked separately. */
+export function readApprovalReviewCheckIdentity(externalId: string): ApprovalReviewCheckIdentity | undefined {
+    if (typeof externalId !== 'string') return undefined;
     const parts = externalId.split(':');
-    return parts.length === 7 && parts[0] === 'bugbot' && parts[1] === String(evidence.pullNumber)
-        && parts[2] === evidence.baseSha && parts[3] === evidence.headSha
-        && /^(?:default|[a-f0-9]{64})$/u.test(parts[4])
-        && /^[1-9]\d*$/u.test(parts[5]) && Number.isSafeInteger(Number(parts[5]))
-        && /^[1-9]\d*$/u.test(parts[6]) && Number.isSafeInteger(Number(parts[6]));
+    if (parts.length !== 7 || parts[0] !== 'bugbot' || !/^[1-9]\d*$/u.test(parts[1])
+        || !/^[a-f0-9]{40,64}$/u.test(parts[2]) || !/^[a-f0-9]{40,64}$/u.test(parts[3])
+        || !/^(?:default|[a-f0-9]{64})$/u.test(parts[4])
+        || !/^[1-9]\d*$/u.test(parts[5]) || !/^[1-9]\d*$/u.test(parts[6])) return undefined;
+    const pullNumber = Number(parts[1]), runId = Number(parts[5]), attempt = Number(parts[6]);
+    if (![pullNumber, runId, attempt].every(Number.isSafeInteger)) return undefined;
+    return { pullNumber, baseSha: parts[2], headSha: parts[3], policy: parts[4], runId, attempt };
 }
 
 /** Canonical coverage gate shared by approval and read-only status. */

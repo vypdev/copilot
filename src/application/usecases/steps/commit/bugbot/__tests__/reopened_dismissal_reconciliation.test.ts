@@ -96,7 +96,7 @@ function approval(findings: ReturnType<ReturnType<typeof harness>['projection']>
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
     reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:7:${base}:${head}:default:14:1`, headSha: head,
-      conclusion: 'success', status: 'completed' },
+      conclusion: 'success', status: 'completed', producerRunVerified: true },
     bugbot: { headSha: head, outcome: 'complete', coverage: 'complete', open: counts.open,
       reopened: counts.reopened, dismissed: counts.dismissed, verificationRequired: counts['verification-required'], unknown: counts.unknown },
     bugbotSeverity: 'info', bugbotDryRun: false, reviews: [], reviewHistoryComplete: true, ...change,
