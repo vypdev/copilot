@@ -178,6 +178,13 @@ Contents read access and retry. Existing reviews remain visible.
 For `review-executable` on an `issue_comment` recheck, inspect repository
 metadata read access instead.
 
+In `recommend` mode, the observer still authenticates the Review producer run,
+acknowledgment and protected writer receipt before showing a recommendation.
+It does not require the separate executable proof used for a guarded native
+approval and never posts `APPROVE`. If the source is unbound, inspect the exact
+Review run and writer artifact; `review-check-source` names that blocker rather
+than presenting the current card as a trusted recommendation.
+
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.
 Run that review on the current PR comparison. Its receipt attests the observed

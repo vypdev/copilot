@@ -3903,3 +3903,17 @@ operator failure guide and catalog evidence with this contract. Acceptance is
 one current card with an exact writer receipt for the valid case and zero
 card or receipt writes for the five invalid cases; no approval follows from a
 card refresh alone.
+
+## Bugfix #1110: Review-state refresh without a current PR analysis run
+
+The closed [#1108](https://github.com/vypdev/copilot/pull/1108) promotion found that the exact-source-Check requirement added for comment rechecks also rejected an authenticated `pull_request_review` state refresh when the native PR-run inventory had no current matching analysis. That source workflow does not emit a comment recheck Review Check or a separate acknowledgment job. The protected writer MUST continue to authenticate its source path/event, in-progress run, repository and current PR comparison, then refresh the existing card without inventing a source Check ID. Only `issue_comment` and `pull_request_review_comment` rechecks MUST supply the exact Review Check when no PR analysis run is current. No refresh alone authorizes approval or creates a receipt for a nonexistent Check.
+
+| Source with no matching PR analysis run | Writer result | Visible recovery |
+|---|---|---|
+| Authenticated review-state workflow | Refresh the existing card; no invented Check receipt | Inspect the current finding state on the same PR |
+| Comment recheck with exact current Review Check | Refresh and bind its exact Check receipt | Inspect the Review Check and writer |
+| Comment recheck without its exact Check | Retain the prior card; bounded observation then named failure | Inspect source run and Check; retry on the same head |
+
+Text equivalent: authenticate the source workflow and PR comparison first; an ordinary review-state event can update the current card, while a comment recheck needs its own exact Check before publication. The infrastructure adapter owns native source classification; application publication still enforces currentness and one canonical card. No configuration, runner, credential, model call or durable schema changes. The failed #1108 run remains historical evidence after deployment or rollback.
+
+Incremental budget: **one positive Review-state case** with no matching PR run or comment Check, plus the two retained negative issue- and review-comment cases with missing exact Checks. Run focused status-card tests, full Jest coverage, typecheck, lint, specification and documentation validators, final-SHA CI, Codecov and Bugbot Review. Acceptance: the positive updates exactly one existing card and publishes no Check receipt; both comment negatives write neither card nor receipt.

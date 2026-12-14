@@ -38,6 +38,11 @@ describe('native workflow coordination policy', () => {
     value.jobs['acknowledge-bugbot-status-card'].steps[0].with.token = '${{ secrets.PAT }}';
     expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
   });
+  it('refuses coordination when the producer step list is unreadable', () => {
+    const value = dependent();
+    (value.jobs['copilot-pull-requests'] as unknown as { steps: unknown }).steps = 'unreadable';
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
   it('accepts reordered exact permissions but rejects an extra permission', () => {
     const value = dependent();
     value.jobs['acknowledge-bugbot-status-card'].permissions = {

@@ -198,7 +198,9 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         const sourceCheckRunId = kind === 'state-refresh'
             ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
                 observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
-        if (!active && !sourceCheckRunId) {
+        if (!active && !sourceCheckRunId
+            && (origin.path === '.github/workflows/copilot_issue_comment.yml'
+                || origin.path === '.github/workflows/copilot_pull_request_comment.yml')) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
                 retryable: true };
         }

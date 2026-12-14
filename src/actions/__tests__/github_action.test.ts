@@ -358,6 +358,29 @@ describe('runGitHubAction', () => {
     );
   });
 
+  it('uses the available planner capability for a bot-authored PR translation', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop' } },
+    };
+    (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
+      if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
+      return key === INPUT_KEYS.PULL_REQUESTS_LOCALE ? 'fr-FR' : '';
+    });
+
+    await runGitHubAction();
+
+    expect(agentProvisioningSpy).toHaveBeenNthCalledWith(1, expect.anything(), ['reviewer']);
+    expect(agentProvisioningSpy).toHaveBeenNthCalledWith(2, expect.anything(), ['planner']);
+    expect(mockCreateLanguageQueryPort).toHaveBeenCalledTimes(1);
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
+  });
+
   it.each(['ready', 'unavailable'] as const)('preserves a bot-authored review with a distinct %s verifier runtime', async status => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     github.context.eventName = 'pull_request';

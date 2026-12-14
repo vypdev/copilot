@@ -172,6 +172,17 @@ describe('ObservePullRequestApprovalUseCase', () => {
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result).toMatchObject({ reviewId: 7, publication: 'failed', decision: { code: 'approved' } });
   });
+  it('preserves the causal evidence diagnostic when its assessment card also fails', async () => {
+    const diagnostics = [{ operation: 'review-run', reason: 'http-403', permission: 'actions-read' }] as const;
+    const gateway = port({
+      loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), diagnostics }),
+      publishAssessment: jest.fn().mockRejectedValue(new Error('card unavailable')),
+    });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { code: 'evidence-unavailable' }, publication: 'failed',
+      failure: { retryable: false } });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
   it('rejects a mismatched bound repository before any publication', async () => {
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), repositoryId: 2 }) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);

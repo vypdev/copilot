@@ -1,5 +1,5 @@
 import { packReviewConversation } from '../../application/policies/bugbot_conversation_packing_policy';
-import { decidePullRequestApproval, isDocumentationOnlyDiff, type ApprovalEvidence } from '../pull_request_approval';
+import { decidePullRequestApproval, isDocumentationOnlyDiff, readApprovalReviewCheckIdentity, type ApprovalEvidence } from '../pull_request_approval';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY, parsePullRequestApprovalPolicy, validatePullRequestApprovalPolicy, type PullRequestApprovalPolicy } from '../pull_request_approval_policy';
 
 const head = 'a'.repeat(40);
@@ -31,6 +31,12 @@ const evidence = (): ApprovalEvidence => ({
 });
 
 describe('guarded PR approval policy', () => {
+  it('rejects malformed or unsafe numeric Review Check identities from provider data', () => {
+    expect(readApprovalReviewCheckIdentity(undefined as unknown as string)).toBeUndefined();
+    const unsafe = String(Number.MAX_SAFE_INTEGER + 1);
+    expect(readApprovalReviewCheckIdentity(`bugbot:${unsafe}:${base}:${head}:default:14:1`)).toBeUndefined();
+    expect(readApprovalReviewCheckIdentity(`bugbot:42:${base}:${head}:default:${unsafe}:1`)).toBeUndefined();
+  });
   it('defaults a new setup to recommendation without a native review', () => {
     expect(DEFAULT_PULL_REQUEST_APPROVAL_POLICY.mode).toBe('recommend');
   });

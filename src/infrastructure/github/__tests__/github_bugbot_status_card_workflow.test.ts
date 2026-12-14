@@ -148,6 +148,18 @@ it('attests the exact comment recheck Check when no native PR run is active', as
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
 });
 
+it('refreshes Review state without a current PR run or a comment recheck Check', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...commentRun, path: '.github/workflows/copilot_pull_request_review_state.yml',
+        event: 'pull_request_review', status: 'in_progress', conclusion: null,
+    } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it.each([
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
     ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],

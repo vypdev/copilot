@@ -308,6 +308,42 @@ describe('finishGithubAction', () => {
         expect(core.setFailed).not.toHaveBeenCalled();
     });
 
+    it('keeps a successful bot-authored analysis when optional Check retirement also fails', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'no-findings', elapsedMs: 1,
+                configuredEffort: 'smart', headSha: head }, findingStates: completeFindingStates() } });
+        const retireLiveReviews = jest.fn().mockRejectedValue(new Error('Fixture retirement response lost.'));
+        mockEvidencePublish.mockRejectedValueOnce(new Error('Fixture Check response lost.'));
+
+        const diagnostic = await finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, retireLiveReviews });
+        expect(diagnostic).toContain('operation=checks.create');
+        expect(diagnostic).not.toContain('Fixture');
+        expect(retireLiveReviews).toHaveBeenCalledWith('test-owner', 'test-repo', 'product-pat', 'failure');
+        expect(core.setFailed).not.toHaveBeenCalled();
+    });
+
+    it('finishes a successful bot-authored dry-run without publishing or retiring a Check', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { dryRun: true, bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+        const retireLiveReviews = jest.fn();
+
+        await expect(finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, retireLiveReviews })).resolves.toBeUndefined();
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(retireLiveReviews).not.toHaveBeenCalled();
+    });
+
     it('does not publish a Check when bot-authored dry-run analysis fails', async () => {
         const head = 'd'.repeat(40);
         const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,

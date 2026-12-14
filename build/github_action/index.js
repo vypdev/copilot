@@ -149588,7 +149588,7 @@ class PullRequestApprovalRepository {
         const reviewIdentity = latestReviewCheck && (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latestReviewCheck.external_id ?? '');
         let producerRunVerified = false;
         let executableVerified = false;
-        if (policy.mode === 'guarded' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+        if (policy.mode !== 'off' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
             && latestReviewCheck.conclusion === 'success') {
             const receipt = bugbot?.verificationReceipt;
             if (receipt && verificationRun?.id === receipt.runId && verificationRun.run_attempt === receipt.attempt
@@ -149615,9 +149615,11 @@ class PullRequestApprovalRepository {
                                 attempt_number: reviewIdentity.attempt,
                             }),
                         ]);
-                        executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                        if (policy.mode === 'guarded') {
+                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                        }
                         const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(target, reviewIdentity, latestReviewCheck.id, diagnostics);
-                        producerRunVerified = executableVerified && trustedWriterReceiptVerified
+                        producerRunVerified = (policy.mode !== 'guarded' || executableVerified) && trustedWriterReceiptVerified
                             && (0, approval_review_check_producer_1.isBoundApprovalReviewProducer)({
                                 identity: reviewIdentity, repositoryId: target.repositoryId,
                                 pullNumber: target.pullNumber, headSha, baseSha,
@@ -167934,7 +167936,9 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         const sourceCheckRunId = kind === 'state-refresh'
             ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
-        if (!active && !sourceCheckRunId) {
+        if (!active && !sourceCheckRunId
+            && (origin.path === '.github/workflows/copilot_issue_comment.yml'
+                || origin.path === '.github/workflows/copilot_pull_request_comment.yml')) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
                 retryable: true };
         }

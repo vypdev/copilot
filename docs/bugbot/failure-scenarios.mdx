@@ -508,6 +508,14 @@ card refresh. A contributor commit on the managed branch also triggers the
 ordinary PR workflow, but does not erase the failed recheck or make its Check successful. A refreshed card alone does not
 authorize automatic approval.
 
+A `pull_request_review` state refresh follows a different source path from a
+comment recheck. Its authenticated in-progress review-state run can
+update the existing card even if no current PR analysis run or comment-source
+Review Check exists. That refresh does not mint a receipt for a nonexistent
+Check. If it stalls, inspect the review-state workflow run and
+current PR comparison; do not treat the absence of a comment Check as a model
+failure. Comment rechecks still need their own exact Check before publication.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;

@@ -202,7 +202,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
         const reviewIdentity = latestReviewCheck && readApprovalReviewCheckIdentity(latestReviewCheck.external_id ?? '');
         let producerRunVerified = false;
         let executableVerified = false;
-        if (policy.mode === 'guarded' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+        if (policy.mode !== 'off' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
             && latestReviewCheck.conclusion === 'success') {
             const receipt = bugbot?.verificationReceipt;
             if (receipt && verificationRun?.id === receipt.runId && verificationRun.run_attempt === receipt.attempt
@@ -228,10 +228,12 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                                 attempt_number: reviewIdentity.attempt,
                             }),
                         ]);
-                        executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                        if (policy.mode === 'guarded') {
+                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                        }
                         const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(
                             target, reviewIdentity, latestReviewCheck.id, diagnostics);
-                        producerRunVerified = executableVerified && trustedWriterReceiptVerified
+                        producerRunVerified = (policy.mode !== 'guarded' || executableVerified) && trustedWriterReceiptVerified
                             && isBoundApprovalReviewProducer({
                                 identity: reviewIdentity, repositoryId: target.repositoryId,
                                 pullNumber: target.pullNumber, headSha, baseSha,

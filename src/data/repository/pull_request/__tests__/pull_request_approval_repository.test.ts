@@ -398,6 +398,25 @@ describe('PullRequestApprovalRepository', () => {
       .toBe('review-check-source');
   });
 
+  it('authenticates the Review producer in recommendation mode without requiring executable provenance', async () => {
+    const f = evidenceFixture();
+    const configured = JSON.parse((await f.pat.rest.actions.getRepoVariable()).data.value);
+    f.pat.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({ ...configured, mode: 'recommend' }) } });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ producerRunVerified: true, executableVerified: false });
+    expect(f.pat.rest.repos.getContent).not.toHaveBeenCalled();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('recommend-mode');
+
+    const sourceRun = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
+    f.pat.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...sourceRun.data, id: 15 } });
+    const unbound = await f.repository.loadEvidence(target);
+    expect(unbound.reviewCheck?.producerRunVerified).toBe(false);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), unbound).code)
+      .toBe('review-check-source');
+  });
+
   it('rejects a successful Review whose workflow executes the PR checkout as its Action', async () => {
     const f = evidenceFixture();
     f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
@@ -461,6 +480,23 @@ describe('PullRequestApprovalRepository', () => {
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
       .toBe('review-check-source');
     expect(evidence.diagnostics).toContainEqual({ operation: 'review-artifacts', reason: 'artifact-unavailable', permission: 'actions-read' });
+  });
+
+  it('refuses approval and identifies a denied native Review run read', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      if (params.run_id === 14) throw { status: 403 };
+      return original(params);
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(evidence.diagnostics).toContainEqual({
+      operation: 'review-run', reason: 'http-403', permission: 'actions-read',
+    });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
   });
 
   it('accepts a comment recheck only when its own Check ID has a protected writer receipt', async () => {
@@ -786,16 +822,19 @@ describe('PullRequestApprovalRepository', () => {
     const f = numericFixture(); const artifacts = scenario === 'absent' ? [] : scenario === 'duplicate' ? [f.artifact, { ...f.artifact, id: 61 }]
       : [{ ...f.artifact, ...(scenario === 'expired' ? { expired: true } : { size_in_bytes: 65537 }) }];
     f.pages.set(f.pat.rest.actions.listWorkflowRunArtifacts, [{ artifacts }]);
-    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined(); expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
   });
   it('keeps numeric evidence unavailable without a matching producer run', async () => {
     const f = numericFixture(); f.pages.set(f.pat.rest.actions.listWorkflowRunsForRepo, [{ workflow_runs: [] }]);
-    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined(); expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
   });
   it('never consumes artifacts from an unfinished producer attempt', async () => {
     const f = numericFixture(); f.pages.set(f.pat.rest.actions.listWorkflowRunsForRepo, [{ workflow_runs: [{ id: 50,
       name: 'CI Check', head_sha: testedMerge, run_attempt: 1, status: 'in_progress', conclusion: null }] }]);
-    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined(); expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
   });
   it('contains denied artifact download without losing independent native evidence', async () => {
     const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockRejectedValue({ status: 403, message: 'PRIVATE-CREDENTIAL' });
@@ -1013,15 +1052,15 @@ describe('causal evidence collection diagnostics (#619)', () => {
   });
   it('identifies the coverage artifact download denial', async () => {
     const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockRejectedValue({ status: 403, message: 'SECRET' });
-    expect(await f.repository.loadEvidence(target)).toMatchObject({ diagnostics: [
+    expect(await f.repository.loadEvidence(target)).toMatchObject({ diagnostics: expect.arrayContaining([
       { operation: 'coverage-download', reason: 'http-403', permission: 'actions-read' },
-    ] });
+    ]) });
   });
   it('identifies invalid coverage ZIP/schema separately from a download failure', async () => {
     const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: Buffer.from('SECRET') });
-    expect(await f.repository.loadEvidence(target)).toMatchObject({ diagnostics: [
+    expect(await f.repository.loadEvidence(target)).toMatchObject({ diagnostics: expect.arrayContaining([
       { operation: 'coverage-parse', reason: 'artifact-invalid', permission: 'actions-read' },
-    ] });
+    ]) });
   });
   it('accepts completed merge-ref CI when cached PR base metadata is historical', async () => {
     const f = evidenceFixture(); const pull = await f.pat.rest.pulls.get();

@@ -29,6 +29,7 @@ describe('authenticated Review Check producer binding', () => {
       run: { ...commentRun, pull_requests: [{ number: 43, head: { sha: head }, base: { sha: base } }] } })).toBe(false);
   });
   it.each([
+    [{ run: { ...run, path: undefined } }, 'missing native workflow path'],
     [{ run: { ...run, workflow_id: 32 } }, 'foreign workflow'],
     [{ run: { ...run, run_attempt: 2 } }, 'other attempt'],
     [{ run: { ...run, pull_requests: [] } }, 'unassociated PR'],

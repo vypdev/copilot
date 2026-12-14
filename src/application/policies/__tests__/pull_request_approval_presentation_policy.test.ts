@@ -99,4 +99,18 @@ describe('approval assessment presentation', () => {
       mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'en-US' });
     expect(summary).toContain('Copilot / Review: missing/unknown · Check missing · executable unverified');
   });
+
+  it('distinguishes missing Review and Bugbot evidence in both operator locales', () => {
+    const missing = { ...evidence, reviewCheck: undefined, bugbot: undefined } as ApprovalEvidence;
+    const decision = { status: 'pending' as const, code: 'review-check-missing', detail: 'Review is pending.' };
+    const english = renderApprovalAssessment({ target, evidence: missing, decision, locale: 'en-US' });
+    const spanish = renderApprovalAssessment({ target, evidence: missing, decision, locale: 'es-ES' });
+    expect(english).toContain('Bugbot unverified; Copilot / Review missing');
+    expect(spanish).toContain('Bugbot no verificado; Copilot / Review ausente');
+    const summary = renderApprovalRunSummary({ target, evidence: missing, decision,
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'en-US' });
+    expect(summary).toContain('Bugbot: missing/missing');
+    expect(summary).toContain('Copilot / Review: missing/unknown · Check missing');
+    expect(summary).toContain('Native review: none confirmed');
+  });
 });
