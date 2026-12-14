@@ -11,6 +11,7 @@ import { PullRequestApprovalRepository } from '../pull_request_approval_reposito
 import type { ApprovalEvidence } from '../../../../domain/pull_request_approval';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY, serializePullRequestApprovalPolicy } from '../../../../domain/pull_request_approval_policy';
 import { approvalCoverageZip } from './fixtures/approval_coverage_zip_fixture';
+import { STATUS_CARD_REVIEW_RECEIPT_FILE, statusCardReviewReceiptName } from '../../../../domain/bugbot/status_card_review_receipt';
 import { approvalStaleReviewCases } from '../../../../infrastructure/__tests__/fixtures/approval_stale_review_cases';
 
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn() }));
@@ -21,6 +22,7 @@ const target = { owner: 'owner', repository: 'repo', repositoryId: 17, pullNumbe
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const testedMerge = 'c'.repeat(40);
+const writerHead = 'd'.repeat(40);
 const publicationEvidence = { headSha: head, baseSha: base, baseRef: 'develop', checks: [] } as unknown as ApprovalEvidence;
 const settings = {
   mainBranch: 'main', developmentBranch: 'develop',
@@ -75,6 +77,7 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
   const listForRef = jest.fn();
   const listWorkflowRunsForRepo = jest.fn();
   const listJobsForWorkflowRunAttempt = jest.fn();
+  const listArtifactsForRepo = jest.fn();
   pat.rest.pulls.get.mockResolvedValue({ data: {
     number: 42, state: 'open', draft: false, changed_files: 1,
     head: { sha: head, ref: 'feature/43-improve', repo: { id: 17 } },
@@ -88,19 +91,28 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       ...pat.rest,
       pulls: { ...pat.rest.pulls, listFiles, listReviews },
       checks: { listForRef },
-      actions: { ...pat.rest.actions, listWorkflowRunsForRepo, listJobsForWorkflowRunAttempt,
-        getWorkflowRun: jest.fn().mockResolvedValue({ data: {
+      actions: { ...pat.rest.actions, listWorkflowRunsForRepo, listJobsForWorkflowRunAttempt, listArtifactsForRepo,
+        getWorkflowRun: jest.fn().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data: run_id === 80 ? {
+          id: 80, workflow_id: 32, run_attempt: 1, path: '.github/workflows/copilot_bugbot_status_card.yml',
+          event: 'workflow_dispatch', head_sha: writerHead, head_branch: 'main', status: 'completed', conclusion: 'success',
+          repository: { id: 17 }, head_repository: { id: 17 },
+        } : {
           id: 14, workflow_id: 31, run_attempt: 1, path: '.github/workflows/copilot_pull_request.yml',
           event: 'pull_request', head_sha: head, status: 'completed', conclusion: 'success',
           repository: { id: 17 }, head_repository: { id: 17 },
           pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base } }],
-        } }),
-        getWorkflow: jest.fn().mockResolvedValue({ data: {
-          id: 31, path: '.github/workflows/copilot_pull_request.yml', state: 'active',
-        } }),
-        listWorkflowRunArtifacts: jest.fn(), downloadArtifact: jest.fn() },
+        } })),
+        getWorkflow: jest.fn().mockImplementation(async ({ workflow_id }: { workflow_id: number }) => ({ data: {
+          id: workflow_id, path: workflow_id === 32 ? '.github/workflows/copilot_bugbot_status_card.yml'
+            : '.github/workflows/copilot_pull_request.yml', state: 'active',
+        } })),
+        listWorkflowRunArtifacts: jest.fn(), downloadArtifact: jest.fn().mockResolvedValue({ data: approvalCoverageZip({
+          version: 1, repositoryId: 17, pullNumber: 42, baseSha: base, headSha: head, policy: 'default',
+          sourceRunId: 14, sourceAttempt: 1, checkRunId: 90, writerRunId: 80, writerAttempt: 1,
+        }, STATUS_CARD_REVIEW_RECEIPT_FILE) }) },
       git: { ...pat.rest.git, getCommit: jest.fn().mockResolvedValue({ data: { parents: mergeParents.map(sha => ({ sha })) } }) },
-      repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }) },
+      repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
+        get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }) },
     },
     request: jest.fn().mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }] }),
     paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string; run_id?: number }): AsyncGenerator<{ data: unknown }> {
@@ -125,6 +137,10 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
         name: 'Acknowledge Bugbot status card', head_sha: head, run_attempt: 1,
         status: 'completed', conclusion: 'success',
       }] : [{ check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${attempt === 2 ? 71 : 70}` }] } };
+      else if (method === listArtifactsForRepo) yield { data: { artifacts: [{
+        id: 70, name: statusCardReviewReceiptName(14, 1, 90), expired: false, size_in_bytes: 500,
+        workflow_run: { id: 80, repository_id: 17, head_repository_id: 17, head_sha: writerHead },
+      }] } };
     }) },
   };
   return client;
@@ -370,12 +386,89 @@ describe('PullRequestApprovalRepository', () => {
     expect(valid.reviewCheck?.producerRunVerified).toBe(true);
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), valid).status)
       .toBe('eligible');
-    const response = await f.pat.rest.actions.getWorkflowRun();
+    const response = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
     f.pat.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...response.data, id: 15 } });
     const forged = await f.repository.loadEvidence(target);
     expect(forged.reviewCheck?.producerRunVerified).toBe(false);
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), forged).code)
       .toBe('review-check-source');
+  });
+
+  it('rejects a synthetic successful Check even when the source acknowledgment succeeded', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [{
+        id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+        external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* original(method, params);
+    });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.id).toBe(91);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-check-source');
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-artifacts', reason: 'artifact-unavailable', permission: 'actions-read' });
+  });
+
+  it('accepts a comment recheck only when its own Check ID has a protected writer receipt', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const originalRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await originalRun(params);
+      return params.run_id === 14 ? { data: { ...response.data,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', head_sha: writerHead,
+        pull_requests: [],
+      } } : response;
+    });
+    const originalWorkflow = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+      const response = await originalWorkflow(params);
+      return params.workflow_id === 31 ? { data: { ...response.data,
+        path: '.github/workflows/copilot_issue_comment.yml',
+      } } : response;
+    });
+    const originalPages = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.actions.listJobsForWorkflowRunAttempt && params.run_id === 14) yield { data: { jobs: [{
+        name: 'copilot-issues / Acknowledge Bugbot status card', head_sha: writerHead, run_attempt: 1,
+        status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* originalPages(method, params);
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(true);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).status)
+      .toBe('eligible');
+  });
+
+  it('rejects a receipt artifact from a workflow other than the protected default-branch writer', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, path: '.github/workflows/copilot_pull_request.yml' } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('rejects a protected writer receipt from an older writer attempt', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, run_attempt: 2 } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-parse', reason: 'artifact-mismatch', permission: 'actions-read' });
   });
 
   it('projects the newest same-head Review Check ahead of an older success and clean card', async () => {

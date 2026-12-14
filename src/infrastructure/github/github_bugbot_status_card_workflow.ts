@@ -8,8 +8,10 @@ import { createPullRequestLifecycleClient } from '../composition/github_pull_req
 import { createBugbotCompositionRoot } from '../composition/bugbot_composition_root';
 import { decodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } from './github_bugbot_status_card_handoff';
 import { runAdmittedGithubBugbotStatusCardJob } from './github_bugbot_status_card_lane';
-import { nativeBugbotAnalysisPath, readNativeBugbotStatusCardReview, type NativeGithubRun, type NativeGithubCheck } from './github_bugbot_status_card_observation';
+import { nativeBugbotAnalysisPath, readNativeBugbotSourceReviewCheckId, readNativeBugbotStatusCardReview,
+    type NativeGithubRun, type NativeGithubCheck } from './github_bugbot_status_card_observation';
 import { bugbotStatusCardPath } from './github_bugbot_status_card_installation';
+import { publishGithubBugbotStatusCardReviewReceipt } from './github_bugbot_status_card_review_receipt';
 
 const sourceEvents = new Map([
     [nativeBugbotAnalysisPath, 'pull_request'],
@@ -109,7 +111,8 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             'The PR source is no longer open with the authorized base, target, and head.');
     }
 
-    type ReviewRead = { readonly review: BugbotStatusCardSnapshot['review'] }
+    type BoundReview = BugbotStatusCardSnapshot['review'] & { readonly checkRunId?: number };
+    type ReviewRead = { readonly review: BoundReview }
         | { readonly reason: string; readonly retryable: boolean; readonly missingAcknowledgment?: boolean };
     const readReviewOnce = async (): Promise<ReviewRead> => {
         const [origin, runs]: [NativeGithubRun, readonly NativeGithubRun[] | undefined] = await Promise.all([readRun(), readCompleteNativeList<NativeGithubRun>(async page => {
@@ -184,8 +187,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         if (kind === 'analysis-result' && origin.path !== nativeBugbotAnalysisPath) {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };
         }
-        if (!active) return kind === 'state-refresh' ? { review: { runId, attempt, state: 'complete' } }
-            : { reason: 'The native review run is not yet visible.', retryable: true };
+        if (!active && kind !== 'state-refresh') return { reason: 'The native review run is not yet visible.', retryable: true };
         const checks = await readCompleteNativeList<NativeGithubCheck>(async page => {
             const { data } = await api.rest.checks.listForRef({
                 ...scope, ref: source.head, check_name: 'Copilot / Review', filter: 'all', per_page: nativePageSize, page,
@@ -193,6 +195,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             return { total: data.total_count, items: data.check_runs };
         });
         if (!checks) return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        const sourceCheckRunId = kind === 'state-refresh'
+            ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
+                observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
+        if (!active) return { review: { runId, attempt, state: 'complete',
+            ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } };
         const currentWork = { source, runId: active.id, attempt: active.run_attempt ?? 0, dryRun: false };
         // The list establishes the latest PR attempt. The exact run endpoint
         // provides its current state while GitHub catches up the list projection.
@@ -201,10 +208,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             { total_count: checks.length, check_runs: checks });
         if (kind === 'analysis-result') {
             return current?.state === 'active'
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true } }
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: current.checkRunId } }
                 : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
         }
-        if (current) return { review: current };
+        if (current) return { review: kind === 'state-refresh'
+            ? { ...current, ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } : current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit issue-comment recheck is still an authenticated
         // current source run and may refresh the verified card for that head.
@@ -212,11 +220,12 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             && origin.path === '.github/workflows/copilot_issue_comment.yml';
         return kind === 'state-refresh' && active.status === 'completed'
             && (active.conclusion === 'success' || skippedAfterRecheck)
-            ? { review: { runId, attempt, state: 'complete' } }
+            ? { review: { runId, attempt, state: 'complete',
+                ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
     let nativeObservations = 0;
-    const readReview = async (): Promise<BugbotStatusCardSnapshot['review'] | undefined> => {
+    const readReview = async (): Promise<BoundReview | undefined> => {
         while (nativeObservations < nativeVisibilityAttempts) {
             nativeObservations += 1;
             const result = await readReviewOnce();
@@ -260,6 +269,13 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         throw new ApplicationError(sourceChanged ? 'workflow.status-card-source-unverified'
             : 'workflow.status-card-publication-failed',
         skipReason ? skipMessages[skipReason] : 'The trusted writer rejected the current status card handoff.');
+    }
+    if (kind !== 'progress' && effect !== 'skipped' && effect !== 'dry-run') {
+        if (kind === 'analysis-result' && !observed.checkRunId) {
+            throw new ApplicationError('workflow.status-card-receipt-unavailable',
+                'The terminal Review Check ID was unavailable after protected publication.');
+        }
+        if (observed.checkRunId) await publishGithubBugbotStatusCardReviewReceipt(source, runId, attempt, observed.checkRunId);
     }
     return effect;
 }

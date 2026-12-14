@@ -58,6 +58,7 @@ export type ApplicationErrorCode =
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
     | 'workflow.status-card-publication-failed'
+    | 'workflow.status-card-receipt-unavailable'
     | 'workflow.status-card-verification-receipt-stale'
     | 'workflow.status-card-observation-unavailable'
     | 'workflow.status-card-source-unverified'
@@ -341,6 +342,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-receipt-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'The protected status-card writer could not attest the exact Review Check ID; automatic approval remains blocked.',
+        action: 'Inspect the protected writer artifact upload and rerun the complete Bugbot review on the current PR head.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-verification-receipt-stale': {

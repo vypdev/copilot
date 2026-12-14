@@ -14,7 +14,11 @@ const mockCurrent = jest.fn();
 const mockIssueComments = jest.fn();
 const mockAdd = jest.fn();
 const mockUpdate = jest.fn();
+const mockPublishReceipt = jest.fn().mockResolvedValue(undefined);
 jest.mock('@actions/github', () => ({ getOctokit: () => mockApi }));
+jest.mock('../github_bugbot_status_card_review_receipt', () => ({
+    publishGithubBugbotStatusCardReviewReceipt: (...args: unknown[]) => mockPublishReceipt(...args),
+}));
 jest.mock('../../../data/repository/pull_request/pull_request_lifecycle_repository', () => ({
     PullRequestLifecycleRepository: class { getBugbotSourceBoundPullRequestIdentity = mockCurrent; },
 }));
@@ -105,6 +109,39 @@ it('retries a terminal run temporarily absent from the complete native inventory
     await expect(invoke(terminal)).resolves.toBe('updated');
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(4);
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('keeps the protected terminal writer failed when its exact Check receipt cannot be uploaded', async () => {
+    mockPublishReceipt.mockRejectedValueOnce(new Error('upload unavailable'));
+    await expect(invoke(terminal)).rejects.toThrow('upload unavailable');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('attests the exact comment recheck Check when no native PR run is active', async () => {
+    const commentRun = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'success',
+        pull_requests: [] };
+    const commentExternalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 24, 1].join(':');
+    const commentSummary = buildBugbotProgressCheckMarker({
+        stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
+        pullNumber: source.pullNumber, elapsedMs: 250000, observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+        partitions: { completed: 18, total: 50 },
+    }, commentExternalId);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: commentRun });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
+            head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+        id: 39, name: 'Copilot / Review', head_sha: source.head, external_id: commentExternalId,
+        details_url: url + '/actions/runs/24/attempts/1', status: 'in_progress',
+        app: { slug: 'github-actions' }, output: { summary: commentSummary },
+    }] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
 });
 
 it('waits for the exact run when only an older matching run is visible', async () => {
