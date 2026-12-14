@@ -160,6 +160,24 @@ eligible. For a comment recheck, GitHub may omit the PR association from the sou
 rerun the complete Bugbot review on the current PR head after checking the
 protected writer artifact upload. No model content is stored in this receipt.
 
+Guarded approval also verifies where the Review executable came from. For a
+`pull_request` run, it reads the workflow at the current base and PR head,
+requires identical content, and checks that the `copilot` step uses the
+published `vypdev/copilot@v3` Action or an exact commit reference. The local
+`./` Action in a PR checkout cannot authorize approval. An `issue_comment`
+recheck must run on the repository's default branch. A
+`pull_request_review_comment` run uses the PR merge ref, so its Review cannot
+authorize approval with this proof; use `/copilot recheck` as an issue comment
+or let a trusted PR workflow run. The separately signed verification
+workflow retains its signed policy and exact Check binding. A successful
+Review Check or writer receipt does not bypass this gate. If the card says
+`review-executable-untrusted`, install the published Action in the Review
+workflow and rerun Bugbot on the current head. If it names
+`review-executable-base` or `review-executable-head`, verify the runtime PAT's
+Contents read access and retry. Existing reviews remain visible.
+For `review-executable` on an `issue_comment` recheck, inspect repository
+metadata read access instead.
+
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.
 Run that review on the current PR comparison. Its receipt attests the observed
@@ -271,6 +289,14 @@ it does not independently establish which executable producer ran or whether a
 fabricated clean result is truthful. The existing operator producer declaration
 is a trust assumption, not an independent code attestation.
 
+Guarded approval of ordinary Review evidence additionally checks the native
+source run's executable provenance as described above. This prevents a PR
+checkout using `./` from becoming approval authority. The published `v3` ref is
+controlled by this repository's release process and can move only through that
+process; operators who require an immutable ref may use an exact Action commit.
+The model's assessment of code remains fallible, so independent CI, coverage,
+finding state and human governance gates continue to apply.
+
 The [#980 packaged audit](https://github.com/vypdev/copilot/issues/980) keeps the
 head current and fabricates clean current receipts. Fixed exclusions still
 return `protected-path` for bundle, workflow and `action.yml` edits, with zero
@@ -281,5 +307,6 @@ local fake-provider observations, not live approvals or profile qualification.
 Before any future enforced profile, the operator must establish the exact
 reviewed workflow/executable revision and acceptable producer trust outside
 candidate-controlled artifact assertions. That prerequisite is not supplied by
-this audit. A stronger attestation design would need its own SDD review; none is
-automatically introduced or enabled. Production verification remains disabled.
+this audit or by the ordinary Review executable check above. A cryptographic
+attestation of the verifier executable or model finding truth remains outside
+this change and needs its own SDD review. Production verification remains disabled.
