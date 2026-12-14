@@ -58,6 +58,14 @@ as a file; the installer resolves their native local and shared metadata and
 installs the repository checks in both locations. It preserves your configured
 hook path and global chain. Normal commits run the repository build, tests and
 lint through that chain. Nongit package installations remain unchanged.
+Git accepts the commit only if all three checks finish successfully. If a check
+fails, is interrupted, or cannot start, the hook blocks the commit and names the
+stage. For example, `Commit verification was terminated by SIGTERM during tests;
+commit blocked. Investigate the check and retry.` Review that check's output,
+resolve the cause, then retry the commit. The staged changes remain available.
+If the hook cannot enumerate Git's local bindings, verification does not start;
+repair the checkout or Git installation before retrying. Remote CI must still
+pass for the final pull-request commit.
 
 ## Installer-owned setup PRs
 

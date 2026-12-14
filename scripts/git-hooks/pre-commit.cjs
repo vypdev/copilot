@@ -24,13 +24,19 @@ const opts = {
 }; // Keep validation independent from the invoking hook's Git and agent context.
 const packageManager = process.env.COPILOT_PACKAGE_MANAGER || 'corepack pnpm@10.12.4';
 
-function run(name, args) {
+function run(name, args, stage) {
   const r = spawnSync(name, args, opts);
-  if (r.status !== 0) {
-    process.exit(r.status);
-  }
+  if (r.status === 0 && !r.error && !r.signal) return;
+
+  let reason;
+  if (r.error) reason = 'could not start';
+  else if (r.signal) reason = `was terminated by ${r.signal}`;
+  else if (Number.isInteger(r.status) && r.status > 0) reason = `failed with exit code ${r.status}`;
+  else reason = 'did not report a valid exit status';
+  console.error(`Commit verification ${reason} during ${stage}; commit blocked. Investigate the check and retry.`);
+  process.exit(Number.isInteger(r.status) && r.status > 0 ? r.status : 1);
 }
 
-run(packageManager, ['run', 'build']);
-run(packageManager, ['test']);
-run(packageManager, ['run', 'lint']);
+run(packageManager, ['run', 'build'], 'build');
+run(packageManager, ['test'], 'tests');
+run(packageManager, ['run', 'lint'], 'lint');
