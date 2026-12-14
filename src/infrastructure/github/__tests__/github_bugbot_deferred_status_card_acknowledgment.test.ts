@@ -431,6 +431,23 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).not.toHaveBeenCalled();
     });
 
+    it('does not settle a missing handoff when the captured source head is malformed', async () => {
+        const f = fixture();
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff({ ...request, sourceHead: 'not-a-sha' }, 9))
+            .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+        expect(f.api.rest.checks.listForRef).not.toHaveBeenCalled();
+        expect(f.api.rest.checks.update).not.toHaveBeenCalled();
+    });
+
+    it('does not settle a Check whose external identity cannot be authenticated', async () => {
+        const f = fixture();
+        f.check.external_id = 'unrelated-review';
+        const { encoded: _encoded, ...request } = input();
+        await expect(settleBugbotMissingDeferredHandoff(request, 9)).resolves.toBeUndefined();
+        expect(f.api.rest.checks.update).not.toHaveBeenCalled();
+    });
+
     it('accepts the exact GitHub Check details URL and rejects duplicate same-attempt Checks', async () => {
         const f = fixture();
         const { encoded: _encoded, ...request } = input();
