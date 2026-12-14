@@ -56201,6 +56201,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.status-card-receipt-unavailable': Object.freeze({
+        impact: 'El publicador protegido no pudo acreditar el ID exacto del Check de Bugbot; la aprobación automática sigue bloqueada.',
+        action: 'Inspecciona la carga del artefacto del publicador y repite la revisión completa de Bugbot en el SHA actual.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.status-card-verification-receipt-stale': Object.freeze({
         impact: 'Un reintento solo del acuse no puede validar el recibo de verificación del intento original de revisión.',
         action: 'Repite el workflow completo de revisión de Bugbot en el SHA actual de la PR para generar un recibo vinculado a ese intento.',
@@ -106816,6 +106821,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.status-card-receipt-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'The protected status-card writer could not attest the exact Review Check ID; automatic approval remains blocked.',
+        action: 'Inspect the protected writer artifact upload and rerun the complete Bugbot review on the current PR head.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.status-card-verification-receipt-stale': {
         kind: 'workflow', retryable: true,
         impact: 'An acknowledgment-only rerun cannot qualify the verification receipt from the original Review attempt.',
@@ -116545,13 +116556,43 @@ function isBoundApprovalReviewProducer(input) {
         return false;
     const associated = run.pull_requests?.some(pull => pull.number === pullNumber
         && pull.head?.sha === headSha && pull.base?.sha === baseSha) === true;
-    // Comment events are accepted only when GitHub supplies an exact PR association.
-    if (!associated || (run.event === 'pull_request' && run.head_sha !== headSha))
+    const commentAssociationFromWriter = run.event !== 'pull_request' && input.trustedWriterReceiptVerified === true
+        && (run.pull_requests === undefined || run.pull_requests === null || run.pull_requests.length === 0);
+    if ((!associated && !commentAssociationFromWriter)
+        || (run.event === 'pull_request' && run.head_sha !== headSha))
         return false;
     const matchingJobs = jobs.filter(job => job.name === producer.acknowledgment
         && job.run_attempt === identity.attempt && job.head_sha === run.head_sha);
     return matchingJobs.length === 1 && matchingJobs[0].status === 'completed'
         && matchingJobs[0].conclusion === 'success';
+}
+
+
+/***/ }),
+
+/***/ 208:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.readApprovalStatusCardReviewReceipt = readApprovalStatusCardReviewReceipt;
+const read_single_json_artifact_1 = __nccwpck_require__(70055);
+const status_card_review_receipt_1 = __nccwpck_require__(18219);
+function readApprovalStatusCardReviewReceipt(bytes) {
+    const value = (0, read_single_json_artifact_1.readSingleJsonArtifact)(bytes, status_card_review_receipt_1.STATUS_CARD_REVIEW_RECEIPT_FILE);
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return undefined;
+    const fields = ['version', 'repositoryId', 'pullNumber', 'baseSha', 'headSha', 'policy', 'sourceRunId',
+        'sourceAttempt', 'checkRunId', 'writerRunId', 'writerAttempt'];
+    const record = value;
+    if (Object.keys(record).length !== fields.length || !fields.every(field => field in record)
+        || record.version !== 1 || !['repositoryId', 'pullNumber', 'sourceRunId', 'sourceAttempt', 'checkRunId',
+        'writerRunId', 'writerAttempt'].every(field => Number.isSafeInteger(record[field]) && Number(record[field]) > 0)
+        || !['baseSha', 'headSha'].every(field => typeof record[field] === 'string' && /^[a-f0-9]{40,64}$/u.test(record[field]))
+        || typeof record.policy !== 'string' || !/^(?:default|[a-f0-9]{64})$/u.test(record.policy))
+        return undefined;
+    return record;
 }
 
 
@@ -116668,6 +116709,8 @@ const verification_artifact_1 = __nccwpck_require__(2399);
 const approval_bugbot_artifact_1 = __nccwpck_require__(23824);
 const pull_request_approval_1 = __nccwpck_require__(8024);
 const approval_review_check_producer_1 = __nccwpck_require__(17955);
+const status_card_review_receipt_1 = __nccwpck_require__(18219);
+const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -116814,7 +116857,7 @@ class PullRequestApprovalRepository {
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
         const reviewIdentity = latestReviewCheck && (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latestReviewCheck.external_id ?? '');
         let producerRunVerified = false;
-        if (latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+        if (policy.mode === 'guarded' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
             && latestReviewCheck.conclusion === 'success') {
             const receipt = bugbot?.verificationReceipt;
             if (receipt && receipt.checkRunId === latestReviewCheck.id
@@ -116838,11 +116881,13 @@ class PullRequestApprovalRepository {
                                 attempt_number: reviewIdentity.attempt,
                             }),
                         ]);
-                        producerRunVerified = (0, approval_review_check_producer_1.isBoundApprovalReviewProducer)({
+                        const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(target, reviewIdentity, latestReviewCheck.id, diagnostics);
+                        producerRunVerified = trustedWriterReceiptVerified && (0, approval_review_check_producer_1.isBoundApprovalReviewProducer)({
                             identity: reviewIdentity, repositoryId: target.repositoryId,
                             pullNumber: target.pullNumber, headSha, baseSha,
                             run, installedWorkflow: workflowResponse.data, jobs,
                             matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
+                            trustedWriterReceiptVerified,
                         });
                     }
                 }
@@ -116932,6 +116977,64 @@ class PullRequestApprovalRepository {
         catch (cause) {
             collectDiagnostic(diagnostics, cause);
             return undefined;
+        }
+    }
+    async trustedReviewCheckReceipt(target, identity, checkRunId, diagnostics) {
+        try {
+            const name = (0, status_card_review_receipt_1.statusCardReviewReceiptName)(identity.runId, identity.attempt, checkRunId);
+            const artifacts = await this.allPages('review-artifacts', this.octokit.rest.actions.listArtifactsForRepo, {
+                owner: target.owner, repo: target.repository, name,
+            });
+            const matches = artifacts.filter(artifact => artifact.name === name && !artifact.expired
+                && Number.isSafeInteger(artifact.size_in_bytes) && artifact.size_in_bytes > 0
+                && artifact.size_in_bytes <= 64 * 1024 && artifact.workflow_run?.repository_id === target.repositoryId
+                && artifact.workflow_run.head_repository_id === target.repositoryId);
+            if (matches.length < 1 || matches.length > 20)
+                throw (0, approval_evidence_error_1.approvalEvidenceError)('review-artifacts', 'artifact-unavailable');
+            const repository = await (0, approval_evidence_read_1.readApprovalEvidence)('review-writer-repository', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            for (const artifact of matches) {
+                try {
+                    const writer = (await (0, approval_evidence_read_1.readApprovalEvidence)('review-writer-run', () => this.octokit.rest.actions.getWorkflowRun({
+                        owner: target.owner, repo: target.repository, run_id: artifact.workflow_run.id,
+                    }))).data;
+                    const writerAttempt = writer.run_attempt ?? 0;
+                    if (writer.id !== artifact.workflow_run?.id || writer.head_sha !== artifact.workflow_run.head_sha
+                        || writer.path !== '.github/workflows/copilot_bugbot_status_card.yml'
+                        || writer.event !== 'workflow_dispatch' || writer.head_branch !== repository.data.default_branch
+                        || writer.repository?.id !== target.repositoryId || writer.head_repository?.id !== target.repositoryId
+                        || writer.status !== 'completed' || writer.conclusion !== 'success'
+                        || !Number.isSafeInteger(writer.workflow_id) || writer.workflow_id <= 0
+                        || !Number.isSafeInteger(writerAttempt) || writerAttempt <= 0)
+                        continue;
+                    const workflow = (await (0, approval_evidence_read_1.readApprovalEvidence)('review-writer-workflow', () => this.octokit.rest.actions.getWorkflow({
+                        owner: target.owner, repo: target.repository, workflow_id: writer.workflow_id,
+                    }))).data;
+                    if (workflow.id !== writer.workflow_id || workflow.path !== writer.path || workflow.state !== 'active')
+                        continue;
+                    const response = await (0, approval_evidence_read_1.readApprovalEvidence)('review-download', () => this.octokit.rest.actions.downloadArtifact({
+                        owner: target.owner, repo: target.repository, artifact_id: artifact.id, archive_format: 'zip',
+                    }));
+                    const data = response.data;
+                    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data)
+                        : data instanceof Uint8Array ? data : typeof data === 'string' ? Buffer.from(data, 'binary') : undefined;
+                    const receipt = bytes ? (0, approval_status_card_review_receipt_1.readApprovalStatusCardReviewReceipt)(bytes) : undefined;
+                    if (receipt && (0, status_card_review_receipt_1.isBoundStatusCardReviewReceipt)(receipt, {
+                        repositoryId: target.repositoryId, checkRunId, identity,
+                        writerRunId: writer.id, writerAttempt,
+                    }))
+                        return true;
+                }
+                catch (cause) {
+                    collectDiagnostic(diagnostics, cause);
+                }
+            }
+            throw (0, approval_evidence_error_1.approvalEvidenceError)('review-parse', 'artifact-mismatch');
+        }
+        catch (cause) {
+            collectDiagnostic(diagnostics, cause);
+            return false;
         }
     }
     async numericCoverage(target, workflowName, headSha, baseSha, testedMergeSha, workflowRuns, diagnostics) {
@@ -119784,6 +119887,12 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'review-run': 'actions-read',
     'review-workflow': 'actions-read',
     'review-jobs': 'actions-read',
+    'review-artifacts': 'actions-read',
+    'review-writer-run': 'actions-read',
+    'review-writer-workflow': 'actions-read',
+    'review-writer-repository': 'repository-read',
+    'review-download': 'actions-read',
+    'review-parse': 'actions-read',
     'merge-runs': 'actions-read',
     'jobs': 'actions-read',
     'rules': 'metadata-read',
@@ -120701,6 +120810,33 @@ function countBugbotFindingStates(states) {
 }
 function countActionableBugbotFindings(counts) {
     return counts.open + counts.reopened + counts['verification-required'];
+}
+
+
+/***/ }),
+
+/***/ 18219:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.STATUS_CARD_REVIEW_RECEIPT_FILE = void 0;
+exports.statusCardReviewReceiptName = statusCardReviewReceiptName;
+exports.isBoundStatusCardReviewReceipt = isBoundStatusCardReviewReceipt;
+exports.STATUS_CARD_REVIEW_RECEIPT_FILE = 'copilot-status-card-review-receipt.json';
+/** The name is a lookup hint. Only the default-branch writer run authenticates its contents. */
+function statusCardReviewReceiptName(runId, attempt, checkRunId) {
+    return `copilot-status-card-review-receipt-v1-${runId}-${attempt}-${checkRunId}`;
+}
+function isBoundStatusCardReviewReceipt(receipt, expected) {
+    const { identity } = expected;
+    return receipt.version === 1 && receipt.repositoryId === expected.repositoryId
+        && receipt.pullNumber === identity.pullNumber && receipt.baseSha === identity.baseSha
+        && receipt.headSha === identity.headSha && receipt.policy === identity.policy
+        && receipt.sourceRunId === identity.runId && receipt.sourceAttempt === identity.attempt
+        && receipt.checkRunId === expected.checkRunId && receipt.writerRunId === expected.writerRunId
+        && receipt.writerAttempt === expected.writerAttempt;
 }
 
 
@@ -124985,7 +125121,7 @@ function decideApprovalBugbot(policy, evidence) {
         || bugbot.verificationReceipt.runId !== identity.runId
         || bugbot.verificationReceipt.attempt !== identity.attempt
         || bugbot.verificationReceipt.policyDigest !== identity.policy))) {
-        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no verified producer binding.');
+        return stop('blocked', 'review-check-source', 'The latest Copilot / Review Check has no exact trusted receipt bound to its Check ID.');
     }
     if (bugbot.outcome !== 'complete' || bugbot.coverage !== 'complete') {
         return stop('blocked', 'bugbot-incomplete', 'Bugbot review evidence is partial, failed, or superseded.');

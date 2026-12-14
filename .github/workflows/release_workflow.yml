@@ -267,6 +267,23 @@ jobs:
         id: replacement-verification
         if: ${{ inputs.mode == 'replace' }}
         run: |
+          package_name="$(node -p "require('./package.json').name")"
+          package_version="$(node -p "require('./package.json').version")"
+          if ! npm view "$package_name" versions --json --prefer-online --registry=https://registry.npmjs.org > "$RUNNER_TEMP/copilot-replacement-npm-versions.json"; then
+            echo "::error::Cannot verify that the replacement version is absent from npm."
+            exit 1
+          fi
+          PACKAGE_VERSION="$package_version" node - <<'NODE'
+          const fs = require('node:fs');
+          const versions = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/copilot-replacement-npm-versions.json`, 'utf8'));
+          if (!Array.isArray(versions) || !versions.every(version => typeof version === 'string')) {
+            console.error('::error::npm returned an invalid version list; replacement is blocked.');
+            process.exitCode = 1;
+          } else if (versions.includes(process.env.PACKAGE_VERSION)) {
+            console.error(`::error::Version ${process.env.PACKAGE_VERSION} is already published on npm; replacement is blocked.`);
+            process.exitCode = 1;
+          }
+          NODE
           pnpm run typecheck
           pnpm run test:coverage
           pnpm run lint
