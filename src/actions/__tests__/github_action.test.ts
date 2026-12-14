@@ -1121,6 +1121,46 @@ describe('runGitHubActionEntry', () => {
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-SUMMARY-FAILURE'));
   });
 
+  it('publishes the same safe description-read recovery in the early annotation and Job Summary', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === INPUT_KEYS.REPOSITORY_LOCALE ? 'es-ES' : '');
+    const failure = new ApplicationError('provider.rate-limited', 'PRIVATE-PROVIDER-BODY', {
+      recovery: { id: 'issue-description-read-failed', variables: {
+        operation: 'issues.get', reason: 'http-403', permission: 'issues-read',
+      } },
+    });
+
+    await runGitHubActionEntry(async () => { throw failure; });
+
+    const annotation = (core.setFailed as jest.Mock).mock.calls[0][0] as string;
+    const markdown = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+    for (const surface of [annotation, markdown]) {
+      expect(surface).toContain('issues.get');
+      expect(surface).toContain('http-403');
+      expect(surface).toContain('issues-read');
+      expect(surface).toContain('provider.rate-limited');
+      expect(surface).toContain(failure.correlationId);
+      expect(surface).not.toContain('PRIVATE-PROVIDER-BODY');
+    }
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
+    expect(core.setFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a description-read failure when its early summary cannot be written', async () => {
+    (core.getInput as jest.Mock).mockReturnValue('');
+    (core.summary.write as jest.Mock).mockRejectedValueOnce(new Error('PRIVATE-SUMMARY-FAILURE'));
+    const failure = new ApplicationError('provider.unavailable', 'Safe detail.', {
+      recovery: { id: 'issue-description-read-failed', variables: {
+        operation: 'issues.get', reason: 'transport-timeout', permission: 'issues-read',
+      } },
+    });
+
+    await expect(runGitHubActionEntry(async () => { throw failure; })).resolves.toBeUndefined();
+    expect(core.setFailed).toHaveBeenCalledTimes(1);
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('transport-timeout'));
+    expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-SUMMARY-FAILURE'));
+  });
+
   it('lets Node preserve an existing failure exit code after a resolved run', async () => {
     const previousExitCode = process.exitCode;
     process.exitCode = 1;

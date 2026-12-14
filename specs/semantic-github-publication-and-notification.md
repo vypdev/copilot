@@ -2602,14 +2602,16 @@ grant or provider write is introduced.
 |---|---|---|
 | HTTP 503 | `issues.get`, `http-503`, `provider.unavailable` | Wait for API recovery; recheck the same PR head |
 | Transport timeout | `issues.get`, `transport-timeout`, `provider.unavailable` | Restore connectivity; recheck the same head |
-| HTTP 403 | `issues.get`, `http-403`, `authorization.denied` | Check `issues-read` access before retrying |
+| HTTP 403 without rate-limit evidence | `issues.get`, `http-403`, `authorization.denied` | Check `issues-read` access before retrying |
+| HTTP 403 with rate-limit evidence | `issues.get`, `http-403`, `provider.rate-limited` | Wait for the GitHub limit to reset before retrying |
 | No trustworthy status | `issues.get`, `no-http-status`, `provider.unavailable` | Inspect the correlation reference before one retry |
 
-The additional numeric budget is **six distinct controls**: HTTP status
+The additional numeric budget is **seven distinct controls**: HTTP status
 classification including 401/403/404/429/503; allowlisted transport reasons;
 unknown status handling; public English and Spanish recovery with the trusted
 same-head command; rejection of forged operation, permission, status and extra
-provider fields; and one terminal log with no adapter duplicate. Existing
+provider fields; one terminal log with no adapter duplicate; and identical
+safe recovery in the early failure annotation and Job Summary. Existing
 description-read tests keep the no-empty-body contract. Acceptance requires
 those controls, no private sentinel in serialized or rendered output, full
 repository hook, typecheck, lint, build and bundle validation, specification
