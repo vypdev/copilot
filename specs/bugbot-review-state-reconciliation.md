@@ -3836,16 +3836,26 @@ currentness and idempotent upsert. No dependency direction or durable schema
 changes. Rollback restores the previous admission rule but leaves failed runs,
 Checks and historical card content intact.
 
-The risk-derived addition is **four distinct cases**: a completed
+Live review of #1100 exposed a second path: a complete native PR-run inventory
+can have no matching run, and the writer previously returned a completed
+`state-refresh` before checking whether the comment source had an exact Review
+Check. In that case the writer MUST retain the prior card, wait within the
+existing native observation budget, and report that the source Check is absent.
+This applies equally to issue-comment and review-comment rechecks. A completed
+comment-source run and an unrelated Check do not attest the refresh.
+
+The risk-derived addition is **six distinct cases**: a completed
 review-comment source with exact jobs and Check receipt after a skipped PR run;
 a path/event mismatch; a head change before publication; and an unrelated
-Check that must leave the prior card untouched after bounded observation. The
+Check that must leave the prior card untouched after bounded observation; plus
+issue-comment and review-comment sources with no matching PR run and no exact
+Check, each leaving the prior card untouched. The
 existing issue-comment, foreign push, partial inventory, stale run, and idempotent card
 cases remain in force. Focused tests MUST prove the former rejection before
-the fix and all four passing afterward. Run typecheck, lint, build and bundle
+the fix and all six passing afterward. Run typecheck, lint, build and bundle
 validation, specification and documentation validators, the full local hook,
 coverage budgets, and CI/Codecov/Bugbot Review on the final SHA. Update the
 operator failure guide and catalog evidence with this contract. Acceptance is
 one current card with an exact writer receipt for the valid case and zero
-card or receipt writes for the three invalid cases; no approval follows from a
+card or receipt writes for the five invalid cases; no approval follows from a
 card refresh alone.

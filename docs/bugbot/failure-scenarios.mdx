@@ -491,7 +491,9 @@ Review Check before retrying once on the same head. A review-comment workflow
 runs on GitHub's PR merge ref, which can differ from the reviewed PR head; the
 writer binds both identities separately. If the exact live Review Check is not
 visible, the writer keeps the prior card and names that missing Check after a
-bounded wait. A contributor commit on the managed branch also triggers the
+bounded wait. This also applies when the native PR-run inventory has no matching
+run: a completed comment workflow and an unrelated Check cannot authorize a
+card refresh. A contributor commit on the managed branch also triggers the
 ordinary PR workflow, but does not erase the failed recheck or make its Check successful. A refreshed card alone does not
 authorize automatic approval.
 

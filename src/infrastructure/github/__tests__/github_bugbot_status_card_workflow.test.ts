@@ -148,9 +148,22 @@ it('attests the exact comment recheck Check when no native PR run is active', as
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
 });
 
-it('can refresh the card without publishing a receipt for an unrelated comment Check', async () => {
+it.each([
+    ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
+    ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],
+] as const)('preserves the card when a %s recheck has no matching PR run or exact Check', async (path, event, prefix) => {
     configureCommentReview([{ ...commentCheck, external_id: commentExternalId + ':other' }]);
-    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, path, event } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: `${prefix} / Copilot`, head_sha: commentRun.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card`,
+            head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The exact source Review Check is unavailable while no native PR run matches this head.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 

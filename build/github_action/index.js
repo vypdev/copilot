@@ -167869,9 +167869,12 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         const sourceCheckRunId = kind === 'state-refresh'
             ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
+        if (!active && !sourceCheckRunId) {
+            return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
+                retryable: true };
+        }
         if (!active)
-            return { review: { runId, attempt, state: 'complete',
-                    ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } };
+            return { review: { runId, attempt, state: 'complete', checkRunId: sourceCheckRunId } };
         const currentWork = { source, runId: active.id, attempt: active.run_attempt ?? 0, dryRun: false };
         // The list establishes the latest PR attempt. The exact run endpoint
         // provides its current state while GitHub catches up the list projection.
