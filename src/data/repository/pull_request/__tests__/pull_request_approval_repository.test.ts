@@ -509,6 +509,11 @@ describe('PullRequestApprovalRepository', () => {
     });
     const reviewComment = await f.repository.loadEvidence(target);
     expect(reviewComment.reviewCheck?.executableVerified).toBe(false);
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(commentRun);
+    f.pat.rest.repos.get.mockRejectedValueOnce({ status: 403 });
+    const deniedMetadata = await f.repository.loadEvidence(target);
+    expect(deniedMetadata.reviewCheck?.executableVerified).toBe(false);
+    expect(deniedMetadata.diagnostics).toContainEqual({ operation: 'review-executable', reason: 'http-403', permission: 'repository-read' });
   });
 
   it('rejects a receipt artifact from a workflow other than the protected default-branch writer', async () => {
