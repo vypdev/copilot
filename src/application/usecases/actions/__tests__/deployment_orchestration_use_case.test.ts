@@ -15,6 +15,8 @@ import { PullRequest } from "../../../../data/model/pull_request";
 import { ACTIONS } from "../../../../data/model/action_types";
 import { DeploymentMergeEffectError } from "../../../errors/deployment_merge_effect_error";
 import { projectDeploymentOrchestrationContext } from "../../push_single_action_contexts";
+import { DeploymentOrchestrationRuntime } from "../../../services/deployment_orchestration_runtime";
+import { DeploymentStateBoundary } from "../../../services/deployment_state_boundary";
 
 const sourceSha = "a".repeat(40);
 const originSha = "b".repeat(40);
@@ -196,7 +198,7 @@ function harness() {
   const stateFactory = { bind: jest.fn(() => state) };
   const labels = { getLabels: jest.fn().mockResolvedValue(["release", "deploy"]), setLabels: jest.fn() };
   const issues = { reconcileCompletion: jest.fn().mockResolvedValue([new Result({ id: 'ReconcileClosedIssueMetadataUseCase', success: true, executed: false, payload: { issueCompletion: { nativeClosed: true, reconciled: true, outcome: 'already-converged' } } })]), closeIssue: jest.fn().mockResolvedValue(true), addComment: jest.fn() };
-  const useCase = new DeploymentOrchestrationUseCase({
+  const dependencies = {
     pullRequests,
     targetRules,
     git,
@@ -208,9 +210,11 @@ function harness() {
     issues,
     operationId: () => "operation-12345678",
     catalogResolver,
-  });
+  };
+  const useCase = new DeploymentOrchestrationUseCase(dependencies);
   return {
     useCase,
+    dependencies,
     pullRequests,
     targetRules,
     git,
@@ -589,6 +593,26 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.presentation.updateDashboard).toHaveBeenCalledWith(355, 99,
       expect.stringContaining('Dashboard snapshot revision: 2'));
     expect(value.continuation.dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['another operation', operation('promotion_pr_pending', { operationId: 'other-operation', revision: 3 })],
+    ['older', operation('promotion_pr_pending', { revision: 1 })],
+  ])('renders the supplied dashboard snapshot when the cached state is %s', async (_label, cached) => {
+    const value = harness();
+    const supplied = operation('promotion_pr_pending', { revision: 2 });
+    const context = projectDeploymentOrchestrationContext(execution('continue', supplied));
+    context.currentConfiguration.deploymentOrchestration = cached;
+    const runtime = new DeploymentOrchestrationRuntime(value.dependencies,
+      new DeploymentStateBoundary(value.dependencies.state, value.dependencies.labels));
+
+    await runtime.publishDashboard(context, supplied);
+
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.not.stringContaining('other-operation'));
   });
 
   it('reports a milestone write failure after saving the blocked revision', async () => {
