@@ -90,7 +90,9 @@ export class DeploymentOrchestrationRuntime {
       executed: true,
       steps: [sanitizedMessage, ...(presentationFailure
         ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
-      errors: [presentationFailure ?? semanticError ?? new ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+      errors: semanticError
+        ? [semanticError, ...(presentationFailure ? [presentationFailure] : [])]
+        : [presentationFailure ?? new ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
     });
   }
 

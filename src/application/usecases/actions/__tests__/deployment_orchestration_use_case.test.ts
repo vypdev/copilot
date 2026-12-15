@@ -790,6 +790,28 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.pullRequests.mergePullRequest).not.toHaveBeenCalled();
   });
 
+  it("retains the semantic denial when dashboard publication also fails", async () => {
+    const value = harness();
+    value.pullRequests.enableAutoMerge.mockRejectedValue(new DeploymentMergeEffectError(
+      "enable-auto-merge", false, "authorization.denied", "GitHub rejected enable-auto-merge (authorization.denied; HTTP 403).",
+    ));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("dashboard write rejected"));
+    const input = execution("prepare");
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: "authorization.denied", retryable: false }),
+      expect.objectContaining({ code: "workflow.deployment-presentation-failed", retryable: true }),
+    ]);
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure).toEqual(expect.objectContaining({
+      category: "promotion", retryable: false,
+    }));
+  });
+
   it("blocks retryably when the serialized workflow cannot prove a publication effect", async () => {
     const value = harness();
     value.publication.inspect.mockResolvedValue({ kind: "absent", effect: "release" });

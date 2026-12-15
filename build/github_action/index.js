@@ -118384,7 +118384,9 @@ class DeploymentOrchestrationRuntime {
             executed: true,
             steps: [sanitizedMessage, ...(presentationFailure
                     ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
-            errors: [presentationFailure ?? semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+            errors: semanticError
+                ? [semanticError, ...(presentationFailure ? [presentationFailure] : [])]
+                : [presentationFailure ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
         });
     }
     async publishDashboard(context, operation) {

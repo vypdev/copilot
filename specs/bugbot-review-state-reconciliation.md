@@ -3943,3 +3943,34 @@ complete repository hook. CI, coverage, and Bugbot Review must pass on the
 final hotfix SHA before normal merge. Acceptance also requires #1066 to pin
 the installed SHA and show a successful native two-job review and trusted
 writer; this hotfix alone does not activate double verification.
+
+## Release #1145: staged PR acknowledgment during 3.15.0 promotion
+
+Observed behavior: the installed PR workflow invokes the previously published
+`v3` Action, which does not produce the new deferred writer handoff. Its
+dependent ACK job therefore reports `workflow.status-card-writer-queued` after
+the source job exits. The failed Review is retained as historical evidence.
+The setup template describes the intended two-job topology for a later
+installation after a matching Action is published.
+
+During this promotion the installed PR workflow MUST use one analysis job and
+MUST NOT request `deferred-v1` or expose handoff outputs. The Action remains
+the published `v3`; the trusted status-card publisher stays on its own
+self-hosted runner. The workflow validator MUST enforce this exact staged
+shape, while continuing to require the protected full-SHA ACK and credential-
+free two-job shape in the setup template. After publication, a separate
+reviewed change may install the deferred topology only after observing that
+the new `v3` produces the handoff. The final PR Review and writer outcome,
+not an empty handoff or a green analysis step, establish success.
+
+The operator sees a named pending or failed Review Check and follows the
+linked writer run; the staged workflow never claims an ACK occurred. There is
+no new configuration, model choice, credential, PR approval grant, or change
+to the disabled A→B mode. Rollback restores the prior workflow code but may
+reintroduce the known queued-writer failure; it cannot erase earlier Checks.
+Risk-derived regression budget: at least four distinct controls for the
+installed single-job shape, rejection of a premature deferred setting,
+setup-template protected ACK validation, and rejection of an untrusted ACK
+token or Action. Update the operator troubleshooting and feature overview,
+run workflow/specification/doc validators and the full local hook, then require
+final-SHA CI, coverage and Review without open findings before promotion.

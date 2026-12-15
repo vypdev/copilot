@@ -613,6 +613,10 @@ revision in the result, and preserves the original blocked reason in the durable
 operation. No publication or PR mutation follows a blocked-state presentation failure. A retry rereads
 durable state and attempts a fresh projection; it never rewrites an earlier
 revision. A presentation failure does not create a second blocked transition.
+When a semantic deployment error and a presentation error occur together,
+the result MUST retain the semantic error first and append the presentation
+error. The durable failure's retryability remains governed by the semantic
+cause; a presentation failure cannot hide a nonretryable authorization denial.
 
 An accepted promotion has a different partial-success boundary. Once the
 `publishing` revision is saved, a dashboard or milestone write failure MUST NOT
@@ -638,10 +642,21 @@ sequenceDiagram
   G-->>G: Report saved revision and presentation failure
 ```
 
-The regression budget is twelve cases: blocked-save then dashboard write failure,
+The regression budget is fourteen cases: blocked-save then dashboard write failure,
 initial dashboard failure without a second state save, milestone failure,
 dashboard snapshot wording in English and Spanish, stale preflight guidance,
 successful saved-revision projection, absent/foreign/older cached snapshots,
-and accepted-promotion dispatch after dashboard, milestone and combined presentation failures. The deployment guide
+accepted-promotion dispatch after dashboard, milestone and combined presentation failures,
+and a nonretryable semantic denial combined with dashboard failure. The deployment guide
 and localized error catalog carry the same recovery instruction. No workflow
 permissions or persistence schema change.
+
+For a replacement release or hotfix, `prepare-compiled-files` MUST fetch the
+official `master` history before validating the protected full-SHA Bugbot ACK
+Action. A shallow checkout can reject a valid protected pin because the local
+tracking ref is absent. This changes neither the pin nor the remote trust
+rule. Two workflow contract controls, one per deployment kind, require full
+history and reject a shallow checkout. When a semantic deployment error and
+dashboard publication fail together, the returned errors preserve that order;
+the durable failure keeps the semantic retryability. The public deployment
+guide explains both errors and recovery from the saved revision.

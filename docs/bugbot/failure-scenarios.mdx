@@ -304,8 +304,8 @@ progress card alone is not a terminal publication. Bug #1064 records the
 earlier failure where the ordinary path omitted the live-target pin and the
 terminal writer was never dispatched.
 
-When analysis finishes, the Review Check can say **Bugbot status publication
-pending**. The analysis job has dispatched one exact terminal writer and freed
+When the deferred acknowledgment path is installed, the Review Check can say
+**Bugbot status publication pending**. The analysis job has dispatched one exact terminal writer and freed
 its self-hosted runner. A dependent acknowledgment job waits separately; it
 cannot approve the PR or close the Check as successful while that writer is
 queued. Open the linked `Copilot - Bugbot Status Card` run to see its queue or
@@ -451,11 +451,14 @@ when those jobs are not yet visible. A failed producer, ended acknowledgment,
 or mismatched job identity remains a source-verification failure; no card is
 published and the old Review result is retained. Inspect the two jobs in the
 linked native run before retrying the current SHA.
-An older one-job workflow on the trusted default branch has no dependent acknowledgment job.
+The installed PR workflow remains single-job during the 3.15.0 promotion because
+the previously published `v3` cannot produce the deferred handoff. The setup
+template retains the two-job contract for installation after the matching
+Action is published. A one-job workflow on the trusted default branch has no dependent acknowledgment job.
 It still requires an active source run; if that run ends before publication,
 the writer waits only for the bounded visibility window and then reports that
-the acknowledgment job is absent. This staged guard becomes applicable when
-the reviewed two-job workflow from #1065 is installed. It never treats the
+the acknowledgment job is absent. This staged guard applies until the reviewed
+two-job workflow is installed. It never treats the
 one-job run as proof of publication after it ends.
 Even an unchanged card is acknowledged only after the final PR and card
 currentness check. If the PR comparison changed, the Check reports a source
