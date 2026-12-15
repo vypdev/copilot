@@ -85,6 +85,17 @@ describe('approval assessment presentation', () => {
     expect(ambiguous).toContain('The earlier approval may remain active');
     expect(ambiguous).toContain('Inspect native reviews');
   });
+  it('names a policy change or unreadable policy in the unpublished Job Summary', () => {
+    const changed = renderApprovalRunSummary({ target, evidence,
+      decision: { status: 'pending', code: 'compensation-policy-changed', detail: 'SECRET' },
+      mode: 'guarded', publication: 'not-applicable', wakeup: 'workflow_dispatch', locale: 'en-US' });
+    const unreadable = renderApprovalRunSummary({ target, evidence,
+      decision: { status: 'pending', code: 'compensation-policy-unavailable', detail: 'SECRET' },
+      mode: 'guarded', publication: 'not-applicable', wakeup: 'workflow_dispatch', locale: 'es-ES' });
+    expect(changed).toContain('the policy changed; inspect native reviews');
+    expect(unreadable).toContain('restaura la lectura de PR_APPROVAL_POLICY');
+    expect(changed + unreadable).not.toContain('SECRET');
+  });
   it('names the untrusted executable and recovery in English and Spanish', () => {
     const detail = 'The Review executable could not be verified. Install the published Action and rerun Bugbot.';
     expect(card('blocked', 'review-executable-untrusted', 'en-US', detail)).toContain('Install the published Action');
