@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { sourceSnapshotFixture } from './source_snapshot_fixture';
+import { sourceSnapshotFixture, sourceSnapshotFixtureGitFailure } from './source_snapshot_fixture';
 import { sourceSnapshotFiles } from '../agent_source_snapshot_workspace';
 import { verifySourceSnapshotWorkspace } from '../agent_source_snapshot_integrity';
 import { runAgentCli } from '../../../data/repository/agent_cli_execution';
@@ -194,9 +194,17 @@ it('source-context-C22: a missing promisor object cannot invoke a lazy-fetch hel
             sourceSnapshot: { ...missing.source, baseSha: candidate } });
         expect(prepareMissing).toThrow(SddSourceContextFailure); expect(existsSync(sentinel)).toBe(false);
         // Positive control: the same missing object really can invoke this local helper without the production guard.
-        expect(() => execFileSync('git', ['-c', 'protocol.ext.allow=always', 'cat-file', '-e', rawId], {
-            cwd: missing.root, timeout: 15_000, stdio: 'pipe', env: { ...process.env, GIT_NO_LAZY_FETCH: '0' },
-        })).toThrow();
+        let helperFailure: unknown;
+        try {
+            execFileSync('git', ['-c', 'protocol.ext.allow=always', 'cat-file', '-e', rawId], {
+                cwd: missing.root, timeout: 15_000, stdio: 'pipe', env: { ...process.env, GIT_NO_LAZY_FETCH: '0' },
+            });
+        } catch (cause) {
+            helperFailure = cause;
+        }
+        if (typeof helperFailure === 'object' && helperFailure !== null && 'code' in helperFailure
+            && helperFailure.code === 'ETIMEDOUT') throw sourceSnapshotFixtureGitFailure(['cat-file'], helperFailure);
+        expect(helperFailure).toBeDefined();
         expect(readFileSync(sentinel, 'utf8')).toBe('called');
     } finally { missing.cleanup(); }
 });
