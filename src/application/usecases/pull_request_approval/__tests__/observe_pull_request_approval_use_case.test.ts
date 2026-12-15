@@ -246,6 +246,15 @@ describe('ObservePullRequestApprovalUseCase', () => {
       expect.objectContaining({ code: 'review-check-failed' }), undefined);
     expect(result.evidence?.reviewCheck?.id).toBe(91);
   });
+  it('supersedes changed but still eligible Review evidence before posting', async () => {
+    const current = evidence();
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce({ ...current,
+      reviewCheck: { ...current.reviewCheck!, id: 91 },
+    }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'pending', code: 'superseded' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
   it('reports a failed pre-submit reread without posting an approval', async () => {
     const gateway = port({
       loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockRejectedValueOnce(new Error('forbidden')),
@@ -286,6 +295,14 @@ describe('ObservePullRequestApprovalUseCase', () => {
     });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result).toMatchObject({ reviewId: 7, publication: 'failed', decision: { code: 'approved' } });
+  });
+  it('retains the evidence failure when publishing its blocked assessment also fails', async () => {
+    const diagnostics = [{ operation: 'rules', reason: 'http-503', permission: 'metadata-read' }] as const;
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), diagnostics }),
+      publishAssessment: jest.fn().mockRejectedValue(new Error('card failure')) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { code: 'evidence-unavailable' }, failure: { retryable: true }, publication: 'failed' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
   it('rejects a mismatched bound repository before any publication', async () => {
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), repositoryId: 2 }) });
