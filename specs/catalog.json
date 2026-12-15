@@ -3647,7 +3647,7 @@
       "id": "guarded-pull-request-approval",
       "title": "Guarded pull-request approval and setup readiness",
       "status": "proposed",
-      "scope": "Provide revision-bound native bot approvals using validated explicit issue references, exact protected-writer Review Check receipts, independently verified Review executable provenance with present canonical SHA-1/SHA-256 comment-run identities, evidence gates, safe setup defaults and explainable recovery",
+      "scope": "Provide revision-bound native bot approvals using validated explicit issue references, exact protected-writer Review Check receipts, independently verified Review executable provenance with present canonical SHA-1/SHA-256 comment-run identities, a branch-protected Review prerequisite and policy-and-evidence-revalidated same-bot compensation only for terminal ineligibility in guarded mode, evidence gates, safe setup defaults and explainable recovery",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-15",
       "specs": [
@@ -3689,6 +3689,8 @@
         "src/application/policies/setup_configuration_validation.ts",
         "src/application/policies/setup_questionnaire_policy.ts",
         "src/application/usecases/pull_request_approval/observe_pull_request_approval_use_case.ts",
+        "src/application/ports/pull_request_approval_ports.ts",
+        "src/application/ports/setup_approval_readiness_port.ts",
         "src/application/usecases/read_copilot_status_workflow.ts",
         "src/application/usecases/setup/doctor_use_case.ts",
         "src/application/usecases/setup/setup_wizard_use_case.ts",
