@@ -98272,6 +98272,8 @@ async function runPullRequestApprovalAction(token, verificationAuthority, resolv
         if (result.publication === 'failed' || [
             'invalid-policy', 'policy-unavailable', 'evidence-unavailable', 'target-mismatch',
             'pre-submit-unavailable', 'publication-unknown',
+            'compensation-policy-changed', 'compensation-policy-unavailable',
+            'compensation-evidence-unavailable', 'compensation-superseded',
         ].includes(result.decision.code) || result.failure)
             failedPulls.push(pullNumber);
         if (result.evidence) {
@@ -101320,6 +101322,11 @@ const SPANISH_CONTENT = Object.freeze({
     'workflow.failed': Object.freeze({
         impact: 'El workflow no pudo completar la operación solicitada.',
         action: 'Revisa el estado actual y reintenta el paso fallido.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.deployment-presentation-failed': Object.freeze({
+        impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
+        action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
         retainedState: PRESERVED_STATE_ES,
     }),
     'workflow.presentation-pending': Object.freeze({
@@ -106970,7 +106977,7 @@ const resolved_message_catalog_policy_1 = __nccwpck_require__(55069);
 const merge_queue_message_catalog_1 = __nccwpck_require__(56033);
 const application_error_message_catalog_1 = __nccwpck_require__(64809);
 const SIMPLE_MESSAGE_KEYS = Object.freeze([
-    'release', 'hotfix', 'currentStatus', 'noAction', 'completionNotice', 'actionRequired', 'progress',
+    'release', 'hotfix', 'currentStatus', 'snapshotStatus', 'snapshotRevision', 'snapshotCaution', 'noAction', 'completionNotice', 'actionRequired', 'progress',
     'currentTransition', 'whatNext', 'links', 'technical', 'alreadyPublished',
     'notPublished', 'productionUpdated', 'developmentSynchronized', 'yes', 'no',
     'from', 'to', 'state', 'compare', 'controlCenter', 'purpose', 'afterMerge',
@@ -106988,7 +106995,7 @@ const SIMPLE_MESSAGE_KEYS = Object.freeze([
     'issueLocaleLabel', 'pullRequestLocaleLabel', 'catalogResolution',
     'descriptors', 'reason', 'candidateReplaced', 'replacementNotice', 'replacementAction',
     'candidateHistory', 'previousCandidate', 'currentCandidate', 'replacementPrepareNotice', 'replacementRecoverNotice',
-    'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction',
+    'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction', 'replacementHistoryLimitAction',
 ]);
 const DIAGRAM_KEYS = Object.freeze([
     'source', 'prepared', 'production', 'accepted', 'publication',
@@ -107027,6 +107034,9 @@ exports.DEPLOYMENT_MESSAGE_IDS = Object.freeze([
 ]);
 const ENGLISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Current status',
+    snapshotStatus: 'Status in this snapshot',
+    snapshotRevision: 'Dashboard snapshot revision',
+    snapshotCaution: 'This comment can lag behind durable state. Read the current operation and revision from the launcher issue configuration before dispatching a command.',
     noAction: 'No action is required while GitHub owns the pending transition.', actionRequired: 'Action required',
     completionNotice: 'Deployment is complete. No further action is required.',
     progress: 'Progress', currentTransition: 'Current transition', whatNext: 'What happens next', links: 'Links',
@@ -107065,10 +107075,14 @@ const ENGLISH_SIMPLE = Object.freeze({
     replacementRecoverNotice: 'The validated successor is already recorded. Recover its promotion without changing source or reusing old candidate evidence.',
     replacementRecordedNotice: 'This replacement was already recorded and its current operation is beyond preparation. No preparation or publication will be repeated.',
     replacementBlockedNotice: 'Candidate replacement preflight is blocked. This inspection did not change a branch or deployment state.',
-    replacementPreflightAction: 'Review the launcher, close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current operation, revision and reviewed source.',
+    replacementPreflightAction: 'Read the current operation and revision from the launcher issue configuration, not the dashboard comment. Close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current reviewed source.',
+    replacementHistoryLimitAction: 'This operation has reached eight superseded candidates. Preserve its issue, PRs and history; start a fresh version and launcher. Do not retry this operation or truncate its audit.',
 });
 const SPANISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Estado actual',
+    snapshotStatus: 'Estado en esta instantánea',
+    snapshotRevision: 'Revisión de la instantánea del panel',
+    snapshotCaution: 'Este comentario puede ir por detrás del estado duradero. Lee la operación y revisión actuales en la configuración de la issue de inicio antes de lanzar un comando.',
     noAction: 'No se requiere ninguna acción mientras GitHub gestiona la transición pendiente.', actionRequired: 'Acción necesaria',
     completionNotice: 'El despliegue ha terminado. No se requiere ninguna acción adicional.',
     progress: 'Progreso', currentTransition: 'Transición actual', whatNext: 'Qué ocurrirá después', links: 'Enlaces',
@@ -107107,7 +107121,8 @@ const SPANISH_SIMPLE = Object.freeze({
     replacementRecoverNotice: 'El sucesor validado ya está guardado. Recupera su promoción sin cambiar la fuente ni reutilizar evidencias del candidato anterior.',
     replacementRecordedNotice: 'Esta sustitución ya está guardada y su operación actual ha superado la preparación. No se repetirá la preparación ni la publicación.',
     replacementBlockedNotice: 'La comprobación previa de la sustitución está bloqueada. Esta inspección no ha cambiado ninguna rama ni estado de despliegue.',
-    replacementPreflightAction: 'Revisa la issue de inicio, cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la operación, revisión y fuente revisada actuales.',
+    replacementPreflightAction: 'Lee la operación y revisión actuales en la configuración de la issue de inicio, no en el comentario del panel. Cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la fuente revisada actual.',
+    replacementHistoryLimitAction: 'Esta operación ha alcanzado ocho candidatos sustituidos. Conserva su issue, PRs e historial; inicia una versión y una issue de inicio nuevas. No reintentes esta operación ni recortes su auditoría.',
 });
 const ENGLISH_PHASES = Object.freeze({
     preparing: 'preparing the version', promotion_pr_pending: 'waiting for production approval',
@@ -107442,7 +107457,8 @@ function renderDeploymentDashboard(operation, context, catalog = (0, deployment_
         }),
         deploymentDashboardMarker(operation.operationId, context.issue), '',
         `## ${operation.phase === 'blocked' ? '❌' : operation.phase === 'completed' ? '✅' : '🚀'} ${title} ${inline(operation.version)}`, '',
-        `> **${messages.currentStatus}: ${messages.phase[operation.phase]}.**`,
+        `> **${messages.snapshotRevision}: ${operation.revision}.** ${messages.snapshotCaution}`,
+        `> **${messages.snapshotStatus}: ${messages.phase[operation.phase]}.**`,
     ];
     if (action.required)
         lines.push('', `### ${messages.actionRequired}`, '', action.message);
@@ -112875,19 +112891,34 @@ function renderApprovalAssessment(input) {
     const approved = decision.code === 'approved' || decision.status === 'already-approved';
     const partial = decision.code === 'publication-unknown';
     const status = approved ? (spanish ? 'Aprobada por el bot' : 'Approved by the bot')
-        : partial ? (spanish ? 'Resultado de publicación incierto' : 'Publication outcome uncertain')
-            : decision.status === 'pending' ? (spanish ? 'Esperando evidencias' : 'Waiting for evidence')
-                : decision.status === 'recommend' ? (spanish ? 'Revisión humana necesaria' : 'Human review needed')
-                    : (spanish ? 'Aprobación bloqueada' : 'Approval blocked');
+        : decision.code === 'compensation-unknown' ? (spanish ? 'Compensación sin confirmar' : 'Compensation unconfirmed')
+            : decision.code === 'compensation-evidence-unavailable' || decision.code === 'compensation-superseded'
+                ? (spanish ? 'Compensación detenida' : 'Compensation paused')
+                : decision.code === 'approval-compensated' ? (spanish ? 'Aprobación anterior reemplazada' : 'Earlier approval superseded')
+                    : partial ? (spanish ? 'Resultado de publicación incierto' : 'Publication outcome uncertain')
+                        : decision.status === 'pending' ? (spanish ? 'Esperando evidencias' : 'Waiting for evidence')
+                            : decision.status === 'recommend' ? (spanish ? 'Revisión humana necesaria' : 'Human review needed')
+                                : (spanish ? 'Aprobación bloqueada' : 'Approval blocked');
     const action = approved ? (spanish ? 'Ninguna; GitHub seguirá aplicando sus reglas.' : 'None; GitHub still applies its review rules.')
-        : partial ? (spanish ? 'Reejecuta el observador; comprobará la revisión antes de intentar publicarla otra vez.'
-            : 'Rerun the observer; it reads the review before any retry.')
-            : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
-                : 'Wait for the pending producer or rerun the observer.')
-                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                    : 'Ask a human reviewer to decide.')
-                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                        : 'Fix the named prerequisite and rerun the observer.');
+        : decision.code === 'compensation-unknown' ? (spanish ? 'Comprueba las revisiones nativas y reejecuta el observador; no des por válida la aprobación anterior.'
+            : 'Inspect native reviews and rerun the observer; do not rely on the earlier approval.')
+            : decision.code === 'compensation-evidence-unavailable' || decision.code === 'compensation-superseded'
+                ? (spanish ? 'Comprueba la revisión actual y las revisiones nativas; reejecuta el observador cuando la evidencia sea estable.'
+                    : 'Inspect the current revision and native reviews; rerun the observer when evidence is stable.')
+                : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
+                    ? (spanish ? 'Corrige el bloqueo, publica una nueva revisión y vuelve a ejecutar Review.'
+                        : 'Resolve the blocker, push a new revision, and rerun Review.')
+                    : partial ? (spanish ? 'Reejecuta el observador; comprobará la revisión antes de intentar publicarla otra vez.'
+                        : 'Rerun the observer; it reads the review before any retry.')
+                        : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
+                            : 'Wait for the pending producer or rerun the observer.')
+                            : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                                ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                                    : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                    : 'Ask a human reviewer to decide.')
+                                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                        : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -112906,11 +112937,20 @@ function renderApprovalAssessment(input) {
         `**${spanish ? 'Acción necesaria' : 'Action required'}:** ${action}`,
         `**${spanish ? 'Impacto' : 'Impact'}:** ${approved
             ? (spanish ? 'Hay una revisión nativa para esta revisión; no se ha fusionado la PR.' : 'A native review exists for this revision; the PR was not merged.')
-            : decision.code.startsWith('review-check-')
-                ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Exige el Check Review en las reglas de merge.'
-                    : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Require the Review Check in merge rules.')
-                : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
-        input.reviewId ? `[${spanish ? 'Abrir aprobación' : 'Open approval'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
+            : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
+                ? (spanish ? 'El bot solicitó cambios en esta revisión; GitHub aplica las reglas de rama.'
+                    : 'The bot requested changes on this revision; GitHub applies branch rules.')
+                : decision.code === 'compensation-unknown'
+                    ? (spanish ? 'La aprobación anterior podría seguir activa; falta confirmar la revisión compensatoria.'
+                        : 'The earlier approval may remain active; the compensating review is unconfirmed.')
+                    : decision.code === 'compensation-evidence-unavailable' || decision.code === 'compensation-superseded'
+                        ? (spanish ? 'La aprobación anterior podría seguir activa; no se publicó ninguna solicitud de cambios.'
+                            : 'The earlier approval may remain active; no change request was posted.')
+                        : decision.code.startsWith('review-check-')
+                            ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Comprueba las revisiones nativas y la regla de Review.'
+                                : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Check native reviews and the Review branch rule.')
+                            : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
+        input.reviewId ? `[${spanish ? 'Abrir revisión' : 'Open review'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
             : `[${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`,
         '<details>',
         `<summary>${spanish ? 'Evidencia técnica' : 'Technical evidence'}</summary>`,
@@ -112933,6 +112973,15 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'reporter-unattested': 'No se ha confirmado la instalación del reporter numérico en CI de confianza.',
     'merge-ref-unavailable': 'Se espera una fusión de prueba verificada para la base y revisión actuales.',
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
+    'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
+    'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
+    'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
+    'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
+    'compensation-policy-changed': 'La política cambió antes de solicitar cambios; la aprobación anterior puede seguir activa.',
+    'compensation-policy-unavailable': 'No se pudo releer la política antes de solicitar cambios; la aprobación anterior puede seguir activa.',
+    'compensation-evidence-unavailable': 'No se pudo releer la evidencia antes de solicitar cambios; la aprobación anterior puede seguir activa.',
+    'compensation-superseded': 'La revisión o la evidencia cambió antes de solicitar cambios; no se publicó ninguna solicitud.',
+    'bot-changes-requested': 'El bot ya solicitó cambios tras una aprobación anterior de esta revisión.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
     'check-missing': 'Se espera un check de la revisión actual.',
@@ -112970,6 +113019,19 @@ function spanishDecisionReason(code) {
 }
 function renderApprovalRunSummary(input) {
     const spanish = input.locale.toLowerCase().startsWith('es');
+    const compensationRecovery = input.decision.code === 'compensation-policy-changed'
+        ? (spanish ? 'la política cambió; comprueba las revisiones nativas y evalúa la aprobación anterior bajo el modo actual'
+            : 'the policy changed; inspect native reviews and assess the earlier approval under the current mode')
+        : input.decision.code === 'compensation-policy-unavailable'
+            ? (spanish ? 'restaura la lectura de PR_APPROVAL_POLICY, comprueba las revisiones nativas y reejecuta el observador'
+                : 'restore PR_APPROVAL_POLICY read access, inspect native reviews, and rerun the observer')
+            : input.decision.code === 'compensation-evidence-unavailable'
+                ? (spanish ? 'restaura la lectura de la evidencia de PR, comprueba las revisiones nativas y reejecuta el observador'
+                    : 'restore PR evidence access, inspect native reviews, and rerun the observer')
+                : input.decision.code === 'compensation-superseded'
+                    ? (spanish ? 'comprueba la revisión actual y las revisiones nativas; reejecuta el observador con evidencia estable'
+                        : 'inspect the current revision and native reviews; rerun the observer with stable evidence')
+                    : undefined;
     const checks = input.evidence.checks.slice(0, 8).map(check => `- \`${escapeMarkdown(check.name)}\` · App ${check.sourceAppId} · \`${escapeMarkdown(check.workflowName)}\` · ${escapeMarkdown(check.status)}/${escapeMarkdown(check.conclusion ?? 'unknown')} · run ${check.runId}/${check.attempt}`);
     return [
         `### ${spanish ? 'Observación de aprobación' : 'Approval observation'} · PR #${input.target.pullNumber}`,
@@ -112982,7 +113044,9 @@ function renderApprovalRunSummary(input) {
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),
-        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${spanish ? 'corrige el bloqueo y reejecuta Copilot - Pull Request Approval con el número de PR' : 'fix the blocker and rerun Copilot - Pull Request Approval with the PR number'}.`,
+        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${compensationRecovery ?? (spanish
+            ? 'corrige el bloqueo y reejecuta Copilot - Pull Request Approval con el número de PR'
+            : 'fix the blocker and rerun Copilot - Pull Request Approval with the PR number')}.`,
     ].join('\n');
 }
 function escapeMarkdown(value) {
@@ -118300,26 +118364,49 @@ class DeploymentOrchestrationRuntime {
         const sanitizedMessage = (0, deployment_operation_1.sanitizeDeploymentMessage)(message);
         const blocked = (0, deployment_operation_1.blockDeploymentOperation)(operation, category, sanitizedMessage, retryable);
         await this.persist(context, blocked);
-        await this.publishDashboard(context, blocked);
-        await this.publishMilestone(context, blocked, { kind: "reconciliation-blocked", reason: sanitizedMessage });
+        const persisted = context.currentConfiguration.deploymentOrchestration;
+        let presentationFailure;
+        try {
+            await this.publishDashboard(context, persisted);
+        }
+        catch (error) {
+            presentationFailure = (0, application_error_1.toApplicationError)(error, 'workflow.deployment-presentation-failed', 'The deployment dashboard could not be updated.', { retryable: true });
+        }
+        try {
+            await this.publishMilestone(context, persisted, { kind: "reconciliation-blocked", reason: sanitizedMessage });
+        }
+        catch (error) {
+            presentationFailure ?? (presentationFailure = new application_error_1.ApplicationError('workflow.deployment-presentation-failed', 'The deployment milestone could not be published.', { cause: error, retryable: true }));
+        }
         return new result_1.Result({
             id: exports.DEPLOYMENT_ORCHESTRATION_TASK_ID,
             success: false,
             executed: true,
-            steps: [sanitizedMessage],
-            errors: [semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+            steps: [sanitizedMessage, ...(presentationFailure
+                    ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
+            errors: [presentationFailure ?? semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
         });
     }
     async publishDashboard(context, operation) {
-        const marker = (0, deployment_presentation_policy_1.deploymentDashboardMarker)(operation.operationId, context.singleAction.issue);
-        const catalog = await this.presentationCatalog("issue", context, operation);
-        const body = (0, deployment_presentation_policy_1.renderDeploymentDashboard)(operation, presentationContext(context, operation), catalog);
-        const current = await this.dependencies.presentation.findDashboard(context.singleAction.issue, marker);
-        if (current) {
-            await this.dependencies.presentation.updateDashboard(context.singleAction.issue, current.id, body);
-            return;
+        // StateBoundary replaces the proposed snapshot with the fenced revision on save.
+        // Callers may still hold the proposal; a dashboard must describe the saved state.
+        const saved = context.currentConfiguration.deploymentOrchestration;
+        const snapshot = saved?.operationId === operation.operationId && saved.revision >= operation.revision
+            ? saved : operation;
+        try {
+            const marker = (0, deployment_presentation_policy_1.deploymentDashboardMarker)(snapshot.operationId, context.singleAction.issue);
+            const catalog = await this.presentationCatalog("issue", context, snapshot);
+            const body = (0, deployment_presentation_policy_1.renderDeploymentDashboard)(snapshot, presentationContext(context, snapshot), catalog);
+            const current = await this.dependencies.presentation.findDashboard(context.singleAction.issue, marker);
+            if (current) {
+                await this.dependencies.presentation.updateDashboard(context.singleAction.issue, current.id, body);
+                return;
+            }
+            await this.dependencies.presentation.createDashboard(context.singleAction.issue, body);
         }
-        await this.dependencies.presentation.createDashboard(context.singleAction.issue, body);
+        catch (cause) {
+            throw new application_error_1.ApplicationError('workflow.deployment-presentation-failed', `Deployment dashboard for issue #${context.singleAction.issue} could not present revision ${snapshot.revision}.`, { cause, retryable: true });
+        }
     }
     async publishSupersededCandidate(context, current) {
         const previous = current.supersededCandidates?.at(-1);
@@ -118530,7 +118617,8 @@ function blockedDeploymentResult(operation) {
 }
 function shouldRecordUnexpectedFailure(error) {
     return !(error instanceof application_error_1.ApplicationError
-        && ["workflow.stale", "workflow.invalid-event", "validation.invalid-input", "authorization.denied"]
+        && ["workflow.stale", "workflow.invalid-event", "workflow.deployment-presentation-failed",
+            "validation.invalid-input", "authorization.denied"]
             .includes(error.code));
 }
 function semanticCleanupError(error) {
@@ -119303,6 +119391,8 @@ function deferredDeploymentCompletionResult(id, facts, nested = false) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AcceptPromotionHandler = void 0;
+const result_1 = __nccwpck_require__(73817);
+const application_error_1 = __nccwpck_require__(75999);
 const deployment_orchestration_runtime_1 = __nccwpck_require__(77658);
 class AcceptPromotionHandler {
     constructor(runtime) {
@@ -119335,9 +119425,33 @@ class AcceptPromotionHandler {
         await this.runtime.persist(context, promoted);
         const publishing = { ...promoted, phase: "publishing" };
         await this.runtime.persist(context, publishing);
-        await this.runtime.publishDashboard(context, publishing);
-        await this.runtime.publishMilestone(context, publishing, { kind: "promotion-merged", pullRequest: pullRequest.number, productionSha });
+        let presentationFailure;
+        try {
+            await this.runtime.publishDashboard(context, publishing);
+        }
+        catch (cause) {
+            presentationFailure = (0, application_error_1.toApplicationError)(cause, "workflow.deployment-presentation-failed", "The deployment dashboard could not be updated.", { retryable: true });
+        }
+        try {
+            await this.runtime.publishMilestone(context, publishing, { kind: "promotion-merged", pullRequest: pullRequest.number, productionSha });
+        }
+        catch (cause) {
+            presentationFailure ?? (presentationFailure = new application_error_1.ApplicationError("workflow.deployment-presentation-failed", "The promotion milestone could not be published.", { cause, retryable: true }));
+        }
         await this.runtime.dependencies.continuation.dispatch(operation.publicationWorkflow, operation.productionBranch, operation.operationId, context.singleAction.issue, operation.version);
+        if (presentationFailure) {
+            const saved = context.currentConfiguration.deploymentOrchestration;
+            return new result_1.Result({
+                id: deployment_orchestration_runtime_1.DEPLOYMENT_ORCHESTRATION_TASK_ID,
+                success: false,
+                executed: true,
+                steps: [
+                    `Promotion PR #${pullRequest.number} was verified and the publication continuation was dispatched.`,
+                    `Durable revision ${saved.revision} remains publishing; its dashboard or milestone could not be updated. Inspect the publication workflow and saved revision before recovery.`,
+                ],
+                errors: [presentationFailure],
+            });
+        }
         return (0, deployment_orchestration_runtime_1.deploymentSuccess)(`Promotion PR #${pullRequest.number} was verified; publication continuation was dispatched from ${operation.productionBranch}.`);
     }
     async isAcceptedProductionReachable(context, operation, productionSha) {
@@ -125342,6 +125456,18 @@ class ObservePullRequestApprovalUseCase {
             : (0, pull_request_approval_1.decidePullRequestApproval)(policy, initial);
         let reviewId;
         let presentationEvidence = initial;
+        let skipPublication = false;
+        if (policy.mode === 'guarded' && !failure
+            && (decision.status === 'blocked' || decision.status === 'recommend')) {
+            const compensation = await this.compensateUnsafeApproval(target, initial, rawPolicy, policy);
+            if (compensation) {
+                decision = compensation.decision;
+                presentationEvidence = compensation.evidence;
+                reviewId = compensation.reviewId;
+                failure = compensation.failure ?? failure;
+                skipPublication = compensation.skipPublication ?? false;
+            }
+        }
         if (decision.status === 'eligible') {
             let current;
             let currentPolicy;
@@ -125394,7 +125520,13 @@ class ObservePullRequestApprovalUseCase {
                         const readbackDecision = (0, pull_request_approval_1.decidePullRequestApproval)(policy, readback);
                         if (readback.diagnostics?.length) {
                             failure = (0, approval_evidence_error_1.approvalDiagnosticError)(readback.diagnostics[0]);
-                            decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
+                            decision = compensation?.decision ?? { status: 'pending', code: 'publication-unknown',
+                                detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            presentationEvidence = compensation?.evidence ?? readback;
+                            if (compensation)
+                                reviewId = compensation.reviewId;
+                            skipPublication = compensation?.skipPublication ?? false;
                         }
                         else if (observed && observed.userId === current.botUserId
                             && observed.state === 'APPROVED' && observed.commitId === current.headSha
@@ -125406,7 +125538,18 @@ class ObservePullRequestApprovalUseCase {
                         }
                         else if (observed && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                             && readbackDecision.status !== 'already-approved') {
-                            decision = readbackDecision;
+                            if (readbackDecision.status === 'pending') {
+                                decision = readbackDecision;
+                            }
+                            else {
+                                const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
+                                decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
+                                    ? readbackDecision : compensationUnknown());
+                                presentationEvidence = compensation?.evidence ?? readback;
+                                reviewId = compensation?.reviewId;
+                                failure = compensation?.failure ?? failure;
+                                skipPublication = compensation?.skipPublication ?? false;
+                            }
                         }
                         else {
                             decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; rerun to read it before any new submission.' };
@@ -125419,6 +125562,10 @@ class ObservePullRequestApprovalUseCase {
                 }
             }
         }
+        if (skipPublication) {
+            return { decision, ...(failure ? { failure } : {}), headSha: presentationEvidence.headSha,
+                evidence: presentationEvidence, mode: policy.mode, publication: 'not-applicable' };
+        }
         try {
             // The adapter guards the current head again before editing the single card.
             await this.port.publishAssessment(target, presentationEvidence, decision, reviewId);
@@ -125430,8 +125577,102 @@ class ObservePullRequestApprovalUseCase {
                 ...(reviewId ? { reviewId } : {}), publication: 'failed' };
         }
     }
+    async compensateUnsafeApproval(target, evidence, expectedPolicy, policy) {
+        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED')
+            return undefined;
+        let currentPolicy;
+        try {
+            currentPolicy = await this.port.readPolicy(target);
+        }
+        catch (cause) {
+            return { decision: compensationPolicyUnavailable(), evidence,
+                failure: evidenceFailure(cause, 'policy'), skipPublication: true };
+        }
+        if (currentPolicy !== expectedPolicy) {
+            return { decision: compensationPolicyChanged(), evidence, skipPublication: true };
+        }
+        let current;
+        try {
+            current = await this.port.loadEvidence(target);
+        }
+        catch (cause) {
+            return { decision: compensationEvidenceUnavailable(), evidence,
+                failure: evidenceFailure(cause), skipPublication: true };
+        }
+        if (current.diagnostics?.length) {
+            return { decision: compensationEvidenceUnavailable(), evidence: current,
+                failure: (0, approval_evidence_error_1.approvalDiagnosticError)(current.diagnostics[0]), skipPublication: true };
+        }
+        if (!current.reviewHistoryComplete) {
+            return { decision: compensationEvidenceUnavailable(), evidence: current,
+                failure: (0, approval_evidence_error_1.approvalEvidenceError)('reviews', 'invalid-response'), skipPublication: true };
+        }
+        if (current.repositoryId !== target.repositoryId || current.pullNumber !== target.pullNumber
+            || current.repositoryId !== evidence.repositoryId || current.pullNumber !== evidence.pullNumber
+            || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
+            || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
+            || current.rulesReadable !== evidence.rulesReadable
+            || current.dismissesStaleReviews !== evidence.dismissesStaleReviews
+            || current.requiredChecks.includes('Copilot / Review') !== evidence.requiredChecks.includes('Copilot / Review')
+            || current.reviewCheckPinnedToActions !== evidence.reviewCheckPinnedToActions
+            || latestBotReview(current)?.state !== 'APPROVED'
+            || !['blocked', 'recommend'].includes((0, pull_request_approval_1.decidePullRequestApproval)(policy, current).status)) {
+            return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
+        }
+        try {
+            await this.port.requestChanges(target, current.headSha, compensationReviewBody(current.headSha));
+        }
+        catch {
+            // GitHub may have accepted the review before the transport failed. Read before any retry.
+        }
+        try {
+            const readback = await this.port.loadEvidence(target);
+            const latest = latestBotReview(readback);
+            if (readback.repositoryId === current.repositoryId && readback.pullNumber === current.pullNumber
+                && readback.botUserId === current.botUserId && readback.baseRef === current.baseRef
+                && readback.headSha === current.headSha && readback.baseSha === current.baseSha
+                && readback.rulesReadable && readback.dismissesStaleReviews
+                && readback.requiredChecks.includes('Copilot / Review') && readback.reviewCheckPinnedToActions
+                && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
+                return { decision: { status: 'blocked', code: 'approval-compensated',
+                        detail: 'The bot requested changes on this revision after its earlier approval became ineligible.' },
+                    evidence: readback, reviewId: latest.id };
+            }
+            return { decision: compensationUnknown(), evidence: readback };
+        }
+        catch (cause) {
+            return { decision: compensationUnknown(), evidence, failure: evidenceFailure(cause) };
+        }
+    }
 }
 exports.ObservePullRequestApprovalUseCase = ObservePullRequestApprovalUseCase;
+function latestBotReview(evidence) {
+    return evidence.reviews.filter(review => review.userId === evidence.botUserId && review.commitId === evidence.headSha)
+        .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id)[0];
+}
+function compensationUnknown() {
+    return { status: 'pending', code: 'compensation-unknown',
+        detail: 'An earlier bot approval may remain active; the change request is not yet confirmed. Inspect native reviews and rerun the observer.' };
+}
+function compensationPolicyChanged() {
+    return { status: 'pending', code: 'compensation-policy-changed',
+        detail: 'The approval policy changed before a compensating review could be submitted. An earlier bot approval may remain active; inspect native reviews and rerun under the current policy.' };
+}
+function compensationPolicyUnavailable() {
+    return { status: 'pending', code: 'compensation-policy-unavailable',
+        detail: 'The approval policy could not be reread before a compensating review. An earlier bot approval may remain active; inspect policy access and native reviews before rerunning.' };
+}
+function compensationEvidenceUnavailable() {
+    return { status: 'pending', code: 'compensation-evidence-unavailable',
+        detail: 'Current PR evidence could not be reread before a compensating review. An earlier bot approval may remain active; inspect native reviews and rerun the observer.' };
+}
+function compensationSuperseded() {
+    return { status: 'pending', code: 'compensation-superseded',
+        detail: 'The PR revision or approval evidence changed before a compensating review. No change request was posted; inspect the current native review and rerun the observer.' };
+}
+function compensationReviewBody(headSha) {
+    return `<!-- copilot:guarded-compensation:v1 head="${headSha}" -->\nCopilot requests changes on this revision because evidence became ineligible after its earlier approval. Inspect the current Review Check and approval assessment before submitting a new revision.`;
+}
 function sameRevisionAndEvidence(left, right) {
     return left.repositoryId === right.repositoryId
         && left.pullNumber === right.pullNumber
@@ -139202,6 +139443,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.deployment-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'The deployment status could not be published; the dashboard may show an older revision.',
+        action: 'Read the current operation and revision from the launcher issue configuration, then retry the status update after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.presentation-pending': {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the review, but historical review summaries are not fully synchronized.',
@@ -149441,6 +149688,7 @@ const approval_review_check_producer_1 = __nccwpck_require__(17955);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const status_card_review_receipt_1 = __nccwpck_require__(18219);
 const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
+const git_object_id_1 = __nccwpck_require__(88623);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -149668,6 +149916,7 @@ class PullRequestApprovalRepository {
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
+            reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             checks: checkFacts,
             ...(latestReviewCheck ? { reviewCheck: {
                     id: latestReviewCheck.id,
@@ -149707,7 +149956,7 @@ class PullRequestApprovalRepository {
                 owner: target.owner, repo: target.repository,
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
-                && /^[a-f0-9]{40}$/iu.test(run.head_sha);
+                && typeof run.head_sha === 'string' && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
         }
         return false;
     }
@@ -149841,9 +150090,15 @@ class PullRequestApprovalRepository {
         }
     }
     async submitApproval(target, headSha, body) {
+        return this.submitReview(target, headSha, body, 'APPROVE');
+    }
+    async requestChanges(target, headSha, body) {
+        return this.submitReview(target, headSha, body, 'REQUEST_CHANGES');
+    }
+    async submitReview(target, headSha, body, event) {
         const response = await this.octokit.rest.pulls.createReview({
             owner: target.owner, repo: target.repository, pull_number: target.pullNumber,
-            event: 'APPROVE', commit_id: headSha, body,
+            event, commit_id: headSha, body,
         });
         return {
             id: response.data.id,
@@ -149936,26 +150191,41 @@ class PullRequestApprovalRepository {
             const hasStaleRule = reviewRules.length > 0 || classicReview != null;
             const requiredChecks = new Set();
             const classicChecks = record(classic?.required_status_checks);
+            const reviewSourceAppIds = [];
+            let classicReviewCheckHasSource = false;
             for (const item of array(classicChecks?.contexts))
                 if (typeof item === 'string')
                     requiredChecks.add(item);
             for (const item of array(classicChecks?.checks)) {
-                const context = record(item)?.context;
+                const check = record(item);
+                const context = check?.context;
                 if (typeof context === 'string')
                     requiredChecks.add(context);
+                if (context === 'Copilot / Review') {
+                    classicReviewCheckHasSource = true;
+                    reviewSourceAppIds.push(check?.app_id);
+                }
+            }
+            if (!classicReviewCheckHasSource && array(classicChecks?.contexts).includes('Copilot / Review')) {
+                reviewSourceAppIds.push(undefined);
             }
             for (const rule of rules.filter(item => item.type === 'required_status_checks')) {
                 for (const item of array(record(rule.parameters)?.required_status_checks)) {
-                    const context = record(item)?.context;
+                    const check = record(item);
+                    const context = check?.context;
                     if (typeof context === 'string')
                         requiredChecks.add(context);
+                    if (context === 'Copilot / Review')
+                        reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks] };
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+                reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
+                    && reviewSourceAppIds.every(id => id === 15368) };
         }
         catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [] };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
         }
     }
     async allPages(operation, method, params, client = this.octokit) {
@@ -157931,6 +158201,12 @@ function decidePullRequestApproval(policy, evidence) {
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
     }
+    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-not-required', 'Require Copilot / Review in the target branch rules before native bot approval can count.');
+    }
+    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
+        return stop('blocked', 'review-check-source-not-required', 'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
+    }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');
     }
@@ -158084,6 +158360,10 @@ function decideApprovalReviews(policy, evidence) {
     }
     if ([...latestByUser.values()].some(review => review.userId !== evidence.botUserId && review.state === 'CHANGES_REQUESTED')) {
         return stop('blocked', 'changes-requested', 'A human reviewer requested changes.');
+    }
+    const latestBot = [...botReviewsForHead].sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id)[0];
+    if (latestBot?.state === 'CHANGES_REQUESTED') {
+        return stop('blocked', 'bot-changes-requested', 'The bot requested changes after its earlier approval; a new revision needs review.');
     }
     if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
         return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');
@@ -167866,7 +168146,8 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
-            const jobNames = deferredJobNames.get(origin.path ?? '');
+            // originEvent above has already established that the path is present.
+            const jobNames = deferredJobNames.get(origin.path);
             if (!jobNames
                 || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
                 || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {

@@ -1,5 +1,5 @@
 import { packReviewConversation } from '../../application/policies/bugbot_conversation_packing_policy';
-import { decidePullRequestApproval, isDocumentationOnlyDiff, type ApprovalEvidence } from '../pull_request_approval';
+import { decidePullRequestApproval, isDocumentationOnlyDiff, readApprovalReviewCheckIdentity, type ApprovalEvidence } from '../pull_request_approval';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY, parsePullRequestApprovalPolicy, validatePullRequestApprovalPolicy, type PullRequestApprovalPolicy } from '../pull_request_approval_policy';
 
 const head = 'a'.repeat(40);
@@ -19,7 +19,8 @@ const evidence = (): ApprovalEvidence => ({
   targetRole: 'development', branchKind: 'feature', linkedIssue: true,
   open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
   changedPaths: ['src/feature.ts'], filesComplete: true,
-  rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
+  rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check', 'Copilot / Review'],
+  reviewCheckPinnedToActions: true,
   checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
     conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
   reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
@@ -31,6 +32,10 @@ const evidence = (): ApprovalEvidence => ({
 });
 
 describe('guarded PR approval policy', () => {
+  it('rejects a non-string or overflowing Review Check identity before trusting its run', () => {
+    expect(readApprovalReviewCheckIdentity(undefined as never)).toBeUndefined();
+    expect(readApprovalReviewCheckIdentity(`bugbot:42:${base}:${head}:default:${Number.MAX_SAFE_INTEGER + 1}:1`)).toBeUndefined();
+  });
   it('defaults a new setup to recommendation without a native review', () => {
     expect(DEFAULT_PULL_REQUEST_APPROVAL_POLICY.mode).toBe('recommend');
   });
@@ -84,6 +89,25 @@ describe('guarded PR approval policy', () => {
     expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check', 'Copilot / Review'] }).status)
       .toBe('eligible');
   });
+  it('does not create native approval authority when the target branch omits the Review gate', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check'] }).code)
+      .toBe('review-check-not-required');
+    expect(decidePullRequestApproval({ ...policy, mode: 'recommend' },
+      { ...evidence(), requiredChecks: ['CI Check'] }).code).toBe('recommend-mode');
+  });
+  it('does not trust a required Review Check from an unpinned status source', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), reviewCheckPinnedToActions: false }).code)
+      .toBe('review-check-source-not-required');
+  });
+  it('does not count an earlier approval after the same bot requested changes on that head', () => {
+    const reviews = [
+      { id: 7, userId: 20, state: 'APPROVED', commitId: head, submittedAt: '2026-01-01T00:00:00Z' },
+      { id: 8, userId: 20, state: 'CHANGES_REQUESTED', commitId: head, submittedAt: '2026-01-01T00:00:01Z' },
+    ];
+    expect(decidePullRequestApproval(policy, { ...evidence(), reviews }).code).toBe('bot-changes-requested');
+    expect(decidePullRequestApproval(policy, { ...evidence(), headSha: 'd'.repeat(40), reviews }).code)
+      .not.toBe('bot-changes-requested');
+  });
   it.each([
     [undefined, 'review-check-missing'],
     [{ ...evidence().reviewCheck!, status: 'in_progress', conclusion: null }, 'review-check-pending'],
@@ -123,7 +147,7 @@ describe('guarded PR approval policy', () => {
     [{ dismissesStaleReviews: false }, 'unsafe-rules'],
     [{ mergeCommitVerified: false }, 'merge-ref-unavailable'],
     [{ requiredChecks: ['Copilot / Approval'] }, 'approval-check-cycle'],
-    [{ requiredChecks: ['CI Check', 'Security Scan'] }, 'check-producer-unconfigured'],
+    [{ requiredChecks: ['CI Check', 'Copilot / Review', 'Security Scan'] }, 'check-producer-unconfigured'],
     [{ bugbotSeverity: 'low' }, 'bugbot-configuration'],
     [{ bugbotDryRun: true }, 'bugbot-configuration'],
     [{ checks: [] }, 'check-missing'],

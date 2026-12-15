@@ -101,6 +101,22 @@ describe('trusted PR approval Action route', () => {
     await expect(runPullRequestApprovalAction('pat')).rejects.toThrow('PR(s) 42');
     expect(core.summary.write).toHaveBeenCalledTimes(1);
   });
+  it.each(['compensation-policy-changed', 'compensation-policy-unavailable',
+    'compensation-evidence-unavailable', 'compensation-superseded'])(
+    'fails the observer run without publishing an assessment when %s', async code => {
+      mockExecute.mockResolvedValue({
+        decision: { status: 'pending', code, detail: 'An earlier approval may remain active.' },
+        evidence: { headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), checks: [] },
+        mode: 'guarded', publication: 'not-applicable',
+      });
+      await expect(runPullRequestApprovalAction('pat')).rejects.toThrow('PR(s) 42');
+      const summary = (core.summary.addRaw as jest.Mock).mock.calls.map(call => call[0]).join('');
+      const plainSummary = summary.split('\\').join('');
+      expect(plainSummary).toContain(code);
+      expect(summary).toContain('native reviews');
+      expect(plainSummary).toContain('not-applicable');
+      expect(core.summary.write).toHaveBeenCalledTimes(1);
+    });
   it.each(['policy-unavailable', 'invalid-policy'])('fails with actionable safe recovery for %s before evidence exists', async code => {
     mockExecute.mockResolvedValue({
       decision: { status: 'blocked', code, detail: 'private provider diagnostic' },

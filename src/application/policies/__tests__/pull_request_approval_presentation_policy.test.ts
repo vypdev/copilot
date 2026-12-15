@@ -39,6 +39,22 @@ describe('approval assessment presentation', () => {
     expect(card('recommend', 'bot-author', 'fr-FR')).toContain('Human review needed');
   });
 
+  it('names a missing Spanish Review and unverified Bugbot without implying approval', () => {
+    const body = renderApprovalAssessment({ target,
+      evidence: { ...evidence, reviewCheck: undefined, bugbot: undefined },
+      decision: { status: 'pending', code: 'review-check-missing', detail: 'Waiting for Review.' }, locale: 'es-ES' });
+    expect(body).toContain('Copilot / Review ausente');
+    expect(body).toContain('Bugbot no verificado');
+    expect(body).not.toContain('Bugbot completo');
+  });
+
+  it('reports an unknown Review conclusion when the Check has no conclusion', () => {
+    const body = renderApprovalAssessment({ target,
+      evidence: { ...evidence, reviewCheck: { ...evidence.reviewCheck!, conclusion: null } },
+      decision: { status: 'pending', code: 'review-check-pending', detail: 'Waiting for Review.' }, locale: 'en-US' });
+    expect(body).toContain('Copilot / Review completed/unknown');
+  });
+
   it('neutralizes Markdown, HTML, and mentions from reason text', () => {
     const body = card('blocked', 'check-source', 'en-US', '@alice <script> **bad**');
     expect(body).not.toContain('@alice');
@@ -63,6 +79,49 @@ describe('approval assessment presentation', () => {
     expect(english).toContain('An earlier approval may remain in history');
     expect(spanish).toContain('El Check Copilot / Review más reciente no terminó correctamente');
     expect(spanish).toContain('Una aprobación anterior puede seguir en el historial');
+  });
+  it.each([
+    ['review-check-not-required', 'no es un check obligatorio'],
+    ['review-check-source-not-required', 'no está fijado a la App GitHub Actions'],
+  ])('names the %s rule failure and gives an actionable repair', (code, spanishReason) => {
+    const english = card('blocked', code, 'en-US', 'The target Review rule is unsafe.');
+    const spanish = card('blocked', code, 'es-ES', 'The target Review rule is unsafe.');
+    expect(english).toContain('Require Copilot / Review from the GitHub Actions App');
+    expect(spanish).toContain(spanishReason);
+    expect(spanish).toContain('Exige Copilot / Review desde la App GitHub Actions');
+    expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
+  });
+  it('distinguishes confirmed native compensation from an ambiguous change request', () => {
+    const confirmed = card('blocked', 'approval-compensated', 'es-ES', 'The bot requested changes.');
+    const ambiguous = card('pending', 'compensation-unknown', 'en-US', 'The change request is unconfirmed.');
+    expect(confirmed).toContain('Aprobación anterior reemplazada');
+    expect(confirmed).toContain('El bot solicitó cambios');
+    expect(confirmed).toContain('publica una nueva revisión');
+    expect(ambiguous).toContain('Compensation unconfirmed');
+    expect(ambiguous).toContain('The earlier approval may remain active');
+    expect(ambiguous).toContain('Inspect native reviews');
+  });
+  it.each([
+    ['compensation-evidence-unavailable', 'No se pudo releer la evidencia'],
+    ['compensation-superseded', 'La revisión o la evidencia cambió'],
+  ])('explains why %s posted no change request', (code, spanishReason) => {
+    const english = card('pending', code, 'en-US', 'Earlier approval may remain active.');
+    const spanish = card('pending', code, 'es-ES', 'Earlier approval may remain active.');
+    expect(english).toContain('Compensation paused');
+    expect(english).toContain('no change request was posted');
+    expect(spanish).toContain(spanishReason);
+    expect(spanish).toContain('no se publicó ninguna solicitud de cambios');
+  });
+  it('names a policy change or unreadable policy in the unpublished Job Summary', () => {
+    const changed = renderApprovalRunSummary({ target, evidence,
+      decision: { status: 'pending', code: 'compensation-policy-changed', detail: 'SECRET' },
+      mode: 'guarded', publication: 'not-applicable', wakeup: 'workflow_dispatch', locale: 'en-US' });
+    const unreadable = renderApprovalRunSummary({ target, evidence,
+      decision: { status: 'pending', code: 'compensation-policy-unavailable', detail: 'SECRET' },
+      mode: 'guarded', publication: 'not-applicable', wakeup: 'workflow_dispatch', locale: 'es-ES' });
+    expect(changed).toContain('the policy changed; inspect native reviews');
+    expect(unreadable).toContain('restaura la lectura de PR_APPROVAL_POLICY');
+    expect(changed + unreadable).not.toContain('SECRET');
   });
   it('names the untrusted executable and recovery in English and Spanish', () => {
     const detail = 'The Review executable could not be verified. Install the published Action and rerun Bugbot.';

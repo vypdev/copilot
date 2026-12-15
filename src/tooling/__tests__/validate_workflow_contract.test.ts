@@ -10,7 +10,7 @@ import { selectedSetupRunsOn } from '../../application/policies/setup_runner_pol
 const CRLF_WHITESPACE = 'core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol';
 
 interface ContractModule {
-  isProtectedBugbotAckAction(action: string): boolean;
+  isProtectedBugbotAckAction(action: string, root?: string): boolean;
   issueAdmissionConfigurationExpression(workflow: Record<string, unknown>): string;
   assertQueueWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertDirectEventTriggers(file: string, workflow: Record<string, unknown>): void;
@@ -1819,6 +1819,51 @@ describe('workflow contract validator', () => {
     expect(isProtectedBugbotAckAction('vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104')).toBe(true);
     expect(isProtectedBugbotAckAction(`vypdev/copilot@${'f'.repeat(40)}`)).toBe(false);
     expect(isProtectedBugbotAckAction('vypdev/copilot@v3')).toBe(false);
+  });
+
+  it('accepts a pinned protected ACK from an official upstream in a fork checkout', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'copilot-ack-upstream-'));
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', args, { cwd: directory, encoding: 'utf8', input: '' });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      return result.stdout.trim();
+    };
+    try {
+      git('init', '-q');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '--allow-empty', '-qm', 'protected master');
+      const protectedCommit = git('rev-parse', 'HEAD');
+      const action = `vypdev/copilot@${protectedCommit}`;
+      git('remote', 'add', 'origin', 'https://github.com/contributor/copilot.git');
+      git('remote', 'add', 'upstream', 'https://github.com/vypdev/copilot.git');
+      git('update-ref', 'refs/remotes/upstream/master', protectedCommit);
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(true);
+      git('remote', 'rename', 'upstream', 'official/review');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(true);
+      git('remote', 'rename', 'official/review', 'upstream');
+
+      git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '--allow-empty', '-qm', 'unprotected candidate');
+      expect(isProtectedBugbotAckAction(`vypdev/copilot@${git('rev-parse', 'HEAD')}`, directory)).toBe(false);
+      expect(isProtectedBugbotAckAction('vypdev/copilot@master', directory)).toBe(false);
+      git('tag', 'protected-ack', protectedCommit);
+      expect(isProtectedBugbotAckAction('vypdev/copilot@protected-ack', directory)).toBe(false);
+
+      git('remote', 'set-url', 'upstream', 'https://github.com/other/copilot.git');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(false);
+      git('remote', 'set-url', 'upstream', 'git@github.com:vypdev/copilot.git');
+      git('update-ref', '-d', 'refs/remotes/upstream/master');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(false);
+      git('remote', 'remove', 'upstream');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(false);
+
+      git('remote', 'set-url', 'origin', 'ssh://git@github.com/vypdev/copilot.git');
+      git('update-ref', 'refs/remotes/origin/master', protectedCommit);
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(true);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   it.each(['.github/workflows', 'setup/workflows'])('rejects indexed secrets and extra fields in the deferred acknowledgment in %s', directory => {

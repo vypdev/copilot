@@ -32,6 +32,7 @@ import { isBoundApprovalReviewProducer, type ApprovalReviewProducerRun } from '.
 import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from './approval_review_executable_provenance';
 import { isBoundStatusCardReviewReceipt, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
 import { readApprovalStatusCardReviewReceipt } from './approval_status_card_review_receipt';
+import { canonicalGitObjectId } from '../../../domain/git_object_id';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -279,6 +280,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
+            reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             checks: checkFacts,
             ...(latestReviewCheck ? { reviewCheck: {
                 id: latestReviewCheck.id,
@@ -319,7 +321,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                 owner: target.owner, repo: target.repository,
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
-                && /^[a-f0-9]{40}$/iu.test(run.head_sha);
+                && typeof run.head_sha === 'string' && canonicalGitObjectId(run.head_sha) === run.head_sha;
         }
         return false;
     }
@@ -449,9 +451,18 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
     }
 
     async submitApproval(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview> {
+        return this.submitReview(target, headSha, body, 'APPROVE');
+    }
+
+    async requestChanges(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview> {
+        return this.submitReview(target, headSha, body, 'REQUEST_CHANGES');
+    }
+
+    private async submitReview(target: ApprovalObservationTarget, headSha: string, body: string,
+        event: 'APPROVE' | 'REQUEST_CHANGES'): Promise<ApprovalPostedReview> {
         const response = await this.octokit.rest.pulls.createReview({
             owner: target.owner, repo: target.repository, pull_number: target.pullNumber,
-            event: 'APPROVE', commit_id: headSha, body,
+            event, commit_id: headSha, body,
         });
         return {
             id: response.data.id,
@@ -518,6 +529,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
 
     private async effectiveRules(owner: string, repo: string, branch: string, diagnostics: ApprovalEvidenceDiagnostic[]): Promise<{
         readable: boolean; dismissesStaleReviews: boolean; requiredChecks: string[];
+        reviewCheckPinnedToActions: boolean;
     }> {
         try {
             const rulesResponse = await readApprovalEvidence('rules', async () => this.octokit.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', { owner, repo, branch }));
@@ -541,21 +553,35 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             const hasStaleRule = reviewRules.length > 0 || classicReview != null;
             const requiredChecks = new Set<string>();
             const classicChecks = record(classic?.required_status_checks);
+            const reviewSourceAppIds: unknown[] = [];
+            let classicReviewCheckHasSource = false;
             for (const item of array(classicChecks?.contexts)) if (typeof item === 'string') requiredChecks.add(item);
             for (const item of array(classicChecks?.checks)) {
-                const context = record(item)?.context;
+                const check = record(item);
+                const context = check?.context;
                 if (typeof context === 'string') requiredChecks.add(context);
+                if (context === 'Copilot / Review') {
+                    classicReviewCheckHasSource = true;
+                    reviewSourceAppIds.push(check?.app_id);
+                }
+            }
+            if (!classicReviewCheckHasSource && array(classicChecks?.contexts).includes('Copilot / Review')) {
+                reviewSourceAppIds.push(undefined);
             }
             for (const rule of rules.filter(item => item.type === 'required_status_checks')) {
                 for (const item of array(record(rule.parameters)?.required_status_checks)) {
-                    const context = record(item)?.context;
+                    const check = record(item);
+                    const context = check?.context;
                     if (typeof context === 'string') requiredChecks.add(context);
+                    if (context === 'Copilot / Review') reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks] };
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+                reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
+                    && reviewSourceAppIds.every(id => id === 15368) };
         } catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [] };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
         }
     }
 

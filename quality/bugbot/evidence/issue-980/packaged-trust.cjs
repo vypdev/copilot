@@ -13,7 +13,7 @@ const ownerRepo = 'fixture/producer-trust';
 const pr = 42;
 const repositoryId = 27;
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40);
-const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 12 };
+const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 15368 };
 
 function receiptZip(value, file = 'copilot-bugbot-verification.json') {
     const name = Buffer.from(file);
@@ -52,7 +52,7 @@ function fixture(scenario) {
         publication: 'verified', outcome: 'complete',
         findingStates: { open: 0, reopened: 0, dismissed: 0, fixed: 0, obsolete: 0, verificationRequired: 0, unknown: 0 } };
     Object.assign(receipt, scenario.receipt);
-    const check = { id: 101, name: 'Copilot / Review', app: { id: 12, slug: 'github-actions' }, head_sha: head,
+    const check = { id: 101, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
         external_id: `bugbot:${pr}:${base}:${head}:${authority.policyDigest}:82:1`, check_suite: { id: 151 },
         status: 'completed', conclusion: 'success', output: { summary: '<!-- copilot-bugbot-verification:v1 ' + JSON.stringify(receipt) + ' -->' } };
     if (scenario.foreignApp) check.app = { id: 13, slug: 'foreign-app' };
@@ -132,7 +132,12 @@ function fixture(scenario) {
         if (resource === prefix + '/actions/artifacts/701/zip') return reply(receiptZip(reviewReceipt,
             'copilot-status-card-review-receipt.json'));
         if (resource === prefix + '/actions/runs/83/attempts/1/jobs') return reply({ total_count: 1, jobs: [{ check_run_url: 'https://api.github.com/repos/' + ownerRepo + '/check-runs/102' }] });
-        if (resource === prefix + '/rules/branches/develop') return reply([{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }]);
+        if (resource === prefix + '/rules/branches/develop') return reply([
+            { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+            { type: 'required_status_checks', parameters: { required_status_checks: [
+                { context: 'Copilot / Review', integration_id: 15368 },
+            ] } },
+        ]);
         if (resource === prefix + '/branches/develop/protection') return reply({ message: 'Not found' }, 404);
         if (resource === '/user') return reply({ id: 10 });
         console.error('UNEXPECTED FIXTURE ROUTE', resource);

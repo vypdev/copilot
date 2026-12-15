@@ -349,7 +349,8 @@ queue position authoritative.
 <!-- copilot-deployment-dashboard operation-id="release-01K4..." issue="355" -->
 # 🚀 Release 3.4.0
 
-> **Current status:** Waiting to continue after promotion PR #412 merged.
+> **Dashboard snapshot revision: 8.** This comment can lag behind durable state.
+> **Status in this snapshot:** Waiting to continue after promotion PR #412 merged.
 >
 > **Action required:** No action required. A serialized continuation is queued.
 
@@ -581,3 +582,66 @@ receipt, skips completed cleanup and retries only native closure/metadata/cards.
 The failed result and Job Summary identify pending projection independently of
 functional phase. No new stored field, version, lock or provider permission is
 introduced. The release SDD section24 owns the additional cases.
+
+## Dashboard revision after a failed presentation write (#1107)
+
+The issue configuration is the durable deployment authority. The dashboard is a
+versioned projection: it displays the revision rendered into that comment and
+warns that a failed comment write can leave it behind the configuration. The
+state boundary assigns the next revision on save; presentation reads that saved
+snapshot even when a handler still holds its earlier proposal. Otherwise a
+successful comment update can publish an obsolete revision. The operator reads
+the current operation ID and revision from the launcher issue
+configuration before a revision-bound dispatch. The read-only native preflight
+still rejects stale intent; it never infers a newer revision from a comment.
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub continuation
+  participant S as Durable issue configuration
+  participant D as Dashboard comment
+  G->>S: Save blocked revision n+1
+  S-->>G: Saved
+  G->>D: Update snapshot n+1
+  D--xG: Write fails
+  G-->>G: Return presentation-specific failure
+  Note over S,D: State n+1; comment may still show n
+```
+
+The failure uses `workflow.deployment-presentation-failed`, names the retained
+revision in the result, and preserves the original blocked reason in the durable
+operation. No publication or PR mutation follows a blocked-state presentation failure. A retry rereads
+durable state and attempts a fresh projection; it never rewrites an earlier
+revision. A presentation failure does not create a second blocked transition.
+
+An accepted promotion has a different partial-success boundary. Once the
+`publishing` revision is saved, a dashboard or milestone write failure MUST NOT
+prevent dispatch of the publication continuation. The application attempts both
+presentations, dispatches once on the verified production ref, then returns a
+presentation-specific result that states the saved revision and the successful
+dispatch. A duplicate promotion event remains a no-op after dispatch. The
+operator inspects the publication workflow and saved revision before recovery; the
+failure result must not claim that publication itself was blocked. A dispatch
+failure cannot claim that the continuation was accepted.
+
+```mermaid
+sequenceDiagram
+  participant G as Promotion continuation
+  participant S as Durable issue configuration
+  participant D as Dashboard and milestone
+  participant W as Publication workflow
+  G->>S: Save publishing revision n+1
+  G->>D: Attempt both presentations
+  D--xG: One write fails
+  G->>W: Dispatch on verified production ref
+  W-->>G: Accepted
+  G-->>G: Report saved revision and presentation failure
+```
+
+The regression budget is twelve cases: blocked-save then dashboard write failure,
+initial dashboard failure without a second state save, milestone failure,
+dashboard snapshot wording in English and Spanish, stale preflight guidance,
+successful saved-revision projection, absent/foreign/older cached snapshots,
+and accepted-promotion dispatch after dashboard, milestone and combined presentation failures. The deployment guide
+and localized error catalog carry the same recovery instruction. No workflow
+permissions or persistence schema change.

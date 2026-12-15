@@ -195,6 +195,35 @@ describe('SetupWizardUseCase', () => {
     })).rejects.toThrow('--skip-variables would leave the runtime policy unverified');
   });
 
+  it.each([
+    ['unreadable', { readable: false }, 'develop: branch rules could not be read.'],
+    ['stale approvals', { dismissesStaleReviews: false }, 'develop: branch rules do not dismiss stale approvals.'],
+    ['approval cycle', { approvalCheckCycle: true }, 'develop: Copilot / Approval is required by its own branch rule.'],
+    ['missing Review', { reviewCheckRequired: false }, 'develop: Copilot / Review is not required by branch rules.'],
+    ['unpinned Review', { reviewCheckPinnedToActions: false }, 'develop: Copilot / Review is not pinned to the GitHub Actions App.'],
+  ])('names the specific unsafe branch rule when guarded setup is %s',
+    async (_label, ruleOverride, expected) => {
+    const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
+      defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
+        role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
+        approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        ...ruleOverride,
+      }],
+    }) };
+    const deps = dependencies({ approvalReadiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } });
+    await expect(new SetupWizardUseCase(deps).execute({
+      mode: 'non-interactive', remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: {
+        mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' },
+      } },
+    })).rejects.toThrow(`Guarded approval is blocked: ${expected}`);
+    expect(approvalReadiness.inspect).toHaveBeenCalledTimes(1);
+    expect(deps.planPresenter.present).not.toHaveBeenCalled();
+    });
+
   it('turns the suggested approval mode off when PR automation was disabled before its stage', async () => {
     const result = await new SetupWizardUseCase(dependencies()).execute({
       mode: 'non-interactive', overrides: { features: { pullRequests: false } },

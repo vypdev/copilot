@@ -263,6 +263,14 @@ predecessors are allowed, with distinct IDs and no current-ID cycle. More
 replacements require an operator-supported fresh version/launcher, never
 truncating audit history. The old dashboards/PRs retain full prior evidence.
 
+When read-only preflight reaches this `history-limit`, its English, Spanish or
+English-fallback Job Summary and terminal error name the eight-candidate limit
+and direct the operator to preserve the blocked launcher and start a fresh
+version and launcher. They retain the closed technical code and reason. The
+operator must not retry the exhausted operation, prune its predecessor list, or
+reopen its rejected promotion. This presentation change does not alter the
+bound, state, eligibility, or preflight permissions.
+
 The workflow-level issue mutex is unchanged. The preflight has read-only automatic-token permissions and no agent secrets.
 Its fixed native reader uses the existing product PAT only for reads; it confirms
 the principal has native push access before treating a complete release listing
@@ -383,9 +391,9 @@ rewrite or publish it. No downgrade conversion or audit deletion is provided.
 | Application/state/replay/races | 28 | new operation, exact replay, changed facts, failure boundaries |
 | Provider adapters | 16 | native PR/ref/publication facts and unknown/absent classification |
 | Workflow/setup/input contracts | 20 | read preflight, full fresh validators, exact outputs and mode gates |
-| Presentation/localization/security | 15 | superseded/current/partial content and safe links |
+| Presentation/localization/security | 19 | superseded/current/partial content and safe links; four history-limit Summary/terminal controls |
 | Integration/compatibility | 12 | real entry projections, callbacks, old snapshots and native linkage |
-| **Total** | **115** | No double-counted declarations |
+| **Total** | **119** | No double-counted declarations |
 
 New pure policy requires 100% statements/branches/functions/lines. Changed modules
 retain all repository budgets. Add a failing-before regression for the exact
