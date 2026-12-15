@@ -15,7 +15,12 @@ const mockIssueComments = jest.fn();
 const mockAdd = jest.fn();
 const mockUpdate = jest.fn();
 const mockPublishReceipt = jest.fn().mockResolvedValue(undefined);
+const mockReadNativeReview = jest.fn();
 jest.mock('@actions/github', () => ({ getOctokit: () => mockApi }));
+jest.mock('../github_bugbot_status_card_observation', () => {
+    const actual = jest.requireActual('../github_bugbot_status_card_observation');
+    return { ...actual, readNativeBugbotStatusCardReview: (...args: unknown[]) => mockReadNativeReview(...args) };
+});
 jest.mock('../github_bugbot_status_card_review_receipt', () => ({
     publishGithubBugbotStatusCardReviewReceipt: (...args: unknown[]) => mockPublishReceipt(...args),
 }));
@@ -104,6 +109,8 @@ function configureCommentReview(checks: readonly unknown[], workflowRuns: readon
 
 beforeEach(() => {
     jest.resetAllMocks();
+    mockReadNativeReview.mockImplementation((...args: unknown[]) =>
+        jest.requireActual('../github_bugbot_status_card_observation').readNativeBugbotStatusCardReview(...args));
     mockApi.rest.repos.get.mockResolvedValue({ data: { id: 19, default_branch: 'develop' } });
     mockApi.rest.users.getAuthenticated.mockResolvedValue({ data: { login: 'vypbot' } });
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
@@ -142,10 +149,34 @@ it('keeps the protected terminal writer failed when its exact Check receipt cann
     expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
+it('fails a published terminal handoff when the observed Review Check has no receipt ID', async () => {
+    mockReadNativeReview.mockReturnValue({ state: 'active', runId: 23, attempt: 2,
+        runUrl, checkDetails: summary });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-receipt-unavailable',
+    });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('attests the exact comment recheck Check when no native PR run is active', async () => {
     configureCommentReview([commentCheck]);
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('skips progress from a comment run when no native PR review run is visible', async () => {
+    configureCommentReview([]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('skipped');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('refreshes a completed native review card without inventing a missing receipt ID', async () => {
+    configureCommentReview([], [{ ...run, status: 'completed', conclusion: 'success' }]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it.each([

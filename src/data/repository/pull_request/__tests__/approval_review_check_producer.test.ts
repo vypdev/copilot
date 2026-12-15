@@ -30,6 +30,7 @@ describe('authenticated Review Check producer binding', () => {
   });
   it.each([
     [{ run: { ...run, workflow_id: 32 } }, 'foreign workflow'],
+    [{ run: { ...run, path: undefined } }, 'missing workflow path'],
     [{ run: { ...run, run_attempt: 2 } }, 'other attempt'],
     [{ run: { ...run, pull_requests: [] } }, 'unassociated PR'],
     [{ run: { ...run, head_sha: base } }, 'other head'],

@@ -167937,7 +167937,8 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
-            const jobNames = deferredJobNames.get(origin.path ?? '');
+            // originEvent above has already established that the path is present.
+            const jobNames = deferredJobNames.get(origin.path);
             if (!jobNames
                 || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
                 || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {

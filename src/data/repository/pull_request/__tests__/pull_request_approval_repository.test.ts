@@ -492,6 +492,44 @@ describe('PullRequestApprovalRepository', () => {
     expect(evidence.diagnostics).toContainEqual({ operation: 'review-artifacts', reason: 'artifact-unavailable', permission: 'actions-read' });
   });
 
+  it('keeps an absent Review Check non-authorizing without inventing its projection', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [] } };
+      else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toBeUndefined();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe('review-check-missing');
+  });
+
+  it('retains a Check with missing native app and external identity as untrusted', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [{
+        id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ sourceAppSlug: '', externalId: '', producerRunVerified: false,
+      executableVerified: false });
+  });
+
+  it('rejects a successful Review run without a valid native workflow ID', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 14 ? { data: { ...response.data, workflow_id: 0 } } : response;
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+  });
+
   it.each([
     ['SHA-1', writerHead, true],
     ['SHA-256', 'e'.repeat(64), true],
