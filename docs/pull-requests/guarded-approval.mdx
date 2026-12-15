@@ -285,6 +285,15 @@ GitHub documents the fine-grained PAT limitation in
 
 ## Receipt producer trust
 
+Both `recommend` and `guarded` authenticate the current Review Check against
+its native run, installed workflow, successful acknowledgment job and protected
+writer receipt. A mismatched run or stale receipt yields `review-check-source`
+or a named evidence diagnostic, even for a recommendation; inspect the
+observer Job Summary and the source/writer runs before rechecking the same
+head. `recommend` asks a human to decide and never submits a native `APPROVE`.
+Only `guarded` additionally verifies the PR workflow executable bytes before
+considering native approval.
+
 The receipt consumer authenticates the run, repository, attempt, SHA, App,
 artifact, recorded custom check ID and signed policy digest. The current Review
 Check must carry that same policy digest in its progress identity. A matching artifact is data provenance;

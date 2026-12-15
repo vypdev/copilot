@@ -720,3 +720,20 @@ The closed [#1130](https://github.com/vypdev/copilot/pull/1130) candidate passed
 The adapter MUST require a present string before comparing the authenticated run head to its canonical nonzero SHA-1 or SHA-256 form. An omitted or non-string value fails closed even when the Review Check, default branch and protected writer receipt otherwise match. The adapter owns this runtime validation; the pure approval decision retains its independent producer and executable gates. The PR card uses the existing `review-executable-untrusted` recovery: inspect the source run's head identity and request a current-head Review after the provider response is valid. Flow: missing `head_sha` → `executableVerified=false` → blocked approval and zero native `APPROVE` posts. No schema, variable, model routing, signed policy, permission, threshold or historical evaluator changes.
 
 Incremental budget: **three distinct negative adapter cases** for omitted, null and numeric run IDs, alongside the retained canonical 40- and 64-character positive controls and existing malformed/foreign negatives. Acceptance: the omitted case fails before the fix and all three fail closed after it; only complete canonical identities can establish executable provenance. Run focused and full-hook tests, coverage budgets, typecheck, lint, specification and documentation validators, then final-SHA CI, Codecov and Bugbot Review. A replacement production PR requires its own independent green Review before merge.
+
+### Authenticate recommendation Review producers — #1109 (2026-12-15)
+
+The closed promotion reviews [#1108](https://github.com/vypdev/copilot/pull/1108) and [#1136](https://github.com/vypdev/copilot/pull/1136) found that `recommend` skipped the authenticated Review producer read but the pure decision still required `producerRunVerified`. A clean Review could therefore yield a misleading `review-check-source` blocker. Both unmerged reviews and their findings remain negative evidence; this change does not revise them.
+
+```mermaid
+flowchart LR
+  C[Current-head Review Check] --> P[Authenticate run, installed workflow, acknowledgment job and protected writer receipt]
+  P -->|invalid or unreadable| B[Block with named source or evidence diagnostic]
+  P -->|valid; recommend| R[Publish recommendation for human decision]
+  P -->|valid; guarded| E[Verify executable provenance and all guarded gates]
+  E --> A[Eligible native approval or specific block]
+```
+
+The repository adapter MUST perform the same bounded producer and protected-writer reads for `recommend` and `guarded`, including exact run/attempt, repository, PR, head/base, workflow, acknowledgment, Check ID and receipt binding. Only `guarded` performs the additional PR workflow executable-byte proof and may submit `APPROVE`. `recommend` leaves `executableVerified=false`; a valid producer may reach `recommend-mode`, while a wrong run or stale writer receipt remains `review-check-source` or a named evidence diagnostic. The domain decision and observer remain the authority for status and publication. No new Variable, secret, runner, model, rollout mode, threshold or native review write is introduced.
+
+Incremental budget: **three distinct adapter controls** for valid producer, mismatched native run and stale protected writer receipt in `recommend`, plus pure policy controls that a verified producer with no executable proof recommends and an unverified one blocks. Existing guarded executable and producer controls must remain green. Update the operator approval guide so the Job Summary/card recovery for `review-check-source` is unambiguous in recommendation mode. Acceptance: the valid case first fails under the old adapter, then reaches a recommendation without reading PR executable bytes; both forged cases block. Run focused and full-hook tests, changed-module and repository coverage, typecheck, lint, specification/catalog and documentation validators, and final-SHA CI, Codecov and Bugbot Review. A controlled live recommendation after the reviewed release is required before claiming runtime recovery; it must not post `APPROVE` or claim that A→B ran while verification remains disabled.

@@ -188,6 +188,12 @@ describe('guarded PR approval policy', () => {
   it('supports recommendation mode and strict numeric diff coverage', () => {
     const current = evidence();
     expect(decidePullRequestApproval({ ...policy, mode: 'recommend' }, current).code).toBe('recommend-mode');
+    expect(decidePullRequestApproval({ ...policy, mode: 'recommend' }, { ...current,
+      reviewCheck: { ...current.reviewCheck!, executableVerified: false },
+    }).code).toBe('recommend-mode');
+    expect(decidePullRequestApproval({ ...policy, mode: 'recommend' }, { ...current,
+      reviewCheck: { ...current.reviewCheck!, executableVerified: false, producerRunVerified: false },
+    }).code).toBe('review-check-source');
     const numeric: PullRequestApprovalPolicy = { ...policy, coverage: {
       mode: 'numeric', checkName: 'CI Check', minDiffPercent: 80, artifactWorkflowName: 'CI Check', reporterAttested: true,
     } };
