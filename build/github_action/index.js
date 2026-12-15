@@ -112898,10 +112898,13 @@ function renderApprovalAssessment(input) {
             : 'Rerun the observer; it reads the review before any retry.')
             : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
                 : 'Wait for the pending producer or rerun the observer.')
-                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                    : 'Ask a human reviewer to decide.')
-                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                        : 'Fix the named prerequisite and rerun the observer.');
+                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                    : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                        : 'Ask a human reviewer to decide.')
+                        : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                            : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -112947,6 +112950,8 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'reporter-unattested': 'No se ha confirmado la instalación del reporter numérico en CI de confianza.',
     'merge-ref-unavailable': 'Se espera una fusión de prueba verificada para la base y revisión actuales.',
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
+    'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
+    'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
     'check-missing': 'Se espera un check de la revisión actual.',
@@ -149739,6 +149744,7 @@ class PullRequestApprovalRepository {
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
+            reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             checks: checkFacts,
             ...(latestReviewCheck ? { reviewCheck: {
                     id: latestReviewCheck.id,
@@ -150007,26 +150013,41 @@ class PullRequestApprovalRepository {
             const hasStaleRule = reviewRules.length > 0 || classicReview != null;
             const requiredChecks = new Set();
             const classicChecks = record(classic?.required_status_checks);
+            const reviewSourceAppIds = [];
+            let classicReviewCheckHasSource = false;
             for (const item of array(classicChecks?.contexts))
                 if (typeof item === 'string')
                     requiredChecks.add(item);
             for (const item of array(classicChecks?.checks)) {
-                const context = record(item)?.context;
+                const check = record(item);
+                const context = check?.context;
                 if (typeof context === 'string')
                     requiredChecks.add(context);
+                if (context === 'Copilot / Review') {
+                    classicReviewCheckHasSource = true;
+                    reviewSourceAppIds.push(check?.app_id);
+                }
+            }
+            if (!classicReviewCheckHasSource && array(classicChecks?.contexts).includes('Copilot / Review')) {
+                reviewSourceAppIds.push(undefined);
             }
             for (const rule of rules.filter(item => item.type === 'required_status_checks')) {
                 for (const item of array(record(rule.parameters)?.required_status_checks)) {
-                    const context = record(item)?.context;
+                    const check = record(item);
+                    const context = check?.context;
                     if (typeof context === 'string')
                         requiredChecks.add(context);
+                    if (context === 'Copilot / Review')
+                        reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks] };
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+                reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
+                    && reviewSourceAppIds.every(id => id === 15368) };
         }
         catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [] };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
         }
     }
     async allPages(operation, method, params, client = this.octokit) {
@@ -158001,6 +158022,12 @@ function decidePullRequestApproval(policy, evidence) {
     }
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
+    }
+    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-not-required', 'Require Copilot / Review in the target branch rules before native bot approval can count.');
+    }
+    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
+        return stop('blocked', 'review-check-source-not-required', 'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
     }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');

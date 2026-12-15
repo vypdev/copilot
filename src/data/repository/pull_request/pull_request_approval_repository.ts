@@ -280,6 +280,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
+            reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             checks: checkFacts,
             ...(latestReviewCheck ? { reviewCheck: {
                 id: latestReviewCheck.id,
@@ -519,6 +520,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
 
     private async effectiveRules(owner: string, repo: string, branch: string, diagnostics: ApprovalEvidenceDiagnostic[]): Promise<{
         readable: boolean; dismissesStaleReviews: boolean; requiredChecks: string[];
+        reviewCheckPinnedToActions: boolean;
     }> {
         try {
             const rulesResponse = await readApprovalEvidence('rules', async () => this.octokit.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', { owner, repo, branch }));
@@ -542,21 +544,35 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             const hasStaleRule = reviewRules.length > 0 || classicReview != null;
             const requiredChecks = new Set<string>();
             const classicChecks = record(classic?.required_status_checks);
+            const reviewSourceAppIds: unknown[] = [];
+            let classicReviewCheckHasSource = false;
             for (const item of array(classicChecks?.contexts)) if (typeof item === 'string') requiredChecks.add(item);
             for (const item of array(classicChecks?.checks)) {
-                const context = record(item)?.context;
+                const check = record(item);
+                const context = check?.context;
                 if (typeof context === 'string') requiredChecks.add(context);
+                if (context === 'Copilot / Review') {
+                    classicReviewCheckHasSource = true;
+                    reviewSourceAppIds.push(check?.app_id);
+                }
+            }
+            if (!classicReviewCheckHasSource && array(classicChecks?.contexts).includes('Copilot / Review')) {
+                reviewSourceAppIds.push(undefined);
             }
             for (const rule of rules.filter(item => item.type === 'required_status_checks')) {
                 for (const item of array(record(rule.parameters)?.required_status_checks)) {
-                    const context = record(item)?.context;
+                    const check = record(item);
+                    const context = check?.context;
                     if (typeof context === 'string') requiredChecks.add(context);
+                    if (context === 'Copilot / Review') reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks] };
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+                reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
+                    && reviewSourceAppIds.every(id => id === 15368) };
         } catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [] };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
         }
     }
 

@@ -56961,9 +56961,9 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botHealthyUnverified': 'Runtime PAT health passed, but Pull requests write permission cannot be proven by a read-only check.',
     'doctor.approval.botUnverified': 'Runtime PAT identity or Pull requests write capability is not verified.',
     'doctor.approval.botAction': 'Verify the runtime PAT has Pull requests write permission and belongs to a distinct bot account.',
-    'doctor.approval.rulesReady': 'Selected branch rules are readable, dismiss stale approvals, and have no approval-check cycle.',
+    'doctor.approval.rulesReady': 'Selected branch rules satisfy this approval mode: they are readable, dismiss stale approvals, and have no approval-check cycle.',
     'doctor.approval.rulesUnsafe': 'Selected branch rules are unsafe or could not be verified; native approval is blocked.',
-    'doctor.approval.rulesAction': 'Enable stale-review dismissal, remove Copilot / Approval from required checks, or grant rules read access.',
+    'doctor.approval.rulesAction': 'Enable stale-review dismissal, require Copilot / Review from the GitHub Actions App for guarded approval, remove Copilot / Approval from required checks, or grant rules read access.',
     'doctor.approval.producersReady': 'Producer workflow names are active and their exact check/App identity and coverage gate were operator-attested; runtime rechecks current-head evidence.',
     'doctor.approval.producersUnsafe': 'One or more exact test/coverage producers are missing or not attested.',
     'doctor.approval.producersAction': 'Select active exact producers and attest their App identity and coverage-enforcing step in copilot setup.',
@@ -57000,9 +57000,9 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botHealthyUnverified': 'El PAT de ejecución está sano, pero una comprobación de solo lectura no puede demostrar el permiso de escritura sobre PRs.',
     'doctor.approval.botUnverified': 'No se ha verificado la identidad del PAT de ejecución ni su permiso de escritura sobre PRs.',
     'doctor.approval.botAction': 'Comprueba que el PAT permita escribir revisiones de PR y pertenezca a una cuenta de bot distinta.',
-    'doctor.approval.rulesReady': 'Las reglas de rama se pueden leer, descartan aprobaciones antiguas y no contienen ciclos con el check de aprobación.',
+    'doctor.approval.rulesReady': 'Las reglas de rama cumplen este modo de aprobación: se pueden leer, descartan aprobaciones antiguas y no contienen ciclos con el check de aprobación.',
     'doctor.approval.rulesUnsafe': 'Las reglas de rama no son seguras o no se pudieron verificar; la aprobación nativa está bloqueada.',
-    'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, quita Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
+    'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige Copilot / Review desde la App GitHub Actions para la aprobación guarded, quita Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
     'doctor.approval.producersReady': 'Los workflows productores están activos y se ha atestiguado su check, App y paso de cobertura; la ejecución volverá a comprobar la revisión actual.',
     'doctor.approval.producersUnsafe': 'Faltan productores de test/cobertura o no se han atestiguado.',
     'doctor.approval.producersAction': 'Selecciona los productores exactos activos y atestigua la App y el paso obligatorio de cobertura en copilot setup.',
@@ -66948,10 +66948,13 @@ function renderApprovalAssessment(input) {
             : 'Rerun the observer; it reads the review before any retry.')
             : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
                 : 'Wait for the pending producer or rerun the observer.')
-                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                    : 'Ask a human reviewer to decide.')
-                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                        : 'Fix the named prerequisite and rerun the observer.');
+                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                    : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                        : 'Ask a human reviewer to decide.')
+                        : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                            : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -66997,6 +67000,8 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'reporter-unattested': 'No se ha confirmado la instalación del reporter numérico en CI de confianza.',
     'merge-ref-unavailable': 'Se espera una fusión de prueba verificada para la base y revisión actuales.',
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
+    'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
+    'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
     'check-missing': 'Se espera un check de la revisión actual.',
@@ -69541,7 +69546,8 @@ function buildApprovalDoctorChecks(input) {
             : message('doctor.approval.botUnverified'), message('doctor.approval.botAction')));
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
-        : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle) ? 'fail' : 'pass';
+        : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle
+            || policy.mode === 'guarded' && (!rule.reviewCheckRequired || !rule.reviewCheckPinnedToActions)) ? 'fail' : 'pass';
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
         : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message('doctor.approval.rulesAction')));
@@ -117106,6 +117112,7 @@ class PullRequestApprovalRepository {
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
+            reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             checks: checkFacts,
             ...(latestReviewCheck ? { reviewCheck: {
                     id: latestReviewCheck.id,
@@ -117374,26 +117381,41 @@ class PullRequestApprovalRepository {
             const hasStaleRule = reviewRules.length > 0 || classicReview != null;
             const requiredChecks = new Set();
             const classicChecks = record(classic?.required_status_checks);
+            const reviewSourceAppIds = [];
+            let classicReviewCheckHasSource = false;
             for (const item of array(classicChecks?.contexts))
                 if (typeof item === 'string')
                     requiredChecks.add(item);
             for (const item of array(classicChecks?.checks)) {
-                const context = record(item)?.context;
+                const check = record(item);
+                const context = check?.context;
                 if (typeof context === 'string')
                     requiredChecks.add(context);
+                if (context === 'Copilot / Review') {
+                    classicReviewCheckHasSource = true;
+                    reviewSourceAppIds.push(check?.app_id);
+                }
+            }
+            if (!classicReviewCheckHasSource && array(classicChecks?.contexts).includes('Copilot / Review')) {
+                reviewSourceAppIds.push(undefined);
             }
             for (const rule of rules.filter(item => item.type === 'required_status_checks')) {
                 for (const item of array(record(rule.parameters)?.required_status_checks)) {
-                    const context = record(item)?.context;
+                    const check = record(item);
+                    const context = check?.context;
                     if (typeof context === 'string')
                         requiredChecks.add(context);
+                    if (context === 'Copilot / Review')
+                        reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks] };
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+                reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
+                    && reviewSourceAppIds.every(id => id === 15368) };
         }
         catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [] };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
         }
     }
     async allPages(operation, method, params, client = this.octokit) {
@@ -125257,6 +125279,12 @@ function decidePullRequestApproval(policy, evidence) {
     }
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
+    }
+    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-not-required', 'Require Copilot / Review in the target branch rules before native bot approval can count.');
+    }
+    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
+        return stop('blocked', 'review-check-source-not-required', 'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
     }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');
@@ -135498,10 +135526,25 @@ class GithubSetupApprovalReadinessAdapter {
                     ...items.filter(item => item.type === 'required_status_checks')
                         .flatMap(item => array(record(item.parameters)?.required_status_checks).map(check => record(check)?.context)),
                 ];
-                return { role, branch, readable: true, dismissesStaleReviews, approvalCheckCycle: required.includes('Copilot / Approval') };
+                const classicReviewSources = array(classicChecks?.checks)
+                    .map(check => record(check)).filter(check => check?.context === 'Copilot / Review');
+                const reviewSources = [
+                    ...classicReviewSources.map(check => check?.app_id),
+                    ...(classicReviewSources.length === 0 && array(classicChecks?.contexts).includes('Copilot / Review')
+                        ? [undefined] : []),
+                    ...items.filter(item => item.type === 'required_status_checks')
+                        .flatMap(item => array(record(item.parameters)?.required_status_checks)
+                        .map(check => record(check)).filter(check => check?.context === 'Copilot / Review')
+                        .map(check => check?.integration_id)),
+                ];
+                return { role, branch, readable: true, dismissesStaleReviews,
+                    approvalCheckCycle: required.includes('Copilot / Approval'),
+                    reviewCheckRequired: required.includes('Copilot / Review'),
+                    reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368) };
             }
             catch {
-                return { role, branch, readable: false, dismissesStaleReviews: false, approvalCheckCycle: false };
+                return { role, branch, readable: false, dismissesStaleReviews: false,
+                    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);

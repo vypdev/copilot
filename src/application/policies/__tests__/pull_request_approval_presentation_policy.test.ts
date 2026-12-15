@@ -64,6 +64,17 @@ describe('approval assessment presentation', () => {
     expect(spanish).toContain('El Check Copilot / Review más reciente no terminó correctamente');
     expect(spanish).toContain('Una aprobación anterior puede seguir en el historial');
   });
+  it.each([
+    ['review-check-not-required', 'no es un check obligatorio'],
+    ['review-check-source-not-required', 'no está fijado a la App GitHub Actions'],
+  ])('names the %s rule failure and gives an actionable repair', (code, spanishReason) => {
+    const english = card('blocked', code, 'en-US', 'The target Review rule is unsafe.');
+    const spanish = card('blocked', code, 'es-ES', 'The target Review rule is unsafe.');
+    expect(english).toContain('Require Copilot / Review from the GitHub Actions App');
+    expect(spanish).toContain(spanishReason);
+    expect(spanish).toContain('Exige Copilot / Review desde la App GitHub Actions');
+    expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
+  });
   it('names the untrusted executable and recovery in English and Spanish', () => {
     const detail = 'The Review executable could not be verified. Install the published Action and rerun Bugbot.';
     expect(card('blocked', 'review-executable-untrusted', 'en-US', detail)).toContain('Install the published Action');

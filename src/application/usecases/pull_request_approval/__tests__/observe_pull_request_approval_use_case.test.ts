@@ -22,7 +22,8 @@ function evidence(): ApprovalEvidence {
     targetRole: 'development', branchKind: 'feature', linkedIssue: true,
     open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
     changedPaths: ['src/feature.ts'], filesComplete: true,
-    rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
+    rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check', 'Copilot / Review'],
+    reviewCheckPinnedToActions: true,
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
     reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
@@ -84,6 +85,28 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
     expect(gateway.submitApproval).toHaveBeenCalledWith(target, head, expect.stringContaining('copilot:guarded-approval:v1'));
     expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.objectContaining({ headSha: head }), expect.objectContaining({ code: 'approved' }), 7);
+  });
+  it('does not post an approval when the target branch does not require Review', async () => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), requiredChecks: ['CI Check'] }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-not-required' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+      expect.objectContaining({ code: 'review-check-not-required' }), undefined);
+  });
+  it('cancels the approval POST if the Review branch requirement disappears during the pre-submit reread', async () => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce({ ...evidence(), requiredChecks: ['CI Check'] }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-not-required' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
+  it('cancels the approval POST if the required Review source becomes unpinned', async () => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce({ ...evidence(), reviewCheckPinnedToActions: false }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-source-not-required' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
   it('does not treat a prior approval or card as authoritative after a later failed Review', async () => {
     const current = evidence();

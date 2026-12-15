@@ -76,6 +76,7 @@ export interface ApprovalEvidence {
     readonly rulesReadable: boolean;
     readonly dismissesStaleReviews: boolean;
     readonly requiredChecks: readonly string[];
+    readonly reviewCheckPinnedToActions: boolean;
     readonly checks: readonly ApprovalCheckFact[];
     readonly reviewCheck?: ApprovalReviewCheckFact;
     readonly bugbot?: ApprovalBugbotFact;
@@ -131,6 +132,14 @@ export function decidePullRequestApproval(
     }
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
+    }
+    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-not-required',
+            'Require Copilot / Review in the target branch rules before native bot approval can count.');
+    }
+    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
+        return stop('blocked', 'review-check-source-not-required',
+            'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
     }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');

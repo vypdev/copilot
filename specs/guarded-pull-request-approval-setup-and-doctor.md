@@ -178,7 +178,7 @@ authorize a native approval, and `recommend` never does so.
 | `approval.policy` | versioned effective Variable, mode and bounds | valid and installed | `off` intentional; remote read unavailable | invalid/unknown/drifted policy |
 | `approval.workflow` | managed file on default branch and enabled `workflow_run` producers | exact rendered contract | not yet merged; API unavailable | drift/unsafe trigger/PR checkout |
 | `approval.bot` | runtime Secret health, user ID, PR write | reserved for independently verifiable permission evidence | Secret healthy but future write permission unprovable read-only | Secret missing or identity invalid |
-| `approval.rules` | effective selected target rules, stale dismissal, and no self-required approval Check | on/readable | access unknown or rule absent; no native approval | configured guarded but known unsafe drift or `Copilot / Approval` required |
+| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, and required `Copilot / Review` pinned to GitHub Actions for `guarded` | on/readable | access unknown or rule absent; no native approval | configured guarded but Review is absent or unpinned, stale dismissal is missing, or `Copilot / Approval` is required |
 | `approval.producers` | exact test/coverage names, App IDs, workflow paths, event wiring | unambiguous | not yet observed/unavailable | nonexistent/duplicate/mismatched producer |
 | `approval.bugbot` | review enabled, telemetry complete-capable, `info` floor, dry-run off, ignored-path policy | compatible | PR workflow not installed yet | known incompatible config |
 | `approval.overall` | conjunction of prerequisites | guarded viable only with verified evidence | recommendation only / disabled, including unprovable PAT write | unsafe invalid contract |
@@ -331,6 +331,12 @@ No files or GitHub resources have been changed.
 Blocked — Guarded approval cannot be enabled for develop: stale approvals are not dismissed.
 Enable dismissal in branch protection/rulesets, or select recommend/off.
 The planned workflow and Variable remain unapplied. Inspect: Settings → Rules.
+```
+
+```text
+Blocked — Guarded approval cannot issue a native review for master: Copilot / Review is not required by that branch.
+Add Copilot / Review to its required checks with the GitHub Actions App as source, then rerun copilot doctor and the observer; or use recommend.
+Any earlier native approval remains visible for an authorized maintainer to assess.
 ```
 
 ```text

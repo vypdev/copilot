@@ -26,6 +26,9 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
             : 'Rerun the observer; it reads the review before any retry.')
             : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
                 : 'Wait for the pending producer or rerun the observer.')
+                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
                 : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
                     : 'Ask a human reviewer to decide.')
                     : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
@@ -76,6 +79,8 @@ const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze
     'reporter-unattested': 'No se ha confirmado la instalación del reporter numérico en CI de confianza.',
     'merge-ref-unavailable': 'Se espera una fusión de prueba verificada para la base y revisión actuales.',
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
+    'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
+    'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
     'check-missing': 'Se espera un check de la revisión actual.',

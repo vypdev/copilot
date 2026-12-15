@@ -20,7 +20,7 @@ the reviewed installation PR through the normal process, then run the appropriat
 provisioning/credential checks and actual trusted workflow. See
 [runner profiles](/configuration#runner-profiles) for schema, limits and snapshots.
 
-If guarded PR approval is missing, run `copilot doctor` and inspect the ordered `approval.*` checks. A missing `PR_APPROVAL_POLICY` is safely off; a copied observer that has not reached the default branch cannot receive `workflow_run` wakeups. Correct the named CI producer, Bugbot completeness, runtime PAT, or stale-dismissal rule, then manually dispatch **Copilot - Pull Request Approval** with the PR number. An ambiguous review POST is read-first on retry; never blindly submit a second approval. See [guarded approval](/pull-requests/guarded-approval).
+If guarded PR approval is missing, run `copilot doctor` and inspect the ordered `approval.*` checks. A missing `PR_APPROVAL_POLICY` is safely off; a copied observer that has not reached the default branch cannot receive `workflow_run` wakeups. Correct the named CI producer, Bugbot completeness, runtime PAT, or stale-dismissal rule, then manually dispatch **Copilot - Pull Request Approval** with the PR number. For `review-check-not-required` or `review-check-source-not-required`, require `Copilot / Review` from the GitHub Actions App on the target branch before retrying; an earlier native approval remains visible until an authorized maintainer dismisses it. An ambiguous review POST is read-first on retry; never blindly submit a second approval. See [guarded approval](/pull-requests/guarded-approval).
 
 This guide helps you resolve common issues you might encounter while using Copilot. Expand the section that matches your problem.
 
