@@ -89,8 +89,15 @@ describe('approval assessment presentation', () => {
     const summary = renderApprovalRunSummary({ target, evidence: verifiedEvidence,
       decision: { status: 'blocked', code: 'evidence-unavailable', detail: 'Unavailable.' },
       mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'es-ES' });
-    expect(summary).toContain('Copilot / Review: completed/failure · Check 91 · executable verified');
+    expect(summary).toContain('Copilot / Review: completed/failure · Check 91 · ejecutable verificado');
     expect(summary).toContain('Diagnóstico: review-executable (http-403) · repository-read');
+  });
+  it('translates an unverified executable in the Spanish summary', () => {
+    const summary = renderApprovalRunSummary({ target, evidence,
+      decision: { status: 'blocked', code: 'review-executable-untrusted', detail: 'Unavailable.' },
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'es-ES' });
+    expect(summary).toContain('Copilot / Review: completed/failure · Check 91 · ejecutable no verificado');
+    expect(summary).not.toContain('executable unverified');
   });
   it('names a missing Review Check and its unverified executable in the Job Summary', () => {
     const withoutReview = { ...evidence, reviewCheck: undefined } as unknown as ApprovalEvidence;

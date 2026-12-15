@@ -13,6 +13,8 @@ describe('ApplicationError', () => {
         { operation: 'issues.update', reason: 'http-503', permission: 'issues-read' },
         { operation: 'issues.get', reason: 'http-503;PRIVATE', permission: 'issues-read' },
         { operation: 'issues.get', reason: 'http-999', permission: 'issues-read' },
+        { operation: 'issues.get', reason: 'http-503\n', permission: 'issues-read' },
+        { operation: 'issues.get', reason: 'http-503\r\n', permission: 'issues-read' },
         { operation: 'issues.get', reason: 'http-503', permission: 'contents-write' },
         { operation: 'issues.get', reason: 'http-503', permission: 'issues-read', body: 'PRIVATE' },
     ])('rejects forged description-read recovery facts %#', variables => {

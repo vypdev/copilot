@@ -118,6 +118,15 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(result.decision.code).toBe('superseded');
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
+  it('does not approve when newer passing CI evidence arrives during the pre-submit reread', async () => {
+    const initial = evidence();
+    const newer = { ...initial, checks: [{ ...initial.checks[0], runId: 51 }] };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(newer) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'pending', code: 'superseded' });
+    expect(result.evidence?.checks[0].runId).toBe(51);
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
   it('names a Review failure discovered at the pre-submit reread without posting', async () => {
     const current = evidence();
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce({ ...current,

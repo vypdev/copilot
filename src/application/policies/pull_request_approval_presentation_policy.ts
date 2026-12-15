@@ -127,7 +127,7 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
         `- ${spanish ? 'Modo' : 'Mode'}: \`${escapeMarkdown(input.mode)}\`; ${spanish ? 'resultado' : 'result'}: \`${escapeMarkdown(input.decision.status)}\` (\`${escapeMarkdown(input.decision.code)}\`)`,
         `- ${spanish ? 'Revisión/base' : 'Head/base'}: \`${input.evidence.headSha}\` / \`${input.evidence.baseSha}\``,
         `- Bugbot: ${escapeMarkdown(input.evidence.bugbot?.outcome ?? 'missing')}/${escapeMarkdown(input.evidence.bugbot?.coverage ?? 'missing')}`,
-        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'} · executable ${input.evidence.reviewCheck?.executableVerified === true ? 'verified' : 'unverified'}`,
+        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'} · ${spanish ? 'ejecutable' : 'executable'} ${input.evidence.reviewCheck?.executableVerified === true ? spanish ? 'verificado' : 'verified' : spanish ? 'no verificado' : 'unverified'}`,
         ...(input.evidence.diagnostics?.[0] ? [`- ${spanish ? 'Diagnóstico' : 'Diagnostic'}: ${input.evidence.diagnostics[0].operation} (${input.evidence.diagnostics[0].reason}) · ${input.evidence.diagnostics[0].permission}`] : []),
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,

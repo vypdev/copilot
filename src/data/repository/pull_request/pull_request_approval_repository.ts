@@ -150,7 +150,13 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
             throw approvalEvidenceError('head-checks', 'invalid-response');
         }
-        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
+        // A commit can be the head of several PRs. Keep malformed identities
+        // fail-closed, but do not let an explicitly different PR displace this one.
+        const currentReviewChecks = reviewChecks.filter(check => {
+            const identity = readApprovalReviewCheckIdentity(check.external_id ?? '');
+            return !identity || identity.pullNumber === target.pullNumber;
+        });
+        const latestReviewCheck = [...currentReviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);

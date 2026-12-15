@@ -112977,7 +112977,7 @@ function renderApprovalRunSummary(input) {
         `- ${spanish ? 'Modo' : 'Mode'}: \`${escapeMarkdown(input.mode)}\`; ${spanish ? 'resultado' : 'result'}: \`${escapeMarkdown(input.decision.status)}\` (\`${escapeMarkdown(input.decision.code)}\`)`,
         `- ${spanish ? 'Revisión/base' : 'Head/base'}: \`${input.evidence.headSha}\` / \`${input.evidence.baseSha}\``,
         `- Bugbot: ${escapeMarkdown(input.evidence.bugbot?.outcome ?? 'missing')}/${escapeMarkdown(input.evidence.bugbot?.coverage ?? 'missing')}`,
-        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'} · executable ${input.evidence.reviewCheck?.executableVerified === true ? 'verified' : 'unverified'}`,
+        `- Copilot / Review: ${escapeMarkdown(input.evidence.reviewCheck?.status ?? 'missing')}/${escapeMarkdown(input.evidence.reviewCheck?.conclusion ?? 'unknown')} · Check ${input.evidence.reviewCheck?.id ?? 'missing'} · ${spanish ? 'ejecutable' : 'executable'} ${input.evidence.reviewCheck?.executableVerified === true ? spanish ? 'verificado' : 'verified' : spanish ? 'no verificado' : 'unverified'}`,
         ...(input.evidence.diagnostics?.[0] ? [`- ${spanish ? 'Diagnóstico' : 'Diagnostic'}: ${input.evidence.diagnostics[0].operation} (${input.evidence.diagnostics[0].reason}) · ${input.evidence.diagnostics[0].permission}`] : []),
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
@@ -149535,7 +149535,13 @@ class PullRequestApprovalRepository {
             || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
             throw (0, approval_evidence_error_1.approvalEvidenceError)('head-checks', 'invalid-response');
         }
-        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
+        // A commit can be the head of several PRs. Keep malformed identities
+        // fail-closed, but do not let an explicitly different PR displace this one.
+        const currentReviewChecks = reviewChecks.filter(check => {
+            const identity = (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(check.external_id ?? '');
+            return !identity || identity.pullNumber === target.pullNumber;
+        });
+        const latestReviewCheck = [...currentReviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);
@@ -155519,7 +155525,7 @@ function isIssueDescriptionReadDiagnostic(value) {
     if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
         .includes(facts.reason))
         return true;
-    return /^http-[1-5]\d\d$/u.test(facts.reason);
+    return facts.reason.length === 8 && /^http-[1-5]\d\d$/u.test(facts.reason);
 }
 
 

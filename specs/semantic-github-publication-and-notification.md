@@ -2584,8 +2584,7 @@ GitHub issues.get failure → bounded HTTP status or allowlisted transport cause
 → typed recovery facts → localized impact and action → one terminal log
 ```
 
-The diagnostic admits only `issues.get`, `issues-read`, a three-digit HTTP
-status, an allowlisted timeout/reset/DNS/refusal cause, or `no-http-status`.
+The diagnostic admits only `issues.get`, `issues-read`, an exact eight-character `http-NNN` reason for HTTP 100–599 with no trailing line terminator, an allowlisted timeout/reset/DNS/refusal cause, or `no-http-status`.
 The last value means the adapter has no trustworthy cause; it does not claim a
 GitHub outage. The existing 401, 403, 404, 409/412, 400/422, 429 and 5xx
 semantic classifications and retryability remain unchanged. The Action's
@@ -2608,7 +2607,7 @@ grant or provider write is introduced.
 | HTTP 403 with rate-limit evidence | `issues.get`, `http-403`, `provider.rate-limited` | Wait for the GitHub limit to reset before retrying |
 | No trustworthy status | `issues.get`, `no-http-status`, `provider.unavailable` | Inspect the correlation reference before one retry |
 
-The additional numeric budget is **seven distinct controls**: HTTP status
+The additional numeric budget is **nine distinct controls**, including distinct trailing LF and CRLF rejection cases: HTTP status
 classification including 401/403/404/429/503; allowlisted transport reasons;
 unknown status handling; public English and Spanish recovery with the trusted
 same-head command; rejection of forged operation, permission, status and extra

@@ -649,6 +649,28 @@ describe('PullRequestApprovalRepository', () => {
       .toBe('review-check-failed');
   });
 
+  it('does not let a Review Check for another PR sharing the head displace this PR', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:1`,
+            status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:43:${base}:${head}:default:15:1`,
+            status: 'completed', conclusion: 'failure' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ id: 90, producerRunVerified: true });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).status)
+      .toBe('eligible');
+  });
+
   it('keeps a new in-progress or foreign Review Check non-authorizing', async () => {
     for (const newer of [
       { status: 'in_progress', conclusion: null, app: { slug: 'github-actions' } },

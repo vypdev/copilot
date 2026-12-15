@@ -1808,6 +1808,7 @@ describe('workflow contract validator', () => {
     const { file, workflow } = loadMutationWorkflow('setup/workflows', 'copilot_pull_request.yml');
     const source = workflow.jobs['copilot-pull-requests'];
     const producer = source.steps.find((step: { id?: string }) => step.id === 'copilot');
+    producer.env ??= {};
     delete producer.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
     source.env = { ...source.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
     expect(() => validateWorkflow(file, workflow)).not.toThrow();

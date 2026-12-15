@@ -15,5 +15,5 @@ export function isIssueDescriptionReadDiagnostic(value: unknown): value is Issue
     if (typeof facts.reason !== 'string') return false;
     if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
         .includes(facts.reason)) return true;
-    return /^http-[1-5]\d\d$/u.test(facts.reason);
+    return facts.reason.length === 8 && /^http-[1-5]\d\d$/u.test(facts.reason);
 }

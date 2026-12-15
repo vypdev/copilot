@@ -926,6 +926,31 @@ describe('finishGithubAction', () => {
         expect(mockEvidencePublish).not.toHaveBeenCalled();
     });
 
+    it.each([false, true])('appends a content-free shadow summary; optional append failure=%s', async appendFails => {
+        const action = execution();
+        jest.spyOn(action.ai, 'getBugbotReviewConfiguration').mockReturnValue({
+            ...action.ai.getBugbotReviewConfiguration(), publicationMode: 'dry-run',
+        });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', executed: true, success: true });
+        result.payload = { bugbotShadowVerification: {
+            resolvedModel: 'detector', provider: 'codex',
+            verifier: { model: 'verifier', provider: 'codex' },
+            candidates: [{ status: 'verdict', verdict: 'confirmed', reason: 'private case content' }],
+        } };
+        if (appendFails) mockSummaryPublish.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('private append failure'));
+
+        await finishGithubAction(action, [result], {} as never, {} as never, undefined, { publish: mockSummaryPublish });
+
+        expect(mockSummaryPublish).toHaveBeenCalledTimes(2);
+        expect(mockSummaryPublish.mock.calls[1][0]).toContain('1 confirmed');
+        expect(mockSummaryPublish.mock.calls[1][0]).not.toContain('private case content');
+        expect(mockPublishInvoke).not.toHaveBeenCalled();
+        expect(mockStoreInvoke).not.toHaveBeenCalled();
+        expect(core.setFailed).not.toHaveBeenCalled();
+        if (appendFails) expect(jest.requireMock('../../utils/logger').logInfo)
+            .toHaveBeenCalledWith('Bugbot shadow summary could not be appended.');
+    });
+
     it('binds the publication receipt to the native Action run and pull-request comparison', async () => {
         const headSha = 'a'.repeat(40), baseSha = 'b'.repeat(40);
         const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
