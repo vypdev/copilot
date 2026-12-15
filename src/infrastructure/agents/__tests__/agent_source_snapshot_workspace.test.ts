@@ -139,6 +139,8 @@ it('source-context-C38: elapsed admission cannot reset the original monotonic de
     expect(integrity).toHaveBeenCalledTimes(1); expect(spawn).not.toHaveBeenCalled(); expect(plan.sourceDeadlineMs).toBe(31000);
     expect(existsSync(plan.runtimeDirectory)).toBe(false);
 });
+// Source materialization can use its 30-second budget before the timeout child
+// starts its own five-second clock; let Jest observe the bounded native result.
 it.each(['success', 'failure', 'cancel', 'timeout'] as const)('source-context-C46/source-context-C53: native %s child uses the selected cwd and cleans all owned state', async outcome => {
     const plan = prepare(), receipt = join(fixture.directory, `native-${outcome}.json`), controller = new AbortController();
     // Complete prompt delivery before this fixture exits; otherwise EPIPE races the intended exit-75 classification.
@@ -155,7 +157,7 @@ it.each(['success', 'failure', 'cancel', 'timeout'] as const)('source-context-C4
     const facts = JSON.parse(readFileSync(receipt, 'utf8'));
     expect(facts).toEqual({ cwd: plan.workspace, raw: fixture.files['raw.txt'].toString('hex'), head: `${fixture.selected}\n` });
     expect(existsSync(plan.runtimeDirectory)).toBe(false); expect(fixture.git('rev-parse', 'HEAD')).toBe(fixture.anchor);
-});
+}, 60_000);
 it('source-context-C54: matching-base native child still receives an isolated exact view', async () => {
     fixture.git('checkout', '--detach', '--force', fixture.selected);
     try {
