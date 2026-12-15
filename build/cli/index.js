@@ -61195,7 +61195,7 @@ const SIMPLE_MESSAGE_KEYS = Object.freeze([
     'issueLocaleLabel', 'pullRequestLocaleLabel', 'catalogResolution',
     'descriptors', 'reason', 'candidateReplaced', 'replacementNotice', 'replacementAction',
     'candidateHistory', 'previousCandidate', 'currentCandidate', 'replacementPrepareNotice', 'replacementRecoverNotice',
-    'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction',
+    'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction', 'replacementHistoryLimitAction',
 ]);
 const DIAGRAM_KEYS = Object.freeze([
     'source', 'prepared', 'production', 'accepted', 'publication',
@@ -61276,6 +61276,7 @@ const ENGLISH_SIMPLE = Object.freeze({
     replacementRecordedNotice: 'This replacement was already recorded and its current operation is beyond preparation. No preparation or publication will be repeated.',
     replacementBlockedNotice: 'Candidate replacement preflight is blocked. This inspection did not change a branch or deployment state.',
     replacementPreflightAction: 'Read the current operation and revision from the launcher issue configuration, not the dashboard comment. Close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current reviewed source.',
+    replacementHistoryLimitAction: 'This operation has reached eight superseded candidates. Preserve its issue, PRs and history; start a fresh version and launcher. Do not retry this operation or truncate its audit.',
 });
 const SPANISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Estado actual',
@@ -61321,6 +61322,7 @@ const SPANISH_SIMPLE = Object.freeze({
     replacementRecordedNotice: 'Esta sustitución ya está guardada y su operación actual ha superado la preparación. No se repetirá la preparación ni la publicación.',
     replacementBlockedNotice: 'La comprobación previa de la sustitución está bloqueada. Esta inspección no ha cambiado ninguna rama ni estado de despliegue.',
     replacementPreflightAction: 'Lee la operación y revisión actuales en la configuración de la issue de inicio, no en el comentario del panel. Cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la fuente revisada actual.',
+    replacementHistoryLimitAction: 'Esta operación ha alcanzado ocho candidatos sustituidos. Conserva su issue, PRs e historial; inicia una versión y una issue de inicio nuevas. No reintentes esta operación ni recortes su auditoría.',
 });
 const ENGLISH_PHASES = Object.freeze({
     preparing: 'preparing the version', promotion_pr_pending: 'waiting for production approval',

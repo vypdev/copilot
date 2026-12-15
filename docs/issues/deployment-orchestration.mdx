@@ -684,6 +684,13 @@ existing product token supplies native reads, with no agent/planner or state-sav
 capability in the `deployment-recovery` entrypoint. Blocked preflight writes only
 an English/Spanish/static fallback Job Summary with a closed reason code.
 
+If preflight reports `workflow.stale: history-limit`, the operation has already
+recorded eight superseded candidates. Preserve the launcher issue, closed PRs
+and audit history. Start a **fresh version and launcher issue** for the next
+candidate; do not retry `replace` on the exhausted operation or remove its
+predecessors. The Job Summary and terminal error provide this recovery in
+English or Spanish, with an English fallback and the technical reason retained.
+
 The preflight Summary labels the initial commit **Reviewed source** while full
 preparation is pending. Recovery summaries use **Prepared source** for the
 already recorded final candidate; these labels do not certify pending PR checks.

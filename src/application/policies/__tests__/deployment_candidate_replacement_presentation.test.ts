@@ -56,6 +56,18 @@ it.each(['en-US', 'es-ES'])('points blocked %s replacement preflight at the dura
   expect(text).toContain(locale === 'es-ES' ? 'configuración de la issue de inicio' : 'launcher issue configuration');
   expect(text).toContain(locale === 'es-ES' ? 'no en el comentario del panel' : 'not the dashboard comment');
 });
+it.each([
+  ['en-US', 'eight superseded candidates', 'fresh version and launcher', 'launcher issue configuration'],
+  ['es-ES', 'ocho candidatos sustituidos', 'versión y una issue de inicio nuevas', 'configuración de la issue de inicio'],
+  ['fr-FR', 'eight superseded candidates', 'fresh version and launcher', 'launcher issue configuration'],
+])('gives a specific %s history-limit recovery without suggesting a stale-revision retry', (locale, limit, recovery, generic) => {
+  const text = renderCandidatePreflightSummary({ kind: 'blocked', code: 'workflow.stale', reason: 'history-limit' },
+    locale, 'owner/project');
+  expect(text).toContain(limit);
+  expect(text).toContain(recovery);
+  expect(text).not.toContain(generic);
+  expect(text).toContain('history-limit');
+});
 it('keeps history when the current candidate later becomes accepted or published', () => {
   const published = { ...current, phase: 'published' as const, productionSha: 'c'.repeat(40), publicationVerified: true };
   const text = renderSupersededDeploymentCandidate(previous, published, context('en-US'));
