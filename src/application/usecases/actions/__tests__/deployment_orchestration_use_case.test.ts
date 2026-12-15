@@ -653,6 +653,29 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.continuation.dispatch).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['dashboard', 'milestone', 'both'] as const)(
+    'dispatches publication after a %s presentation failure without blocking durable state', async surface => {
+      const value = harness();
+      value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: true, mergeCommitSha: productionSha }));
+      if (surface !== 'milestone') value.presentation.createDashboard.mockRejectedValueOnce(new Error('write rejected'));
+      if (surface !== 'dashboard') value.presentation.publishMilestone.mockRejectedValueOnce(new Error('write rejected'));
+      const initial = operation('promotion_pr_pending', { commentMode: surface === 'dashboard' ? 'update' : 'milestones' });
+
+      const [result] = await value.useCase.invoke(execution('continue', initial));
+
+      expect(result.success).toBe(false);
+      expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+      expect(result.steps).toEqual(expect.arrayContaining([
+        expect.stringContaining('publication continuation was dispatched'),
+        expect.stringContaining('revision 3 remains publishing'),
+      ]));
+      expect(durableState).toEqual(expect.objectContaining({ revision: 3, phase: 'publishing', lastFailure: null }));
+      expect(value.continuation.dispatch).toHaveBeenCalledTimes(1);
+      expect(value.state.save).toHaveBeenCalledTimes(2);
+      if (surface === 'both') expect(value.presentation.publishMilestone).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("rejects a forged operation marker", async () => {
     const value = harness();
     value.pullRequests.getPullRequest.mockResolvedValue(pr({ body: '<!-- copilot-deployment operation-id="forged-12345678" phase="promotion" issue="355" -->' }));

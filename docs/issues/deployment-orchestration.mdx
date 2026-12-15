@@ -138,6 +138,13 @@ dashboard write reports `workflow.deployment-presentation-failed` and preserves
 the saved operation. Fix the presentation write and retry the current phase only
 after inspecting the durable configuration.
 
+If the promotion PR has already merged, Copilot saves `publishing` and attempts
+the dashboard and milestone before dispatching publication. A presentation
+write failure is reported separately **after** the continuation is dispatched;
+the result names the saved revision and does not claim that publication was
+blocked. Inspect the publication workflow and saved revision before recovery. A
+duplicate promotion event does not dispatch publication again.
+
 For a read-only check, use
 `gh issue view <number> --repo <owner>/<repository> --json body` and inspect the stored `deploymentOrchestration`
 block. Do not edit that block by hand.
