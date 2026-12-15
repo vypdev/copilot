@@ -6,6 +6,9 @@ import { SetupOperationJournalStore } from '../setup_operation_journal_store';
 
 const id = '12345678-1234-4234-8234-123456789abc';
 describe('private operation lock initialization', () => {
+  // The real lock contract includes durable fsync operations. CI has observed
+  // individual journal syncs taking over 17 seconds under concurrent coverage.
+  jest.setTimeout(60_000);
   let root: string;
   beforeEach(() => { root = realpathSync(mkdtempSync(join(tmpdir(), 'copilot-lock-init-'))); });
   afterEach(() => { jest.restoreAllMocks(); rmSync(root, { recursive: true, force: true }); });
