@@ -96907,18 +96907,18 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
         ?? bugbotCompletionError(execution, results, dryRun);
     const pendingResults = results.filter(result => (0, result_1.getResultPayload)(result.payload)?.statusCardOperation === 'pending');
     const deferEvidence = pendingStatusCard !== undefined || pendingResults.length > 0;
+    let staged = false;
+    let stageEvidence;
     if (deferEvidence && !completionError && !dryRun && !verificationBlocked) {
-        if (!pendingStatusCard || pendingResults.length !== 1) {
+        if (!pendingStatusCard || pendingResults.length !== 1 || !evidencePort) {
             throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is incomplete.');
         }
+        stageEvidence = async (evidence) => {
+            await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
+            staged = true;
+        };
     }
-    let staged = false;
-    const optionalEvidenceDiagnostic = !dryRun && !verificationBlocked ? await publishCopilotEvidence(execution, results, summary.text, evidencePort, catalogResolver, deferEvidence && !completionError ? async (evidence) => {
-        if (!pendingStatusCard || !evidencePort)
-            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
-        await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
-        staged = true;
-    } : undefined) : undefined;
+    const optionalEvidenceDiagnostic = !dryRun && !verificationBlocked ? await publishCopilotEvidence(execution, results, summary.text, evidencePort, catalogResolver, stageEvidence) : undefined;
     if (deferEvidence && !completionError && !staged) {
         throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot Review Check evidence is missing from the deferred handoff.');
     }
@@ -109381,7 +109381,8 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && Object.keys(permissions).length === Object.keys(expectedPermissions).length
         && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
         && (action === './' || action === 'vypdev/copilot@v3')
-        && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
+        && (record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK
+            ?? record(source.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK) === 'deferred-v1'
         && acknowledge?.uses === trusted_bugbot_ack_action_json_1.default.action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'
@@ -167864,7 +167865,11 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 });
                 return { total: data.total_count, items: data.workflow_runs };
             })]);
-        const originEvent = sourceEvents.get(origin.path ?? '');
+        const originPath = origin.path;
+        if (!originPath) {
+            return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
+        }
+        const originEvent = sourceEvents.get(originPath);
         if (origin.id !== runId || origin.run_attempt !== attempt || origin.repository?.id !== source.repositoryId
             || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
             return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
@@ -167874,7 +167879,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
-            const jobNames = deferredJobNames.get(origin.path ?? '');
+            const jobNames = deferredJobNames.get(originPath);
             if (!jobNames
                 || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
                 || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
@@ -167962,7 +167967,8 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         }
         if (current)
             return { review: kind === 'state-refresh'
-                    ? { ...current, ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } : current };
+                    ? { ...current, ...(sourceCheckRunId
+                            ? { checkRunId: sourceCheckRunId, checkSource: { runId, attempt } } : {}) } : current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.
@@ -168028,8 +168034,10 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         if (kind === 'analysis-result' && !observed.checkRunId) {
             throw new application_error_1.ApplicationError('workflow.status-card-receipt-unavailable', 'The terminal Review Check ID was unavailable after protected publication.');
         }
-        if (observed.checkRunId)
-            await (0, github_bugbot_status_card_review_receipt_1.publishGithubBugbotStatusCardReviewReceipt)(source, runId, attempt, observed.checkRunId);
+        if (observed.checkRunId) {
+            const checkSource = observed.checkSource ?? observed;
+            await (0, github_bugbot_status_card_review_receipt_1.publishGithubBugbotStatusCardReviewReceipt)(source, checkSource.runId, checkSource.attempt, observed.checkRunId);
+        }
     }
     return effect;
 }

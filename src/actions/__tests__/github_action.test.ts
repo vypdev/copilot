@@ -13,6 +13,7 @@ import * as executionBuilder from '../github_action_execution';
 import * as agentRuntime from '../github_action_runtime';
 import * as actionCompletion from '../github_action_completion';
 import * as reviewProgressComposition from '../../infrastructure/composition/bugbot_review_progress_composition_root';
+import * as statusCardDispatch from '../../infrastructure/github/github_bugbot_status_card_dispatch';
 import { runGitHubAction, runGitHubActionEntry } from '../github_action';
 import { createPullRequestUseCaseCompositionRoot } from '../../infrastructure/composition/pull_request_use_case_composition_root';
 import { ACTIONS } from '../../data/model/action_types';
@@ -427,6 +428,9 @@ describe('runGitHubAction', () => {
   });
 
   it('passes the live Review Check progress port to a bot-authored PR review', async () => {
+    const wake = jest.fn();
+    const dispatcher = jest.spyOn(statusCardDispatch, 'createGithubBugbotStatusCardDispatcher')
+      .mockResolvedValue({ wake, pendingTerminal: () => undefined } as never);
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     github.context.eventName = 'pull_request';
     github.context.payload = {
@@ -443,8 +447,28 @@ describe('runGitHubAction', () => {
       expect(jest.mocked(createPullRequestUseCaseCompositionRoot).mock.calls[0][0].reviewProgress)
         .toEqual({ observe });
       expect(progress).toHaveBeenCalledWith(expect.objectContaining({
-        expectedHead: 'a'.repeat(40), expectedBase: 'b'.repeat(40),
+        expectedHead: 'a'.repeat(40), expectedBase: 'b'.repeat(40), wakeStatusCard: wake,
       }), expect.anything(), expect.anything());
+    } finally { progress.mockRestore(); dispatcher.mockRestore(); }
+  });
+
+  it('keeps a dry-run PR review free of status-card dispatch', async () => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) => key === INPUT_KEYS.TOKEN
+      ? 'fake-token' : key === INPUT_KEYS.BUGBOT_DRY_RUN ? 'true' : '');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+    const progress = jest.spyOn(reviewProgressComposition, 'createGithubBugbotReviewProgress')
+      .mockReturnValue({ observe: jest.fn() });
+    try {
+      await runGitHubAction();
+      expect(progress).toHaveBeenCalledTimes(1);
+      expect(progress.mock.calls[0][0]).not.toHaveProperty('wakeStatusCard');
     } finally { progress.mockRestore(); }
   });
 

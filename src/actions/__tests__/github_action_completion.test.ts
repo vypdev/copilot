@@ -216,6 +216,25 @@ describe('finishGithubAction', () => {
         expect((core.setOutput as jest.Mock).mock.calls.some(([key]) => key === 'bugbot-status-card-handoff')).toBe(false);
     });
 
+    it('rejects a deferred Review handoff without a Check evidence port', async () => {
+        const head = 'd'.repeat(40);
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9 },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+
+        await expect(finishGithubAction(action, [result], {} as never, {} as never,
+            undefined, undefined, undefined, undefined, undefined, pending))
+            .rejects.toMatchObject({ code: 'provider.contract-invalid' });
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(core.setOutput).not.toHaveBeenCalledWith('bugbot-status-card-handoff', expect.anything());
+    });
+
     it('stages a bot-authored PR review without generic publication or an approval receipt', async () => {
         const previous = [process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT];
         process.env.GITHUB_RUN_ID = '11'; process.env.GITHUB_RUN_ATTEMPT = '1';
@@ -306,6 +325,25 @@ describe('finishGithubAction', () => {
         expect(diagnostic).not.toContain('Fixture Check response lost.');
         expect(retireLiveReviews).toHaveBeenCalledWith('test-owner', 'test-repo', 'product-pat', 'failure');
         expect(core.setFailed).not.toHaveBeenCalled();
+    });
+
+    it('identifies the dedicated Check token without disclosing it when its write is unconfirmed', async () => {
+        process.env.COPILOT_EVIDENCE_TOKEN = 'fixture-dedicated-token';
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'no-findings', elapsedMs: 1,
+                configuredEffort: 'smart', headSha: head }, findingStates: completeFindingStates() } });
+        mockEvidencePublish.mockRejectedValueOnce(new Error('Fixture private provider response.'));
+
+        const diagnostic = await finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, retireLiveReviews: jest.fn() });
+        expect(mockEvidencePublish).toHaveBeenCalledWith(expect.anything(), 'test-owner', 'test-repo', 'fixture-dedicated-token');
+        expect(diagnostic).toContain('dedicated-evidence-token');
+        expect(diagnostic).not.toContain('Fixture private provider response.');
+        expect(diagnostic).not.toContain('fixture-dedicated-token');
     });
 
     it('keeps a successful bot-authored analysis when optional Check retirement also fails', async () => {
@@ -408,6 +446,24 @@ describe('finishGithubAction', () => {
             .rejects.toMatchObject({ code: 'workflow.failed' });
         expect(mockEvidencePublish).not.toHaveBeenCalled();
         expect(core.setFailed).not.toHaveBeenCalled();
+    });
+
+    it('rejects a pending bot-authored handoff if its successful Review has no head-bound Check', async () => {
+        const head = 'd'.repeat(40);
+        const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
+            pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            pullRequest: { number: 9, action: 'opened' }, inputs: { repository: { id: 7 }, pull_request: {} } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
+                outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
+            findingStates: completeFindingStates() } });
+
+        await expect(finishBotAuthoredPullRequestReview(action, [result],
+            { publish: mockEvidencePublish, deferReview: jest.fn() }, pending))
+            .rejects.toMatchObject({ code: 'provider.contract-invalid' });
+        expect(mockEvidencePublish).not.toHaveBeenCalled();
+        expect(core.setOutput).not.toHaveBeenCalledWith('bugbot-status-card-handoff', expect.anything());
     });
 
     it('retires a live Review Check when failed bot-authored analysis has no terminal projection', async () => {

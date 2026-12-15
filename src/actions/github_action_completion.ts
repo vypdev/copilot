@@ -113,23 +113,24 @@ export async function finishGithubAction(
         ?? bugbotCompletionError(execution, results, dryRun);
     const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
     const deferEvidence = pendingStatusCard !== undefined || pendingResults.length > 0;
+    let staged = false;
+    let stageEvidence: ((evidence: CopilotEvidence) => Promise<void>) | undefined;
     if (deferEvidence && !completionError && !dryRun && !verificationBlocked) {
-        if (!pendingStatusCard || pendingResults.length !== 1) {
+        if (!pendingStatusCard || pendingResults.length !== 1 || !evidencePort) {
             throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is incomplete.');
         }
+        stageEvidence = async evidence => {
+            await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
+            staged = true;
+        };
     }
-    let staged = false;
     const optionalEvidenceDiagnostic = !dryRun && !verificationBlocked ? await publishCopilotEvidence(
         execution,
         results,
         summary.text,
         evidencePort,
         catalogResolver,
-        deferEvidence && !completionError ? async evidence => {
-            if (!pendingStatusCard || !evidencePort) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
-            await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
-            staged = true;
-        } : undefined,
+        stageEvidence,
     ) : undefined;
     if (deferEvidence && !completionError && !staged) {
         throw new ApplicationError('provider.contract-invalid', 'Bugbot Review Check evidence is missing from the deferred handoff.');

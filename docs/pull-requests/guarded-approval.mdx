@@ -160,6 +160,13 @@ eligible. For a comment recheck, GitHub may omit the PR association from the sou
 rerun the complete Bugbot review on the current PR head after checking the
 protected writer artifact upload. No model content is stored in this receipt.
 
+A state refresh may select a Review Check from the current PR analysis run
+even when the refresh has a different run ID. Its protected receipt names the
+Check's actual run and attempt. A comment recheck with its own exact Check
+uses the comment run. A refresh without a selected Check creates no receipt;
+the approval assessment stays blocked until a current, source-bound Review
+and its receipt are available.
+
 Guarded approval also verifies where the Review executable came from. For a
 `pull_request` run, it reads the workflow at the current base and PR head,
 requires identical content, and checks that the `copilot` step uses the

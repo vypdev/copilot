@@ -3,6 +3,7 @@ import { encodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } 
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
+import * as statusCardObservation from '../github_bugbot_status_card_observation';
 
 const mockApi = { rest: {
     repos: { get: jest.fn() },
@@ -142,6 +143,15 @@ it('keeps the protected terminal writer failed when its exact Check receipt cann
     expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
+it('fails closed if a terminal observation cannot identify the Check for its receipt', async () => {
+    const observation = jest.spyOn(statusCardObservation, 'readNativeBugbotStatusCardReview')
+        .mockReturnValue({ state: 'active', runId: 23, attempt: 2, runUrl, checkDetails: summary } as never);
+    try {
+        await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-receipt-unavailable' });
+        expect(mockPublishReceipt).not.toHaveBeenCalled();
+    } finally { observation.mockRestore(); }
+});
+
 it('attests the exact comment recheck Check when no native PR run is active', async () => {
     configureCommentReview([commentCheck]);
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
@@ -155,6 +165,20 @@ it('refreshes Review state without a current PR run or a comment recheck Check',
     } });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('refreshes after a successful PR run when no live Review Check remains', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...commentRun, path: '.github/workflows/copilot_pull_request_review_state.yml',
+        event: 'pull_request_review', status: 'in_progress', conclusion: null,
+    } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1,
+        workflow_runs: [{ ...run, status: 'completed', conclusion: 'success' }] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 0, check_runs: [] } });
+
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockPublishReceipt).not.toHaveBeenCalled();
@@ -275,6 +299,19 @@ it('rejects a mismatched native source identity before inspecting comments', asy
         message: 'The source workflow run identity does not match the authorized status card handoff.',
     });
     expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('rejects a native source without a workflow path before inspecting comments', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, path: undefined } });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('skips comment progress when no native PR analysis is current', async () => {
+    configureCommentReview([], []);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('skipped');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('keeps terminal publication when the run projection completes but its exact acknowledgment is active', async () => {
@@ -611,6 +648,7 @@ it('preserves active native progress when an independent authorized recheck refr
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockUpdate.mock.calls[0][2]).toContain('18/50 partitions validated');
     expect(mockUpdate.mock.calls[0][2].endsWith(verifiedBody)).toBe(true);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
 });
 
 it.each([

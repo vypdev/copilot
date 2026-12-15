@@ -111,7 +111,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             'The PR source is no longer open with the authorized base, target, and head.');
     }
 
-    type BoundReview = BugbotStatusCardSnapshot['review'] & { readonly checkRunId?: number };
+    type BoundReview = BugbotStatusCardSnapshot['review'] & {
+        readonly checkRunId?: number;
+        /** The verified native owner of the selected Check, if it differs from the displayed review. */
+        readonly checkSource?: { readonly runId: number; readonly attempt: number };
+    };
     type ReviewRead = { readonly review: BoundReview }
         | { readonly reason: string; readonly retryable: boolean; readonly missingAcknowledgment?: boolean };
     const readReviewOnce = async (): Promise<ReviewRead> => {
@@ -122,7 +126,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             });
             return { total: data.total_count, items: data.workflow_runs };
         })]);
-        const originEvent = sourceEvents.get(origin.path ?? '');
+        const originPath = origin.path;
+        if (!originPath) {
+            return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
+        }
+        const originEvent = sourceEvents.get(originPath);
         if (origin.id !== runId || origin.run_attempt !== attempt || origin.repository?.id !== source.repositoryId
             || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
             return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
@@ -132,7 +140,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
-            const jobNames = deferredJobNames.get(origin.path ?? '');
+            const jobNames = deferredJobNames.get(originPath);
             if (!jobNames
                 || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
                 || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
@@ -217,7 +225,8 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
         }
         if (current) return { review: kind === 'state-refresh'
-            ? { ...current, ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } : current };
+            ? { ...current, ...(sourceCheckRunId
+                ? { checkRunId: sourceCheckRunId, checkSource: { runId, attempt } } : {}) } : current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.
@@ -284,7 +293,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             throw new ApplicationError('workflow.status-card-receipt-unavailable',
                 'The terminal Review Check ID was unavailable after protected publication.');
         }
-        if (observed.checkRunId) await publishGithubBugbotStatusCardReviewReceipt(source, runId, attempt, observed.checkRunId);
+        if (observed.checkRunId) {
+            const checkSource = observed.checkSource ?? observed;
+            await publishGithubBugbotStatusCardReviewReceipt(source,
+                checkSource.runId, checkSource.attempt, observed.checkRunId);
+        }
     }
     return effect;
 }

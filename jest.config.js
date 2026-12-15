@@ -28,6 +28,7 @@ module.exports = {
       functions: 88,
       branches: 82
     },
+    // src/tooling/__tests__/pre_commit_hook.test.ts executes this hook; keep every outcome covered.
     './scripts/git-hooks/pre-commit.cjs': { lines: 100, statements: 100, branches: 100, functions: 100 },
     './scripts/lib/linux-sandbox-diagnostic-policy.cjs': { lines: 95, statements: 95, branches: 90, functions: 90 },
     ...(process.platform === 'win32' ? {} : {

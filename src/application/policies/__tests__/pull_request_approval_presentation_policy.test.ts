@@ -91,6 +91,10 @@ describe('approval assessment presentation', () => {
       mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'es-ES' });
     expect(summary).toContain('Copilot / Review: completed/failure · Check 91 · ejecutable verificado');
     expect(summary).toContain('Diagnóstico: review-executable (http-403) · repository-read');
+    const english = renderApprovalRunSummary({ target, evidence: verifiedEvidence,
+      decision: { status: 'blocked', code: 'evidence-unavailable', detail: 'Unavailable.' },
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'en-US' });
+    expect(english).toContain('Copilot / Review: completed/failure · Check 91 · executable verified');
   });
   it('translates an unverified executable in the Spanish summary', () => {
     const summary = renderApprovalRunSummary({ target, evidence,
@@ -105,6 +109,16 @@ describe('approval assessment presentation', () => {
       decision: { status: 'pending', code: 'review-check-missing', detail: 'Waiting for Review.' },
       mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'en-US' });
     expect(summary).toContain('Copilot / Review: missing/unknown · Check missing · executable unverified');
+  });
+
+  it('shows a present but unfinished Review Check as unknown instead of claiming a conclusion', () => {
+    const pending = { ...evidence, reviewCheck: { ...evidence.reviewCheck!, status: 'in_progress', conclusion: null } } as ApprovalEvidence;
+    const decision = { status: 'pending' as const, code: 'review-check-pending', detail: 'Waiting for Review.' };
+    const card = renderApprovalAssessment({ target, evidence: pending, decision, locale: 'en-US' });
+    const summary = renderApprovalRunSummary({ target, evidence: pending, decision,
+      mode: 'guarded', publication: 'skipped', wakeup: 'workflow_run', locale: 'es-ES' });
+    expect(card).toContain('Copilot / Review in\\_progress/unknown');
+    expect(summary).toContain('Copilot / Review: in\\_progress/unknown · Check 91 · ejecutable no verificado');
   });
 
   it('distinguishes missing Review and Bugbot evidence in both operator locales', () => {

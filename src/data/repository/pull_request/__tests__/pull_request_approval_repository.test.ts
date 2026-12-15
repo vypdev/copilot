@@ -671,6 +671,38 @@ describe('PullRequestApprovalRepository', () => {
       .toBe('eligible');
   });
 
+  it.each([
+    ['absent', undefined, 'review-check-missing'],
+    ['without an external identity', { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' },
+      head_sha: head, status: 'completed', conclusion: 'success' }, 'review-check-source'],
+    ['without its source app', { id: 90, name: 'Copilot / Review',
+      head_sha: head, external_id: `bugbot:42:${base}:${head}:default:14:1`,
+      status: 'completed', conclusion: 'success' }, 'review-check-source'],
+  ])('does not authorize a Review Check %s even with otherwise passing evidence', async (_label, check, expected) => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: check ? [check] : [] } };
+      } else yield* original(method, params);
+    });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe(expected);
+  });
+
+  it('rejects a Review run without a native workflow identity', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const sourceRun = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
+    f.pat.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...sourceRun.data, workflow_id: undefined } });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe('review-executable-untrusted');
+  });
+
   it('keeps a new in-progress or foreign Review Check non-authorizing', async () => {
     for (const newer of [
       { status: 'in_progress', conclusion: null, app: { slug: 'github-actions' } },

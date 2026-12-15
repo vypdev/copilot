@@ -516,6 +516,16 @@ Check. If it stalls, inspect the review-state workflow run and
 current PR comparison; do not treat the absence of a comment Check as a model
 failure. Comment rechecks still need their own exact Check before publication.
 
+The protected writer attributes each Review receipt to the run and attempt
+that own the selected Check. A review-state refresh can show progress from an
+earlier active PR analysis; in that case, inspect that analysis run and Check
+when diagnosing a receipt or guarded approval block. An exact comment recheck
+Check instead uses the comment run. A refresh with no Check updates the card
+without a receipt and cannot authorize approval. If native coordination is
+unexpectedly unrecognized, check the producer's effective
+`COPILOT_BUGBOT_STATUS_CARD_ACK`: an exact job-level `deferred-v1` is accepted
+only when the producer step does not override it.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its HTTP reason is an exact closed code (`http-NNN`); trailing line breaks or provider text are rejected. A safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;

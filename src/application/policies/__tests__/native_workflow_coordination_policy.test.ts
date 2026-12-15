@@ -38,6 +38,16 @@ describe('native workflow coordination policy', () => {
     value.jobs['acknowledge-bugbot-status-card'].steps[0].with.token = '${{ secrets.PAT }}';
     expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
   });
+  it('recognizes an inherited job setting only when the producer does not override it', () => {
+    const value = dependent();
+    const producer = value.jobs['copilot-pull-requests'];
+    const step = producer.steps[0] as { env?: { COPILOT_BUGBOT_STATUS_CARD_ACK: string } };
+    delete step.env;
+    Object.assign(producer, { env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } });
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(true);
+    step.env = { COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1' };
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
   it('refuses coordination when the producer step list is unreadable', () => {
     const value = dependent();
     (value.jobs['copilot-pull-requests'] as unknown as { steps: unknown }).steps = 'unreadable';

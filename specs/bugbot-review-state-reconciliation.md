@@ -3917,3 +3917,40 @@ The closed [#1108](https://github.com/vypdev/copilot/pull/1108) promotion found 
 Text equivalent: authenticate the source workflow and PR comparison first; an ordinary review-state event can update the current card, while a comment recheck needs its own exact Check before publication. The infrastructure adapter owns native source classification; application publication still enforces currentness and one canonical card. No configuration, runner, credential, model call or durable schema changes. The failed #1108 run remains historical evidence after deployment or rollback.
 
 Incremental budget: **one positive Review-state case** with no matching PR run or comment Check, plus the two retained negative issue- and review-comment cases with missing exact Checks. Run focused status-card tests, full Jest coverage, typecheck, lint, specification and documentation validators, final-SHA CI, Codecov and Bugbot Review. Acceptance: the positive updates exactly one existing card and publishes no Check receipt; both comment negatives write neither card nor receipt.
+
+## Bugfix #1116: source-bound Check receipts and inherited acknowledgment settings
+
+A state refresh may display progress from the active PR analysis while its own
+source run has a different identity. The protected writer MUST attribute the
+immutable receipt to the native run and attempt that own the selected Review
+Check. When a comment recheck supplies its own exact Check, that comment run
+and attempt own the receipt. A refresh with no Check publishes no receipt.
+The writer MUST fail closed if a terminal analysis lacks a Check ID; a card
+write alone never qualifies approval. Receipt contents remain closed native
+identities and contain no review text or model output.
+
+```mermaid
+flowchart LR
+  S[Authenticated refresh source] --> C{Exact source Check?}
+  C -->|yes| R[Receipt names source run and Check]
+  C -->|no, active PR Check| P[Receipt names PR analysis run and Check]
+  C -->|no Check| N[Card refresh without receipt]
+```
+
+Native coordination recognition also accepts the exact `deferred-v1` setting
+inherited from the producer job when its step does not override the setting.
+A conflicting step value, changed acknowledgment permissions, mutable action,
+or missing handoff still retains conservative polling. This changes neither
+runner placement nor credentials. The pre-commit hook remains a 100% coverage
+gate; its test executes every branch.
+
+Incremental budget: **at least six distinct cases** covering inherited and
+overridden job settings, PR-owned and comment-owned Check receipts, missing
+terminal Check ID, and absent workflow path. Retain the existing no-Check
+refresh and no-write cases. Update the operator failure guide and guarded
+approval instructions. Validate specifications, documentation, workflows,
+full Jest coverage, typecheck, lint, build and final-SHA CI/Codecov/Review.
+Acceptance: every emitted receipt names the same run and attempt as its Check;
+an absent or mismatched Check cannot qualify approval; job inheritance works
+only without an override. The negative #1116 Review and coverage observations
+remain historical evidence until a replacement passes all gates.
