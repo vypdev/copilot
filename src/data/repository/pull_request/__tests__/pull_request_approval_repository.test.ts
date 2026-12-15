@@ -428,9 +428,12 @@ describe('PullRequestApprovalRepository', () => {
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), valid).status)
       .toBe('eligible');
     const response = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
-    f.pat.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...response.data, id: 15 } });
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) =>
+      params.run_id === 14 ? { data: { ...response.data, id: 15 } } : original(params));
     const forged = await f.repository.loadEvidence(target);
     expect(forged.reviewCheck?.producerRunVerified).toBe(false);
+    expect(forged.diagnostics).toBeUndefined();
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), forged).code)
       .toBe('review-check-source');
   });
@@ -447,9 +450,12 @@ describe('PullRequestApprovalRepository', () => {
       .toBe('recommend');
 
     const response = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
-    f.pat.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...response.data, id: 15 } });
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) =>
+      params.run_id === 14 ? { data: { ...response.data, id: 15 } } : original(params));
     const forged = await f.repository.loadEvidence(target);
     expect(forged.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+    expect(forged.diagnostics).toBeUndefined();
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), forged).code)
       .toBe('review-check-source');
   });
