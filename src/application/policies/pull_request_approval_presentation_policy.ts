@@ -18,6 +18,8 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
     const partial = decision.code === 'publication-unknown';
     const status = approved ? (spanish ? 'Aprobada por el bot' : 'Approved by the bot')
         : decision.code === 'compensation-unknown' ? (spanish ? 'Compensación sin confirmar' : 'Compensation unconfirmed')
+        : decision.code === 'compensation-evidence-unavailable' || decision.code === 'compensation-superseded'
+            ? (spanish ? 'Compensación detenida' : 'Compensation paused')
         : decision.code === 'approval-compensated' ? (spanish ? 'Aprobación anterior reemplazada' : 'Earlier approval superseded')
         : partial ? (spanish ? 'Resultado de publicación incierto' : 'Publication outcome uncertain')
             : decision.status === 'pending' ? (spanish ? 'Esperando evidencias' : 'Waiting for evidence')
@@ -26,6 +28,9 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
     const action = approved ? (spanish ? 'Ninguna; GitHub seguirá aplicando sus reglas.' : 'None; GitHub still applies its review rules.')
         : decision.code === 'compensation-unknown' ? (spanish ? 'Comprueba las revisiones nativas y reejecuta el observador; no des por válida la aprobación anterior.'
             : 'Inspect native reviews and rerun the observer; do not rely on the earlier approval.')
+        : decision.code === 'compensation-evidence-unavailable' || decision.code === 'compensation-superseded'
+            ? (spanish ? 'Comprueba la revisión actual y las revisiones nativas; reejecuta el observador cuando la evidencia sea estable.'
+                : 'Inspect the current revision and native reviews; rerun the observer when evidence is stable.')
         : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
             ? (spanish ? 'Corrige el bloqueo, publica una nueva revisión y vuelve a ejecutar Review.'
                 : 'Resolve the blocker, push a new revision, and rerun Review.')
@@ -64,6 +69,9 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
             : decision.code === 'compensation-unknown'
                 ? (spanish ? 'La aprobación anterior podría seguir activa; falta confirmar la revisión compensatoria.'
                     : 'The earlier approval may remain active; the compensating review is unconfirmed.')
+            : decision.code === 'compensation-evidence-unavailable' || decision.code === 'compensation-superseded'
+                ? (spanish ? 'La aprobación anterior podría seguir activa; no se publicó ninguna solicitud de cambios.'
+                    : 'The earlier approval may remain active; no change request was posted.')
             : decision.code.startsWith('review-check-')
                 ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Comprueba las revisiones nativas y la regla de Review.'
                     : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Check native reviews and the Review branch rule.')
@@ -98,6 +106,8 @@ const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze
     'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
     'compensation-policy-changed': 'La política cambió antes de solicitar cambios; la aprobación anterior puede seguir activa.',
     'compensation-policy-unavailable': 'No se pudo releer la política antes de solicitar cambios; la aprobación anterior puede seguir activa.',
+    'compensation-evidence-unavailable': 'No se pudo releer la evidencia antes de solicitar cambios; la aprobación anterior puede seguir activa.',
+    'compensation-superseded': 'La revisión o la evidencia cambió antes de solicitar cambios; no se publicó ninguna solicitud.',
     'bot-changes-requested': 'El bot ya solicitó cambios tras una aprobación anterior de esta revisión.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
@@ -142,12 +152,18 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
     readonly wakeup: string;
 }): string {
     const spanish = input.locale.toLowerCase().startsWith('es');
-    const policyRecovery = input.decision.code === 'compensation-policy-changed'
+    const compensationRecovery = input.decision.code === 'compensation-policy-changed'
         ? (spanish ? 'la política cambió; comprueba las revisiones nativas y evalúa la aprobación anterior bajo el modo actual'
             : 'the policy changed; inspect native reviews and assess the earlier approval under the current mode')
         : input.decision.code === 'compensation-policy-unavailable'
             ? (spanish ? 'restaura la lectura de PR_APPROVAL_POLICY, comprueba las revisiones nativas y reejecuta el observador'
                 : 'restore PR_APPROVAL_POLICY read access, inspect native reviews, and rerun the observer')
+            : input.decision.code === 'compensation-evidence-unavailable'
+                ? (spanish ? 'restaura la lectura de la evidencia de PR, comprueba las revisiones nativas y reejecuta el observador'
+                    : 'restore PR evidence access, inspect native reviews, and rerun the observer')
+                : input.decision.code === 'compensation-superseded'
+                    ? (spanish ? 'comprueba la revisión actual y las revisiones nativas; reejecuta el observador con evidencia estable'
+                        : 'inspect the current revision and native reviews; rerun the observer with stable evidence')
             : undefined;
     const checks = input.evidence.checks.slice(0, 8).map(check =>
         `- \`${escapeMarkdown(check.name)}\` · App ${check.sourceAppId} · \`${escapeMarkdown(check.workflowName)}\` · ${escapeMarkdown(check.status)}/${escapeMarkdown(check.conclusion ?? 'unknown')} · run ${check.runId}/${check.attempt}`);
@@ -162,7 +178,7 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),
-        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${policyRecovery ?? (spanish
+        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${compensationRecovery ?? (spanish
             ? 'corrige el bloqueo y reejecuta Copilot - Pull Request Approval con el número de PR'
             : 'fix the blocker and rerun Copilot - Pull Request Approval with the PR number')}.`,
     ].join('\n');

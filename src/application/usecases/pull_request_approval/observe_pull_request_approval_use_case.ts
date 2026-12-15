@@ -1,7 +1,7 @@
 import { ApplicationError } from '../../errors/application_error';
 import { approvalDiagnosticError, approvalEvidenceError } from '../../errors/approval_evidence_error';
 import { decidePullRequestApproval, type ApprovalDecision, type ApprovalEvidence } from '../../../domain/pull_request_approval';
-import { parsePullRequestApprovalPolicy } from '../../../domain/pull_request_approval_policy';
+import { parsePullRequestApprovalPolicy, type PullRequestApprovalPolicy } from '../../../domain/pull_request_approval_policy';
 import type { ApprovalObservationTarget, PullRequestApprovalPort } from '../../ports/pull_request_approval_ports';
 
 export interface ApprovalObservationResult {
@@ -61,8 +61,9 @@ export class ObservePullRequestApprovalUseCase {
         let reviewId: number | undefined;
         let presentationEvidence = initial;
         let skipPublication = false;
-        if (policy.mode === 'guarded' && decision.status !== 'eligible' && decision.status !== 'already-approved') {
-            const compensation = await this.compensateUnsafeApproval(target, initial, rawPolicy);
+        if (policy.mode === 'guarded' && !failure
+            && (decision.status === 'blocked' || decision.status === 'recommend')) {
+            const compensation = await this.compensateUnsafeApproval(target, initial, rawPolicy, policy);
             if (compensation) {
                 decision = compensation.decision;
                 presentationEvidence = compensation.evidence;
@@ -117,7 +118,7 @@ export class ObservePullRequestApprovalUseCase {
                         const readbackDecision = decidePullRequestApproval(policy, readback);
                         if (readback.diagnostics?.length) {
                             failure = approvalDiagnosticError(readback.diagnostics[0]);
-                            const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy);
+                            const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
                             decision = compensation?.decision ?? { status: 'pending', code: 'publication-unknown',
                                 detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
                             presentationEvidence = compensation?.evidence ?? readback;
@@ -132,13 +133,17 @@ export class ObservePullRequestApprovalUseCase {
                             decision = { status: 'already-approved', code: 'approved', detail: 'The bot approved this revision; GitHub still applies the configured branch rules.' };
                         } else if (observed && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                             && readbackDecision.status !== 'already-approved') {
-                            const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy);
-                            decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
-                                ? readbackDecision : compensationUnknown());
-                            presentationEvidence = compensation?.evidence ?? readback;
-                            reviewId = compensation?.reviewId;
-                            failure = compensation?.failure ?? failure;
-                            skipPublication = compensation?.skipPublication ?? false;
+                            if (readbackDecision.status === 'pending') {
+                                decision = readbackDecision;
+                            } else {
+                                const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
+                                decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
+                                    ? readbackDecision : compensationUnknown());
+                                presentationEvidence = compensation?.evidence ?? readback;
+                                reviewId = compensation?.reviewId;
+                                failure = compensation?.failure ?? failure;
+                                skipPublication = compensation?.skipPublication ?? false;
+                            }
                         } else {
                             decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; rerun to read it before any new submission.' };
                         }
@@ -165,7 +170,7 @@ export class ObservePullRequestApprovalUseCase {
     }
 
     private async compensateUnsafeApproval(target: ApprovalObservationTarget, evidence: ApprovalEvidence,
-        expectedPolicy: string | undefined): Promise<{
+        expectedPolicy: string | undefined, policy: PullRequestApprovalPolicy): Promise<{
         decision: ApprovalDecision; evidence: ApprovalEvidence; reviewId?: number; failure?: ApplicationError;
         skipPublication?: boolean;
     } | undefined> {
@@ -180,17 +185,44 @@ export class ObservePullRequestApprovalUseCase {
         if (currentPolicy !== expectedPolicy) {
             return { decision: compensationPolicyChanged(), evidence, skipPublication: true };
         }
+        let current: ApprovalEvidence;
         try {
-            await this.port.requestChanges(target, evidence.headSha, compensationReviewBody(evidence.headSha));
+            current = await this.port.loadEvidence(target);
+        } catch (cause) {
+            return { decision: compensationEvidenceUnavailable(), evidence,
+                failure: evidenceFailure(cause), skipPublication: true };
+        }
+        if (current.diagnostics?.length) {
+            return { decision: compensationEvidenceUnavailable(), evidence: current,
+                failure: approvalDiagnosticError(current.diagnostics[0]), skipPublication: true };
+        }
+        if (!current.reviewHistoryComplete) {
+            return { decision: compensationEvidenceUnavailable(), evidence: current,
+                failure: approvalEvidenceError('reviews', 'invalid-response'), skipPublication: true };
+        }
+        if (current.repositoryId !== target.repositoryId || current.pullNumber !== target.pullNumber
+            || current.repositoryId !== evidence.repositoryId || current.pullNumber !== evidence.pullNumber
+            || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
+            || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
+            || current.rulesReadable !== evidence.rulesReadable
+            || current.dismissesStaleReviews !== evidence.dismissesStaleReviews
+            || current.requiredChecks.includes('Copilot / Review') !== evidence.requiredChecks.includes('Copilot / Review')
+            || current.reviewCheckPinnedToActions !== evidence.reviewCheckPinnedToActions
+            || latestBotReview(current)?.state !== 'APPROVED'
+            || !['blocked', 'recommend'].includes(decidePullRequestApproval(policy, current).status)) {
+            return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
+        }
+        try {
+            await this.port.requestChanges(target, current.headSha, compensationReviewBody(current.headSha));
         } catch {
             // GitHub may have accepted the review before the transport failed. Read before any retry.
         }
         try {
             const readback = await this.port.loadEvidence(target);
             const latest = latestBotReview(readback);
-            if (readback.repositoryId === evidence.repositoryId && readback.pullNumber === evidence.pullNumber
-                && readback.botUserId === evidence.botUserId && readback.baseRef === evidence.baseRef
-                && readback.headSha === evidence.headSha && readback.baseSha === evidence.baseSha
+            if (readback.repositoryId === current.repositoryId && readback.pullNumber === current.pullNumber
+                && readback.botUserId === current.botUserId && readback.baseRef === current.baseRef
+                && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                 && readback.rulesReadable && readback.dismissesStaleReviews
                 && readback.requiredChecks.includes('Copilot / Review') && readback.reviewCheckPinnedToActions
                 && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
@@ -223,6 +255,16 @@ function compensationPolicyChanged(): ApprovalDecision {
 function compensationPolicyUnavailable(): ApprovalDecision {
     return { status: 'pending', code: 'compensation-policy-unavailable',
         detail: 'The approval policy could not be reread before a compensating review. An earlier bot approval may remain active; inspect policy access and native reviews before rerunning.' };
+}
+
+function compensationEvidenceUnavailable(): ApprovalDecision {
+    return { status: 'pending', code: 'compensation-evidence-unavailable',
+        detail: 'Current PR evidence could not be reread before a compensating review. An earlier bot approval may remain active; inspect native reviews and rerun the observer.' };
+}
+
+function compensationSuperseded(): ApprovalDecision {
+    return { status: 'pending', code: 'compensation-superseded',
+        detail: 'The PR revision or approval evidence changed before a compensating review. No change request was posted; inspect the current native review and rerun the observer.' };
 }
 
 function compensationReviewBody(headSha: string): string {

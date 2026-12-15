@@ -743,6 +743,20 @@ The requirement must remain non-configurable. Setup and doctor inspect every sel
 
 Before any compensating `REQUEST_CHANGES`, the application rereads `PR_APPROVAL_POLICY` and requires the exact guarded policy bytes first observed. A changed policy yields `compensation-policy-changed`; an unreadable policy yields `compensation-policy-unavailable`. Both leave the earlier approval unsettled, skip the native review and PR card/Check write, and fail the observer run with a causal Job Summary and operator recovery. This closes the rollback race without making `recommend` or `off` mutating. The policy read and GitHub review POST are not atomic; later changes still require a fresh observation and operator assessment of any earlier native review.
 
+The final [#1141 Review](https://github.com/vypdev/copilot/pull/1141) found two more races. A pending Review after an earlier approval is a wait, not established ineligibility: it MUST remain `review-check-pending` and MUST NOT trigger `REQUEST_CHANGES`, including immediately after an accepted approval POST. For a terminal ineligible decision, the observer MUST reread PR evidence immediately before compensation and require the bound repository, PR number, head, base, base ref, bot identity, Review branch requirement and pinned producer to match the captured snapshot. It also requires complete review history, the bot's latest same-head review to remain approved, and fresh evidence still to be ineligible. A changed fact yields `compensation-superseded`; an unreadable or diagnosed snapshot yields `compensation-evidence-unavailable`. Both skip the native POST and assessment publication, fail the observer with a specific Job Summary recovery, and leave the earlier approval for operator inspection. The reread and POST are not atomic, so the existing post-submit confirmation remains required. These findings and the neutral Review result remain negative evidence until the final SHA passes review.
+
+```mermaid
+flowchart LR
+  A[Earlier bot approval] --> B{Latest decision}
+  B -->|pending| C[Wait; keep earlier review visible]
+  B -->|terminal ineligible| D[Reread policy and PR evidence]
+  D -->|changed or unreadable| E[No POST; causal recovery]
+  D -->|same revision and unsafe| F[One REQUEST_CHANGES]
+  F --> G[Read back native review]
+```
+
+The incremental budget for these two races is **at least ten distinct cases**: initial and post-submit pending Review; repository, PR, head, base, required Review and pinned producer changes; evidence-read failure and a recovered Review before compensation. The existing policy rollback, ambiguous POST and confirmed readback cases remain mandatory. The action and English/Spanish card tests must distinguish `compensation-superseded` and `compensation-evidence-unavailable`; full suite, coverage, specification, documentation, final-SHA CI, Codecov and Bugbot gates still apply.
+
 | Area | Incremental minimum | Evidence |
 |---|---:|---|
 | Pure policy | 2 | guarded missing Review blocks; recommend without Review stays non-mutating |

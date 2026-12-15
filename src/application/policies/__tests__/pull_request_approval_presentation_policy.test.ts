@@ -101,6 +101,17 @@ describe('approval assessment presentation', () => {
     expect(ambiguous).toContain('The earlier approval may remain active');
     expect(ambiguous).toContain('Inspect native reviews');
   });
+  it.each([
+    ['compensation-evidence-unavailable', 'No se pudo releer la evidencia'],
+    ['compensation-superseded', 'La revisión o la evidencia cambió'],
+  ])('explains why %s posted no change request', (code, spanishReason) => {
+    const english = card('pending', code, 'en-US', 'Earlier approval may remain active.');
+    const spanish = card('pending', code, 'es-ES', 'Earlier approval may remain active.');
+    expect(english).toContain('Compensation paused');
+    expect(english).toContain('no change request was posted');
+    expect(spanish).toContain(spanishReason);
+    expect(spanish).toContain('no se publicó ninguna solicitud de cambios');
+  });
   it('names a policy change or unreadable policy in the unpublished Job Summary', () => {
     const changed = renderApprovalRunSummary({ target, evidence,
       decision: { status: 'pending', code: 'compensation-policy-changed', detail: 'SECRET' },

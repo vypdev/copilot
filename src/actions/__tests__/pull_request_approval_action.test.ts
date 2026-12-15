@@ -101,7 +101,8 @@ describe('trusted PR approval Action route', () => {
     await expect(runPullRequestApprovalAction('pat')).rejects.toThrow('PR(s) 42');
     expect(core.summary.write).toHaveBeenCalledTimes(1);
   });
-  it.each(['compensation-policy-changed', 'compensation-policy-unavailable'])(
+  it.each(['compensation-policy-changed', 'compensation-policy-unavailable',
+    'compensation-evidence-unavailable', 'compensation-superseded'])(
     'fails the observer run without publishing an assessment when %s', async code => {
       mockExecute.mockResolvedValue({
         decision: { status: 'pending', code, detail: 'An earlier approval may remain active.' },
