@@ -149776,7 +149776,7 @@ class PullRequestApprovalRepository {
                 owner: target.owner, repo: target.repository,
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
-                && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
+                && typeof run.head_sha === 'string' && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
         }
         return false;
     }
