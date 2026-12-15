@@ -22,4 +22,19 @@ describe('source snapshot fixture Git diagnostics', () => {
         expect(safe.message).toBe('Source snapshot fixture Git config failed (exit 128).');
         expect(safe.message).not.toContain('fixture-private-value');
     });
+
+    it.each([
+        ['remote', ['remote', 'add', 'origin', 'fixture-private-value']],
+        ['push', ['push', 'origin', 'fixture-private-value']],
+        ['ls-remote', ['ls-remote', '--heads', 'origin', 'fixture-private-value']],
+    ] as const)('names the gate fixture %s phase without exposing arguments', (operation, args) => {
+        const safe = sourceSnapshotFixtureGitFailure(args, { status: 128, message: 'fixture-private-value' });
+        expect(safe.message).toBe(`Source snapshot fixture Git ${operation} failed (exit 128).`);
+        expect(safe.message).not.toContain('fixture-private-value');
+    });
+
+    it('does not echo an unreviewed Git operation', () => {
+        const safe = sourceSnapshotFixtureGitFailure(['fixture-private-value'], { status: 1 });
+        expect(safe.message).toBe('Source snapshot fixture Git unknown failed (exit 1).');
+    });
 });

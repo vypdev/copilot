@@ -12,7 +12,8 @@ import { sddConsistencyFixture } from '../../../testing/sdd_consistency_fixture'
 
 const fixtureGitTimeoutMs = 15_000;
 const fixtureGitOperations = new Set(['init', 'config', 'add', 'commit', 'rev-parse', 'update-index',
-    'checkout', 'status', 'worktree', 'branch', 'repack', 'prune-packed', 'cat-file', 'replace', 'hash-object']);
+    'checkout', 'status', 'worktree', 'branch', 'repack', 'prune-packed', 'cat-file', 'replace', 'hash-object',
+    'remote', 'push', 'ls-remote']);
 
 /** Keep subprocess errors serializable and identify only a reviewed Git operation. */
 export function sourceSnapshotFixtureGitFailure(args: readonly string[], cause: unknown): Error {
