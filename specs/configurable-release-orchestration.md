@@ -953,7 +953,8 @@ The guided presentation follows this information hierarchy:
 
 ## 🚀 Release 3.4.0
 
-> **Current status: waiting for production approval**
+> **Dashboard snapshot revision: 4.** This comment can lag behind durable state.
+> **Status in this snapshot: waiting for production approval**
 >
 > No action is required while GitHub checks are running.
 

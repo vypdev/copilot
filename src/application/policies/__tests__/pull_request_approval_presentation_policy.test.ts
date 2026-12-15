@@ -39,6 +39,22 @@ describe('approval assessment presentation', () => {
     expect(card('recommend', 'bot-author', 'fr-FR')).toContain('Human review needed');
   });
 
+  it('names a missing Spanish Review and unverified Bugbot without implying approval', () => {
+    const body = renderApprovalAssessment({ target,
+      evidence: { ...evidence, reviewCheck: undefined, bugbot: undefined },
+      decision: { status: 'pending', code: 'review-check-missing', detail: 'Waiting for Review.' }, locale: 'es-ES' });
+    expect(body).toContain('Copilot / Review ausente');
+    expect(body).toContain('Bugbot no verificado');
+    expect(body).not.toContain('Bugbot completo');
+  });
+
+  it('reports an unknown Review conclusion when the Check has no conclusion', () => {
+    const body = renderApprovalAssessment({ target,
+      evidence: { ...evidence, reviewCheck: { ...evidence.reviewCheck!, conclusion: null } },
+      decision: { status: 'pending', code: 'review-check-pending', detail: 'Waiting for Review.' }, locale: 'en-US' });
+    expect(body).toContain('Copilot / Review completed/unknown');
+  });
+
   it('neutralizes Markdown, HTML, and mentions from reason text', () => {
     const body = card('blocked', 'check-source', 'en-US', '@alice <script> **bad**');
     expect(body).not.toContain('@alice');

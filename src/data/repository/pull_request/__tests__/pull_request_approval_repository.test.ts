@@ -168,6 +168,35 @@ function evidenceFixture(verification?: Awaited<ReturnType<VerificationPolicyRea
   }) };
 }
 
+function commentReviewFixture(sourceSha: unknown) {
+  const f = evidenceFixture();
+  f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+  const originalRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+  f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+    const response = await originalRun(params);
+    return params.run_id === 14 ? { data: { ...response.data,
+      path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', head_sha: sourceSha, head_branch: 'main',
+      pull_requests: [],
+    } } : response;
+  });
+  const originalWorkflow = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+  f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+    const response = await originalWorkflow(params);
+    return params.workflow_id === 31 ? { data: { ...response.data,
+      path: '.github/workflows/copilot_issue_comment.yml',
+    } } : response;
+  });
+  const originalPages = f.pat.paginate.iterator.getMockImplementation()!;
+  f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+    if (method === f.pat.rest.actions.listJobsForWorkflowRunAttempt && params.run_id === 14) yield { data: { jobs: [{
+      name: 'copilot-issues / Acknowledge Bugbot status card', head_sha: sourceSha, run_attempt: 1,
+      status: 'completed', conclusion: 'success',
+    }] } };
+    else yield* originalPages(method, params);
+  });
+  return f;
+}
+
 function nativeCheckFixture() {
   const pat = evidenceOctokit();
   const original = pat.paginate.iterator.getMockImplementation()!;
@@ -463,32 +492,65 @@ describe('PullRequestApprovalRepository', () => {
     expect(evidence.diagnostics).toContainEqual({ operation: 'review-artifacts', reason: 'artifact-unavailable', permission: 'actions-read' });
   });
 
-  it('accepts a comment recheck only when its own Check ID has a protected writer receipt', async () => {
+  it('keeps an absent Review Check non-authorizing without inventing its projection', async () => {
     const f = evidenceFixture();
-    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
-    const originalRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
-    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
-      const response = await originalRun(params);
-      return params.run_id === 14 ? { data: { ...response.data,
-        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', head_sha: writerHead, head_branch: 'main',
-        pull_requests: [],
-      } } : response;
-    });
-    const originalWorkflow = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
-    f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
-      const response = await originalWorkflow(params);
-      return params.workflow_id === 31 ? { data: { ...response.data,
-        path: '.github/workflows/copilot_issue_comment.yml',
-      } } : response;
-    });
-    const originalPages = f.pat.paginate.iterator.getMockImplementation()!;
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
     f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
-      if (method === f.pat.rest.actions.listJobsForWorkflowRunAttempt && params.run_id === 14) yield { data: { jobs: [{
-        name: 'copilot-issues / Acknowledge Bugbot status card', head_sha: writerHead, run_attempt: 1,
-        status: 'completed', conclusion: 'success',
-      }] } };
-      else yield* originalPages(method, params);
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [] } };
+      else yield* original(method, params);
     });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toBeUndefined();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe('review-check-missing');
+  });
+
+  it('retains a Check with missing native app and external identity as untrusted', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [{
+        id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ sourceAppSlug: '', externalId: '', producerRunVerified: false,
+      executableVerified: false });
+  });
+
+  it('rejects a successful Review run without a valid native workflow ID', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 14 ? { data: { ...response.data, workflow_id: 0 } } : response;
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+  });
+
+  it.each([
+    ['SHA-1', writerHead, true],
+    ['SHA-256', 'e'.repeat(64), true],
+    ['short', 'e'.repeat(39), false],
+    ['nonhex', 'g'.repeat(64), false],
+    ['zero sentinel', '0'.repeat(64), false],
+    ['padded', ` ${'e'.repeat(64)}`, false],
+    ['missing', undefined, false],
+    ['null', null, false],
+    ['number', 42, false],
+  ] as const)('checks canonical %s comment-run IDs before guarded approval', async (_label, sourceSha, expected) => {
+    const f = commentReviewFixture(sourceSha);
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: expected, producerRunVerified: expected });
+    const decision = decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence);
+    expect(decision.status).toBe(expected ? 'eligible' : 'blocked');
+    if (!expected) expect(decision.code).toBe('review-executable-untrusted');
+  });
+
+  it('accepts a comment recheck only when its own Check ID has a protected writer receipt', async () => {
+    const f = commentReviewFixture(writerHead);
     const evidence = await f.repository.loadEvidence(target);
     expect(evidence.reviewCheck?.producerRunVerified).toBe(true);
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).status)

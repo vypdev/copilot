@@ -13,6 +13,7 @@ import * as executionBuilder from '../github_action_execution';
 import * as agentRuntime from '../github_action_runtime';
 import * as actionCompletion from '../github_action_completion';
 import * as reviewProgressComposition from '../../infrastructure/composition/bugbot_review_progress_composition_root';
+import * as statusCardDispatch from '../../infrastructure/github/github_bugbot_status_card_dispatch';
 import { runGitHubAction, runGitHubActionEntry } from '../github_action';
 import { createPullRequestUseCaseCompositionRoot } from '../../infrastructure/composition/pull_request_use_case_composition_root';
 import { ACTIONS } from '../../data/model/action_types';
@@ -356,6 +357,50 @@ describe('runGitHubAction', () => {
     expect(core.summary.addRaw).toHaveBeenCalledWith(
       'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
     );
+  });
+
+  it('uses the available planner to localize a bot-authored PR review', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop' } },
+    };
+    (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
+      if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
+      return key === INPUT_KEYS.PULL_REQUESTS_LOCALE ? 'fr-FR' : '';
+    });
+    agentProvisioningSpy.mockImplementationOnce(() => undefined).mockImplementationOnce(() => undefined);
+
+    await runGitHubAction();
+
+    expect(agentProvisioningSpy).toHaveBeenNthCalledWith(2, expect.anything(), ['planner']);
+    expect(mockCreateLanguageQueryPort).toHaveBeenCalled();
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes an installed status-card wake to the live Review progress port', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+    const wake = jest.fn().mockResolvedValue(undefined);
+    const terminal = { publish: jest.fn().mockResolvedValue('published') };
+    const dispatcher = jest.spyOn(statusCardDispatch, 'createGithubBugbotStatusCardDispatcher')
+      .mockResolvedValue({ wake, terminal, pendingTerminal: () => undefined } as never);
+    const progress = jest.spyOn(reviewProgressComposition, 'createGithubBugbotReviewProgress')
+      .mockReturnValue({ observe: jest.fn() });
+    try {
+      await runGitHubAction();
+      expect(progress).toHaveBeenCalledWith(expect.objectContaining({ wakeStatusCard: wake }), expect.anything(), expect.anything());
+      expect(jest.mocked(createPullRequestUseCaseCompositionRoot).mock.calls[0][0].statusCard).toBe(terminal);
+    } finally { progress.mockRestore(); dispatcher.mockRestore(); }
   });
 
   it.each(['ready', 'unavailable'] as const)('preserves a bot-authored review with a distinct %s verifier runtime', async status => {

@@ -15,6 +15,8 @@ import { PullRequest } from "../../../../data/model/pull_request";
 import { ACTIONS } from "../../../../data/model/action_types";
 import { DeploymentMergeEffectError } from "../../../errors/deployment_merge_effect_error";
 import { projectDeploymentOrchestrationContext } from "../../push_single_action_contexts";
+import { DeploymentOrchestrationRuntime } from "../../../services/deployment_orchestration_runtime";
+import { DeploymentStateBoundary } from "../../../services/deployment_state_boundary";
 
 const sourceSha = "a".repeat(40);
 const originSha = "b".repeat(40);
@@ -196,7 +198,7 @@ function harness() {
   const stateFactory = { bind: jest.fn(() => state) };
   const labels = { getLabels: jest.fn().mockResolvedValue(["release", "deploy"]), setLabels: jest.fn() };
   const issues = { reconcileCompletion: jest.fn().mockResolvedValue([new Result({ id: 'ReconcileClosedIssueMetadataUseCase', success: true, executed: false, payload: { issueCompletion: { nativeClosed: true, reconciled: true, outcome: 'already-converged' } } })]), closeIssue: jest.fn().mockResolvedValue(true), addComment: jest.fn() };
-  const useCase = new DeploymentOrchestrationUseCase({
+  const dependencies = {
     pullRequests,
     targetRules,
     git,
@@ -208,9 +210,11 @@ function harness() {
     issues,
     operationId: () => "operation-12345678",
     catalogResolver,
-  });
+  };
+  const useCase = new DeploymentOrchestrationUseCase(dependencies);
   return {
     useCase,
+    dependencies,
     pullRequests,
     targetRules,
     git,
@@ -226,6 +230,20 @@ function harness() {
 }
 
 describe("DeploymentOrchestrationUseCase", () => {
+  it('does not convert a dashboard write failure into a second deployment failure', async () => {
+    const value = harness();
+    value.presentation.createDashboard.mockRejectedValueOnce(new Error('write rejected'));
+    const input = execution('prepare');
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+    expect(durableState).toEqual(expect.objectContaining({ revision: 1, phase: 'preparing', lastFailure: null }));
+    expect(value.state.save).toHaveBeenCalledTimes(1);
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
   it("prepares a durable operation and opens exactly one promotion PR", async () => {
     const value = harness();
     const source = execution("prepare");
@@ -345,7 +363,7 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.presentation.updateDashboard).toHaveBeenCalledWith(
       355,
       99,
-      expect.stringContaining("Estado actual"),
+      expect.stringContaining("Estado en esta instantánea"),
     );
   });
 
@@ -536,6 +554,85 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.continuation.dispatch).not.toHaveBeenCalled();
   });
 
+  it('retains the saved block and reports a dashboard write failure explicitly', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: false }));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockRejectedValueOnce(new Error('write rejected'));
+    const source = execution('continue', operation('promotion_pr_pending'));
+    source.singleAction = new SingleAction(ACTIONS.CONTINUE_DEPLOYMENT, '355', '3.4.0', 'Release', 'Changes', '', '', '', 'operation-12345678');
+    source.pullRequest = new PullRequest(1, 1, { pull_request: { number: 40 } } as PullRequest['inputs']);
+    const input = projectDeploymentOrchestrationContext(source);
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+    expect(result.steps).toEqual(expect.arrayContaining([
+      expect.stringContaining('closed without merge'),
+      expect.stringContaining('revision 2 was saved'),
+    ]));
+    expect(durableState).toEqual(expect.objectContaining({ revision: 2, phase: 'blocked',
+      lastFailure: expect.objectContaining({ category: 'promotion', previousPhase: 'promotion_pr_pending' }) }));
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
+    expect(value.presentation.createDashboard).not.toHaveBeenCalled();
+  });
+
+  it('renders the fenced saved revision after a closed promotion, not the pre-save proposal', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: false }));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    const source = execution('continue', operation('promotion_pr_pending'));
+    source.singleAction = new SingleAction(ACTIONS.CONTINUE_DEPLOYMENT, '355', '3.4.0', 'Release', 'Changes', '', '', '', 'operation-12345678');
+    source.pullRequest = new PullRequest(1, 1, { pull_request: { number: 40 } } as PullRequest['inputs']);
+
+    const [result] = await value.useCase.invoke(projectDeploymentOrchestrationContext(source));
+
+    expect(result.success).toBe(false);
+    expect(durableState?.revision).toBe(2);
+    expect(value.presentation.updateDashboard).toHaveBeenCalledWith(355, 99,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['another operation', operation('promotion_pr_pending', { operationId: 'other-operation', revision: 3 })],
+    ['older', operation('promotion_pr_pending', { revision: 1 })],
+  ])('renders the supplied dashboard snapshot when the cached state is %s', async (_label, cached) => {
+    const value = harness();
+    const supplied = operation('promotion_pr_pending', { revision: 2 });
+    const context = projectDeploymentOrchestrationContext(execution('continue', supplied));
+    context.currentConfiguration.deploymentOrchestration = cached;
+    const runtime = new DeploymentOrchestrationRuntime(value.dependencies,
+      new DeploymentStateBoundary(value.dependencies.state, value.dependencies.labels));
+
+    await runtime.publishDashboard(context, supplied);
+
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.not.stringContaining('other-operation'));
+  });
+
+  it('reports a milestone write failure after saving the blocked revision', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: false }));
+    value.presentation.publishMilestone.mockRejectedValueOnce(new Error('write rejected'));
+    const source = execution('continue', operation('promotion_pr_pending', { commentMode: 'milestones' }));
+    source.singleAction = new SingleAction(ACTIONS.CONTINUE_DEPLOYMENT, '355', '3.4.0', 'Release', 'Changes', '', '', '', 'operation-12345678');
+    source.pullRequest = new PullRequest(1, 1, { pull_request: { number: 40 } } as PullRequest['inputs']);
+
+    const [result] = await value.useCase.invoke(projectDeploymentOrchestrationContext(source));
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+    expect(durableState).toEqual(expect.objectContaining({ revision: 2, phase: 'blocked' }));
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
+  });
+
   it("advances an already merged promotion discovered during a retry", async () => {
     const value = harness();
     value.pullRequests.findManagedPullRequests.mockResolvedValue([pr({ state: "closed", merged: true, mergeCommitSha: productionSha })]);
@@ -555,6 +652,29 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({ phase: "publishing", productionSha }));
     expect(value.continuation.dispatch).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['dashboard', 'milestone', 'both'] as const)(
+    'dispatches publication after a %s presentation failure without blocking durable state', async surface => {
+      const value = harness();
+      value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: true, mergeCommitSha: productionSha }));
+      if (surface !== 'milestone') value.presentation.createDashboard.mockRejectedValueOnce(new Error('write rejected'));
+      if (surface !== 'dashboard') value.presentation.publishMilestone.mockRejectedValueOnce(new Error('write rejected'));
+      const initial = operation('promotion_pr_pending', { commentMode: surface === 'dashboard' ? 'update' : 'milestones' });
+
+      const [result] = await value.useCase.invoke(execution('continue', initial));
+
+      expect(result.success).toBe(false);
+      expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+      expect(result.steps).toEqual(expect.arrayContaining([
+        expect.stringContaining('publication continuation was dispatched'),
+        expect.stringContaining('revision 3 remains publishing'),
+      ]));
+      expect(durableState).toEqual(expect.objectContaining({ revision: 3, phase: 'publishing', lastFailure: null }));
+      expect(value.continuation.dispatch).toHaveBeenCalledTimes(1);
+      expect(value.state.save).toHaveBeenCalledTimes(2);
+      if (surface === 'both') expect(value.presentation.publishMilestone).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("rejects a forged operation marker", async () => {
     const value = harness();

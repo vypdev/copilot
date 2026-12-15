@@ -207,6 +207,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Revisa el estado actual y reintenta el paso fallido.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.deployment-presentation-failed': Object.freeze({
+    impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
+    action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
   'workflow.presentation-pending': Object.freeze({
     impact: 'Bugbot completó la revisión, pero los resúmenes históricos de revisión aún no están totalmente sincronizados.',
     action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
