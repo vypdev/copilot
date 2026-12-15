@@ -78640,6 +78640,8 @@ function deferredDeploymentCompletionResult(id, facts, nested = false) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.AcceptPromotionHandler = void 0;
+const result_1 = __nccwpck_require__(73817);
+const application_error_1 = __nccwpck_require__(75999);
 const deployment_orchestration_runtime_1 = __nccwpck_require__(77658);
 class AcceptPromotionHandler {
     constructor(runtime) {
@@ -78672,9 +78674,33 @@ class AcceptPromotionHandler {
         await this.runtime.persist(context, promoted);
         const publishing = { ...promoted, phase: "publishing" };
         await this.runtime.persist(context, publishing);
-        await this.runtime.publishDashboard(context, publishing);
-        await this.runtime.publishMilestone(context, publishing, { kind: "promotion-merged", pullRequest: pullRequest.number, productionSha });
+        let presentationFailure;
+        try {
+            await this.runtime.publishDashboard(context, publishing);
+        }
+        catch (cause) {
+            presentationFailure = (0, application_error_1.toApplicationError)(cause, "workflow.deployment-presentation-failed", "The deployment dashboard could not be updated.", { retryable: true });
+        }
+        try {
+            await this.runtime.publishMilestone(context, publishing, { kind: "promotion-merged", pullRequest: pullRequest.number, productionSha });
+        }
+        catch (cause) {
+            presentationFailure ?? (presentationFailure = new application_error_1.ApplicationError("workflow.deployment-presentation-failed", "The promotion milestone could not be published.", { cause, retryable: true }));
+        }
         await this.runtime.dependencies.continuation.dispatch(operation.publicationWorkflow, operation.productionBranch, operation.operationId, context.singleAction.issue, operation.version);
+        if (presentationFailure) {
+            const saved = context.currentConfiguration.deploymentOrchestration;
+            return new result_1.Result({
+                id: deployment_orchestration_runtime_1.DEPLOYMENT_ORCHESTRATION_TASK_ID,
+                success: false,
+                executed: true,
+                steps: [
+                    `Promotion PR #${pullRequest.number} was verified and the publication continuation was dispatched.`,
+                    `Durable revision ${saved.revision} remains publishing; its dashboard or milestone could not be updated. Inspect the publication workflow and saved revision before recovery.`,
+                ],
+                errors: [presentationFailure],
+            });
+        }
         return (0, deployment_orchestration_runtime_1.deploymentSuccess)(`Promotion PR #${pullRequest.number} was verified; publication continuation was dispatched from ${operation.productionBranch}.`);
     }
     async isAcceptedProductionReachable(context, operation, productionSha) {
