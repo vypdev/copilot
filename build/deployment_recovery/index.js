@@ -32522,6 +32522,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Revisa el estado actual y reintenta el paso fallido.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.deployment-presentation-failed': Object.freeze({
+        impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
+        action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.presentation-pending': Object.freeze({
         impact: 'Bugbot completó la revisión, pero los resúmenes históricos de revisión aún no están totalmente sincronizados.',
         action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
@@ -33421,7 +33426,7 @@ const resolved_message_catalog_policy_1 = __nccwpck_require__(5069);
 const merge_queue_message_catalog_1 = __nccwpck_require__(6033);
 const application_error_message_catalog_1 = __nccwpck_require__(4809);
 const SIMPLE_MESSAGE_KEYS = Object.freeze([
-    'release', 'hotfix', 'currentStatus', 'noAction', 'completionNotice', 'actionRequired', 'progress',
+    'release', 'hotfix', 'currentStatus', 'snapshotStatus', 'snapshotRevision', 'snapshotCaution', 'noAction', 'completionNotice', 'actionRequired', 'progress',
     'currentTransition', 'whatNext', 'links', 'technical', 'alreadyPublished',
     'notPublished', 'productionUpdated', 'developmentSynchronized', 'yes', 'no',
     'from', 'to', 'state', 'compare', 'controlCenter', 'purpose', 'afterMerge',
@@ -33478,6 +33483,9 @@ exports.DEPLOYMENT_MESSAGE_IDS = Object.freeze([
 ]);
 const ENGLISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Current status',
+    snapshotStatus: 'Status in this snapshot',
+    snapshotRevision: 'Dashboard snapshot revision',
+    snapshotCaution: 'This comment can lag behind durable state. Read the current operation and revision from the launcher issue configuration before dispatching a command.',
     noAction: 'No action is required while GitHub owns the pending transition.', actionRequired: 'Action required',
     completionNotice: 'Deployment is complete. No further action is required.',
     progress: 'Progress', currentTransition: 'Current transition', whatNext: 'What happens next', links: 'Links',
@@ -33516,10 +33524,13 @@ const ENGLISH_SIMPLE = Object.freeze({
     replacementRecoverNotice: 'The validated successor is already recorded. Recover its promotion without changing source or reusing old candidate evidence.',
     replacementRecordedNotice: 'This replacement was already recorded and its current operation is beyond preparation. No preparation or publication will be repeated.',
     replacementBlockedNotice: 'Candidate replacement preflight is blocked. This inspection did not change a branch or deployment state.',
-    replacementPreflightAction: 'Review the launcher, close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current operation, revision and reviewed source.',
+    replacementPreflightAction: 'Read the current operation and revision from the launcher issue configuration, not the dashboard comment. Close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current reviewed source.',
 });
 const SPANISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Estado actual',
+    snapshotStatus: 'Estado en esta instantánea',
+    snapshotRevision: 'Revisión de la instantánea del panel',
+    snapshotCaution: 'Este comentario puede ir por detrás del estado duradero. Lee la operación y revisión actuales en la configuración de la issue de inicio antes de lanzar un comando.',
     noAction: 'No se requiere ninguna acción mientras GitHub gestiona la transición pendiente.', actionRequired: 'Acción necesaria',
     completionNotice: 'El despliegue ha terminado. No se requiere ninguna acción adicional.',
     progress: 'Progreso', currentTransition: 'Transición actual', whatNext: 'Qué ocurrirá después', links: 'Enlaces',
@@ -33558,7 +33569,7 @@ const SPANISH_SIMPLE = Object.freeze({
     replacementRecoverNotice: 'El sucesor validado ya está guardado. Recupera su promoción sin cambiar la fuente ni reutilizar evidencias del candidato anterior.',
     replacementRecordedNotice: 'Esta sustitución ya está guardada y su operación actual ha superado la preparación. No se repetirá la preparación ni la publicación.',
     replacementBlockedNotice: 'La comprobación previa de la sustitución está bloqueada. Esta inspección no ha cambiado ninguna rama ni estado de despliegue.',
-    replacementPreflightAction: 'Revisa la issue de inicio, cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la operación, revisión y fuente revisada actuales.',
+    replacementPreflightAction: 'Lee la operación y revisión actuales en la configuración de la issue de inicio, no en el comentario del panel. Cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la fuente revisada actual.',
 });
 const ENGLISH_PHASES = Object.freeze({
     preparing: 'preparing the version', promotion_pr_pending: 'waiting for production approval',
@@ -34348,6 +34359,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.deployment-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'The deployment status could not be published; the dashboard may show an older revision.',
+        action: 'Read the current operation and revision from the launcher issue configuration, then retry the status update after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.presentation-pending': {
