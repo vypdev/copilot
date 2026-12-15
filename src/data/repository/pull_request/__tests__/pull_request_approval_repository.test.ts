@@ -799,6 +799,19 @@ describe('PullRequestApprovalRepository', () => {
       requiredChecks: ['Copilot / Review'], reviewCheckPinnedToActions: false,
     });
   });
+  it('does not trust a classic Review context without an app source even when a ruleset pins it', async () => {
+    const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] });
+    f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_status_checks: { contexts: ['Copilot / Review'] },
+    } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      requiredChecks: ['Copilot / Review'], reviewCheckPinnedToActions: false,
+    });
+  });
   it('does not let a classic stale-review rule hide a disabled ruleset rule', async () => {
     const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false } }] });
     f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: { required_pull_request_reviews: { dismiss_stale_reviews: true } } });
