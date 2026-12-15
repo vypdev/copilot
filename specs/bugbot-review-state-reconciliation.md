@@ -3380,9 +3380,10 @@ The PR acknowledger MUST execute a reviewed immutable full-SHA action, with
 no PR checkout or local Action execution under its Checks write token. The
 workflow recognizer and validator MUST reject mutable or PR-local action
 references for that job. Source workflow validation MUST establish that the
-pin is already an ancestor of the official protected `origin/master`, using a
-full-history checkout independent of the PR manifest. An unavailable or
-foreign remote, missing history, and a PR-only commit MUST fail with an
+pin is already an ancestor of the locally fetched protected `master` tracking
+ref of the official `vypdev/copilot` remote, regardless of that remote's local
+name, using a full-history checkout independent of the PR manifest. An
+unavailable or foreign remote, missing history, and a PR-only commit MUST fail with an
 actionable pin diagnostic before the acknowledger can be accepted. Exact
 permission and environment mappings MUST ignore YAML key order while
 rejecting extra fields and both dot and indexed secret-context access. The
@@ -3954,3 +3955,42 @@ Acceptance: every emitted receipt names the same run and attempt as its Check;
 an absent or mismatched Check cannot qualify approval; job inheritance works
 only without an override. The negative #1116 Review and coverage observations
 remain historical evidence until a replacement passes all gates.
+
+## Bugfix #1125: protected ACK validation in fork checkouts
+
+Observed failure: the closed #1124 release candidate passed CI and coverage,
+but its Bugbot Review remained neutral. The workflow validator required the
+official repository to be named `origin`. A contributor with a fork at `origin`
+and the fetched official repository at `upstream` could not run
+`pnpm run validate:workflows` despite using the same protected ACK pin. The
+candidate remains unmerged; its successful and neutral checks remain visible.
+
+The operator journey is: configure the official Git remote under any local
+name -> fetch its `master` with complete history -> validate the immutable ACK
+pin -> inspect either a successful workflow check or a specific recovery
+message. In a fork checkout the common names are `origin` for the fork and
+`upstream` for the official repository. A missing, foreign, or unfetched
+official remote leaves validation blocked and instructs the contributor to
+add the official remote and fetch `master` with full history. No network fetch
+occurs in the validator; the contributor controls when the checkout changes.
+
+The validator MUST enumerate local remote names, match the exact official
+`vypdev/copilot` GitHub URL, and require the full 40-character pinned ACK
+commit to be an ancestor of that remote's locally fetched `master` tracking
+ref. It MUST reject mutable action refs, foreign remote URLs, absent tracking
+refs, and commits present only on a candidate branch. This is a fixed trust
+rule, not a configurable remote name or relaxed ancestry check. The tooling
+adapter owns Git inspection; the existing workflow contract owns the decision.
+No product schema, credential, PR approval rule, or A→B mode changes.
+
+Risk-derived addition: **six distinct controls** covering an official
+`upstream` with fork `origin`, an official `origin`, a foreign remote, a
+missing/unfetched official tracking ref, a PR-only commit, and a mutable tag
+or branch reference. Retain the existing protected-pin and workflow mutation
+tests. Acceptance requires these controls, `pnpm run validate:workflows`,
+typecheck, lint, build and bundle validation, specification and documentation
+validators, full local hook and coverage budgets, and final-SHA CI, Codecov,
+and successful Bugbot Review before the release replacement is promoted.
+Update the contributor and operator recovery text with the remote-neutral
+contract. Rollback restores the earlier fork limitation without altering
+historical PR checks or protected production state.
