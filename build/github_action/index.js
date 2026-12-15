@@ -149509,6 +149509,7 @@ const approval_review_check_producer_1 = __nccwpck_require__(17955);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const status_card_review_receipt_1 = __nccwpck_require__(18219);
 const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
+const git_object_id_1 = __nccwpck_require__(88623);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -149775,7 +149776,7 @@ class PullRequestApprovalRepository {
                 owner: target.owner, repo: target.repository,
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
-                && /^[a-f0-9]{40}$/iu.test(run.head_sha);
+                && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
         }
         return false;
     }

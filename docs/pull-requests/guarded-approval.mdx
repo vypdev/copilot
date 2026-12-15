@@ -165,7 +165,9 @@ Guarded approval also verifies where the Review executable came from. For a
 requires identical content, and checks that the `copilot` step uses the
 published `vypdev/copilot@v3` Action or an exact commit reference. The local
 `./` Action in a PR checkout cannot authorize approval. An `issue_comment`
-recheck must run on the repository's default branch. A
+recheck must run on the repository's default branch with a canonical 40- or
+64-character Git object ID. A malformed, zero, padded, or foreign run ID keeps
+approval blocked even if the Review Check is green. A
 `pull_request_review_comment` run uses the PR merge ref, so its Review cannot
 authorize approval with this proof; use `/copilot recheck` as an issue comment
 or let a trusted PR workflow run. The separately signed verification
@@ -176,7 +178,8 @@ workflow and rerun Bugbot on the current head. If it names
 `review-executable-base` or `review-executable-head`, verify the runtime PAT's
 Contents read access and retry. Existing reviews remain visible.
 For `review-executable` on an `issue_comment` recheck, inspect repository
-metadata read access instead.
+metadata read access and the authenticated source run's branch and Git object
+ID before retrying. The Review Check and writer receipt remain separate gates.
 
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.

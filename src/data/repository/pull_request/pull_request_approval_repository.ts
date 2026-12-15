@@ -32,6 +32,7 @@ import { isBoundApprovalReviewProducer, type ApprovalReviewProducerRun } from '.
 import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from './approval_review_executable_provenance';
 import { isBoundStatusCardReviewReceipt, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
 import { readApprovalStatusCardReviewReceipt } from './approval_status_card_review_receipt';
+import { canonicalGitObjectId } from '../../../domain/git_object_id';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -319,7 +320,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                 owner: target.owner, repo: target.repository,
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
-                && /^[a-f0-9]{40}$/iu.test(run.head_sha);
+                && canonicalGitObjectId(run.head_sha) === run.head_sha;
         }
         return false;
     }
