@@ -8899,6 +8899,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.deployment-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'The deployment status could not be published; the dashboard may show an older revision.',
+        action: 'Read the current operation and revision from the launcher issue configuration, then retry the status update after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.presentation-pending': {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the review, but historical review summaries are not fully synchronized.',

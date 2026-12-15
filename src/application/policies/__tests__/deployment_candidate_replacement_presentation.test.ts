@@ -45,8 +45,16 @@ it('uses the supplied whole-catalog locale and a deterministic marker/digest on 
 it('retains the old candidate and its PR in current technical history without replacing normal pending status', () => {
   const text = renderDeploymentDashboard(current, context('en-US'));
   expect(text).toContain('waiting for production approval'); expect(text).toContain('operation-previous');
+  expect(text).toContain('Dashboard snapshot revision: 4');
   expect(text).toContain('/pull/173'); expect(text).toContain(previous.sourceSha);
   expect(text.indexOf('operation-previous')).toBeGreaterThan(text.indexOf('<details>'));
+});
+it.each(['en-US', 'es-ES'])('points blocked %s replacement preflight at the durable issue configuration', locale => {
+  const text = renderCandidatePreflightSummary({ kind: 'blocked', code: 'workflow.stale', reason: 'stale-candidate-intent' },
+    locale, 'owner/project');
+  expect(text).toContain('stale-candidate-intent');
+  expect(text).toContain(locale === 'es-ES' ? 'configuración de la issue de inicio' : 'launcher issue configuration');
+  expect(text).toContain(locale === 'es-ES' ? 'no en el comentario del panel' : 'not the dashboard comment');
 });
 it('keeps history when the current candidate later becomes accepted or published', () => {
   const published = { ...current, phase: 'published' as const, productionSha: 'c'.repeat(40), publicationVerified: true };

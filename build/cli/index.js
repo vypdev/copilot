@@ -56186,6 +56186,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Revisa el estado actual y reintenta el paso fallido.',
         retainedState: PRESERVED_STATE_ES,
     }),
+    'workflow.deployment-presentation-failed': Object.freeze({
+        impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
+        action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
+        retainedState: PRESERVED_STATE_ES,
+    }),
     'workflow.presentation-pending': Object.freeze({
         impact: 'Bugbot completó la revisión, pero los resúmenes históricos de revisión aún no están totalmente sincronizados.',
         action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
@@ -61172,7 +61177,7 @@ const resolved_message_catalog_policy_1 = __nccwpck_require__(55069);
 const merge_queue_message_catalog_1 = __nccwpck_require__(56033);
 const application_error_message_catalog_1 = __nccwpck_require__(64809);
 const SIMPLE_MESSAGE_KEYS = Object.freeze([
-    'release', 'hotfix', 'currentStatus', 'noAction', 'completionNotice', 'actionRequired', 'progress',
+    'release', 'hotfix', 'currentStatus', 'snapshotStatus', 'snapshotRevision', 'snapshotCaution', 'noAction', 'completionNotice', 'actionRequired', 'progress',
     'currentTransition', 'whatNext', 'links', 'technical', 'alreadyPublished',
     'notPublished', 'productionUpdated', 'developmentSynchronized', 'yes', 'no',
     'from', 'to', 'state', 'compare', 'controlCenter', 'purpose', 'afterMerge',
@@ -61229,6 +61234,9 @@ exports.DEPLOYMENT_MESSAGE_IDS = Object.freeze([
 ]);
 const ENGLISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Current status',
+    snapshotStatus: 'Status in this snapshot',
+    snapshotRevision: 'Dashboard snapshot revision',
+    snapshotCaution: 'This comment can lag behind durable state. Read the current operation and revision from the launcher issue configuration before dispatching a command.',
     noAction: 'No action is required while GitHub owns the pending transition.', actionRequired: 'Action required',
     completionNotice: 'Deployment is complete. No further action is required.',
     progress: 'Progress', currentTransition: 'Current transition', whatNext: 'What happens next', links: 'Links',
@@ -61267,10 +61275,13 @@ const ENGLISH_SIMPLE = Object.freeze({
     replacementRecoverNotice: 'The validated successor is already recorded. Recover its promotion without changing source or reusing old candidate evidence.',
     replacementRecordedNotice: 'This replacement was already recorded and its current operation is beyond preparation. No preparation or publication will be repeated.',
     replacementBlockedNotice: 'Candidate replacement preflight is blocked. This inspection did not change a branch or deployment state.',
-    replacementPreflightAction: 'Review the launcher, close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current operation, revision and reviewed source.',
+    replacementPreflightAction: 'Read the current operation and revision from the launcher issue configuration, not the dashboard comment. Close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current reviewed source.',
 });
 const SPANISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Estado actual',
+    snapshotStatus: 'Estado en esta instantánea',
+    snapshotRevision: 'Revisión de la instantánea del panel',
+    snapshotCaution: 'Este comentario puede ir por detrás del estado duradero. Lee la operación y revisión actuales en la configuración de la issue de inicio antes de lanzar un comando.',
     noAction: 'No se requiere ninguna acción mientras GitHub gestiona la transición pendiente.', actionRequired: 'Acción necesaria',
     completionNotice: 'El despliegue ha terminado. No se requiere ninguna acción adicional.',
     progress: 'Progreso', currentTransition: 'Transición actual', whatNext: 'Qué ocurrirá después', links: 'Enlaces',
@@ -61309,7 +61320,7 @@ const SPANISH_SIMPLE = Object.freeze({
     replacementRecoverNotice: 'El sucesor validado ya está guardado. Recupera su promoción sin cambiar la fuente ni reutilizar evidencias del candidato anterior.',
     replacementRecordedNotice: 'Esta sustitución ya está guardada y su operación actual ha superado la preparación. No se repetirá la preparación ni la publicación.',
     replacementBlockedNotice: 'La comprobación previa de la sustitución está bloqueada. Esta inspección no ha cambiado ninguna rama ni estado de despliegue.',
-    replacementPreflightAction: 'Revisa la issue de inicio, cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la operación, revisión y fuente revisada actuales.',
+    replacementPreflightAction: 'Lee la operación y revisión actuales en la configuración de la issue de inicio, no en el comentario del panel. Cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la fuente revisada actual.',
 });
 const ENGLISH_PHASES = Object.freeze({
     preparing: 'preparing the version', promotion_pr_pending: 'waiting for production approval',
@@ -61644,7 +61655,8 @@ function renderDeploymentDashboard(operation, context, catalog = (0, deployment_
         }),
         deploymentDashboardMarker(operation.operationId, context.issue), '',
         `## ${operation.phase === 'blocked' ? '❌' : operation.phase === 'completed' ? '✅' : '🚀'} ${title} ${inline(operation.version)}`, '',
-        `> **${messages.currentStatus}: ${messages.phase[operation.phase]}.**`,
+        `> **${messages.snapshotRevision}: ${operation.revision}.** ${messages.snapshotCaution}`,
+        `> **${messages.snapshotStatus}: ${messages.phase[operation.phase]}.**`,
     ];
     if (action.required)
         lines.push('', `### ${messages.actionRequired}`, '', action.message);
@@ -77602,26 +77614,49 @@ class DeploymentOrchestrationRuntime {
         const sanitizedMessage = (0, deployment_operation_1.sanitizeDeploymentMessage)(message);
         const blocked = (0, deployment_operation_1.blockDeploymentOperation)(operation, category, sanitizedMessage, retryable);
         await this.persist(context, blocked);
-        await this.publishDashboard(context, blocked);
-        await this.publishMilestone(context, blocked, { kind: "reconciliation-blocked", reason: sanitizedMessage });
+        const persisted = context.currentConfiguration.deploymentOrchestration;
+        let presentationFailure;
+        try {
+            await this.publishDashboard(context, persisted);
+        }
+        catch (error) {
+            presentationFailure = (0, application_error_1.toApplicationError)(error, 'workflow.deployment-presentation-failed', 'The deployment dashboard could not be updated.', { retryable: true });
+        }
+        try {
+            await this.publishMilestone(context, persisted, { kind: "reconciliation-blocked", reason: sanitizedMessage });
+        }
+        catch (error) {
+            presentationFailure ?? (presentationFailure = new application_error_1.ApplicationError('workflow.deployment-presentation-failed', 'The deployment milestone could not be published.', { cause: error, retryable: true }));
+        }
         return new result_1.Result({
             id: exports.DEPLOYMENT_ORCHESTRATION_TASK_ID,
             success: false,
             executed: true,
-            steps: [sanitizedMessage],
-            errors: [semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+            steps: [sanitizedMessage, ...(presentationFailure
+                    ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
+            errors: [presentationFailure ?? semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
         });
     }
     async publishDashboard(context, operation) {
-        const marker = (0, deployment_presentation_policy_1.deploymentDashboardMarker)(operation.operationId, context.singleAction.issue);
-        const catalog = await this.presentationCatalog("issue", context, operation);
-        const body = (0, deployment_presentation_policy_1.renderDeploymentDashboard)(operation, presentationContext(context, operation), catalog);
-        const current = await this.dependencies.presentation.findDashboard(context.singleAction.issue, marker);
-        if (current) {
-            await this.dependencies.presentation.updateDashboard(context.singleAction.issue, current.id, body);
-            return;
+        // StateBoundary replaces the proposed snapshot with the fenced revision on save.
+        // Callers may still hold the proposal; a dashboard must describe the saved state.
+        const saved = context.currentConfiguration.deploymentOrchestration;
+        const snapshot = saved?.operationId === operation.operationId && saved.revision >= operation.revision
+            ? saved : operation;
+        try {
+            const marker = (0, deployment_presentation_policy_1.deploymentDashboardMarker)(snapshot.operationId, context.singleAction.issue);
+            const catalog = await this.presentationCatalog("issue", context, snapshot);
+            const body = (0, deployment_presentation_policy_1.renderDeploymentDashboard)(snapshot, presentationContext(context, snapshot), catalog);
+            const current = await this.dependencies.presentation.findDashboard(context.singleAction.issue, marker);
+            if (current) {
+                await this.dependencies.presentation.updateDashboard(context.singleAction.issue, current.id, body);
+                return;
+            }
+            await this.dependencies.presentation.createDashboard(context.singleAction.issue, body);
         }
-        await this.dependencies.presentation.createDashboard(context.singleAction.issue, body);
+        catch (cause) {
+            throw new application_error_1.ApplicationError('workflow.deployment-presentation-failed', `Deployment dashboard for issue #${context.singleAction.issue} could not present revision ${snapshot.revision}.`, { cause, retryable: true });
+        }
     }
     async publishSupersededCandidate(context, current) {
         const previous = current.supersededCandidates?.at(-1);
@@ -77832,7 +77867,8 @@ function blockedDeploymentResult(operation) {
 }
 function shouldRecordUnexpectedFailure(error) {
     return !(error instanceof application_error_1.ApplicationError
-        && ["workflow.stale", "workflow.invalid-event", "validation.invalid-input", "authorization.denied"]
+        && ["workflow.stale", "workflow.invalid-event", "workflow.deployment-presentation-failed",
+            "validation.invalid-input", "authorization.denied"]
             .includes(error.code));
 }
 function semanticCleanupError(error) {
@@ -106821,6 +106857,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.deployment-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'The deployment status could not be published; the dashboard may show an older revision.',
+        action: 'Read the current operation and revision from the launcher issue configuration, then retry the status update after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.presentation-pending': {

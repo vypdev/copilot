@@ -56,6 +56,7 @@ export type ApplicationErrorCode =
     | 'workflow.stale'
     | 'workflow.cancelled'
     | 'workflow.failed'
+    | 'workflow.deployment-presentation-failed'
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
     | 'workflow.status-card-publication-failed'
@@ -327,6 +328,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: true,
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.deployment-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'The deployment status could not be published; the dashboard may show an older revision.',
+        action: 'Read the current operation and revision from the launcher issue configuration, then retry the status update after the write fault is resolved.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.presentation-pending': {
