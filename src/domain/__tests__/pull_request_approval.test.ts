@@ -95,6 +95,15 @@ describe('guarded PR approval policy', () => {
     expect(decidePullRequestApproval(policy, { ...evidence(), reviewCheckPinnedToActions: false }).code)
       .toBe('review-check-source-not-required');
   });
+  it('does not count an earlier approval after the same bot requested changes on that head', () => {
+    const reviews = [
+      { id: 7, userId: 20, state: 'APPROVED', commitId: head, submittedAt: '2026-01-01T00:00:00Z' },
+      { id: 8, userId: 20, state: 'CHANGES_REQUESTED', commitId: head, submittedAt: '2026-01-01T00:00:01Z' },
+    ];
+    expect(decidePullRequestApproval(policy, { ...evidence(), reviews }).code).toBe('bot-changes-requested');
+    expect(decidePullRequestApproval(policy, { ...evidence(), headSha: 'd'.repeat(40), reviews }).code)
+      .not.toBe('bot-changes-requested');
+  });
   it.each([
     [undefined, 'review-check-missing'],
     [{ ...evidence().reviewCheck!, status: 'in_progress', conclusion: null }, 'review-check-pending'],

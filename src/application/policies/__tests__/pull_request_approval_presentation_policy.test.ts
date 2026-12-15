@@ -75,6 +75,16 @@ describe('approval assessment presentation', () => {
     expect(spanish).toContain('Exige Copilot / Review desde la App GitHub Actions');
     expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
   });
+  it('distinguishes confirmed native compensation from an ambiguous change request', () => {
+    const confirmed = card('blocked', 'approval-compensated', 'es-ES', 'The bot requested changes.');
+    const ambiguous = card('pending', 'compensation-unknown', 'en-US', 'The change request is unconfirmed.');
+    expect(confirmed).toContain('Aprobación anterior reemplazada');
+    expect(confirmed).toContain('El bot solicitó cambios');
+    expect(confirmed).toContain('publica una nueva revisión');
+    expect(ambiguous).toContain('Compensation unconfirmed');
+    expect(ambiguous).toContain('The earlier approval may remain active');
+    expect(ambiguous).toContain('Inspect native reviews');
+  });
   it('names the untrusted executable and recovery in English and Spanish', () => {
     const detail = 'The Review executable could not be verified. Install the published Action and rerun Bugbot.';
     expect(card('blocked', 'review-executable-untrusted', 'en-US', detail)).toContain('Install the published Action');

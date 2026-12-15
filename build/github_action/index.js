@@ -112889,22 +112889,29 @@ function renderApprovalAssessment(input) {
     const approved = decision.code === 'approved' || decision.status === 'already-approved';
     const partial = decision.code === 'publication-unknown';
     const status = approved ? (spanish ? 'Aprobada por el bot' : 'Approved by the bot')
-        : partial ? (spanish ? 'Resultado de publicación incierto' : 'Publication outcome uncertain')
-            : decision.status === 'pending' ? (spanish ? 'Esperando evidencias' : 'Waiting for evidence')
-                : decision.status === 'recommend' ? (spanish ? 'Revisión humana necesaria' : 'Human review needed')
-                    : (spanish ? 'Aprobación bloqueada' : 'Approval blocked');
+        : decision.code === 'compensation-unknown' ? (spanish ? 'Compensación sin confirmar' : 'Compensation unconfirmed')
+            : decision.code === 'approval-compensated' ? (spanish ? 'Aprobación anterior reemplazada' : 'Earlier approval superseded')
+                : partial ? (spanish ? 'Resultado de publicación incierto' : 'Publication outcome uncertain')
+                    : decision.status === 'pending' ? (spanish ? 'Esperando evidencias' : 'Waiting for evidence')
+                        : decision.status === 'recommend' ? (spanish ? 'Revisión humana necesaria' : 'Human review needed')
+                            : (spanish ? 'Aprobación bloqueada' : 'Approval blocked');
     const action = approved ? (spanish ? 'Ninguna; GitHub seguirá aplicando sus reglas.' : 'None; GitHub still applies its review rules.')
-        : partial ? (spanish ? 'Reejecuta el observador; comprobará la revisión antes de intentar publicarla otra vez.'
-            : 'Rerun the observer; it reads the review before any retry.')
-            : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
-                : 'Wait for the pending producer or rerun the observer.')
-                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
-                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
-                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
-                    : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                        : 'Ask a human reviewer to decide.')
-                        : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                            : 'Fix the named prerequisite and rerun the observer.');
+        : decision.code === 'compensation-unknown' ? (spanish ? 'Comprueba las revisiones nativas y reejecuta el observador; no des por válida la aprobación anterior.'
+            : 'Inspect native reviews and rerun the observer; do not rely on the earlier approval.')
+            : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
+                ? (spanish ? 'Corrige el bloqueo, publica una nueva revisión y vuelve a ejecutar Review.'
+                    : 'Resolve the blocker, push a new revision, and rerun Review.')
+                : partial ? (spanish ? 'Reejecuta el observador; comprobará la revisión antes de intentar publicarla otra vez.'
+                    : 'Rerun the observer; it reads the review before any retry.')
+                    : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
+                        : 'Wait for the pending producer or rerun the observer.')
+                        : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                            ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                                : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                            : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                : 'Ask a human reviewer to decide.')
+                                : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                    : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -112923,11 +112930,17 @@ function renderApprovalAssessment(input) {
         `**${spanish ? 'Acción necesaria' : 'Action required'}:** ${action}`,
         `**${spanish ? 'Impacto' : 'Impact'}:** ${approved
             ? (spanish ? 'Hay una revisión nativa para esta revisión; no se ha fusionado la PR.' : 'A native review exists for this revision; the PR was not merged.')
-            : decision.code.startsWith('review-check-')
-                ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Exige el Check Review en las reglas de merge.'
-                    : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Require the Review Check in merge rules.')
-                : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
-        input.reviewId ? `[${spanish ? 'Abrir aprobación' : 'Open approval'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
+            : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
+                ? (spanish ? 'El bot solicitó cambios en esta revisión; GitHub aplica las reglas de rama.'
+                    : 'The bot requested changes on this revision; GitHub applies branch rules.')
+                : decision.code === 'compensation-unknown'
+                    ? (spanish ? 'La aprobación anterior podría seguir activa; falta confirmar la revisión compensatoria.'
+                        : 'The earlier approval may remain active; the compensating review is unconfirmed.')
+                    : decision.code.startsWith('review-check-')
+                        ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Comprueba las revisiones nativas y la regla de Review.'
+                            : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Check native reviews and the Review branch rule.')
+                        : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
+        input.reviewId ? `[${spanish ? 'Abrir revisión' : 'Open review'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
             : `[${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`,
         '<details>',
         `<summary>${spanish ? 'Evidencia técnica' : 'Technical evidence'}</summary>`,
@@ -112952,6 +112965,9 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
+    'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
+    'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
+    'bot-changes-requested': 'El bot ya solicitó cambios tras una aprobación anterior de esta revisión.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
     'check-missing': 'Se espera un check de la revisión actual.',
@@ -125411,6 +125427,15 @@ class ObservePullRequestApprovalUseCase {
             : (0, pull_request_approval_1.decidePullRequestApproval)(policy, initial);
         let reviewId;
         let presentationEvidence = initial;
+        if (policy.mode === 'guarded' && decision.status !== 'eligible' && decision.status !== 'already-approved') {
+            const compensation = await this.compensateUnsafeApproval(target, initial);
+            if (compensation) {
+                decision = compensation.decision;
+                presentationEvidence = compensation.evidence;
+                reviewId = compensation.reviewId;
+                failure = compensation.failure ?? failure;
+            }
+        }
         if (decision.status === 'eligible') {
             let current;
             let currentPolicy;
@@ -125463,7 +125488,12 @@ class ObservePullRequestApprovalUseCase {
                         const readbackDecision = (0, pull_request_approval_1.decidePullRequestApproval)(policy, readback);
                         if (readback.diagnostics?.length) {
                             failure = (0, approval_evidence_error_1.approvalDiagnosticError)(readback.diagnostics[0]);
-                            decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            const compensation = await this.compensateUnsafeApproval(target, readback);
+                            decision = compensation?.decision ?? { status: 'pending', code: 'publication-unknown',
+                                detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            presentationEvidence = compensation?.evidence ?? readback;
+                            if (compensation)
+                                reviewId = compensation.reviewId;
                         }
                         else if (observed && observed.userId === current.botUserId
                             && observed.state === 'APPROVED' && observed.commitId === current.headSha
@@ -125475,7 +125505,12 @@ class ObservePullRequestApprovalUseCase {
                         }
                         else if (observed && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                             && readbackDecision.status !== 'already-approved') {
-                            decision = readbackDecision;
+                            const compensation = await this.compensateUnsafeApproval(target, readback);
+                            decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
+                                ? readbackDecision : compensationUnknown());
+                            presentationEvidence = compensation?.evidence ?? readback;
+                            reviewId = compensation?.reviewId;
+                            failure = compensation?.failure ?? failure;
                         }
                         else {
                             decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; rerun to read it before any new submission.' };
@@ -125499,8 +125534,47 @@ class ObservePullRequestApprovalUseCase {
                 ...(reviewId ? { reviewId } : {}), publication: 'failed' };
         }
     }
+    async compensateUnsafeApproval(target, evidence) {
+        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED')
+            return undefined;
+        try {
+            await this.port.requestChanges(target, evidence.headSha, compensationReviewBody(evidence.headSha));
+        }
+        catch {
+            // GitHub may have accepted the review before the transport failed. Read before any retry.
+        }
+        try {
+            const readback = await this.port.loadEvidence(target);
+            const latest = latestBotReview(readback);
+            if (readback.repositoryId === evidence.repositoryId && readback.pullNumber === evidence.pullNumber
+                && readback.botUserId === evidence.botUserId && readback.baseRef === evidence.baseRef
+                && readback.headSha === evidence.headSha && readback.baseSha === evidence.baseSha
+                && readback.rulesReadable && readback.dismissesStaleReviews
+                && readback.requiredChecks.includes('Copilot / Review') && readback.reviewCheckPinnedToActions
+                && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
+                return { decision: { status: 'blocked', code: 'approval-compensated',
+                        detail: 'The bot requested changes on this revision after its earlier approval became ineligible.' },
+                    evidence: readback, reviewId: latest.id };
+            }
+            return { decision: compensationUnknown(), evidence: readback };
+        }
+        catch (cause) {
+            return { decision: compensationUnknown(), evidence, failure: evidenceFailure(cause) };
+        }
+    }
 }
 exports.ObservePullRequestApprovalUseCase = ObservePullRequestApprovalUseCase;
+function latestBotReview(evidence) {
+    return evidence.reviews.filter(review => review.userId === evidence.botUserId && review.commitId === evidence.headSha)
+        .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id)[0];
+}
+function compensationUnknown() {
+    return { status: 'pending', code: 'compensation-unknown',
+        detail: 'An earlier bot approval may remain active; the change request is not yet confirmed. Inspect native reviews and rerun the observer.' };
+}
+function compensationReviewBody(headSha) {
+    return `<!-- copilot:guarded-compensation:v1 head="${headSha}" -->\nCopilot requests changes on this revision because evidence became ineligible after its earlier approval. Inspect the current Review Check and approval assessment before submitting a new revision.`;
+}
 function sameRevisionAndEvidence(left, right) {
     return left.repositoryId === right.repositoryId
         && left.pullNumber === right.pullNumber
@@ -149918,9 +149992,15 @@ class PullRequestApprovalRepository {
         }
     }
     async submitApproval(target, headSha, body) {
+        return this.submitReview(target, headSha, body, 'APPROVE');
+    }
+    async requestChanges(target, headSha, body) {
+        return this.submitReview(target, headSha, body, 'REQUEST_CHANGES');
+    }
+    async submitReview(target, headSha, body, event) {
         const response = await this.octokit.rest.pulls.createReview({
             owner: target.owner, repo: target.repository, pull_number: target.pullNumber,
-            event: 'APPROVE', commit_id: headSha, body,
+            event, commit_id: headSha, body,
         });
         return {
             id: response.data.id,
@@ -158182,6 +158262,10 @@ function decideApprovalReviews(policy, evidence) {
     }
     if ([...latestByUser.values()].some(review => review.userId !== evidence.botUserId && review.state === 'CHANGES_REQUESTED')) {
         return stop('blocked', 'changes-requested', 'A human reviewer requested changes.');
+    }
+    const latestBot = [...botReviewsForHead].sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id)[0];
+    if (latestBot?.state === 'CHANGES_REQUESTED') {
+        return stop('blocked', 'bot-changes-requested', 'The bot requested changes after its earlier approval; a new revision needs review.');
     }
     if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
         return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');

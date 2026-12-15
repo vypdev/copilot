@@ -451,9 +451,18 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
     }
 
     async submitApproval(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview> {
+        return this.submitReview(target, headSha, body, 'APPROVE');
+    }
+
+    async requestChanges(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview> {
+        return this.submitReview(target, headSha, body, 'REQUEST_CHANGES');
+    }
+
+    private async submitReview(target: ApprovalObservationTarget, headSha: string, body: string,
+        event: 'APPROVE' | 'REQUEST_CHANGES'): Promise<ApprovalPostedReview> {
         const response = await this.octokit.rest.pulls.createReview({
             owner: target.owner, repo: target.repository, pull_number: target.pullNumber,
-            event: 'APPROVE', commit_id: headSha, body,
+            event, commit_id: headSha, body,
         });
         return {
             id: response.data.id,

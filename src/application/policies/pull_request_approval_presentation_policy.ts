@@ -17,11 +17,18 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
     const approved = decision.code === 'approved' || decision.status === 'already-approved';
     const partial = decision.code === 'publication-unknown';
     const status = approved ? (spanish ? 'Aprobada por el bot' : 'Approved by the bot')
+        : decision.code === 'compensation-unknown' ? (spanish ? 'Compensación sin confirmar' : 'Compensation unconfirmed')
+        : decision.code === 'approval-compensated' ? (spanish ? 'Aprobación anterior reemplazada' : 'Earlier approval superseded')
         : partial ? (spanish ? 'Resultado de publicación incierto' : 'Publication outcome uncertain')
             : decision.status === 'pending' ? (spanish ? 'Esperando evidencias' : 'Waiting for evidence')
                 : decision.status === 'recommend' ? (spanish ? 'Revisión humana necesaria' : 'Human review needed')
                     : (spanish ? 'Aprobación bloqueada' : 'Approval blocked');
     const action = approved ? (spanish ? 'Ninguna; GitHub seguirá aplicando sus reglas.' : 'None; GitHub still applies its review rules.')
+        : decision.code === 'compensation-unknown' ? (spanish ? 'Comprueba las revisiones nativas y reejecuta el observador; no des por válida la aprobación anterior.'
+            : 'Inspect native reviews and rerun the observer; do not rely on the earlier approval.')
+        : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
+            ? (spanish ? 'Corrige el bloqueo, publica una nueva revisión y vuelve a ejecutar Review.'
+                : 'Resolve the blocker, push a new revision, and rerun Review.')
         : partial ? (spanish ? 'Reejecuta el observador; comprobará la revisión antes de intentar publicarla otra vez.'
             : 'Rerun the observer; it reads the review before any retry.')
             : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
@@ -51,11 +58,17 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
         `**${spanish ? 'Acción necesaria' : 'Action required'}:** ${action}`,
         `**${spanish ? 'Impacto' : 'Impact'}:** ${approved
             ? (spanish ? 'Hay una revisión nativa para esta revisión; no se ha fusionado la PR.' : 'A native review exists for this revision; the PR was not merged.')
+            : decision.code === 'approval-compensated' || decision.code === 'bot-changes-requested'
+                ? (spanish ? 'El bot solicitó cambios en esta revisión; GitHub aplica las reglas de rama.'
+                    : 'The bot requested changes on this revision; GitHub applies branch rules.')
+            : decision.code === 'compensation-unknown'
+                ? (spanish ? 'La aprobación anterior podría seguir activa; falta confirmar la revisión compensatoria.'
+                    : 'The earlier approval may remain active; the compensating review is unconfirmed.')
             : decision.code.startsWith('review-check-')
-                ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Exige el Check Review en las reglas de merge.'
-                    : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Require the Review Check in merge rules.')
+                ? (spanish ? 'Una aprobación anterior puede seguir en el historial; este Review no autoriza una nueva aprobación. Comprueba las revisiones nativas y la regla de Review.'
+                    : 'An earlier approval may remain in history; this Review cannot authorize a new approval. Check native reviews and the Review branch rule.')
             : (spanish ? 'No se ha confirmado ninguna aprobación nueva para esta revisión.' : 'No new approval is confirmed for this revision.')}`,
-        input.reviewId ? `[${spanish ? 'Abrir aprobación' : 'Open approval'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
+        input.reviewId ? `[${spanish ? 'Abrir revisión' : 'Open review'}](${url}#pullrequestreview-${input.reviewId}) · [${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`
             : `[${spanish ? 'Ver checks' : 'See checks'}](${url}/checks)`,
         '<details>',
         `<summary>${spanish ? 'Evidencia técnica' : 'Technical evidence'}</summary>`,
@@ -81,6 +94,9 @@ const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
+    'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
+    'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
+    'bot-changes-requested': 'El bot ya solicitó cambios tras una aprobación anterior de esta revisión.',
     'bugbot-configuration': 'Bugbot debe usar severidad info y tener desactivado dry-run.',
     'check-producer-unconfigured': 'Falta configurar un productor de confianza para un check obligatorio.',
     'check-missing': 'Se espera un check de la revisión actual.',

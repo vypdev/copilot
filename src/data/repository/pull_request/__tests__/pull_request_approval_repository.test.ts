@@ -699,6 +699,17 @@ describe('PullRequestApprovalRepository', () => {
     expect(pat.rest.pulls.createReview).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 42,
       event: 'APPROVE', commit_id: head, body: 'Verified current evidence' });
   });
+  it('submits a compensating change request on the exact approved commit', async () => {
+    const pat = patOctokit();
+    pat.rest.pulls.createReview.mockResolvedValue({ data: {
+      id: 34, commit_id: head, user: { id: 20 }, state: 'CHANGES_REQUESTED',
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(pat);
+    expect(await new PullRequestApprovalRepository('pat', settings).requestChanges(target, head, 'Approval became ineligible'))
+      .toEqual({ id: 34, commitId: head, userId: 20, state: 'CHANGES_REQUESTED' });
+    expect(pat.rest.pulls.createReview).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 42,
+      event: 'REQUEST_CHANGES', commit_id: head, body: 'Approval became ineligible' });
+  });
   it('keeps missing review acknowledgement identity non-authorizing', async () => {
     const pat = patOctokit(); pat.rest.pulls.createReview.mockResolvedValue({ data: { id: 33, state: 'PENDING' } });
     (github.getOctokit as jest.Mock).mockReturnValue(pat);

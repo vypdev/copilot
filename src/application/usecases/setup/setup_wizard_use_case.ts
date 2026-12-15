@@ -362,12 +362,26 @@ export class SetupWizardUseCase {
           request.remoteTarget.owner, request.remoteTarget.repository, request.remoteTarget.token, configuration,
         );
         for (const rule of facts.rules) {
-          const safe = rule.readable && rule.dismissesStaleReviews && !rule.approvalCheckCycle;
+          const failure = !rule.readable
+            ? { summary: `${rule.branch}: branch rules could not be read.`,
+              action: 'Grant branch-rule read access to the setup PAT and retry, or choose recommend/off.' }
+            : !rule.dismissesStaleReviews
+              ? { summary: `${rule.branch}: branch rules do not dismiss stale approvals.`,
+                action: 'Enable stale approval dismissal in branch rules or choose recommend/off.' }
+              : rule.approvalCheckCycle
+                ? { summary: `${rule.branch}: Copilot / Approval is required by its own branch rule.`,
+                  action: 'Remove Copilot / Approval from required checks or choose recommend/off.' }
+                : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckRequired
+                  ? { summary: `${rule.branch}: Copilot / Review is not required by branch rules.`,
+                    action: 'Require Copilot / Review from the GitHub Actions App or choose recommend/off.' }
+                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckPinnedToActions
+                    ? { summary: `${rule.branch}: Copilot / Review is not pinned to the GitHub Actions App.`,
+                      action: 'Pin the required Copilot / Review check to the GitHub Actions App or choose recommend/off.' }
+                    : undefined;
           approvalReadiness.push({
-            id: `approval.rules.${rule.role}`, status: safe ? 'pass' : 'fail',
-            summary: safe ? `${rule.branch}: stale approvals are dismissed.`
-              : `${rule.branch}: stale-dismissal or approval-check safety is missing or unreadable.`,
-            ...(safe ? {} : { action: 'Correct branch protection/rulesets or choose recommend/off.' }),
+            id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',
+            summary: failure?.summary ?? `${rule.branch}: stale approvals are dismissed.`,
+            ...(failure ? { action: failure.action } : {}),
             evidence: { branch: rule.branch }, blockedBy: [],
           });
         }
@@ -382,8 +396,10 @@ export class SetupWizardUseCase {
             ? {} : { action: 'Inspect exact CI checks, source App IDs, and coverage-enforcing steps; then attest or choose recommend/off.' }),
           evidence: { missingCount: facts.missingWorkflowNames.length }, blockedBy: [],
         });
-        if (configuration.pullRequestApproval.mode === 'guarded' && approvalReadiness.some(check => check.status === 'fail') && !request.previewOnly) {
-          throw new ApplicationError('configuration.invalid', 'Guarded approval is blocked: branch rules or exact CI producers are not ready. Choose recommend/off or correct them.');
+        const failedCheck = approvalReadiness.find(check => check.status === 'fail');
+        if (configuration.pullRequestApproval.mode === 'guarded' && failedCheck && !request.previewOnly) {
+          throw new ApplicationError('configuration.invalid',
+            `Guarded approval is blocked: ${failedCheck.summary} ${failedCheck.action ?? ''}`.trim());
         }
       }
     }

@@ -60,6 +60,15 @@ export class ObservePullRequestApprovalUseCase {
             : decidePullRequestApproval(policy, initial);
         let reviewId: number | undefined;
         let presentationEvidence = initial;
+        if (policy.mode === 'guarded' && decision.status !== 'eligible' && decision.status !== 'already-approved') {
+            const compensation = await this.compensateUnsafeApproval(target, initial);
+            if (compensation) {
+                decision = compensation.decision;
+                presentationEvidence = compensation.evidence;
+                reviewId = compensation.reviewId;
+                failure = compensation.failure ?? failure;
+            }
+        }
         if (decision.status === 'eligible') {
             let current: ApprovalEvidence | undefined;
             let currentPolicy: string | undefined;
@@ -106,7 +115,11 @@ export class ObservePullRequestApprovalUseCase {
                         const readbackDecision = decidePullRequestApproval(policy, readback);
                         if (readback.diagnostics?.length) {
                             failure = approvalDiagnosticError(readback.diagnostics[0]);
-                            decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            const compensation = await this.compensateUnsafeApproval(target, readback);
+                            decision = compensation?.decision ?? { status: 'pending', code: 'publication-unknown',
+                                detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            presentationEvidence = compensation?.evidence ?? readback;
+                            if (compensation) reviewId = compensation.reviewId;
                         } else if (observed && observed.userId === current.botUserId
                             && observed.state === 'APPROVED' && observed.commitId === current.headSha
                             && !botReviews.some(review => review.state === 'DISMISSED' && review.commitId === current.headSha)
@@ -116,7 +129,12 @@ export class ObservePullRequestApprovalUseCase {
                             decision = { status: 'already-approved', code: 'approved', detail: 'The bot approved this revision; GitHub still applies the configured branch rules.' };
                         } else if (observed && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                             && readbackDecision.status !== 'already-approved') {
-                            decision = readbackDecision;
+                            const compensation = await this.compensateUnsafeApproval(target, readback);
+                            decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
+                                ? readbackDecision : compensationUnknown());
+                            presentationEvidence = compensation?.evidence ?? readback;
+                            reviewId = compensation?.reviewId;
+                            failure = compensation?.failure ?? failure;
                         } else {
                             decision = { status: 'pending', code: 'publication-unknown', detail: 'GitHub may have accepted the review; rerun to read it before any new submission.' };
                         }
@@ -137,6 +155,48 @@ export class ObservePullRequestApprovalUseCase {
                 ...(reviewId ? { reviewId } : {}), publication: 'failed' };
         }
     }
+
+    private async compensateUnsafeApproval(target: ApprovalObservationTarget, evidence: ApprovalEvidence): Promise<{
+        decision: ApprovalDecision; evidence: ApprovalEvidence; reviewId?: number; failure?: ApplicationError;
+    } | undefined> {
+        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED') return undefined;
+        try {
+            await this.port.requestChanges(target, evidence.headSha, compensationReviewBody(evidence.headSha));
+        } catch {
+            // GitHub may have accepted the review before the transport failed. Read before any retry.
+        }
+        try {
+            const readback = await this.port.loadEvidence(target);
+            const latest = latestBotReview(readback);
+            if (readback.repositoryId === evidence.repositoryId && readback.pullNumber === evidence.pullNumber
+                && readback.botUserId === evidence.botUserId && readback.baseRef === evidence.baseRef
+                && readback.headSha === evidence.headSha && readback.baseSha === evidence.baseSha
+                && readback.rulesReadable && readback.dismissesStaleReviews
+                && readback.requiredChecks.includes('Copilot / Review') && readback.reviewCheckPinnedToActions
+                && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
+                return { decision: { status: 'blocked', code: 'approval-compensated',
+                    detail: 'The bot requested changes on this revision after its earlier approval became ineligible.' },
+                    evidence: readback, reviewId: latest.id };
+            }
+            return { decision: compensationUnknown(), evidence: readback };
+        } catch (cause) {
+            return { decision: compensationUnknown(), evidence, failure: evidenceFailure(cause) };
+        }
+    }
+}
+
+function latestBotReview(evidence: ApprovalEvidence) {
+    return evidence.reviews.filter(review => review.userId === evidence.botUserId && review.commitId === evidence.headSha)
+        .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id)[0];
+}
+
+function compensationUnknown(): ApprovalDecision {
+    return { status: 'pending', code: 'compensation-unknown',
+        detail: 'An earlier bot approval may remain active; the change request is not yet confirmed. Inspect native reviews and rerun the observer.' };
+}
+
+function compensationReviewBody(headSha: string): string {
+    return `<!-- copilot:guarded-compensation:v1 head="${headSha}" -->\nCopilot requests changes on this revision because evidence became ineligible after its earlier approval. Inspect the current Review Check and approval assessment before submitting a new revision.`;
 }
 
 function sameRevisionAndEvidence(left: ApprovalEvidence, right: ApprovalEvidence): boolean {

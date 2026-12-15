@@ -299,6 +299,10 @@ export function decideApprovalReviews(policy: PullRequestApprovalPolicy, evidenc
     if ([...latestByUser.values()].some(review => review.userId !== evidence.botUserId && review.state === 'CHANGES_REQUESTED')) {
         return stop('blocked', 'changes-requested', 'A human reviewer requested changes.');
     }
+    const latestBot = [...botReviewsForHead].sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id)[0];
+    if (latestBot?.state === 'CHANGES_REQUESTED') {
+        return stop('blocked', 'bot-changes-requested', 'The bot requested changes after its earlier approval; a new revision needs review.');
+    }
     if (botReviewsForHead.some(review => review.state === 'APPROVED')) {
         return stop('already-approved', 'existing-approval', 'The bot already approved this exact revision.');
     }
