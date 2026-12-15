@@ -2,7 +2,9 @@ import type { SetupConfiguration } from '../../domain/setup';
 
 export interface ApprovalReadinessFacts {
     readonly defaultBranchWorkflow: 'matching' | 'missing' | 'drift' | 'unavailable';
-    readonly rules: readonly { role: 'development' | 'main'; branch: string; readable: boolean; dismissesStaleReviews: boolean; approvalCheckCycle: boolean }[];
+    readonly rules: readonly { role: 'development' | 'main'; branch: string; readable: boolean;
+        dismissesStaleReviews: boolean; approvalCheckCycle: boolean; reviewCheckRequired: boolean;
+        reviewCheckPinnedToActions: boolean }[];
     readonly missingWorkflowNames: readonly string[];
 }
 

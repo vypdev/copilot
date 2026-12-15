@@ -118,7 +118,12 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
         } }),
       },
     },
-    request: jest.fn().mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }] }),
+    request: jest.fn().mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] }),
     paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string; run_id?: number }): AsyncGenerator<{ data: unknown }> {
       if (method === listFiles) yield { data: [{ filename: 'src/feature.ts' }] };
       else if (method === listReviews || method === pat.rest.issues.listComments) yield { data: [] };
@@ -782,6 +787,17 @@ describe('PullRequestApprovalRepository', () => {
     expect(pat.rest.pulls.createReview).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 42,
       event: 'APPROVE', commit_id: head, body: 'Verified current evidence' });
   });
+  it('submits a compensating change request on the exact approved commit', async () => {
+    const pat = patOctokit();
+    pat.rest.pulls.createReview.mockResolvedValue({ data: {
+      id: 34, commit_id: head, user: { id: 20 }, state: 'CHANGES_REQUESTED',
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(pat);
+    expect(await new PullRequestApprovalRepository('pat', settings).requestChanges(target, head, 'Approval became ineligible'))
+      .toEqual({ id: 34, commitId: head, userId: 20, state: 'CHANGES_REQUESTED' });
+    expect(pat.rest.pulls.createReview).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 42,
+      event: 'REQUEST_CHANGES', commit_id: head, body: 'Approval became ineligible' });
+  });
   it('keeps missing review acknowledgement identity non-authorizing', async () => {
     const pat = patOctokit(); pat.rest.pulls.createReview.mockResolvedValue({ data: { id: 33, state: 'PENDING' } });
     (github.getOctokit as jest.Mock).mockReturnValue(pat);
@@ -844,12 +860,45 @@ describe('PullRequestApprovalRepository', () => {
   it('retains classic and ruleset required checks without duplicate names', async () => {
     const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [
       { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
-      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'CI Check' }, { context: 'Security' }] } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'CI Check' }, { context: 'Security' }, { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
     ] });
     f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: { required_pull_request_reviews: { dismiss_stale_reviews: true },
-      required_status_checks: { contexts: ['Legacy', 'CI Check'], checks: [{ context: 'CI Check' }] } } });
+      required_status_checks: { contexts: ['Legacy', 'CI Check'], checks: [
+        { context: 'CI Check' }, { context: 'Copilot / Review', app_id: 15368 },
+      ] } } });
     expect(await f.repository.loadEvidence(target)).toMatchObject({ rulesReadable: true, dismissesStaleReviews: true,
-      requiredChecks: ['Legacy', 'CI Check', 'Security'] });
+      requiredChecks: ['Legacy', 'CI Check', 'Copilot / Review', 'Security'], reviewCheckPinnedToActions: true });
+  });
+  it('does not trust an unpinned Review rule even when another rule pins the same context', async () => {
+    const f = evidenceFixture();
+    f.pat.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] });
+    f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_pull_request_reviews: { dismiss_stale_reviews: true },
+      required_status_checks: { checks: [{ context: 'Copilot / Review', app_id: -1 }] },
+    } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      requiredChecks: ['Copilot / Review'], reviewCheckPinnedToActions: false,
+    });
+  });
+  it('does not trust a classic Review context without an app source even when a ruleset pins it', async () => {
+    const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] });
+    f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_status_checks: { contexts: ['Copilot / Review'] },
+    } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      requiredChecks: ['Copilot / Review'], reviewCheckPinnedToActions: false,
+    });
   });
   it('does not let a classic stale-review rule hide a disabled ruleset rule', async () => {
     const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false } }] });
