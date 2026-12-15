@@ -610,12 +610,38 @@ sequenceDiagram
 
 The failure uses `workflow.deployment-presentation-failed`, names the retained
 revision in the result, and preserves the original blocked reason in the durable
-operation. No publication or PR mutation follows this failure. A retry rereads
+operation. No publication or PR mutation follows a blocked-state presentation failure. A retry rereads
 durable state and attempts a fresh projection; it never rewrites an earlier
 revision. A presentation failure does not create a second blocked transition.
-The regression budget is six cases: blocked-save then dashboard write failure,
+
+An accepted promotion has a different partial-success boundary. Once the
+`publishing` revision is saved, a dashboard or milestone write failure MUST NOT
+prevent dispatch of the publication continuation. The application attempts both
+presentations, dispatches once on the verified production ref, then returns a
+presentation-specific result that states the saved revision and the successful
+dispatch. A duplicate promotion event remains a no-op after dispatch. The
+operator inspects the publication workflow and saved revision before recovery; the
+failure result must not claim that publication itself was blocked. A dispatch
+failure cannot claim that the continuation was accepted.
+
+```mermaid
+sequenceDiagram
+  participant G as Promotion continuation
+  participant S as Durable issue configuration
+  participant D as Dashboard and milestone
+  participant W as Publication workflow
+  G->>S: Save publishing revision n+1
+  G->>D: Attempt both presentations
+  D--xG: One write fails
+  G->>W: Dispatch on verified production ref
+  W-->>G: Accepted
+  G-->>G: Report saved revision and presentation failure
+```
+
+The regression budget is twelve cases: blocked-save then dashboard write failure,
 initial dashboard failure without a second state save, milestone failure,
 dashboard snapshot wording in English and Spanish, stale preflight guidance,
-and a successful saved-revision projection. The deployment guide
+successful saved-revision projection, absent/foreign/older cached snapshots,
+and accepted-promotion dispatch after dashboard, milestone and combined presentation failures. The deployment guide
 and localized error catalog carry the same recovery instruction. No workflow
 permissions or persistence schema change.
