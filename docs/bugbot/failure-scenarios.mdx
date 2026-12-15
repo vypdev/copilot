@@ -314,9 +314,23 @@ self-hosted runner. The acknowledgment job has only a scoped `GITHUB_TOKEN`;
 it receives no PAT or model credential. In the PR workflow it invokes a
 reviewed full-SHA action without checking out or running action code from the
 PR. Workflow validation checks that this SHA already belongs to the protected
-`vypdev/copilot` `master` history. If the official remote or its full history
-is unavailable, validation stops with a specific pin diagnostic; fetch the
-official remote before retrying. Changing the PR's manifest and workflow
+`vypdev/copilot` `master` history. The official repository can be named
+`origin`, `upstream`, or another local remote; the validator checks its URL and
+the corresponding locally fetched `master` tracking ref. If that remote or its
+full history is unavailable, validation stops with a specific pin diagnostic.
+For a fork checkout, add the official repository as `upstream` if needed and
+fetch its `master` with complete history before retrying. The validator does
+not fetch automatically. For example, in a full-history fork checkout:
+
+```bash
+git remote add upstream https://github.com/vypdev/copilot.git
+git fetch upstream master
+pnpm run validate:workflows
+```
+
+If `upstream` already exists, inspect its URL before changing it. For a
+shallow checkout, complete its history before retrying the validation. Changing
+the PR's manifest and workflow
 together cannot admit a PR-only action revision. The comment runtime records
 the source PR head and base before analysis
 from an authenticated GitHub read. It passes both through native continuation
