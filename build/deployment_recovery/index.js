@@ -32275,7 +32275,7 @@ async function runDeploymentCandidatePreflightAction() {
         const summary = (0, deployment_candidate_preflight_presentation_1.renderCandidatePreflightSummary)({ kind: 'blocked', code, reason }, locale, repositoryFullName);
         await core.summary.addRaw(summary).write().catch(() => undefined);
         // Do not emit SDK/custom semantic error prose or private payloads.
-        core.setFailed(`${code}: ${reason}`);
+        core.setFailed((0, deployment_candidate_preflight_presentation_1.renderCandidatePreflightFailure)(code, reason, locale));
     }
 }
 
@@ -33386,12 +33386,14 @@ exports.SPANISH_COMMAND_VALIDATION_CONTENT = Object.freeze({
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.renderCandidatePreflightSummary = renderCandidatePreflightSummary;
+exports.renderCandidatePreflightFailure = renderCandidatePreflightFailure;
 const deployment_message_catalog_1 = __nccwpck_require__(9364);
 function renderCandidatePreflightSummary(value, locale, repositoryFullName) {
     const messages = (0, deployment_message_catalog_1.deploymentCopy)((0, deployment_message_catalog_1.resolveStaticDeploymentCatalog)(locale));
     const lines = [`## ${messages.jobSummary}`, ''];
     if (value.kind === 'blocked') {
-        lines.push(`> **${messages.replacementBlockedNotice}**`, '', `**${messages.actionRequired}:** ${messages.replacementPreflightAction}`, '', '<details>', `<summary>${messages.technical}</summary>`, '', `- ${messages.reason}: ${inline(value.reason)}`, `- Error: ${inline(value.code)}`, '</details>');
+        const action = value.reason === 'history-limit' ? messages.replacementHistoryLimitAction : messages.replacementPreflightAction;
+        lines.push(`> **${messages.replacementBlockedNotice}**`, '', `**${messages.actionRequired}:** ${action}`, '', '<details>', `<summary>${messages.technical}</summary>`, '', `- ${messages.reason}: ${inline(value.reason)}`, `- Error: ${inline(value.code)}`, '</details>');
         return lines.join('\n');
     }
     const outcome = value.outcome;
@@ -33402,6 +33404,12 @@ function renderCandidatePreflightSummary(value, locale, repositoryFullName) {
     const root = `https://github.com/${repository}`;
     lines.push(`> **${messages.currentStatus}:** ${notice}`, '', `[${messages.controlCenter}](${root}/issues/${outcome.issue}) · [${messages.previousCandidate}](${root}/pull/${outcome.previousPromotion}) · [${sourceLabel}](${root}/commit/${outcome.candidateSha})`, '', '<details>', `<summary>${messages.technical}</summary>`, '', `- ${messages.operation}: ${inline(outcome.currentOperationId)} (revision ${outcome.currentRevision})`, `- ${messages.sourceSha}: ${inline(outcome.candidateSha)}`, `- ${messages.productionSha}: ${inline(outcome.productionBaseSha)}`, '</details>');
     return lines.join('\n');
+}
+function renderCandidatePreflightFailure(code, reason, locale) {
+    const identity = `${code}: ${reason}`;
+    if (reason !== 'history-limit')
+        return identity;
+    return `${identity}. ${(0, deployment_message_catalog_1.deploymentCopy)((0, deployment_message_catalog_1.resolveStaticDeploymentCatalog)(locale)).replacementHistoryLimitAction}`;
 }
 function inline(value) {
     return '`' + value.replace(/[\r\n]/g, ' ').replace(/`/g, "'").replace(/@/g, '@\u200b').replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;').slice(0, 256) + '`';
@@ -33444,7 +33452,7 @@ const SIMPLE_MESSAGE_KEYS = Object.freeze([
     'issueLocaleLabel', 'pullRequestLocaleLabel', 'catalogResolution',
     'descriptors', 'reason', 'candidateReplaced', 'replacementNotice', 'replacementAction',
     'candidateHistory', 'previousCandidate', 'currentCandidate', 'replacementPrepareNotice', 'replacementRecoverNotice',
-    'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction',
+    'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction', 'replacementHistoryLimitAction',
 ]);
 const DIAGRAM_KEYS = Object.freeze([
     'source', 'prepared', 'production', 'accepted', 'publication',
@@ -33525,6 +33533,7 @@ const ENGLISH_SIMPLE = Object.freeze({
     replacementRecordedNotice: 'This replacement was already recorded and its current operation is beyond preparation. No preparation or publication will be repeated.',
     replacementBlockedNotice: 'Candidate replacement preflight is blocked. This inspection did not change a branch or deployment state.',
     replacementPreflightAction: 'Read the current operation and revision from the launcher issue configuration, not the dashboard comment. Close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current reviewed source.',
+    replacementHistoryLimitAction: 'This operation has reached eight superseded candidates. Preserve its issue, PRs and history; start a fresh version and launcher. Do not retry this operation or truncate its audit.',
 });
 const SPANISH_SIMPLE = Object.freeze({
     release: 'Release', hotfix: 'Hotfix', currentStatus: 'Estado actual',
@@ -33570,6 +33579,7 @@ const SPANISH_SIMPLE = Object.freeze({
     replacementRecordedNotice: 'Esta sustitución ya está guardada y su operación actual ha superado la preparación. No se repetirá la preparación ni la publicación.',
     replacementBlockedNotice: 'La comprobación previa de la sustitución está bloqueada. Esta inspección no ha cambiado ninguna rama ni estado de despliegue.',
     replacementPreflightAction: 'Lee la operación y revisión actuales en la configuración de la issue de inicio, no en el comentario del panel. Cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la fuente revisada actual.',
+    replacementHistoryLimitAction: 'Esta operación ha alcanzado ocho candidatos sustituidos. Conserva su issue, PRs e historial; inicia una versión y una issue de inicio nuevas. No reintentes esta operación ni recortes su auditoría.',
 });
 const ENGLISH_PHASES = Object.freeze({
     preparing: 'preparing the version', promotion_pr_pending: 'waiting for production approval',
