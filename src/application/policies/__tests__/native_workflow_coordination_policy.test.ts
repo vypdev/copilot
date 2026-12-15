@@ -69,6 +69,11 @@ describe('native workflow coordination policy', () => {
     missingResult.jobs['acknowledge-bugbot-status-card'].steps[0].env.COPILOT_BUGBOT_SOURCE_JOB_RESULT = 'unrelated';
     expect(hasNativeWorkflowCoordination(missingResult, 'copilot-pull-requests', group)).toBe(false);
   });
+  it('does not infer a trusted producer when the native source has no step list', () => {
+    const missingProducer = dependent();
+    missingProducer.jobs['copilot-pull-requests'].steps = undefined as never;
+    expect(hasNativeWorkflowCoordination(missingProducer, 'copilot-pull-requests', group)).toBe(false);
+  });
   it.each([
     ['pull_request', undefined, 21, group],
     ['pull_request_review', undefined, 21, group.replace('analysis', 'review-state')],
