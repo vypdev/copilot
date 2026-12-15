@@ -13,18 +13,27 @@ const TRUSTED_BUGBOT_ACK_ACTION = require('../src/application/policies/trusted_b
 
 const repositoryRoot = path.resolve(__dirname, '..');
 
-function isProtectedBugbotAckAction(action) {
+function isProtectedBugbotAckAction(action, root = repositoryRoot) {
   const revision = /^vypdev\/copilot@([a-f\d]{40})$/u.exec(action)?.[1];
   if (!revision) return false;
   try {
-    const remote = execFileSync('git', ['remote', 'get-url', 'origin'], {
-      cwd: repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    if (!/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)vypdev\/copilot(?:\.git)?\/?$/iu.test(remote)) return false;
-    execFileSync('git', ['merge-base', '--is-ancestor', revision, 'refs/remotes/origin/master'], {
-      cwd: repositoryRoot, stdio: 'ignore',
+    const remotes = execFileSync('git', ['remote'], {
+      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim().split('\n');
+    return remotes.some(name => {
+      try {
+        const url = execFileSync('git', ['remote', 'get-url', name], {
+          cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+        if (!/^(?:https:\/\/(?:[^/@]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)vypdev\/copilot(?:\.git)?\/?$/iu.test(url)) return false;
+        execFileSync('git', ['merge-base', '--is-ancestor', revision, `refs/remotes/${name}/master`], {
+          cwd: root, stdio: 'ignore',
+        });
+        return true;
+      } catch {
+        return false;
+      }
     });
-    return true;
   } catch {
     return false;
   }
@@ -1741,7 +1750,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
   if (path.basename(file) !== 'copilot_pull_request.yml') return;
   const relativeFile = relativeWorkflow(file);
   if (!isProtectedBugbotAckAction(TRUSTED_BUGBOT_ACK_ACTION)) {
-    throw new Error(`${relativeFile} must pin the acknowledger to a full SHA already on protected origin/master; fetch the official remote with full history before validation.`);
+    throw new Error(`${relativeFile} must pin the acknowledger to a full SHA on the fetched master of the official vypdev/copilot remote; add that remote and fetch master with full history before validation.`);
   }
   const source = workflow.jobs?.['copilot-pull-requests'];
   const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
