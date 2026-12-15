@@ -168,7 +168,7 @@ function evidenceFixture(verification?: Awaited<ReturnType<VerificationPolicyRea
   }) };
 }
 
-function commentReviewFixture(sourceSha: string) {
+function commentReviewFixture(sourceSha: unknown) {
   const f = evidenceFixture();
   f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
   const originalRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
@@ -499,6 +499,9 @@ describe('PullRequestApprovalRepository', () => {
     ['nonhex', 'g'.repeat(64), false],
     ['zero sentinel', '0'.repeat(64), false],
     ['padded', ` ${'e'.repeat(64)}`, false],
+    ['missing', undefined, false],
+    ['null', null, false],
+    ['number', 42, false],
   ] as const)('checks canonical %s comment-run IDs before guarded approval', async (_label, sourceSha, expected) => {
     const f = commentReviewFixture(sourceSha);
     const evidence = await f.repository.loadEvidence(target);

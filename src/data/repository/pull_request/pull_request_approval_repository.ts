@@ -320,7 +320,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                 owner: target.owner, repo: target.repository,
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
-                && canonicalGitObjectId(run.head_sha) === run.head_sha;
+                && typeof run.head_sha === 'string' && canonicalGitObjectId(run.head_sha) === run.head_sha;
         }
         return false;
     }
