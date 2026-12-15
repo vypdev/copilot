@@ -3649,7 +3649,7 @@
       "id": "guarded-pull-request-approval",
       "title": "Guarded pull-request approval and setup readiness",
       "status": "proposed",
-      "scope": "Provide revision-bound native bot approvals using validated explicit issue references, exact protected-writer Review Check receipts, independently verified Review executable provenance with canonical SHA-1/SHA-256 comment-run identities, evidence gates, safe setup defaults and explainable recovery; authenticate Review producer and protected writer receipt in recommendation mode without granting native approval; select Review Checks for the current PR when multiple PRs share a head, retaining malformed and later same-PR failures; localize executable status in English and Spanish",
+      "scope": "Provide revision-bound native bot approvals using validated explicit issue references, exact protected-writer Review Check receipts, independently verified Review executable provenance with present canonical SHA-1/SHA-256 comment-run identities, evidence gates, safe setup defaults and explainable recovery; authenticate Review producer and protected writer receipt in recommendation mode without granting native approval; select Review Checks for the current PR when multiple PRs share a head, retaining malformed and later same-PR failures; localize executable status in English and Spanish",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-15",
       "specs": [
