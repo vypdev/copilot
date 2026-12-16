@@ -108,6 +108,9 @@ export class ObservePullRequestApprovalUseCase {
                         reviewId = compensation.reviewId;
                         failure = compensation.failure ?? failure;
                         skipPublication = compensation.skipPublication ?? false;
+                    } else if (latestBotReview(current)?.state === 'APPROVED') {
+                        decision = compensationSuperseded();
+                        skipPublication = true;
                     }
                 }
             } else if (current) {

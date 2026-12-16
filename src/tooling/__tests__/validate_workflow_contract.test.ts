@@ -349,7 +349,7 @@ describe('workflow contract validator', () => {
           expect(workflow.concurrency).toEqual({ group: 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}', 'cancel-in-progress': false, queue: 'max' });
         } else if (['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'].includes(manifest.file)) {
           expect(workflow.concurrency).toEqual({
-            group: "${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.run_id) }}",
+            group: "${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.event.issue.number || github.run_id) }}",
             'cancel-in-progress': false, queue: 'max',
           });
         } else expect(workflow.concurrency).toBeUndefined();

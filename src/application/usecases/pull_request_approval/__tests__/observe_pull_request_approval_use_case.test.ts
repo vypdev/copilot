@@ -103,6 +103,17 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-not-required' });
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
+  it('withholds the assessment when a pre-submit reread finds an approval after the Review rule disappears', async () => {
+    const current = evidence();
+    const unprotected = { ...current, requiredChecks: ['CI Check'], reviews: [approved] };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(unprotected) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { status: 'pending', code: 'compensation-superseded' },
+      publication: 'not-applicable' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).not.toHaveBeenCalled();
+  });
   it('cancels the approval POST if the required Review source becomes unpinned', async () => {
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
       .mockResolvedValueOnce({ ...evidence(), reviewCheckPinnedToActions: false }) });

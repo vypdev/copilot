@@ -109392,7 +109392,7 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
-        && ack.concurrency === undefined && ack.uses === undefined
+        && ack.concurrency === undefined && ack.strategy === undefined && ack.uses === undefined
         && permissions !== undefined
         && Object.keys(permissions).length === Object.keys(expectedPermissions).length
         && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
@@ -125509,6 +125509,10 @@ class ObservePullRequestApprovalUseCase {
                         reviewId = compensation.reviewId;
                         failure = compensation.failure ?? failure;
                         skipPublication = compensation.skipPublication ?? false;
+                    }
+                    else if (latestBotReview(current)?.state === 'APPROVED') {
+                        decision = compensationSuperseded();
+                        skipPublication = true;
                     }
                 }
             }
