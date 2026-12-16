@@ -273,11 +273,13 @@ rerunning **Copilot - Pull Request Approval** with the PR number; do not broaden
 all token permissions or repeatedly retry an unchanged permanent failure.
 
 Approval wakeups share one repository-wide lane so overlapping CI, Review, and
-manual rechecks cannot submit reviews concurrently. Both observer routes keep
+manual rechecks cannot submit reviews concurrently. Their shared group keeps
 up to 100 pending jobs instead of replacing an earlier pending recheck. A run
 canceled before the observer starts is **not** an approval result: inspect its
-Actions annotation, let the queue clear, and dispatch one current PR recheck if
-the PR still needs observation. The observer rereads the current revision and
+Actions annotation and let the queue clear. In guarded mode, dispatch one
+current PR recheck if the PR still needs observation. In enforced mode, wait
+for a new trusted verification-producer completion; manual dispatch cannot
+enter the protected observer. The observer rereads the current revision and
 existing native reviews, so this recovery does not reuse a stale decision.
 GitHub documents the [bounded concurrency queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
