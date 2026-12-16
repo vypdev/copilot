@@ -96944,8 +96944,16 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
             (0, logger_1.logInfo)(optionalEvidenceDiagnostic.summaryAppendFailure);
         }
     }
-    if (completionError)
-        core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(completionError, summary.errorMessage));
+    if (completionError) {
+        const primaryText = (0, application_error_presentation_policy_1.renderApplicationErrorText)(completionError, summary.errorMessage);
+        const presentationFailure = ownsDeploymentPresentation
+            && completionError.code !== 'workflow.deployment-presentation-failed'
+            ? results.flatMap(result => result.errors ?? []).find(error => error.code === 'workflow.deployment-presentation-failed')
+            : undefined;
+        core.setFailed(presentationFailure
+            ? `${primaryText}\n\n${(0, application_error_presentation_policy_1.renderApplicationErrorText)(presentationFailure, summary.errorMessage)}`
+            : primaryText);
+    }
 }
 /** The PAT-authored PR route owns only review presentation and its Check. */
 async function finishBotAuthoredPullRequestReview(execution, results, evidencePort, pendingStatusCard, verificationAuthority, reviewCatalog) {

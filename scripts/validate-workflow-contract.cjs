@@ -989,6 +989,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || JSON.stringify(permissions) !== JSON.stringify({ actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' })
     || job.concurrency?.group !== 'copilot-approval-${{ github.repository }}'
     || job.concurrency?.['cancel-in-progress'] !== false
+    || job.concurrency?.queue !== 'max'
     || (sourceRepositoryWorkflow ? !trustedSourceCheckout
       : job.steps?.length !== 1 || observerStep?.uses !== DISTRIBUTED_COPILOT_ACTION)
     || observerStep?.with?.['pr-approval-observer'] !== 'true'
@@ -996,7 +997,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || observerStep?.with?.['pr-approval-policy'] !== "${{ vars.PR_APPROVAL_POLICY || '' }}"
     || observerStep?.env?.COPILOT_APPROVAL_CHECK_TOKEN !== '${{ github.token }}'
     || /actions\/cache|\brun\s*:/u.test(JSON.stringify(job))) {
-    throw new Error(`${relativeFile} must keep the privileged observer isolated from PR-head code and use narrow permissions.`);
+    throw new Error(`${relativeFile} must retain the repository-wide Approval queue, keep the privileged observer isolated from PR-head code and use narrow permissions.`);
   }
   const enforcedStep = enforced?.steps?.[1];
   const enforcedCheckout = enforced?.steps?.length === 2
@@ -1009,6 +1010,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || JSON.stringify(enforced?.permissions) !== JSON.stringify(permissions)
     || enforced?.concurrency?.group !== job.concurrency.group
     || enforced?.concurrency?.['cancel-in-progress'] !== false
+    || enforced?.concurrency?.queue !== 'max'
     || !enforcedCheckout
     || enforcedStep?.with?.['pr-approval-observer'] !== 'true'
     || enforcedStep?.with?.['bugbot-verification-mode'] !== 'enforced'
@@ -1017,7 +1019,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || enforcedStep?.env?.BUGBOT_ROLLOUT_POLICY !== '${{ secrets.BUGBOT_ROLLOUT_POLICY }}'
     || enforcedStep?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
     || /actions\/cache|\brun\s*:/u.test(JSON.stringify(enforced))) {
-    throw new Error(`${relativeFile} must isolate enforced approval behind the default-branch Environment and signed policy.`);
+    throw new Error(`${relativeFile} must retain the repository-wide Approval queue and isolate enforced approval behind the default-branch Environment and signed policy.`);
   }
   const boundInputs = {
     'pr-approval-policy': "${{ vars.PR_APPROVAL_POLICY || '' }}",
