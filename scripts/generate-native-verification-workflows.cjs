@@ -49,7 +49,7 @@ function commentWorkflow(file, source = false) {
     name: `Copilot - ${pr ? 'Pull Request' : 'Issue'} Comment`,
     on: { [pr ? 'pull_request_review_comment' : 'issue_comment']: { types: ['created', 'edited'] } },
     concurrency: {
-      group: expr("format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.run_id)"),
+      group: expr("format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.event.issue.number || github.run_id)"),
       'cancel-in-progress': false,
       queue: 'max',
     },

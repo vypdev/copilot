@@ -74,6 +74,11 @@ describe('native workflow coordination policy', () => {
     missingProducer.jobs['copilot-pull-requests'].steps = undefined as never;
     expect(hasNativeWorkflowCoordination(missingProducer, 'copilot-pull-requests', group)).toBe(false);
   });
+  it('rejects a matrix that would run multiple Check acknowledgers for one handoff', () => {
+    const fanout = dependent();
+    Object.assign(fanout.jobs['acknowledge-bugbot-status-card'], { strategy: { matrix: { shard: [1, 2] } } });
+    expect(hasNativeWorkflowCoordination(fanout, 'copilot-pull-requests', group)).toBe(false);
+  });
   it.each([
     ['pull_request', undefined, 21, group],
     ['pull_request_review', undefined, 21, group.replace('analysis', 'review-state')],

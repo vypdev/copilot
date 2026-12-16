@@ -20,9 +20,9 @@ export function readApprovalWorkflowFile(value: unknown): Buffer | undefined {
     return bytes.length <= MAX_WORKFLOW_BYTES && bytes.toString('base64') === encoded ? bytes : undefined;
 }
 
-/** A PR may supply review data, but cannot supply the Action executable used for approval evidence. */
-export function hasTrustedPullRequestReviewExecutable(base: Buffer, head: Buffer): boolean {
-    if (!base.equals(head)) return false;
+/** A PR may supply review data, but its base and head cannot establish executable trust. */
+export function hasTrustedPullRequestReviewExecutable(base: Buffer, head: Buffer, authoritative: Buffer): boolean {
+    if (!base.equals(head) || !base.equals(authoritative)) return false;
     try {
         const workflow: unknown = load(base.toString('utf8'), { schema: JSON_SCHEMA });
         if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) return false;

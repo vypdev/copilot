@@ -9,7 +9,7 @@ name: Copilot - Pull Request Comment
       - created
       - edited
 concurrency:
-  group: ${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.run_id) }}
+  group: ${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.event.issue.number || github.run_id) }}
   cancel-in-progress: false
   queue: max
 jobs:

@@ -123,6 +123,17 @@ describe('approval assessment presentation', () => {
     expect(unreadable).toContain('restaura la lectura de PR_APPROVAL_POLICY');
     expect(changed + unreadable).not.toContain('SECRET');
   });
+  it.each([
+    ['en-US', 'inspect native reviews', 'earlier approval'],
+    ['es-ES', 'revisiones nativas', 'aprobación anterior'],
+  ])('keeps unconfirmed compensation recovery in the %s Job Summary when the card fails', (locale, inspection, earlier) => {
+    const summary = renderApprovalRunSummary({ target, evidence,
+      decision: { status: 'pending', code: 'compensation-unknown', detail: 'SECRET' },
+      mode: 'guarded', publication: 'failed', wakeup: 'workflow_dispatch', locale });
+    expect(summary).toContain(inspection);
+    expect(summary).toContain(earlier);
+    expect(summary).not.toContain('SECRET');
+  });
   it('names the untrusted executable and recovery in English and Spanish', () => {
     const detail = 'The Review executable could not be verified. Install the published Action and rerun Bugbot.';
     expect(card('blocked', 'review-executable-untrusted', 'en-US', detail)).toContain('Install the published Action');
