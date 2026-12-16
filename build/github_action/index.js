@@ -125533,8 +125533,10 @@ class ObservePullRequestApprovalUseCase {
                             .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id);
                         const observed = botReviews.find(review => review.state === 'APPROVED' && review.commitId === current.headSha);
                         const readbackDecision = (0, pull_request_approval_1.decidePullRequestApproval)(policy, readback);
-                        if (readback.diagnostics?.length) {
-                            failure = (0, approval_evidence_error_1.approvalDiagnosticError)(readback.diagnostics[0]);
+                        if (readback.diagnostics?.length || !readback.reviewHistoryComplete) {
+                            const diagnostic = readback.diagnostics?.[0];
+                            failure = diagnostic ? (0, approval_evidence_error_1.approvalDiagnosticError)(diagnostic)
+                                : (0, approval_evidence_error_1.approvalEvidenceError)('reviews', 'page-limit');
                             const currentHeadApproval = readback.repositoryId === target.repositoryId
                                 && readback.pullNumber === target.pullNumber && readback.headSha === current.headSha
                                 && readback.baseSha === current.baseSha && readback.botUserId === current.botUserId
@@ -125637,7 +125639,7 @@ class ObservePullRequestApprovalUseCase {
         }
         if (!current.reviewHistoryComplete) {
             return { decision: compensationEvidenceUnavailable(), evidence: current,
-                failure: (0, approval_evidence_error_1.approvalEvidenceError)('reviews', 'invalid-response'), skipPublication: true };
+                failure: (0, approval_evidence_error_1.approvalEvidenceError)('reviews', 'page-limit'), skipPublication: true };
         }
         if (current.repositoryId !== target.repositoryId || current.pullNumber !== target.pullNumber
             || current.repositoryId !== evidence.repositoryId || current.pullNumber !== evidence.pullNumber

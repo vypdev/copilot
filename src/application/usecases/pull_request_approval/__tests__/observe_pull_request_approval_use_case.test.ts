@@ -218,7 +218,8 @@ describe('ObservePullRequestApprovalUseCase', () => {
       .mockResolvedValueOnce({ ...failed, reviewHistoryComplete: false }) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result).toMatchObject({ decision: { status: 'pending', code: 'compensation-evidence-unavailable' },
-      failure: { retryable: false }, publication: 'not-applicable' });
+      failure: { retryable: false, recovery: { variables: { operation: 'reviews', reason: 'page-limit' } } },
+      publication: 'not-applicable' });
     expect(gateway.requestChanges).not.toHaveBeenCalled();
   });
   it('does not request changes if the fresh Review already allows the earlier approval', async () => {
@@ -480,6 +481,18 @@ describe('approval read failure propagation (#619)', () => {
 
 
 describe('final policy and post-submit evidence diagnostics', () => {
+  it('withholds assessment when a post-submit review page is incomplete despite a visible approval', async () => {
+    const incomplete = { ...evidence(), reviews: [approved], reviewHistoryComplete: false };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce(incomplete) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { status: 'pending', code: 'compensation-evidence-unavailable' },
+      failure: { retryable: false, recovery: { variables: { operation: 'reviews', reason: 'page-limit' } } },
+      publication: 'not-applicable' });
+    expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).not.toHaveBeenCalled();
+  });
   it('preserves a permanent policy reread denial after successful final evidence collection', async () => {
     const failure = approvalEvidenceError('policy', 'http-403');
     const gateway = port({ readPolicy: jest.fn().mockResolvedValueOnce(policy).mockRejectedValueOnce(failure) });
