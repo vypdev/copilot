@@ -170,7 +170,9 @@ recheck must run on the repository's default branch with a canonical 40- or
 approval blocked even if the Review Check is green. A
 `pull_request_review_comment` run uses the PR merge ref, so its Review cannot
 authorize approval with this proof; use `/copilot recheck` as an issue comment
-or let a trusted PR workflow run. The separately signed verification
+or let a trusted PR workflow run. Its reusable runtime checks out that merge
+ref and calls the local Action; a green Check and protected writer receipt do
+not establish independence from PR-controlled code. The separately signed verification
 workflow retains its signed policy and exact Check binding. A successful
 Review Check or writer receipt does not bypass this gate. If the card says
 `review-executable-untrusted`, install the published Action in the Review
@@ -190,6 +192,8 @@ approval pending. Shadow observations and dry runs do not furnish this evidence.
 If the card says “waiting”, let the named CI or Bugbot producer finish. If it says “blocked”, fix the named check, coverage source, Bugbot finding, PAT permission, or branch rule, then rerun the observer. Bot-authored PRs require a human reviewer. A dismissed bot approval on the same revision is not automatically reposted. After an ambiguous API timeout, a recheck reads GitHub's existing reviews before attempting any new submission. If a previously accepted bot approval becomes ineligible on the same head, the observer rereads the unchanged `guarded` policy and confirms readable branch rules, stale-review dismissal, and a required `Copilot / Review` pinned to GitHub Actions before submitting `REQUEST_CHANGES` as that bot. It then rereads native reviews. `approval-compensated` means the change request is confirmed; `compensation-unknown` means the earlier approval may still be active, so inspect native reviews and rerun the observer. The bot does not blindly repeat either review POST.
 
 If the policy changed to `recommend` or `off` before the compensating review, the observer reports `compensation-policy-changed`; if the policy cannot be reread, it reports `compensation-policy-unavailable`. In either case it posts neither a change request nor a PR assessment, fails the Action run, and names the recovery in the Job Summary. Inspect the earlier native approval under the current policy. Restore `PR_APPROVAL_POLICY` read access before rerunning an unavailable-policy observation.
+
+The observer checks the policy once more after rereading the PR evidence and immediately before a compensating change request. It also checks for a newly visible same-head bot approval if the Review becomes terminally ineligible during the pre-submit reread. A pending Review or superseded revision still causes no compensating review. This keeps policy rollback and concurrent observers from producing a misleading settled assessment.
 
 A pending `Copilot / Review` keeps the approval assessment pending, even if an earlier bot approval exists; it does not cause a `REQUEST_CHANGES` review. Before a change request for an established blocker, the observer rereads the PR and its Review branch rule as well as the policy. If the repository, PR, revision, or required Review producer changed, `compensation-superseded` stops the request. If that evidence cannot be read, `compensation-evidence-unavailable` stops it. Both leave the earlier native approval for inspection, publish no new assessment, and fail the observer run with a specific recovery in the Job Summary. Inspect the current PR head and native reviews, then rerun the observer after the evidence is stable. GitHub's review history remains authoritative.
 

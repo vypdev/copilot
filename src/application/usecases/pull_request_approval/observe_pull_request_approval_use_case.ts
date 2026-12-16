@@ -100,6 +100,16 @@ export class ObservePullRequestApprovalUseCase {
                 decision = currentDecision.status === 'eligible' || currentDecision.status === 'already-approved'
                     ? { status: 'pending', code: 'superseded', detail: 'PR revision, policy, or approval evidence changed before submission; recheck the current head.' }
                     : currentDecision;
+                if (policy.mode === 'guarded' && (currentDecision.status === 'blocked' || currentDecision.status === 'recommend')) {
+                    const compensation = await this.compensateUnsafeApproval(target, current, rawPolicy, policy);
+                    if (compensation) {
+                        decision = compensation.decision;
+                        presentationEvidence = compensation.evidence;
+                        reviewId = compensation.reviewId;
+                        failure = compensation.failure ?? failure;
+                        skipPublication = compensation.skipPublication ?? false;
+                    }
+                }
             } else if (current) {
                 decision = decidePullRequestApproval(policy, current);
                 if (decision.status === 'eligible') {
@@ -219,6 +229,17 @@ export class ObservePullRequestApprovalUseCase {
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes(decidePullRequestApproval(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
+        }
+        // The evidence read can itself cross a policy update. The native review POST must
+        // use the same guarded policy that authorized the compensation decision.
+        try {
+            currentPolicy = await this.port.readPolicy(target);
+        } catch (cause) {
+            return { decision: compensationPolicyUnavailable(), evidence: current,
+                failure: evidenceFailure(cause, 'policy'), skipPublication: true };
+        }
+        if (currentPolicy !== expectedPolicy) {
+            return { decision: compensationPolicyChanged(), evidence: current, skipPublication: true };
         }
         try {
             await this.port.requestChanges(target, current.headSha, compensationReviewBody(current.headSha));

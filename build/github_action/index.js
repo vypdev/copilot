@@ -125501,6 +125501,16 @@ class ObservePullRequestApprovalUseCase {
                 decision = currentDecision.status === 'eligible' || currentDecision.status === 'already-approved'
                     ? { status: 'pending', code: 'superseded', detail: 'PR revision, policy, or approval evidence changed before submission; recheck the current head.' }
                     : currentDecision;
+                if (policy.mode === 'guarded' && (currentDecision.status === 'blocked' || currentDecision.status === 'recommend')) {
+                    const compensation = await this.compensateUnsafeApproval(target, current, rawPolicy, policy);
+                    if (compensation) {
+                        decision = compensation.decision;
+                        presentationEvidence = compensation.evidence;
+                        reviewId = compensation.reviewId;
+                        failure = compensation.failure ?? failure;
+                        skipPublication = compensation.skipPublication ?? false;
+                    }
+                }
             }
             else if (current) {
                 decision = (0, pull_request_approval_1.decidePullRequestApproval)(policy, current);
@@ -125628,6 +125638,18 @@ class ObservePullRequestApprovalUseCase {
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes((0, pull_request_approval_1.decidePullRequestApproval)(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
+        }
+        // The evidence read can itself cross a policy update. The native review POST must
+        // use the same guarded policy that authorized the compensation decision.
+        try {
+            currentPolicy = await this.port.readPolicy(target);
+        }
+        catch (cause) {
+            return { decision: compensationPolicyUnavailable(), evidence: current,
+                failure: evidenceFailure(cause, 'policy'), skipPublication: true };
+        }
+        if (currentPolicy !== expectedPolicy) {
+            return { decision: compensationPolicyChanged(), evidence: current, skipPublication: true };
         }
         try {
             await this.port.requestChanges(target, current.headSha, compensationReviewBody(current.headSha));
@@ -149969,6 +149991,12 @@ class PullRequestApprovalRepository {
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
                 && typeof run.head_sha === 'string' && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
+        }
+        else if (run.event === 'pull_request_review_comment') {
+            // GitHub runs this event on a PR merge ref. Its reusable workflow checks out
+            // that ref and executes the local Action, so the PR can control its code.
+            // Keep the Review observable, but never let it authorize guarded approval.
+            return false;
         }
         return false;
     }

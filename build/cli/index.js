@@ -117215,6 +117215,12 @@ class PullRequestApprovalRepository {
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
                 && typeof run.head_sha === 'string' && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
         }
+        else if (run.event === 'pull_request_review_comment') {
+            // GitHub runs this event on a PR merge ref. Its reusable workflow checks out
+            // that ref and executes the local Action, so the PR can control its code.
+            // Keep the Review observable, but never let it authorize guarded approval.
+            return false;
+        }
         return false;
     }
     async bugbotVerificationArtifact(target, run, diagnostics) {

@@ -621,12 +621,31 @@ describe('PullRequestApprovalRepository', () => {
       const response = await commentRun(params);
       return params.run_id === 14 ? { data: { ...response.data,
         event: 'pull_request_review_comment', path: '.github/workflows/copilot_pull_request_comment.yml',
-        head_branch: 'main',
+        head_sha: testedMerge, head_branch: null,
       } } : response;
     });
+    const installedWorkflow = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+      const response = await installedWorkflow(params);
+      return params.workflow_id === 31 ? { data: { ...response.data,
+        path: '.github/workflows/copilot_pull_request_comment.yml',
+      } } : response;
+    });
+    const installedJobs = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.actions.listJobsForWorkflowRunAttempt && params.run_id === 14) yield { data: { jobs: [{
+        name: 'copilot-pull-requests / Acknowledge Bugbot status card', head_sha: testedMerge, run_attempt: 1,
+        status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* installedJobs(method, params);
+    });
     const reviewComment = await f.repository.loadEvidence(target);
-    expect(reviewComment.reviewCheck?.executableVerified).toBe(false);
+    expect(reviewComment.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), reviewComment).code)
+      .toBe('review-executable-untrusted');
     f.pat.rest.actions.getWorkflowRun.mockImplementation(commentRun);
+    f.pat.rest.actions.getWorkflow.mockImplementation(installedWorkflow);
+    f.pat.paginate.iterator.mockImplementation(installedJobs);
     f.pat.rest.repos.get.mockRejectedValueOnce({ status: 403 });
     const deniedMetadata = await f.repository.loadEvidence(target);
     expect(deniedMetadata.reviewCheck?.executableVerified).toBe(false);

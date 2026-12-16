@@ -110,6 +110,19 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-source-not-required' });
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
+  it('compensates a same-head approval first seen during the pre-submit reread', async () => {
+    const initial = evidence();
+    const failed = { ...initial, reviewCheck: { ...initial.reviewCheck!, id: 91, conclusion: 'failure' }, reviews: [approved] };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(failed).mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce({ ...failed, reviews: [approved, changesRequested] }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'approval-compensated' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+    expect(gateway.requestChanges).toHaveBeenCalledTimes(1);
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+      expect.objectContaining({ code: 'approval-compensated' }), 8);
+  });
   it('does not treat a prior approval or card as authoritative after a later failed Review', async () => {
     const current = evidence();
     const failed = { ...current,
@@ -216,6 +229,21 @@ describe('ObservePullRequestApprovalUseCase', () => {
       publication: 'not-applicable' });
     expect(gateway.requestChanges).not.toHaveBeenCalled();
     expect(gateway.publishAssessment).not.toHaveBeenCalled();
+  });
+  it.each(['off', 'unavailable'] as const)('does not compensate when policy becomes %s during evidence reread', async state => {
+    const failed = { ...evidence(), reviewCheck: { ...evidence().reviewCheck!, conclusion: 'failure' },
+      reviews: [approved] };
+    const readPolicy = jest.fn().mockResolvedValueOnce(policy).mockResolvedValueOnce(policy);
+    if (state === 'off') readPolicy.mockResolvedValueOnce(JSON.stringify({ ...JSON.parse(policy), mode: 'off' }));
+    else readPolicy.mockRejectedValueOnce(new Error('private provider response'));
+    const gateway = port({ readPolicy, loadEvidence: jest.fn().mockResolvedValue(failed) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { status: 'pending',
+      code: state === 'off' ? 'compensation-policy-changed' : 'compensation-policy-unavailable' },
+      publication: 'not-applicable' });
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('private provider response');
   });
   it('does not request changes when current policy cannot be reread', async () => {
     const failed = { ...evidence(), reviewCheck: { ...evidence().reviewCheck!, conclusion: 'failure' },
