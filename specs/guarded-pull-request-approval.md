@@ -3,10 +3,10 @@
 - Status: Draft — local implementation in progress; controlled live evidence pending
 - Date: 2026-09-17
 - Catalog capability ID: `guarded-pull-request-approval`
-- Last verified: not applicable; current-state evidence inspected 2026-10-11; live recommendation blocked before assessment by policy-read diagnostics
+- Last verified: not applicable; current-state evidence inspected 2026-12-16; live approval evidence remains pending
 - Owners: Copilot product and engineering maintainers
 - Scope: decide whether the workflow PAT's bot may submit one native GitHub approval for a verified pull-request revision, and explain every other outcome.
-- Related issues/PRs: [#1092](https://github.com/vypdev/copilot/issues/1092) closes the exact Review Check acknowledgment gap; [#1097](https://github.com/vypdev/copilot/issues/1097) addresses executable provenance; [#1138](https://github.com/vypdev/copilot/issues/1138) requires a branch-protected Review before native approval; the setup/doctor contract is in [the companion SDD](./guarded-pull-request-approval-setup-and-doctor.md).
+- Related issues/PRs: [#1092](https://github.com/vypdev/copilot/issues/1092) closes the exact Review Check acknowledgment gap; [#1097](https://github.com/vypdev/copilot/issues/1097) addresses executable provenance; [#1138](https://github.com/vypdev/copilot/issues/1138) requires a branch-protected Review before native approval; [#1167](https://github.com/vypdev/copilot/issues/1167) retains pending observer wakeups; the setup/doctor contract is in [the companion SDD](./guarded-pull-request-approval-setup-and-doctor.md).
 - Required review gates: product UX, architecture, testing, documentation, security/operations
 - Open decisions blocking readiness: none in this proposal; reviewers must approve the default risk boundary before implementation.
 
@@ -139,6 +139,8 @@ For an ordinary `pull_request` Review, the observer also reads the workflow file
 | `superseded` | PR head/base/rules/evidence moved | old run cannot approve current state | pending | new event/recheck |
 
 `A6` The single observer concurrency group is repository-wide; this intentionally trades throughput for stable serialization when some `workflow_run` payloads omit the PR number and others include it. No full PR analysis shares that lane. A `workflow_run` wakeup resolves associated open PRs by validated payload PR numbers, then by an exact-head same-repository API lookup when the payload omits them; it rejects ambiguous matches and never trusts an event URL. Manual dispatch takes one positive PR number and checks the dispatch actor's repository permission. Every resolved PR is reread against its current head; a stale `workflow_run` is a wakeup, not evidence. Replays first list all bot reviews, normalize by bot ID and `commit_id`, and never create a second approval for the same head if one already exists. A bot approval dismissed by a maintainer on that same head is a human decision: replay reports human review needed and does not reapprove. If an older approval is not dismissed despite a changed diff, the rule guard blocks future native approval and reports the unsafe branch policy. A cancellation before mutation leaves only pending/recommend state. A cancellation after mutation is repaired by read-first replay. No bot approval is automatically dismissed: dismissal can require privileges not granted to the runtime PAT.
+
+`A6.1` Both normal and enforced observer jobs MUST retain their shared repository-wide group with `cancel-in-progress: false` and `queue: max` in the installed workflow and both setup copies. GitHub otherwise replaces a pending manual or automatic wakeup when a later completion arrives; run 49812671362 on #1144 was canceled before execution. The bounded queue admits up to 100 pending jobs. A canceled or rejected job is never evidence of approval; after the queue clears, an operator may dispatch one current-PR recheck, which rereads native state before any write. This workflow-owned queue is not configurable through PR content or repository Variables and does not change policy, permissions, the protected Environment, or the signed verification boundary. See [GitHub's concurrency contract](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
 ## 7. User-facing configuration
 
@@ -295,17 +297,17 @@ The observer Job Summary records wakeup, PR, head/base, configured/effective mod
 
 For #1092, the incremental budget is **eleven new adversarial/contract cases plus three strengthened existing controls**: exact private artifact publication, missing writer identity and missing artifact ID failures, strict ZIP schema and Check/writer-attempt comparison, synthetic latest Check after a successful source acknowledgment, foreign writer workflow, stale writer attempt, terminal upload failure, comment-recheck source association, protected publication of that comment Check, and guarded approval from the comment's own protected receipt; existing native observation and successful terminal/repository cases must retain the exact Check ID. The full Jest, typecheck, lint, specification, documentation, build, coverage, final-SHA CI, and Bugbot review gates still apply. The test fixtures contain only fabricated identities; no private qualification case or model response is used.
 
-The minimum **189 distinct cases** derives from five high-risk boundaries: authorization, stale approval, multi-provider evidence, non-atomic review writes, and privileged event handling. Four additional recovery cases distinguish denied Variable access and unavailable transport from malformed JSON, and verify safe actionable summaries for both policy outcomes. Dogfooding adds 49 SDK contracts for native artifact/provenance, rule inventories, current attempts, Bugbot ownership and assessment/review publication, followed by 18 live-base contracts for cached PR metadata, obsolete numeric attestations, branch retargeting and unavailable or malformed native refs. Parameter rows count separately only for distinct behavior.
+The minimum **197 distinct cases** derives from five high-risk boundaries: authorization, stale approval, multi-provider evidence, non-atomic review writes, and privileged event handling. Four additional recovery cases distinguish denied Variable access and unavailable transport from malformed JSON, and verify safe actionable summaries for both policy outcomes. Dogfooding adds 49 SDK contracts for native artifact/provenance, rule inventories, current attempts, Bugbot ownership and assessment/review publication, followed by 18 live-base contracts for cached PR metadata, obsolete numeric attestations, branch retargeting and unavailable or malformed native refs. #1167 adds eight parsed-workflow mutations: two installed/template files, two observer routes, and absent versus `single` queue declarations. Parameter rows count separately only for distinct behavior.
 
 | Area | Minimum cases | Required risk cases |
 |---|---:|---|
 | Domain/eligibility and config | 30 | every reason precedence; author/bot/last-pusher; scope; exclusions; completeness; coverage modes; human reviews |
 | Application/state/idempotency/races | 26 | duplicate/out-of-order wakeups, head/base/rule movement at each guard, cancellation before/after POST, read-first replay; denied/unavailable policy reads without writes |
 | GitHub/coverage adapters | 86 | pagination, exact App/source/attempt, malformed artifact, 403/422/timeout/rate limit, review readback, artifact SDK encodings and identity substitutions, ruleset schema, owned assessment replay and current Bugbot cards; live base ref and cached metadata divergence |
-| Workflow/schema/architecture | 19 | `workflow_run` producers, trusted default-branch code, no PR checkout/cache/agent, loop guard, permissions, no check collision; actionable safe summaries for unreadable/malformed policy |
+| Workflow/schema/architecture | 27 | `workflow_run` producers, trusted default-branch code, no PR checkout/cache/agent, loop guard, permissions, no check collision; actionable safe summaries for unreadable/malformed policy; eight queue-loss mutations across both routes and both workflow copies |
 | UI/localization/accessibility/sanitization | 12 | five primary states, one action, en/es/fallback, hostile links/mentions/markers, narrow output |
 | Integration/security/migration | 16 | human/bot PRs, full Bugbot projection, numeric producer, stale rules, fresh vs absent config, rollback, live-shaped replay |
-| **Total** | **189** | no double counting |
+| **Total** | **197** | no double counting |
 
 Global Jest gates remain 90% lines/statements, 88% functions, and 82% branches ([configuration](../jest.config.js)). New pure decision/schema/renderer modules MUST reach 100% statements/branches/functions/lines; changed application/adapters MUST meet at least 95% lines/statements and 90% branches/functions. Tests use deterministic clocks, fake GitHub ports, recorded but sanitized webhook/review fixtures, no sleeps or live mutations. Contract tests parse YAML and JSON rather than grep prose; golden Markdown is paired with semantic assertions. Controlled live evidence MUST cover human-owned approval, bot-owned recommendation, a post-approval push under stale-dismissal rules, and check-order inversion; manual review covers desktop/mobile, light/dark, and screen-reader reading order.
 
@@ -319,7 +321,7 @@ Controlled SDK fixtures reproduced a malformed rules response being reported as 
 |---|---|---|---|
 | PR author/reviewer | `docs/pull-requests/capabilities.mdx`, new approval page, `docs/features.mdx` | meaning of approval vs `ready`, bot/self cases, five states, no auto-merge | routes and link checker |
 | Setup owner | `docs/pull-requests/workflow-setup.mdx`, `docs/authentication.mdx` | PAT identity, workflow triggers, protected paths, stale rules, producer provenance | examples checked against workflow/config fixtures |
-| Operator | Bugbot failure/troubleshooting and new approval recovery section | partial POST, missed producer, recheck, disable/rollback | decision-tree tests |
+| Operator | Bugbot failure/troubleshooting and new approval recovery section | partial POST, missed producer, canceled pending job, recheck, disable/rollback | decision-tree tests |
 | Contributor | `docs/development/architecture.mdx`, both SDDs | policy/port/adapter boundaries and trust model | architecture check |
 
 Docs lead with the normal journey and a text-equivalent flow before internals. The companion SDD owns complete setup/doctor and configuration reference deliverables.
@@ -341,6 +343,7 @@ Docs lead with the normal journey and a text-equivalent flow before internals. T
 13. Given `Copilot / Approval` appears among effective required checks, the observer reports a policy cycle and posts no native approval; doctor identifies the offending rule.
 14. Given a `workflow_run` without a PR number, an exact-head same-repository lookup may select one open PR; zero or multiple matches produce no approval. An unauthorized manual dispatch cannot bypass eligibility.
 15. Given denied Variables access or a failed policy-read transport, the run fails with `policy-unavailable`, asks the operator to verify runtime PAT Actions Variables read access and retry, and neither reads PR evidence nor writes a card, Check, or review. Successfully read malformed JSON instead reports `invalid-policy` with doctor/correction recovery. Neither summary includes raw provider diagnostics.
+16. `A6.1`: Given an Approval wakeup already pending when another completion arrives, both installed and generated normal/enforced workflows retain the first job in the bounded queue; if a job is canceled or the queue limit is reached, it never counts as approval and a later authorized recheck rereads current PR evidence.
 
 ## 17. Requirements traceability
 
@@ -352,6 +355,7 @@ Docs lead with the normal journey and a text-equivalent flow before internals. T
 | `A4/A9`, safe migration | runtime schema/default and setup plan | absent/unknown config and cutover cases | upgrade guide |
 | `A5`, reason priority | pure policy | precedence matrix | approval page |
 | `A6`, observer isolation | event route/composition/workflow | YAML/AST/security contract and live check-order evidence | architecture/workflow setup |
+| `A6.1`, pending wakeup retention | workflow concurrency + contract validator | eight parsed-workflow mutation cases and native canceled-run evidence | approval recovery page |
 | `A7`, partial truth | use case + presentation | POST/card failure replay | troubleshooting |
 | `A8`, least privilege | composition + GitHub adapter | token/URL/artifact adversarial tests | authentication/security |
 
