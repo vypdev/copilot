@@ -35,13 +35,13 @@ export interface ApprovalReviewProducerJob {
 
 const producers = new Map([
     ['.github/workflows/copilot_pull_request.yml', {
-        event: 'pull_request', acknowledgment: 'Acknowledge Bugbot status card',
+        event: 'pull_request', terminalJob: 'Copilot - Pull Request',
     }],
     ['.github/workflows/copilot_issue_comment.yml', {
-        event: 'issue_comment', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
+        event: 'issue_comment', terminalJob: 'copilot-issues / Acknowledge Bugbot status card',
     }],
     ['.github/workflows/copilot_pull_request_comment.yml', {
-        event: 'pull_request_review_comment', acknowledgment: 'copilot-pull-requests / Acknowledge Bugbot status card',
+        event: 'pull_request_review_comment', terminalJob: 'copilot-pull-requests / Acknowledge Bugbot status card',
     }],
 ]);
 
@@ -74,7 +74,7 @@ export function isBoundApprovalReviewProducer(input: {
         && (run.pull_requests === undefined || run.pull_requests === null || run.pull_requests.length === 0);
     if ((!associated && !commentAssociationFromWriter)
         || (run.event === 'pull_request' && run.head_sha !== headSha)) return false;
-    const matchingJobs = jobs.filter(job => job.name === producer.acknowledgment
+    const matchingJobs = jobs.filter(job => job.name === producer.terminalJob
         && job.run_attempt === identity.attempt && job.head_sha === run.head_sha);
     return matchingJobs.length === 1 && matchingJobs[0].status === 'completed'
         && matchingJobs[0].conclusion === 'success';

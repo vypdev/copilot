@@ -143,7 +143,7 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
         status: 'completed', conclusion: runConclusion ?? (attempt === 2 ? 'failure' : 'success'),
       }] : [] } };
       else if (method === listJobsForWorkflowRunAttempt) yield { data: { jobs: params.run_id === 14 ? [{
-        name: 'Acknowledge Bugbot status card', head_sha: head, run_attempt: 1,
+        name: 'Copilot - Pull Request', head_sha: head, run_attempt: 1,
         status: 'completed', conclusion: 'success',
       }] : [{ check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${attempt === 2 ? 71 : 70}` }] } };
       else if (method === listArtifactsForRepo) yield { data: { artifacts: [{
