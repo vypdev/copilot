@@ -377,9 +377,11 @@ attempting the live Review Check write. Passive inline comments do not start
 it. If no Check was created, recovery finds nothing and does not invent a
 failure Check. If creation succeeded but the response was lost, recovery can
 find and fail the exact pending Check rather than leaving it open indefinitely.
-For comment workflows, the writer matches producer and acknowledgment job
-SHAs to their GitHub workflow run revision; the reviewed PR head is verified
-separately through the current PR identity and Review Check.
+For admitted PR-conversation `issue_comment` handoffs, the writer matches
+producer and acknowledgment job SHAs to their default-branch workflow run;
+the reviewed PR head is verified separately through the current PR identity
+and Review Check. An inline review-comment run checks out the PR merge
+revision, so the protected writer rejects it as status-card evidence.
 
 If the exact writer run, job and **Publish canonical comment** step succeed
 for the same repository, PR head, base and attempt, acknowledgment closes the
@@ -444,7 +446,7 @@ actual publication guard. After correcting the named cause, use one
 Check before considering guarded approval.
 GitHub can briefly project a deferred workflow as completed or queued after
 its producer finishes while the dependent acknowledgment job starts. For
-comment workflows and a later activated two-job PR workflow, the writer
+admitted issue-comment handoffs and a later activated two-job PR workflow, the writer
 requires the exact successful producer and an active acknowledgment job from
 the same run, attempt, and workflow head, plus the current Review Check. It
 repeats read-only observation within the same bound when those jobs are not
@@ -474,11 +476,15 @@ seven-minute `workflow.status-card-writer-queued` result is retained as a
 failed historical attempt. A later successful retry does not rewrite it.
 Install the matching reviewed Action, PR/comment workflows and trusted writer
 before relying on the deferred acknowledgment path.
-Both `/copilot recheck` on the PR conversation and `/copilot review` on an
-inline review comment use that deferred path. The source job releases the
-self-hosted runner before the credential-free acknowledgment waits for the
-trusted writer. A missing handoff settles a matching live Review Check as a
-failure for either comment route; inspect the source and acknowledgment jobs.
+`/copilot recheck` on the PR conversation uses that deferred status-card
+path. An inline `/copilot review` can still run its review workflow, but its
+PR merge-revision executable cannot authorize the protected status-card
+writer. The writer names a source-verification failure and keeps the prior
+card and receipt. Use a current PR-conversation recheck or a trusted native
+PR run to refresh the card. The admitted source job releases the self-hosted
+runner before its credential-free acknowledgment waits for the trusted writer.
+A missing handoff settles its matching live Review Check as failed; inspect
+the source and acknowledgment jobs.
 If the reviewed PR head advances after the webhook, recovery uses the head
 selected by the live Review Check before the old webhook snapshot. A failed
 bot-authored review with `bugbot-fail-on-unresolved: true` also fails its Action
@@ -514,20 +520,19 @@ publisher is repaired. A failed publication does not certify a clean review
 or approve the PR.
 
 A managed branch sync can leave the ordinary PR workflow `skipped` because the
-sync commit is bot-authored. A current `/copilot recheck` in the PR conversation
-or on a review comment can then supply the review source. If its writer rejects
-the handoff, check that the trusted default includes the conversation recheck
-fix (#1061) and the review-comment follow-up (#1098). Inspect the exact source
-run, its producer and acknowledgment jobs, the current PR head/base, and the
-Review Check before retrying once on the same head. A review-comment workflow
-runs on GitHub's PR merge ref, which can differ from the reviewed PR head; the
-writer binds both identities separately. If the exact live Review Check is not
-visible, the writer keeps the prior card and names that missing Check after a
-bounded wait. This also applies when the native PR-run inventory has no matching
-run: a completed comment workflow and an unrelated Check cannot authorize a
-card refresh. A contributor commit on the managed branch also triggers the
-ordinary PR workflow, but does not erase the failed recheck or make its Check successful. A refreshed card alone does not
-authorize automatic approval.
+sync commit is bot-authored. A current `/copilot recheck` in the PR
+conversation can then supply the review source if its issue-comment workflow
+ran on the trusted default branch. Inspect its exact source run, producer and
+acknowledgment jobs, current PR head/base, and Review Check before retrying
+once on the same head. The older #1098 review-comment refresh is disabled by
+#1164: that workflow executes the PR merge revision, so even an exact-looking
+run and Check cannot authorize the protected card or receipt. If the exact
+live Check is not visible for an admitted issue-comment recheck, the writer
+keeps the prior card and names the missing Check after a bounded wait. This
+also applies when no matching native PR run appears in the complete inventory.
+A contributor commit on the managed branch also triggers the ordinary PR
+workflow, but does not erase a failed recheck or make its Check successful.
+A refreshed card alone does not authorize automatic approval.
 
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason

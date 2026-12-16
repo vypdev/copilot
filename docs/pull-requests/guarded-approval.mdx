@@ -177,8 +177,9 @@ approval blocked even if the Review Check is green. A
 `pull_request_review_comment` run uses the PR merge ref, so its Review cannot
 authorize approval with this proof; use `/copilot recheck` as an issue comment
 or let a trusted PR workflow run. Its reusable runtime checks out that merge
-ref and calls the local Action; a green Check and protected writer receipt do
-not establish independence from PR-controlled code. The separately signed verification
+ref and calls the local Action. The protected writer also rejects that source
+for canonical card and receipt publication; a green Check does not establish
+independence from PR-controlled code. The separately signed verification
 workflow retains its signed policy and exact Check binding. A successful
 Review Check or writer receipt does not bypass this gate. If the card says
 `review-executable-untrusted`, install the published Action in the Review

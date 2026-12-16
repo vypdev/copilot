@@ -3796,6 +3796,8 @@ historical evidence.
 
 ## Bugfix #1098: review-comment recheck after a skipped PR workflow
 
+> Security supersession (2026-12-16): #1164 disables status-card publication from this review-comment source because its executable runs from the PR merge revision. The observations and six-case budget below remain historical; the current contract is specified in the #1164 section.
+
 Observed failure: the closed #1096 promotion retained a neutral Bugbot Review
 finding. A current `pull_request_review_comment` recheck can finish after a
 managed branch sync skips the ordinary PR workflow, while the trusted status
@@ -3998,3 +4000,22 @@ flowchart LR
 Only the staged native PR path MAY bridge a completed successful source run with exactly one completed successful `Copilot - Pull Request` job matching the authenticated run attempt and reviewed head. Its repository, PR, base, run, attempt, current Review Check and final currentness gates remain mandatory. Comment workflows still require their separately named producer and active acknowledgment jobs; a foreign or incomplete job inventory cannot publish. The later two-job PR activation MUST explicitly disable the one-job compatibility branch and retain the dependent ACK checks before switching the installed and setup workflows. No model invocation, evaluated-PR write, runner move, new permission, Variable or A→B activation is introduced.
 
 Incremental budget: **at least seven distinct controls**: completed one-job PR success, wrong job name, wrong head, wrong attempt, failed producer, missing comment acknowledgment and retained active two-job transition. Keep the existing foreign run, failed run, duplicate/incomplete jobs, Review Check, receipt and currentness controls. Acceptance: the completed one-job positive case fails under the old writer and passes after correction; each invalid identity and missing comment ACK produces no card or receipt; the original two-job controls continue to pass. The operator sees a named source or observation failure if evidence is unavailable and may recheck the same head only after the actual source and writer state is known. Update the Approval SDD, capability catalog and operator guide; run focused tests, full hook, specification/documentation/workflow validators, final-SHA CI, Codecov and Bugbot Review before promotion.
+
+### Untrusted review-comment producer — #1164 (2026-12-16)
+
+The [#1146 Review](https://github.com/vypdev/copilot/pull/1146) on `892b4799` remained neutral with a distinct valid security finding. A `pull_request_review_comment` run checks out the PR merge revision and invokes the local Action with Check-write access. The protected writer previously treated its exact-looking run and Review Check as sufficient for a status-card refresh after a bot-authored native PR run was skipped. Those identities prove which run wrote the Check, not that its executable was trusted. The guarded Approval observer already refuses this source, but the canonical card could still be changed. [#1164](https://github.com/vypdev/copilot/issues/1164) records the negative Review and correction. The earlier #1098 review-comment admission is superseded prospectively; its historical observations and tests are not reclassified.
+
+```mermaid
+flowchart LR
+  H[Status-card handoff] --> R[Authenticate source run and PR comparison]
+  R --> E{Source event}
+  E -->|native PR or default-branch issue comment| C[Verify exact Review Check and current card]
+  E -->|PR review comment on merge revision| B[Reject source; keep prior card and no receipt]
+  C --> W[Publish card and exact receipt when all guards pass]
+```
+
+For `pull_request_review_comment`, the protected writer MUST reject progress and terminal handoffs before trusting a Review Check or writing a canonical comment or receipt. The source may still produce its own Check, but that Check cannot attest a trusted publisher executable. An `issue_comment` recheck on the repository default branch retains its exact producer, active acknowledgment, Check, PR comparison and currentness gates. The native PR path retains its exact one-job staging gate. The operator sees a source-verification failure for a terminal review-comment handoff and can use `/copilot recheck` as an issue comment on the current PR head or wait for a trusted native PR run. No workflow permission, runner, Variable, A→B mode or historical oracle changes.
+
+Representative writer result: `workflow.status-card-source-unverified` with “The review-comment source cannot attest a trusted status card producer executable.” The previous canonical card remains visible and no receipt is emitted; the operator rechecks from the PR conversation on the same head.
+
+Incremental budget: **at least six distinct controls**: completed review-comment source with an exact-looking Check after skipped native PR run, active review-comment terminal refresh, review-comment progress, wrong review-comment path/event identity, trusted issue-comment recheck after skipped native PR run, and native PR terminal publication. The first case MUST fail under the old writer and pass after rejection; each review-comment case MUST make zero card and receipt writes; both trusted positive paths MUST continue to pass. Retain the old #1098 test evidence as historical context, update the operator failure guide, Approval guide and catalog, and run focused tests, full coverage, normal hook, specification/documentation/workflow validators, and final-SHA CI, Codecov and Bugbot Review before promotion.

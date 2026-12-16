@@ -181,7 +181,6 @@ it('refreshes a completed native review card without inventing a missing receipt
 
 it.each([
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
-    ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],
 ] as const)('preserves the card when a %s recheck has no matching PR run or exact Check', async (path, event, prefix) => {
     configureCommentReview([{ ...commentCheck, external_id: commentExternalId + ':other' }]);
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, path, event } });
@@ -313,7 +312,6 @@ it('keeps terminal publication when the run projection is queued but its exact a
 
 it.each([
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
-    ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],
 ] as const)('bridges a completed %s run only with its exact active dependent acknowledgment', async (path, event, prefix) => {
     const workflowHead = 'f'.repeat(40);
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, path, event,
@@ -657,9 +655,50 @@ it('preserves active native progress when an independent authorized recheck refr
     expect(mockUpdate.mock.calls[0][2].endsWith(verifiedBody)).toBe(true);
 });
 
+it('rejects a review-comment recheck even with an exact-looking Check after the native PR workflow skips', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-pull-requests / Copilot', head_sha: recheck.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-pull-requests / Acknowledge Bugbot status card',
+            head_sha: recheck.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [commentCheck] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects an active review-comment status refresh before reading a forged Check', async () => {
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment', status: 'in_progress', conclusion: null };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockApi.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('skips review-comment progress without reading a forged Check or writing the card', async () => {
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment', status: 'in_progress', conclusion: null };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('skipped');
+    expect(mockApi.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(mockAdd).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it.each([
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
-    ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment', 'copilot-pull-requests'],
 ] as const)('accepts a current %s recheck after a managed branch sync skips the PR workflow', async (path, event, prefix) => {
     const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
     const recheck = { ...run, id: 24, run_attempt: 1,
@@ -709,13 +748,12 @@ it('rejects a review-comment recheck when the PR head changed before the status 
 
 it('keeps a skipped-PR recheck pending without its exact live Review Check', async () => {
     const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
-    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
-        event: 'pull_request_review_comment' };
+    const recheck = commentRun;
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
-        { ...nativeJobs[0], name: 'copilot-pull-requests / Copilot', head_sha: recheck.head_sha, run_attempt: 1 },
-        { ...nativeJobs[1], name: 'copilot-pull-requests / Acknowledge Bugbot status card',
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: recheck.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
             head_sha: recheck.head_sha, run_attempt: 1 },
     ] } });
     mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1,

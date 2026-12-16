@@ -168132,10 +168132,6 @@ const deferredJobNames = new Map([
             producer: 'copilot-issues / Copilot', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
             allowSingleCompletedProducer: false,
         }],
-    ['.github/workflows/copilot_pull_request_comment.yml', {
-            producer: 'copilot-pull-requests / Copilot', acknowledgment: 'copilot-pull-requests / Acknowledge Bugbot status card',
-            allowSingleCompletedProducer: false,
-        }],
 ]);
 function compareNativeRunOrder(left, right) {
     return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
@@ -168200,6 +168196,12 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
             return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
         }
+        // Review-comment workflows execute the PR merge revision. Their run and
+        // Check identities do not attest the executable that produced the card.
+        if (originEvent === 'pull_request_review_comment') {
+            return { reason: 'The review-comment source cannot attest a trusted status card producer executable.',
+                retryable: false };
+        }
         let observedOrigin = origin;
         if (kind !== 'progress' && origin.status !== 'in_progress') {
             // GitHub can project the native run as completed between the producer
@@ -168218,9 +168220,8 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 });
                 return { total: data.total_count, items: data.jobs };
             });
-            // Comment job SHA follows its native run (default branch for an
-            // issue comment, merge ref for a review comment), while source.head
-            // remains the PR revision that Bugbot actually reviewed.
+            // Issue-comment job SHA follows its default-branch native run,
+            // while source.head remains the PR revision Bugbot reviewed.
             const jobHead = origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
                 ? source.head : (0, git_object_id_1.canonicalGitObjectId)(origin.head_sha);
             // Staged PR workflows have one terminal producer job. Only a
