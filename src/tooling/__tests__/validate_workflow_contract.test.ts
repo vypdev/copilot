@@ -1872,6 +1872,24 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
   });
 
+  it.each([
+    ['.github/workflows', 'duplicate published Action'],
+    ['.github/workflows', 'local Action'],
+    ['setup/workflows', 'duplicate published Action'],
+    ['setup/workflows', 'local Action'],
+  ])('rejects a later callback carrying deferred ACK in %s (%s)', (directory, variant) => {
+    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+    const source = workflow.jobs['copilot-pull-requests'];
+    const producer = source.steps.find((step: { id?: string }) => step.id === 'copilot');
+    source.steps.push({
+      id: 'later-callback',
+      uses: variant === 'local Action' ? './' : producer.uses,
+      env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' },
+    });
+
+    expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
+  });
+
   it('preserves the dormant deferred writer contract without PAT', () => {
     const { file, workflow } = deferredSetupWorkflow();
     expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
