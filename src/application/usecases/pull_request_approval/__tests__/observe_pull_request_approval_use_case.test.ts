@@ -483,4 +483,29 @@ describe('final policy and post-submit evidence diagnostics', () => {
     expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
     expect(gateway.requestChanges).not.toHaveBeenCalled();
   });
+  it('does not publish a diagnosed post-submit rules snapshot with a confirmed same-head approval', async () => {
+    const diagnostics = [{ operation: 'rules', reason: 'http-503', permission: 'metadata-read' }] as const;
+    const unreadable = { ...evidence(), reviews: [approved], diagnostics,
+      rulesReadable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce(unreadable) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { status: 'pending', code: 'compensation-evidence-unavailable' },
+      failure: { retryable: true }, publication: 'not-applicable' });
+    expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).not.toHaveBeenCalled();
+  });
+  it('does not publish an unavailable post-submit snapshot when approval acceptance is unknown', async () => {
+    const diagnostics = [{ operation: 'rules', reason: 'http-503', permission: 'metadata-read' }] as const;
+    const unreadable = { ...evidence(), diagnostics, rulesReadable: false,
+      dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce(unreadable) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result).toMatchObject({ decision: { status: 'pending', code: 'publication-unknown' },
+      failure: { retryable: true }, publication: 'not-applicable' });
+    expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
+    expect(gateway.publishAssessment).not.toHaveBeenCalled();
+  });
 });

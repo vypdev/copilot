@@ -128,12 +128,18 @@ export class ObservePullRequestApprovalUseCase {
                         const readbackDecision = decidePullRequestApproval(policy, readback);
                         if (readback.diagnostics?.length) {
                             failure = approvalDiagnosticError(readback.diagnostics[0]);
-                            const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
-                            decision = compensation?.decision ?? { status: 'pending', code: 'publication-unknown',
-                                detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                            const currentHeadApproval = readback.repositoryId === target.repositoryId
+                                && readback.pullNumber === target.pullNumber && readback.headSha === current.headSha
+                                && readback.baseSha === current.baseSha && readback.botUserId === current.botUserId
+                                && latestBotReview(readback)?.state === 'APPROVED';
+                            const compensation = currentHeadApproval
+                                ? await this.compensateUnsafeApproval(target, readback, rawPolicy, policy) : undefined;
+                            decision = compensation?.decision ?? (currentHeadApproval ? compensationEvidenceUnavailable()
+                                : { status: 'pending', code: 'publication-unknown',
+                                    detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' });
                             presentationEvidence = compensation?.evidence ?? readback;
                             if (compensation) reviewId = compensation.reviewId;
-                            skipPublication = compensation?.skipPublication ?? false;
+                            skipPublication = true;
                         } else if (observed && observed.userId === current.botUserId
                             && observed.state === 'APPROVED' && observed.commitId === current.headSha
                             && !botReviews.some(review => review.state === 'DISMISSED' && review.commitId === current.headSha)
