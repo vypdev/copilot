@@ -2,14 +2,14 @@
 
 - Status: Implemented — controlled live evidence pending
 - Date: 2026-09-11
-- Last updated: 2026-09-12
+- Last updated: 2026-12-16
 - Catalog capability ID: `release-orchestration`
 - Last verified: 2026-09-12 in the P0-B implementation worktree
 - Owners: Copilot maintainers and release operators
 - Scope: establish one cross-workflow deployment mutex, monotonic durable state,
   idempotent side effects, and focused phase/adaptor ownership for release and
   hotfix orchestration
-- Related issues/PRs: none recorded
+- Related issues/PRs: [#1149](https://github.com/vypdev/copilot/issues/1149), [#1169](https://github.com/vypdev/copilot/issues/1169), [PR #1168](https://github.com/vypdev/copilot/pull/1168)
 - Required review gates: product UX, architecture, testing, documentation,
   security/operations, live workflow evidence
 - Open decisions blocking readiness: none
@@ -618,6 +618,15 @@ the result MUST retain the semantic error first and append the presentation
 error. Without a specific semantic error, the result MUST retain `workflow.failed`
 with the saved block's original retryability first, then append the presentation
 error. A presentation failure cannot hide a nonretryable block or authorization denial.
+GitHub Action completion MUST also surface the simultaneous presentation failure
+in its visible failed-run message when it selects the primary semantic error.
+The added text uses the existing localized, safe error catalog: it says that
+the dashboard or milestone could not be updated and directs the operator to the
+saved operation and current revision.
+It MUST NOT echo the secondary provider cause, change error order, infer a new
+durable transition, or claim the dashboard is current. If presentation succeeded,
+the completion MUST NOT invent this warning. The failed-run message remains
+visible even when the dashboard or milestone write itself failed.
 
 An accepted promotion has a different partial-success boundary. Once the
 `publishing` revision is saved, a dashboard or milestone write failure MUST NOT
@@ -643,14 +652,22 @@ sequenceDiagram
   G-->>G: Report saved revision and presentation failure
 ```
 
-The regression budget is fifteen cases: blocked-save then dashboard write failure,
+The regression budget is seventeen cases: blocked-save then dashboard write failure,
 initial dashboard failure without a second state save, milestone failure,
 dashboard snapshot wording in English and Spanish, stale preflight guidance,
 successful saved-revision projection, absent/foreign/older cached snapshots,
 accepted-promotion dispatch after dashboard, milestone and combined presentation failures,
-and nonretryable semantic and generic blocks combined with dashboard failure. The deployment guide
+nonretryable semantic and generic blocks combined with dashboard failure, and
+Action completion with simultaneous versus absent presentation failure. The deployment guide
 and localized error catalog carry the same recovery instruction. No workflow
 permissions or persistence schema change.
+
+Acceptance for #1169: given a saved semantic block and failed status write,
+`finishGithubAction` keeps the semantic failure primary and adds the catalog's
+sanitized status-presentation diagnostic to the failed-run message. Given a saved
+semantic block with successful status presentation, that warning is absent.
+The two `github_action_completion` regressions trace this contract to the
+deployment guide; runtime error-order tests remain unchanged.
 
 For a replacement release or hotfix, `prepare-compiled-files` MUST fetch the
 official `master` history before validating the protected full-SHA Bugbot ACK

@@ -143,6 +143,11 @@ cannot turn a nonretryable authorization denial into a retryable result.
 When a blocked operation has no more specific semantic error, `workflow.failed`
 retains the saved block's retryability as the first error; the presentation
 failure follows it. Inspect the saved operation before retrying either write.
+When both failures occur, the GitHub Action failure message names the semantic
+problem and separately warns that the dashboard or milestone could not be
+updated. It does not expose the provider's raw error. Treat the saved operation
+and the workflow run as authoritative before choosing a recovery step; the
+dashboard comment may still show an older revision.
 
 If the promotion PR has already merged, Copilot saves `publishing` and attempts
 the dashboard and milestone before dispatching publication. A presentation
