@@ -168217,6 +168217,14 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         const sourceCheckRunId = kind === 'state-refresh'
             ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
+        const commentRefresh = kind === 'state-refresh'
+            && (origin.path === '.github/workflows/copilot_issue_comment.yml'
+                || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
+        if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
+            && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
+            return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
+                retryable: true };
+        }
         if (!active && !sourceCheckRunId) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
                 retryable: true };
@@ -168235,7 +168243,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         }
         if (current)
             return { review: kind === 'state-refresh'
-                    ? { ...current, ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } : current };
+                    ? { ...current, checkRunId: sourceCheckRunId } : current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.

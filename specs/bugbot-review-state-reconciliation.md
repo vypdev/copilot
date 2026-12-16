@@ -3899,3 +3899,29 @@ and successful Bugbot Review before the release replacement is promoted.
 Update the contributor and operator recovery text with the remote-neutral
 contract. Rollback restores the earlier fork limitation without altering
 historical PR checks or protected production state.
+
+### Exact comment recheck receipt after a failed native Review — #1177 (2026-12-16)
+
+On [#1176](https://github.com/vypdev/copilot/pull/1176), a successful same-head issue-comment recheck produced a current green Review Check, but guarded Approval could not find its protected-writer receipt. The writer had uploaded a receipt named for the prior failed native Check while using the comment run as its source. Preserve that mismatched artifact, failed Approval observer and earlier native failure as negative evidence. A green Review Check by itself is insufficient for Approval.
+
+```mermaid
+flowchart LR
+  C[Comment source run and attempt] --> E{Exact source Review Check visible?}
+  E -->|yes| R[Bind source Check ID to writer receipt]
+  E -->|no, failed native run| W[Retry bounded observation; then fail closed]
+  E -->|no, card-only refresh| N[Refresh card without receipt]
+  R --> A[Approval may verify exact writer and Check identities]
+```
+
+Text equivalent: the protected writer authenticates the comment source, current PR and jobs; it reads the Review Check for that exact source run and attempt. A failed native PR Check on the same head cannot stand in for it. If the native attempt failed and the comment Check is not yet visible, the writer waits within its existing observation budget and leaves the prior card and receipt unchanged on exhaustion. A card-only refresh after a successful or active native run may remain visible, but emits no Approval receipt without an exact comment Check. When the comment Check appears later in the bounded window, the writer publishes only its ID. No new variable, runner, model call, artifact schema, permission, threshold or historical-oracle change is needed.
+
+The GitHub writer adapter owns this source-to-Check binding; the existing Approval observer continues to demand a matching protected-writer receipt. The operator sees `workflow.status-card-observation-unavailable` for a missing source Check, or `review-artifacts (artifact-unavailable)` if an older installed writer emitted the wrong receipt. Inspect the source run, both Check IDs and the writer artifact name; after a reviewed fix reaches trusted default, perform one same-head recheck. Do not copy, rename or forge a receipt. Keep the prior card and all failed runs inspectable.
+
+| Additional case | Expected result |
+|---|---|
+| Failed native Check, no exact comment Check | Bounded wait, then no card or receipt write |
+| Failed native Check, delayed exact comment Check | Receipt binds the delayed source Check ID only |
+| Active native Check, no exact comment Check | Card-only refresh may proceed without a receipt |
+| Successful native run, no exact comment Check | Card-only refresh retains no borrowed receipt |
+
+Acceptance: the first three adversarial cases fail before the fix and all four pass afterward; the successful-native card-only case and existing exact-source positives continue to pass. Run focused tests, typecheck, workflow/specification/documentation validators, the full local hook, and final-SHA CI, Codecov and Bugbot Review. Promotion to trusted default is required before a live recheck can prove Approval recovers; a branch-only test cannot qualify the installed writer.
