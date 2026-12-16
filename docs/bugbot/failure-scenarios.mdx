@@ -380,8 +380,11 @@ find and fail the exact pending Check rather than leaving it open indefinitely.
 For admitted PR-conversation `issue_comment` handoffs, the writer matches
 producer and acknowledgment job SHAs to their default-branch workflow run;
 the reviewed PR head is verified separately through the current PR identity
-and Review Check. An inline review-comment run checks out the PR merge
-revision, so the protected writer rejects it as status-card evidence.
+and Review Check. The run must name the repository default branch and a valid
+workflow SHA. An inline review-comment run and a PR review-state callback
+execute the PR merge revision, while a branch-push workflow executes its
+working branch. The protected writer rejects all three as status-card
+evidence even when a run and Check appear to match.
 
 If the exact writer run, job and **Publish canonical comment** step succeed
 for the same repository, PR head, base and attempt, acknowledgment closes the
@@ -461,7 +464,10 @@ matching Action is published. A staged one-job PR workflow has no dependent
 acknowledgment job. If its source run has already ended, the protected writer
 accepts only a completed successful run with exactly one completed successful
 `Copilot - Pull Request` job bound to the same attempt and reviewed head. It
-then verifies the current Review Check, PR comparison and canonical card
+also reads that workflow at the immutable PR base and head: the bytes must
+match, and its producer must use the published Action. A changed workflow or
+local `./` Action blocks the card until a trusted workflow is installed. The
+writer then verifies the current Review Check, PR comparison and canonical card
 before publishing the terminal card and exact Check receipt. A missing,
 failed, foreign or ambiguous job still blocks publication. The later two-job
 PR activation must explicitly disable this one-job path and retain the
@@ -526,7 +532,8 @@ ran on the trusted default branch. Inspect its exact source run, producer and
 acknowledgment jobs, current PR head/base, and Review Check before retrying
 once on the same head. The older #1098 review-comment refresh is disabled by
 #1164: that workflow executes the PR merge revision, so even an exact-looking
-run and Check cannot authorize the protected card or receipt. If the exact
+run and Check cannot authorize the protected card or receipt. The same guard
+blocks PR review-state and branch-push sources that execute local PR code. If the exact
 live Check is not visible for an admitted issue-comment recheck, the writer
 keeps the prior card and names the missing Check after a bounded wait. This
 also applies when no matching native PR run appears in the complete inventory.

@@ -168103,6 +168103,7 @@ const github_bugbot_status_card_lane_1 = __nccwpck_require__(59775);
 const github_bugbot_status_card_observation_1 = __nccwpck_require__(74646);
 const github_bugbot_status_card_installation_1 = __nccwpck_require__(31666);
 const github_bugbot_status_card_review_receipt_1 = __nccwpck_require__(60217);
+const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const sourceEvents = new Map([
     [github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath, 'pull_request'],
     ['.github/workflows/copilot_pull_request_review_state.yml', 'pull_request_review'],
@@ -168196,11 +168197,35 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             || origin.head_repository?.id !== source.repositoryId || !originEvent || originEvent !== origin.event) {
             return { reason: 'The source workflow run identity does not match the authorized status card handoff.', retryable: false };
         }
-        // Review-comment workflows execute the PR merge revision. Their run and
-        // Check identities do not attest the executable that produced the card.
-        if (originEvent === 'pull_request_review_comment') {
-            return { reason: 'The review-comment source cannot attest a trusted status card producer executable.',
+        // PR review comments, review-state callbacks and branch pushes execute
+        // a PR-controlled local Action. Their run and Check IDs cannot attest
+        // the executable that produced a proposed canonical card.
+        if (originEvent !== 'pull_request' && originEvent !== 'issue_comment') {
+            return { reason: 'The source workflow cannot attest a trusted status card producer executable.',
                 retryable: false };
+        }
+        const issueCommentHead = originEvent === 'issue_comment' ? (0, git_object_id_1.canonicalGitObjectId)(origin.head_sha) : undefined;
+        if (originEvent === 'issue_comment' && (origin.head_branch !== repo.data.default_branch
+            || !issueCommentHead || issueCommentHead !== origin.head_sha)) {
+            return { reason: 'The issue-comment source did not run from the trusted default branch.', retryable: false };
+        }
+        if (originEvent === 'pull_request') {
+            let baseWorkflow;
+            let headWorkflow;
+            try {
+                [baseWorkflow, headWorkflow] = await Promise.all([source.base, source.head].map(async (ref) => {
+                    const response = await api.rest.repos.getContent({ ...scope, path: github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath, ref });
+                    return (0, approval_review_executable_provenance_1.readApprovalWorkflowFile)(response.data);
+                }));
+            }
+            catch {
+                return { reason: 'The native PR workflow content is unavailable for executable verification.',
+                    retryable: true };
+            }
+            if (!baseWorkflow || !headWorkflow || !(0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(baseWorkflow, headWorkflow)) {
+                return { reason: 'The native PR workflow differs across base and head or lacks the published Action.',
+                    retryable: false };
+            }
         }
         let observedOrigin = origin;
         if (kind !== 'progress' && origin.status !== 'in_progress') {
