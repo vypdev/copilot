@@ -567,7 +567,10 @@ describe("DeploymentOrchestrationUseCase", () => {
     const [result] = await value.useCase.invoke(input);
 
     expect(result.success).toBe(false);
-    expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: 'workflow.failed', retryable: true }),
+      expect.objectContaining({ code: 'workflow.deployment-presentation-failed', retryable: true }),
+    ]);
     expect(result.steps).toEqual(expect.arrayContaining([
       expect.stringContaining('closed without merge'),
       expect.stringContaining('revision 2 was saved'),
@@ -626,7 +629,10 @@ describe("DeploymentOrchestrationUseCase", () => {
     const [result] = await value.useCase.invoke(projectDeploymentOrchestrationContext(source));
 
     expect(result.success).toBe(false);
-    expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: 'workflow.failed', retryable: true }),
+      expect.objectContaining({ code: 'workflow.deployment-presentation-failed', retryable: true }),
+    ]);
     expect(durableState).toEqual(expect.objectContaining({ revision: 2, phase: 'blocked' }));
     expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
       expect.stringContaining('Dashboard snapshot revision: 2'));
@@ -697,6 +703,27 @@ describe("DeploymentOrchestrationUseCase", () => {
     const input = execution("continue", operation("promotion_pr_pending"));
     await value.useCase.invoke(input);
     expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("blocked");
+  });
+
+  it('keeps a non-retryable promotion block authoritative when its dashboard write fails', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      headSha: 'f'.repeat(40), state: 'closed', merged: true, mergeCommitSha: productionSha,
+    }));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockRejectedValueOnce(new Error('dashboard write rejected'));
+    const input = execution('continue', operation('promotion_pr_pending'));
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: 'workflow.failed', retryable: false }),
+      expect.objectContaining({ code: 'workflow.deployment-presentation-failed', retryable: true }),
+    ]);
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure).toEqual(
+      expect.objectContaining({ category: 'promotion', retryable: false }),
+    );
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
   });
 
   it("ignores a duplicate promotion event after publication started", async () => {
@@ -788,6 +815,28 @@ describe("DeploymentOrchestrationUseCase", () => {
     }));
     expect(value.pullRequests.getPullRequest).not.toHaveBeenCalled();
     expect(value.pullRequests.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  it("retains the semantic denial when dashboard publication also fails", async () => {
+    const value = harness();
+    value.pullRequests.enableAutoMerge.mockRejectedValue(new DeploymentMergeEffectError(
+      "enable-auto-merge", false, "authorization.denied", "GitHub rejected enable-auto-merge (authorization.denied; HTTP 403).",
+    ));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("dashboard write rejected"));
+    const input = execution("prepare");
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: "authorization.denied", retryable: false }),
+      expect.objectContaining({ code: "workflow.deployment-presentation-failed", retryable: true }),
+    ]);
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure).toEqual(expect.objectContaining({
+      category: "promotion", retryable: false,
+    }));
   });
 
   it("blocks retryably when the serialized workflow cannot prove a publication effect", async () => {

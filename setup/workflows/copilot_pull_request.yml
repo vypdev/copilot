@@ -9,9 +9,6 @@ jobs:
   copilot-pull-requests:
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository && (vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN || ((github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'synchronize') && github.event.pull_request.user.login == github.actor)) }}
     name: Copilot - Pull Request
-    outputs:
-      bugbot-status-card-handoff: ${{ steps.copilot.outputs.bugbot-status-card-handoff }}
-      bugbot-status-card-head: ${{ steps.copilot.outputs.bugbot-status-card-head }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
@@ -135,26 +132,3 @@ jobs:
           CURSOR_API_KEY: ${{ (vars.AGENT_PROVIDER == 'cursor' || vars.FINDINGS_PROVIDER == 'cursor' || vars.FIXER_PROVIDER == 'cursor' || vars.PLANNER_PROVIDER == 'cursor' || vars.REVIEWER_PROVIDER == 'cursor' || vars.TESTER_PROVIDER == 'cursor' || ((vars.BUGBOT_VERIFICATION_MODE == 'shadow' || vars.BUGBOT_VERIFICATION_MODE == 'enforced') && vars.BUGBOT_VERIFIER_PROVIDER == 'cursor')) && secrets.CURSOR_API_KEY || '' }}
           CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
           COPILOT_EVIDENCE_TOKEN: ${{ github.token }}
-          COPILOT_BUGBOT_STATUS_CARD_ACK: deferred-v1
-
-  acknowledge-bugbot-status-card:
-    name: Acknowledge Bugbot status card
-    needs: copilot-pull-requests
-    if: ${{ always() && needs.copilot-pull-requests.result != 'skipped' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      actions: read
-      checks: write
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Acknowledge exact writer result
-        uses: vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104
-        with:
-          token: ${{ github.token }}
-        env:
-          COPILOT_BUGBOT_STATUS_CARD_ACK: read-v1
-          COPILOT_BUGBOT_STATUS_CARD_HANDOFF: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}
-          COPILOT_BUGBOT_STATUS_CARD_HEAD: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}
-          COPILOT_BUGBOT_SOURCE_JOB_RESULT: ${{ needs.copilot-pull-requests.result }}

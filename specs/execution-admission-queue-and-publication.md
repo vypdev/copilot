@@ -553,3 +553,8 @@ privacy model and numeric test budget are in
 issues use workflow-level `queue: max` and `cancel-in-progress: false`; the three
 existing PR/push lanes keep their original contracts. Unsupported/custom proof
 continues through the predecessor fence. No consumer rollout is implied.
+
+
+## Dependent Review acknowledgment fan-out — #1154 (2026-12-16)
+
+The seventh neutral [#1146 Review](https://github.com/vypdev/copilot/pull/1146) found that native coordination admitted a dependent Review Check acknowledgment job with `strategy.matrix`. Such a job can start multiple instances for one handoff and race to update the same Check. The protected two-job shape MUST reject any acknowledgment-job `strategy`; its exact single step and permission checks remain required. A focused negative matrix case failed before the correction and passed afterward. The installed PR workflow remains single-job during the 3.15.0 promotion, and the verification rollout remains disabled. This adds one regression to the native-coordination budget; final-SHA CI, Review and Codecov remain gates.
