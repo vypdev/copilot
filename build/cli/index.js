@@ -63479,7 +63479,7 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && output?.['bugbot-status-card-head'] === '${{ steps.copilot.outputs.bugbot-status-card-head }}'
         && ack.needs === jobId && ack['runs-on'] === 'ubuntu-latest'
         && ack.if === "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"
-        && ack.concurrency === undefined && ack.uses === undefined
+        && ack.concurrency === undefined && ack.strategy === undefined && ack.uses === undefined
         && permissions !== undefined
         && Object.keys(permissions).length === Object.keys(expectedPermissions).length
         && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
@@ -67067,19 +67067,22 @@ function spanishDecisionReason(code) {
 }
 function renderApprovalRunSummary(input) {
     const spanish = input.locale.toLowerCase().startsWith('es');
-    const compensationRecovery = input.decision.code === 'compensation-policy-changed'
-        ? (spanish ? 'la política cambió; comprueba las revisiones nativas y evalúa la aprobación anterior bajo el modo actual'
-            : 'the policy changed; inspect native reviews and assess the earlier approval under the current mode')
-        : input.decision.code === 'compensation-policy-unavailable'
-            ? (spanish ? 'restaura la lectura de PR_APPROVAL_POLICY, comprueba las revisiones nativas y reejecuta el observador'
-                : 'restore PR_APPROVAL_POLICY read access, inspect native reviews, and rerun the observer')
-            : input.decision.code === 'compensation-evidence-unavailable'
-                ? (spanish ? 'restaura la lectura de la evidencia de PR, comprueba las revisiones nativas y reejecuta el observador'
-                    : 'restore PR evidence access, inspect native reviews, and rerun the observer')
-                : input.decision.code === 'compensation-superseded'
-                    ? (spanish ? 'comprueba la revisión actual y las revisiones nativas; reejecuta el observador con evidencia estable'
-                        : 'inspect the current revision and native reviews; rerun the observer with stable evidence')
-                    : undefined;
+    const compensationRecovery = input.decision.code === 'compensation-unknown'
+        ? (spanish ? 'una aprobación anterior puede seguir activa; comprueba las revisiones nativas y reejecuta el observador cuando la evidencia sea estable; no confíes en la aprobación anterior'
+            : 'an earlier approval may still be active; inspect native reviews and rerun the observer when evidence is stable; do not rely on the earlier approval')
+        : input.decision.code === 'compensation-policy-changed'
+            ? (spanish ? 'la política cambió; comprueba las revisiones nativas y evalúa la aprobación anterior bajo el modo actual'
+                : 'the policy changed; inspect native reviews and assess the earlier approval under the current mode')
+            : input.decision.code === 'compensation-policy-unavailable'
+                ? (spanish ? 'restaura la lectura de PR_APPROVAL_POLICY, comprueba las revisiones nativas y reejecuta el observador'
+                    : 'restore PR_APPROVAL_POLICY read access, inspect native reviews, and rerun the observer')
+                : input.decision.code === 'compensation-evidence-unavailable'
+                    ? (spanish ? 'restaura la lectura de la evidencia de PR, comprueba las revisiones nativas y reejecuta el observador'
+                        : 'restore PR evidence access, inspect native reviews, and rerun the observer')
+                    : input.decision.code === 'compensation-superseded'
+                        ? (spanish ? 'comprueba la revisión actual y las revisiones nativas; reejecuta el observador con evidencia estable'
+                            : 'inspect the current revision and native reviews; rerun the observer with stable evidence')
+                        : undefined;
     const checks = input.evidence.checks.slice(0, 8).map(check => `- \`${escapeMarkdown(check.name)}\` · App ${check.sourceAppId} · \`${escapeMarkdown(check.workflowName)}\` · ${escapeMarkdown(check.status)}/${escapeMarkdown(check.conclusion ?? 'unknown')} · run ${check.runId}/${check.attempt}`);
     return [
         `### ${spanish ? 'Observación de aprobación' : 'Approval observation'} · PR #${input.target.pullNumber}`,
@@ -77684,7 +77687,8 @@ class DeploymentOrchestrationRuntime {
             executed: true,
             steps: [sanitizedMessage, ...(presentationFailure
                     ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
-            errors: [presentationFailure ?? semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+            errors: [semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable }),
+                ...(presentationFailure ? [presentationFailure] : [])],
         });
     }
     async publishDashboard(context, operation) {
@@ -116711,13 +116715,13 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isBoundApprovalReviewProducer = isBoundApprovalReviewProducer;
 const producers = new Map([
     ['.github/workflows/copilot_pull_request.yml', {
-            event: 'pull_request', acknowledgment: 'Acknowledge Bugbot status card',
+            event: 'pull_request', terminalJob: 'Copilot - Pull Request',
         }],
     ['.github/workflows/copilot_issue_comment.yml', {
-            event: 'issue_comment', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
+            event: 'issue_comment', terminalJob: 'copilot-issues / Acknowledge Bugbot status card',
         }],
     ['.github/workflows/copilot_pull_request_comment.yml', {
-            event: 'pull_request_review_comment', acknowledgment: 'copilot-pull-requests / Acknowledge Bugbot status card',
+            event: 'pull_request_review_comment', terminalJob: 'copilot-pull-requests / Acknowledge Bugbot status card',
         }],
 ]);
 /** Authenticated provider facts; a syntactically valid Check external ID is never sufficient. */
@@ -116739,7 +116743,7 @@ function isBoundApprovalReviewProducer(input) {
     if ((!associated && !commentAssociationFromWriter)
         || (run.event === 'pull_request' && run.head_sha !== headSha))
         return false;
-    const matchingJobs = jobs.filter(job => job.name === producer.acknowledgment
+    const matchingJobs = jobs.filter(job => job.name === producer.terminalJob
         && job.run_attempt === identity.attempt && job.head_sha === run.head_sha);
     return matchingJobs.length === 1 && matchingJobs[0].status === 'completed'
         && matchingJobs[0].conclusion === 'success';
@@ -117213,6 +117217,12 @@ class PullRequestApprovalRepository {
             }));
             return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
                 && typeof run.head_sha === 'string' && (0, git_object_id_1.canonicalGitObjectId)(run.head_sha) === run.head_sha;
+        }
+        else if (run.event === 'pull_request_review_comment') {
+            // GitHub runs this event on a PR merge ref. Its reusable workflow checks out
+            // that ref and executes the local Action, so the PR can control its code.
+            // Keep the Review observable, but never let it authorize guarded approval.
+            return false;
         }
         return false;
     }

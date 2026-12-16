@@ -271,8 +271,10 @@ Detection is read-oriented, but publication requires the GitHub permissions need
 
 PR reconciliation also reads submitted reviews and updates their generated status blocks, then upserts one issue-comment status card. Keep `pull-requests: write` and `issues: write` available to the configured PAT. No additional Bugbot toggle or secret is required. The shipped Commit and Pull Request workflows use distinct repository/branch native concurrency keys, so they cannot cancel one another. On push, Bugbot uses an exact-head provider lookup to detect an open same-repository PR before loading review context or invoking the agent; a match yields review ownership to `pull_request:synchronize`. Branches without a PR retain push-time review. Metadata-only `pull_request: edited` events are intentionally not subscribed, so Copilot's own body updates cannot create review-run cascades. Copy both templates together so this ownership contract remains intact.
 
-The Pull Request workflow and reusable comment runtime include a dependent
-**Acknowledge Bugbot status card** job. The Action dispatches the terminal
+The reusable comment runtime includes a dependent **Acknowledge Bugbot status
+card** job. The installed Pull Request workflow remains single-job during the
+3.15.0 promotion; its Review Check settles through the existing terminal writer
+before the job completes. For comment runs, the Action dispatches the terminal
 status writer, releases the analysis runner, and leaves the Review Check
 pending. The trusted writer remains on a self-hosted runner and holds the
 configured PAT. The acknowledgment job runs with only `GITHUB_TOKEN` scoped
@@ -284,8 +286,9 @@ PR-controlled action code with the Checks write token. The comment runtime
 records a PR head before analysis so a missing handoff can settle the original
 Check even if that PR advances. It records the authenticated head selected for
 review immediately before attempting the Check write, allowing recovery when
-GitHub accepts creation but loses its response. Install the matching Action
-version, PR workflow, comment runtime and trusted status writer together;
+GitHub accepts creation but loses its response. Before enabling the deferred
+two-job PR topology, install its matching Action version, PR workflow, comment
+runtime and trusted status writer together;
 an old partial installation cannot authorize a clean review. No project
 variable or additional secret controls this handoff. See [publication failure
 recovery](/bugbot/failure-scenarios#shared-writer-acknowledgment).

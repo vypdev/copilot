@@ -7,7 +7,7 @@ const path = require('node:path');
 const { tmpdir } = require('node:os');
 const { test } = require('node:test');
 
-test('packaged approval consumer preserves all fourteen producer-trust boundaries', t => {
+test('packaged approval consumer preserves all fifteen producer-trust boundaries', t => {
     const directory = fs.mkdtempSync(path.join(tmpdir(), 'packaged-trust-control-'));
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const output = path.join(directory, 'attempt.jsonl');
@@ -19,7 +19,7 @@ test('packaged approval consumer preserves all fourteen producer-trust boundarie
         throw error;
     }
     const rows = fs.readFileSync(output, 'utf8').trim().split('\n').map(JSON.parse);
-    assert.equal(rows.at(-1).passed, 14);
+    assert.equal(rows.at(-1).passed, 15);
     assert.equal(rows.at(-1).realGitHubWriteAttempts, 0);
     for (const row of rows.filter(row => row.id?.startsWith('protected-'))) {
         assert.equal(row.decision, 'recommend (protected-path)');

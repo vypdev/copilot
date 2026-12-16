@@ -100,6 +100,19 @@ export class ObservePullRequestApprovalUseCase {
                 decision = currentDecision.status === 'eligible' || currentDecision.status === 'already-approved'
                     ? { status: 'pending', code: 'superseded', detail: 'PR revision, policy, or approval evidence changed before submission; recheck the current head.' }
                     : currentDecision;
+                if (policy.mode === 'guarded' && (currentDecision.status === 'blocked' || currentDecision.status === 'recommend')) {
+                    const compensation = await this.compensateUnsafeApproval(target, current, rawPolicy, policy);
+                    if (compensation) {
+                        decision = compensation.decision;
+                        presentationEvidence = compensation.evidence;
+                        reviewId = compensation.reviewId;
+                        failure = compensation.failure ?? failure;
+                        skipPublication = compensation.skipPublication ?? false;
+                    } else if (latestBotReview(current)?.state === 'APPROVED') {
+                        decision = compensationSuperseded();
+                        skipPublication = true;
+                    }
+                }
             } else if (current) {
                 decision = decidePullRequestApproval(policy, current);
                 if (decision.status === 'eligible') {
@@ -116,14 +129,22 @@ export class ObservePullRequestApprovalUseCase {
                             .sort((left, right) => right.submittedAt.localeCompare(left.submittedAt) || right.id - left.id);
                         const observed = botReviews.find(review => review.state === 'APPROVED' && review.commitId === current.headSha);
                         const readbackDecision = decidePullRequestApproval(policy, readback);
-                        if (readback.diagnostics?.length) {
-                            failure = approvalDiagnosticError(readback.diagnostics[0]);
-                            const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
-                            decision = compensation?.decision ?? { status: 'pending', code: 'publication-unknown',
-                                detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' };
+                        if (readback.diagnostics?.length || !readback.reviewHistoryComplete) {
+                            const diagnostic = readback.diagnostics?.[0];
+                            failure = diagnostic ? approvalDiagnosticError(diagnostic)
+                                : approvalEvidenceError('reviews', 'page-limit');
+                            const currentHeadApproval = readback.repositoryId === target.repositoryId
+                                && readback.pullNumber === target.pullNumber && readback.headSha === current.headSha
+                                && readback.baseSha === current.baseSha && readback.botUserId === current.botUserId
+                                && latestBotReview(readback)?.state === 'APPROVED';
+                            const compensation = currentHeadApproval
+                                ? await this.compensateUnsafeApproval(target, readback, rawPolicy, policy) : undefined;
+                            decision = compensation?.decision ?? (currentHeadApproval ? compensationEvidenceUnavailable()
+                                : { status: 'pending', code: 'publication-unknown',
+                                    detail: 'GitHub may have accepted the review; its final evidence is unavailable. Inspect the observer diagnostic before rechecking.' });
                             presentationEvidence = compensation?.evidence ?? readback;
                             if (compensation) reviewId = compensation.reviewId;
-                            skipPublication = compensation?.skipPublication ?? false;
+                            skipPublication = true;
                         } else if (observed && observed.userId === current.botUserId
                             && observed.state === 'APPROVED' && observed.commitId === current.headSha
                             && !botReviews.some(review => review.state === 'DISMISSED' && review.commitId === current.headSha)
@@ -135,9 +156,16 @@ export class ObservePullRequestApprovalUseCase {
                             && readbackDecision.status !== 'already-approved') {
                             if (readbackDecision.status === 'pending') {
                                 decision = readbackDecision;
+                            } else if (!readback.rulesReadable || !readback.dismissesStaleReviews
+                                || !readback.requiredChecks.includes('Copilot / Review')
+                                || !readback.reviewCheckPinnedToActions) {
+                                decision = compensationSuperseded();
+                                presentationEvidence = readback;
+                                skipPublication = true;
                             } else {
                                 const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
-                                decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
+                                const latestState = latestBotReview(readback)?.state;
+                                decision = compensation?.decision ?? (latestState === 'CHANGES_REQUESTED' || latestState === 'DISMISSED'
                                     ? readbackDecision : compensationUnknown());
                                 presentationEvidence = compensation?.evidence ?? readback;
                                 reviewId = compensation?.reviewId;
@@ -174,7 +202,10 @@ export class ObservePullRequestApprovalUseCase {
         decision: ApprovalDecision; evidence: ApprovalEvidence; reviewId?: number; failure?: ApplicationError;
         skipPublication?: boolean;
     } | undefined> {
-        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED') return undefined;
+        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED'
+            || !evidence.rulesReadable || !evidence.dismissesStaleReviews
+            || !evidence.requiredChecks.includes('Copilot / Review')
+            || !evidence.reviewCheckPinnedToActions) return undefined;
         let currentPolicy: string | undefined;
         try {
             currentPolicy = await this.port.readPolicy(target);
@@ -198,19 +229,29 @@ export class ObservePullRequestApprovalUseCase {
         }
         if (!current.reviewHistoryComplete) {
             return { decision: compensationEvidenceUnavailable(), evidence: current,
-                failure: approvalEvidenceError('reviews', 'invalid-response'), skipPublication: true };
+                failure: approvalEvidenceError('reviews', 'page-limit'), skipPublication: true };
         }
         if (current.repositoryId !== target.repositoryId || current.pullNumber !== target.pullNumber
             || current.repositoryId !== evidence.repositoryId || current.pullNumber !== evidence.pullNumber
             || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
             || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
-            || current.rulesReadable !== evidence.rulesReadable
-            || current.dismissesStaleReviews !== evidence.dismissesStaleReviews
-            || current.requiredChecks.includes('Copilot / Review') !== evidence.requiredChecks.includes('Copilot / Review')
-            || current.reviewCheckPinnedToActions !== evidence.reviewCheckPinnedToActions
+            || !current.rulesReadable || !current.dismissesStaleReviews
+            || !current.requiredChecks.includes('Copilot / Review')
+            || !current.reviewCheckPinnedToActions
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes(decidePullRequestApproval(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
+        }
+        // The evidence read can itself cross a policy update. The native review POST must
+        // use the same guarded policy that authorized the compensation decision.
+        try {
+            currentPolicy = await this.port.readPolicy(target);
+        } catch (cause) {
+            return { decision: compensationPolicyUnavailable(), evidence: current,
+                failure: evidenceFailure(cause, 'policy'), skipPublication: true };
+        }
+        if (currentPolicy !== expectedPolicy) {
+            return { decision: compensationPolicyChanged(), evidence: current, skipPublication: true };
         }
         try {
             await this.port.requestChanges(target, current.headSha, compensationReviewBody(current.headSha));
