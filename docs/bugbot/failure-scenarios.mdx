@@ -458,9 +458,12 @@ identity remains a source-verification failure; no card is published and the
 old Review result is retained. Inspect the jobs in the linked native run
 before retrying the current SHA.
 The installed PR workflow and setup template remain single-job during the
-staged rollout. `validate:workflows` requires exactly one Copilot Action step
-and rejects a second callback, including a later step that requests deferred
-acknowledgment. A later reviewed change can install the two-job contract after
+staged rollout. `validate:workflows` permits only the reviewed checkout Action
+and sole published Copilot Action among executable `uses` steps. It rejects
+additional local composite or external Actions even if a callback classifier
+would not recognize their paths or they omit the deferred acknowledgment flag.
+This prevents an extra wrapper from escaping the staged inventory. Keep the
+failed validation visible and correct the release source before retrying. A later reviewed change can install the two-job contract after
 the matching Action is published. A staged one-job PR workflow has no dependent
 acknowledgment job. If its source run has already ended, the protected writer
 accepts only a completed successful run with exactly one completed successful
