@@ -178,7 +178,7 @@ authorize a native approval, and `recommend` never does so.
 | `approval.policy` | versioned effective Variable, mode and bounds | valid and installed | `off` intentional; remote read unavailable | invalid/unknown/drifted policy |
 | `approval.workflow` | managed file on default branch and enabled `workflow_run` producers | exact rendered contract | not yet merged; API unavailable | drift/unsafe trigger/PR checkout |
 | `approval.bot` | runtime Secret health, user ID, PR write | reserved for independently verifiable permission evidence | Secret healthy but future write permission unprovable read-only | Secret missing or identity invalid |
-| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, and required `Copilot / Review` pinned to GitHub Actions for `guarded` | on/readable | access unknown or rule absent; no native approval | configured guarded but Review is absent or unpinned, stale dismissal is missing, or `Copilot / Approval` is required |
+| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, and required `Copilot / Review` pinned to GitHub Actions for `guarded` | readable safe rules; Review requirement/pin verified in `guarded` | `skipped` when rule access or target facts are unavailable; no native approval | configured guarded but Review is absent or unpinned, stale dismissal is missing, or `Copilot / Approval` is required |
 | `approval.producers` | exact test/coverage names, App IDs, workflow paths, event wiring | unambiguous | not yet observed/unavailable | nonexistent/duplicate/mismatched producer |
 | `approval.bugbot` | review enabled, telemetry complete-capable, `info` floor, dry-run off, ignored-path policy | compatible | PR workflow not installed yet | known incompatible config |
 | `approval.overall` | conjunction of prerequisites | guarded viable only with verified evidence | recommendation only / disabled, including unprovable PAT write | unsafe invalid contract |
@@ -388,7 +388,7 @@ Setup records a policy digest, selected resource names, producer identities, eff
 
 ## 14. Testing strategy and numeric budget
 
-The minimum **92 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Five additional recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Five guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a missing required Review Check, and an unpinned Review source. It does not double-count the runtime SDD's 116 cases; the combined implementation floor is **208**.
+The minimum **92 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Within that minimum, five recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Five guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a missing required Review Check, and an unpinned Review source. The runtime SDD requires **189 distinct base cases** in separate areas; with no shared case identities, the combined base implementation floor is **281** before separately stated incremental budgets.
 
 Incremental budget for #536: **8 distinct regression cases**, comprising six
 pure-policy cases (`off`, `recommend`, `guarded` for intent URLs and final grants)
@@ -473,7 +473,7 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 - [ ] Every `S1`–`S10` and normative requirement has observable acceptance and traceability.
 - [ ] New setup defaults to recommendation-only for fresh installations; guarded requires explicit attestation, existing missing-policy installations remain off, and invalid config fails closed.
 - [ ] Setup's workflow/Variable/Secret plan, confirmation, backup, retry, disable, and partial states are proven; doctor has no repository mutation port.
-- [ ] At least 87 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's 116 cases.
+- [ ] At least 92 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's separate 189 base cases.
 - [ ] Workflow event, default-branch trust, no PR-head execution, PAT separation, strict producer identity, and effective stale-rule checks pass automated and controlled live evidence.
 - [ ] Pending, action-required, blocked, partial, and complete setup/doctor UX is localized, accessible, narrow-width readable, sanitized, and secret-free.
 - [ ] User/setup/operator/security/contributor documentation, navigation, examples, and migration/rollback instructions are implemented and validated.
