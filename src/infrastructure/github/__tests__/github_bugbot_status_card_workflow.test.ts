@@ -312,6 +312,45 @@ it('binds the comment Check after a managed PR workflow is skipped', async () =>
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
 });
 
+it('waits for the recheck Check instead of borrowing a failed native Check receipt', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('binds a delayed recheck Check after a failed native Check on the same head', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockApi.rest.checks.listForRef.mockResolvedValueOnce({ data: {
+        total_count: 1, check_runs: [nativeReviewCheck],
+    } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockApi.rest.checks.listForRef.mock.calls.length).toBeGreaterThan(1);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('refreshes a successful native card without assigning its Check to a comment source', async () => {
+    const completed = { ...run, status: 'completed', conclusion: 'success' };
+    configureCommentReview([nativeReviewCheck], [completed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('does not assign an active native Check to a comment-only card refresh', async () => {
+    configureCommentReview([nativeReviewCheck], [run]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('waits for the exact run when only an older matching run is visible', async () => {
     const previous = { ...run, id: 22, created_at: '2026-11-18T04:18:00Z' };
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValueOnce({ data: {

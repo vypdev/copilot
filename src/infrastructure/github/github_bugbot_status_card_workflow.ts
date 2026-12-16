@@ -252,6 +252,14 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         const sourceCheckRunId = kind === 'state-refresh'
             ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
                 observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
+        const commentRefresh = kind === 'state-refresh'
+            && (origin.path === '.github/workflows/copilot_issue_comment.yml'
+                || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
+        if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
+            && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
+            return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
+                retryable: true };
+        }
         if (!active && !sourceCheckRunId) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
                 retryable: true };
@@ -269,7 +277,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
         }
         if (current) return { review: kind === 'state-refresh'
-            ? { ...current, ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } : current };
+            ? { ...current, checkRunId: sourceCheckRunId } : current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.

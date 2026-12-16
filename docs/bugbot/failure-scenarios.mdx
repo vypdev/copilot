@@ -551,6 +551,18 @@ A contributor commit on the managed branch also triggers the ordinary PR
 workflow, but does not erase a failed recheck or make its Check successful.
 A refreshed card alone does not authorize automatic approval.
 
+A same-head comment recheck can also race an earlier native Review Check. The
+protected writer must name only the Check from the authenticated comment run
+and attempt in its Approval receipt. If a failed native run is visible but the
+comment Check is not, it waits within the bounded observation window and then
+reports `workflow.status-card-observation-unavailable` without changing the
+card or receipt. A card-only refresh with no exact comment Check never borrows
+the native Check ID. If `Copilot / Review` later succeeds but Approval reports
+`review-artifacts (artifact-unavailable)`, compare the public source run and
+Review Check IDs with the protected writer artifact name. Preserve the failed
+attempt; after the installed writer is corrected, rerun one same-head
+`/copilot recheck`. Do not copy or rename the old receipt.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;
