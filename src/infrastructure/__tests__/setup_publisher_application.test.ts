@@ -19,8 +19,9 @@ const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:f
 jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
 
 // Every case in this composed suite exercises real temporary journal I/O.
-// Linux coverage contention can exceed Jest's default five-second deadline.
-jest.setTimeout(20_000);
+// Published CI logs recorded a durable journal sync exceeding 17 seconds;
+// composed cases can perform several syncs and must retain the real I/O contract.
+jest.setTimeout(60_000);
 
 const id = '12345678-1234-4234-8234-123456789abc', commit = 'c'.repeat(40);
 let root: string;

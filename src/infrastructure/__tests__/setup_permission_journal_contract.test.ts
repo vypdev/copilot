@@ -9,6 +9,9 @@ const refName = `copilot-permission-test-${'a'.repeat(32)}`;
 const json = (body: unknown, status = 200) => new Response(status === 204 || status === 404 ? null : JSON.stringify(body), { status });
 
 describe('PAT recovery journal schema and safety', () => {
+    // These cases create and sync real recovery records; retain their durability
+    // checks when the self-hosted coverage runner has slow journal I/O.
+    jest.setTimeout(30_000);
     let folder: string;
     let journal: SetupPermissionProbeJournal;
     beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'copilot-pat-journal-')); journal = new SetupPermissionProbeJournal(folder); });
@@ -47,7 +50,7 @@ describe('PAT recovery journal schema and safety', () => {
                 .rejects.toThrow(/Invalid|cannot|not identify/u);
             expect((await record()).entry).toEqual(entry);
         }
-    }, 30_000);
+    });
 
     it.each([
         { version: 3 }, { pid: 0 }, { pid: '1' }, { owner: 1 }, { repository: null },
@@ -148,7 +151,7 @@ describe('PAT recovery journal schema and safety', () => {
             await expect(handle.cleanup(new SetupPermissionProbeHttp(fetcher, 'fixture', 1000))).rejects.toThrow('invalid Issue Types');
             expect(fetcher.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
             expect(await readdir(folder)).toHaveLength(1);
-        }, 20_000);
+        });
     it.each(['lookup', 'still-present'])('retains a ref when cleanup is %s', async state => {
         const handle = await journal.begin({ owner: 'owner', repository: 'repo', scope: 'repository', probe: 'contents', name: refName });
         await handle.setReferenceSha('a'.repeat(40));
