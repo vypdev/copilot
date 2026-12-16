@@ -70,7 +70,7 @@ function fixture(scenario) {
     const reviewReceipt = { version: 1, repositoryId, pullNumber: pr, baseSha: base, headSha: head,
         policy: authority.policyDigest, sourceRunId: 82, sourceAttempt: 1, checkRunId: check.id,
         writerRunId: writer.id, writerAttempt: writer.run_attempt };
-    const reviewWorkflow = Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64');
+    const reviewWorkflow = Buffer.from('jobs:\n  copilot-pull-requests:\n    name: Copilot - Pull Request\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64');
     const state = { pullHeads: [], mutations: [], comments: [], reviews: scenario.human ? [{
         id: 300, user: { id: 11 }, state: scenario.human, commit_id: head, submitted_at: '2026-11-19T10:00:00Z',
     }] : [] };
@@ -113,7 +113,7 @@ function fixture(scenario) {
         if (resource === prefix + '/actions/workflows/31') return reply({ id: 31, path: run.path, state: 'active' });
         if (resource === prefix + '/actions/workflows/32') return reply({ id: 32, path: writer.path, state: 'active' });
         if (resource === prefix + '/actions/runs/82/attempts/1/jobs') return reply({ total_count: 1, jobs: [{
-            name: 'Acknowledge Bugbot status card', head_sha: head, run_attempt: 1,
+            name: scenario.wrongTerminalJob ? 'Acknowledge Bugbot status card' : 'Copilot - Pull Request', head_sha: head, run_attempt: 1,
             status: 'completed', conclusion: 'success',
         }] });
         if (resource === prefix + '/actions/runs/82/artifacts') return reply({ total_count: 1,
@@ -153,6 +153,7 @@ const cases = [
     { id: 'foreign-artifact-run', foreignArtifactRun: true, decision: 'blocked (evidence-unavailable)', exit: 1 },
     { id: 'foreign-sha', receipt: { headSha: 'd'.repeat(40) }, decision: 'pending (bugbot-missing)' },
     { id: 'foreign-app', foreignApp: true, decision: 'blocked (review-check-source)' },
+    { id: 'wrong-pr-terminal-job', wrongTerminalJob: true, decision: 'blocked (review-check-source)' },
     { id: 'prior-policy', receipt: { policyDigest: '1'.repeat(64), generation: 1 }, decision: 'pending (bugbot-missing)' },
     { id: 'prior-attempt', receipt: { attempt: 2 }, decision: 'pending (bugbot-missing)' },
     { id: 'authorized-current', decision: 'already-approved (approved)', approvals: 1 },
