@@ -388,9 +388,11 @@ it('waits for the dependent acknowledgment to enter its active state', async () 
 });
 
 it('waits when the producer appears before its dependent acknowledgment job', async () => {
-    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
-    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
-    await expect(invoke(terminal)).resolves.toBe('updated');
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
     expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
@@ -432,15 +434,38 @@ it('fails closed when the projected dependent job belongs to another SHA or atte
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it('names the legacy one-job native workflow after the bounded acknowledgment wait', async () => {
+it('publishes the terminal card and exact receipt for the staged completed one-job PR workflow', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
-    await expect(invoke(terminal)).rejects.toMatchObject({
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('keeps waiting when a completed comment workflow has only its producer job', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
         code: 'workflow.status-card-source-unverified',
         message: 'The successful native producer has no visible dependent acknowledgment job for this handoff.',
     });
     expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
     expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['wrong name', { ...nativeJobs[0], name: 'Acknowledge Bugbot status card' }],
+    ['wrong head', { ...nativeJobs[0], head_sha: 'd'.repeat(40) }],
+    ['wrong attempt', { ...nativeJobs[0], run_attempt: 3 }],
+    ['failed producer', { ...nativeJobs[0], conclusion: 'failure' }],
+] as const)('rejects a completed one-job PR run with %s', async (_label, job) => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [job] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('reports an incomplete job listing as observation unavailable without publishing', async () => {

@@ -3979,3 +3979,22 @@ setting in each, isolated protected ACK provenance, and rejection of an
 untrusted ACK token or Action in the dormant two-job contract. Update the operator troubleshooting and feature overview,
 run workflow/specification/doc validators and the full local hook, then require
 final-SHA CI, coverage and Review without open findings before promotion.
+
+### Completed one-job terminal publication — #1163 (2026-12-16)
+
+The [#1146 Review](https://github.com/vypdev/copilot/pull/1146) on `ada6ad2b` remained neutral with one valid finding: the staged native PR workflow has one job, but the protected writer's completed-run observer still required a dependent acknowledgment. A writer that starts after the source run completes could therefore exhaust its visibility window without publishing the exact terminal card or Review Check receipt. Preserve this negative Review, the unrelated failed static packaged fixture and first-attempt coverage timeouts separately. [#1163](https://github.com/vypdev/copilot/issues/1163) tracks this writer correction.
+
+```mermaid
+flowchart LR
+  H[Exact terminal handoff] --> R[Authenticate installed run and current PR]
+  R --> J{Source event and jobs}
+  J -->|staged PR: one completed successful job| C[Read exact Review Check]
+  J -->|comment: successful producer plus active ACK| C
+  J -->|missing, foreign, failed or ambiguous| B[No card or receipt; named failure]
+  C --> F[Recheck current PR and canonical card]
+  F --> W[Publish terminal card and exact Check receipt]
+```
+
+Only the staged native PR path MAY bridge a completed successful source run with exactly one completed successful `Copilot - Pull Request` job matching the authenticated run attempt and reviewed head. Its repository, PR, base, run, attempt, current Review Check and final currentness gates remain mandatory. Comment workflows still require their separately named producer and active acknowledgment jobs; a foreign or incomplete job inventory cannot publish. The later two-job PR activation MUST explicitly disable the one-job compatibility branch and retain the dependent ACK checks before switching the installed and setup workflows. No model invocation, evaluated-PR write, runner move, new permission, Variable or A→B activation is introduced.
+
+Incremental budget: **at least seven distinct controls**: completed one-job PR success, wrong job name, wrong head, wrong attempt, failed producer, missing comment acknowledgment and retained active two-job transition. Keep the existing foreign run, failed run, duplicate/incomplete jobs, Review Check, receipt and currentness controls. Acceptance: the completed one-job positive case fails under the old writer and passes after correction; each invalid identity and missing comment ACK produces no card or receipt; the original two-job controls continue to pass. The operator sees a named source or observation failure if evidence is unavailable and may recheck the same head only after the actual source and writer state is known. Update the Approval SDD, capability catalog and operator guide; run focused tests, full hook, specification/documentation/workflow validators, final-SHA CI, Codecov and Bugbot Review before promotion.

@@ -160,6 +160,12 @@ eligible. For a comment recheck, GitHub may omit the PR association from the sou
 rerun the complete Bugbot review on the current PR head after checking the
 protected writer artifact upload. No model content is stored in this receipt.
 
+During the 3.15.0 one-job PR staging, the protected writer can publish the
+terminal card and exact receipt after the native run ends only when its sole
+`Copilot - Pull Request` job completed successfully for the same attempt and
+reviewed head. Comment workflows still require their separate active
+acknowledgment job. A missing writer receipt keeps Approval blocked.
+
 Guarded approval also verifies where the Review executable came from. For a
 `pull_request` run, it reads the workflow at the current base and PR head,
 requires identical content, and checks that the `copilot` step uses the

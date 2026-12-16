@@ -442,24 +442,28 @@ incomplete comments, invalid projection, or lost currentness when that is the
 actual publication guard. After correcting the named cause, use one
 `/copilot recheck` on the same head and inspect its exact writer and Review
 Check before considering guarded approval.
-GitHub can briefly project the native workflow as completed or queued after
-its analysis job finishes while the dependent acknowledgment job starts. For
-that transition, the writer requires the exact successful producer and an
-active acknowledgment job from the same run, attempt, and PR head, plus the
-current Review Check. It repeats read-only observation within the same bound
-when those jobs are not yet visible. A failed producer, ended acknowledgment,
-or mismatched job identity remains a source-verification failure; no card is
-published and the old Review result is retained. Inspect the two jobs in the
-linked native run before retrying the current SHA.
+GitHub can briefly project a deferred workflow as completed or queued after
+its producer finishes while the dependent acknowledgment job starts. For
+comment workflows and a later activated two-job PR workflow, the writer
+requires the exact successful producer and an active acknowledgment job from
+the same run, attempt, and workflow head, plus the current Review Check. It
+repeats read-only observation within the same bound when those jobs are not
+yet visible. A failed producer, ended acknowledgment, or mismatched job
+identity remains a source-verification failure; no card is published and the
+old Review result is retained. Inspect the jobs in the linked native run
+before retrying the current SHA.
 The installed PR workflow and setup template remain single-job during the 3.15.0
 promotion because the previously published `v3` cannot produce the deferred
 handoff. A later reviewed change can install the two-job contract after the
-matching Action is published. A one-job workflow on the trusted default branch has no dependent acknowledgment job.
-It still requires an active source run; if that run ends before publication,
-the writer waits only for the bounded visibility window and then reports that
-the acknowledgment job is absent. This staged guard applies until the reviewed
-two-job workflow is installed. It never treats the
-one-job run as proof of publication after it ends.
+matching Action is published. A staged one-job PR workflow has no dependent
+acknowledgment job. If its source run has already ended, the protected writer
+accepts only a completed successful run with exactly one completed successful
+`Copilot - Pull Request` job bound to the same attempt and reviewed head. It
+then verifies the current Review Check, PR comparison and canonical card
+before publishing the terminal card and exact Check receipt. A missing,
+failed, foreign or ambiguous job still blocks publication. The later two-job
+PR activation must explicitly disable this one-job path and retain the
+dependent acknowledgment checks.
 Even an unchanged card is acknowledged only after the final PR and card
 currentness check. If the PR comparison changed, the Check reports a source
 verification failure; if only the review or canonical card changed, it reports
