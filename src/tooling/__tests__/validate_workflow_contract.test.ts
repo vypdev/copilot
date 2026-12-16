@@ -1890,6 +1890,30 @@ describe('workflow contract validator', () => {
     expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
   });
 
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'accepts the unchanged staged PR Action inventory in %s', (directory) => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    },
+  );
+
+  it.each([
+    ['.github/workflows', './.github/actions/extra', true],
+    ['setup/workflows', './.github/actions/extra', true],
+    ['.github/workflows', './.github/actions/extra', false],
+    ['setup/workflows', './.github/actions/extra', false],
+    ['.github/workflows', 'actions/github-script@v9', true],
+    ['setup/workflows', 'actions/github-script@v9', true],
+  ])('rejects an additional staged PR Action step in %s (%s, ACK=%s)', (directory, extraAction, withAck) => {
+    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+    workflow.jobs['copilot-pull-requests'].steps.push({
+      id: 'additional-action',
+      uses: extraAction,
+      ...(withAck ? { env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } } : {}),
+    });
+    expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
+  });
+
   it('preserves the dormant deferred writer contract without PAT', () => {
     const { file, workflow } = deferredSetupWorkflow();
     expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
