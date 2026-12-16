@@ -3950,15 +3950,18 @@ Observed behavior: the installed PR workflow invokes the previously published
 `v3` Action, which does not produce the new deferred writer handoff. Its
 dependent ACK job therefore reports `workflow.status-card-writer-queued` after
 the source job exits. The failed Review is retained as historical evidence.
-The setup template describes the intended two-job topology for a later
-installation after a matching Action is published.
+The first final-SHA Review of #1146 found the installed workflow defect fixed,
+but exposed the same premature handoff in the setup template. That neutral
+Review and its single open finding remain historical evidence.
 
-During this promotion the installed PR workflow MUST use one analysis job and
-MUST NOT request `deferred-v1` or expose handoff outputs. The Action remains
+During this promotion both the installed PR workflow and setup template MUST
+use one analysis job and MUST NOT request `deferred-v1` or expose handoff outputs. The Action remains
 the published `v3`; the trusted status-card publisher stays on its own
 self-hosted runner. The workflow validator MUST enforce this exact staged
-shape, while continuing to require the protected full-SHA ACK and credential-
-free two-job shape in the setup template. After publication, a separate
+shape in both files. The dormant deferred contract and its security mutation
+tests remain available for the later activation, including the protected
+full-SHA ACK, credential-free dependency and separate hosted observer.
+After publication, a separate
 reviewed change may install the deferred topology only after observing that
 the new `v3` produces the handoff. The final PR Review and writer outcome,
 not an empty handoff or a green analysis step, establish success.
@@ -3968,9 +3971,9 @@ linked writer run; the staged workflow never claims an ACK occurred. There is
 no new configuration, model choice, credential, PR approval grant, or change
 to the disabled A→B mode. Rollback restores the prior workflow code but may
 reintroduce the known queued-writer failure; it cannot erase earlier Checks.
-Risk-derived regression budget: at least four distinct controls for the
-installed single-job shape, rejection of a premature deferred setting,
-setup-template protected ACK validation, and rejection of an untrusted ACK
-token or Action. Update the operator troubleshooting and feature overview,
+Risk-derived regression budget: at least six distinct controls for the
+installed and setup single-job shapes, rejection of a premature deferred
+setting in each, isolated protected ACK provenance, and rejection of an
+untrusted ACK token or Action in the dormant two-job contract. Update the operator troubleshooting and feature overview,
 run workflow/specification/doc validators and the full local hook, then require
 final-SHA CI, coverage and Review without open findings before promotion.

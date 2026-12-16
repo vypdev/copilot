@@ -1750,7 +1750,7 @@ function assertNativeVerificationWorkflow(file, workflow) {
 
 }
 
-function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
+function assertStagedBugbotReviewWorkflow(file, workflow) {
   if (path.basename(file) !== 'copilot_pull_request.yml') return;
   const relativeFile = relativeWorkflow(file);
   const source = workflow.jobs?.['copilot-pull-requests'];
@@ -1758,19 +1758,27 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
   const producer = source?.steps?.find(step => step.uses === action);
   const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
-  // The installed workflow must remain single-job until the published v3 Action
-  // can produce the deferred handoff. The setup template targets that newer v3.
-  if (relativeFile === '.github/workflows/copilot_pull_request.yml') {
-    if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'copilot-pull-requests'
-      || source?.outputs !== undefined || producer?.id !== 'copilot'
-      || stepAck !== undefined || inheritedAck !== undefined) {
-      throw new Error(`${relativeFile} must preserve the single-job published-v3 Bugbot review until deferred handoff is available.`);
-    }
-    return;
+  // Both installed and setup workflows must remain single-job until a reviewed
+  // release publishes the deferred producer. Keep the dormant two-job contract
+  // below testable for the subsequent activation change.
+  if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'copilot-pull-requests'
+    || source?.outputs !== undefined || producer?.id !== 'copilot'
+    || stepAck !== undefined || inheritedAck !== undefined) {
+    throw new Error(`${relativeFile} must preserve the single-job published-v3 Bugbot review until deferred handoff is available.`);
   }
-  if (!isProtectedBugbotAckAction(TRUSTED_BUGBOT_ACK_ACTION)) {
+}
+
+function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedAction = isProtectedBugbotAckAction) {
+  if (path.basename(file) !== 'copilot_pull_request.yml') return;
+  const relativeFile = relativeWorkflow(file);
+  if (!isProtectedAction(TRUSTED_BUGBOT_ACK_ACTION)) {
     throw new Error(`${relativeFile} must pin the acknowledger to a full SHA on the fetched master of the official vypdev/copilot remote; add that remote and fetch master with full history before validation.`);
   }
+  const source = workflow.jobs?.['copilot-pull-requests'];
+  const action = expectedCopilotAction(relativeFile);
+  const producer = source?.steps?.find(step => step.uses === action);
+  const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
+  const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
   const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
   const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
@@ -1819,7 +1827,7 @@ function validateWorkflow(file, workflow) {
     return;
   }
   assertNativeVerificationWorkflow(file, workflow);
-  assertDeferredBugbotAcknowledgmentWorkflow(file, workflow);
+  assertStagedBugbotReviewWorkflow(file, workflow);
   assertManualRepoWiseWorkflow(file, workflow);
   assertDirectEventTriggers(file, workflow);
   assertTrustedBugbotProducerWorkflow(file, workflow);

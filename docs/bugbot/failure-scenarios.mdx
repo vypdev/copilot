@@ -451,10 +451,10 @@ when those jobs are not yet visible. A failed producer, ended acknowledgment,
 or mismatched job identity remains a source-verification failure; no card is
 published and the old Review result is retained. Inspect the two jobs in the
 linked native run before retrying the current SHA.
-The installed PR workflow remains single-job during the 3.15.0 promotion because
-the previously published `v3` cannot produce the deferred handoff. The setup
-template retains the two-job contract for installation after the matching
-Action is published. A one-job workflow on the trusted default branch has no dependent acknowledgment job.
+The installed PR workflow and setup template remain single-job during the 3.15.0
+promotion because the previously published `v3` cannot produce the deferred
+handoff. A later reviewed change can install the two-job contract after the
+matching Action is published. A one-job workflow on the trusted default branch has no dependent acknowledgment job.
 It still requires an active source run; if that run ends before publication,
 the writer waits only for the bounded visibility window and then reports that
 the acknowledgment job is absent. This staged guard applies until the reviewed
