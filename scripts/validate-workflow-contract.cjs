@@ -1757,15 +1757,19 @@ function assertStagedBugbotReviewWorkflow(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   const source = workflow.jobs?.['copilot-pull-requests'];
   const action = expectedCopilotAction(relativeFile);
-  const actionSteps = source?.steps?.filter(isCopilotAction) ?? [];
-  const producer = actionSteps[0];
+  // The staged source contract has only checkout and one published callback.
+  // Count every `uses` step: a local composite Action can hide a callback even
+  // when its path is not recognized by isCopilotAction.
+  const actionSteps = source?.steps?.filter(step => Object.hasOwn(step ?? {}, 'uses')) ?? [];
+  const producer = actionSteps[1];
   const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   // Both installed and setup workflows must remain single-job until a reviewed
   // release publishes the deferred producer. Keep the dormant two-job contract
   // below testable for the subsequent activation change.
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'copilot-pull-requests'
-    || source?.outputs !== undefined || actionSteps.length !== 1
+    || source?.outputs !== undefined || actionSteps.length !== 2
+    || actionSteps[0]?.uses !== 'actions/checkout@v5'
     || producer?.uses !== action || producer?.id !== 'copilot'
     || stepAck !== undefined || inheritedAck !== undefined
     || workflow.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== undefined) {

@@ -4083,3 +4083,21 @@ The GitHub writer adapter owns this source-to-Check binding; the existing Approv
 | Successful native run, no exact comment Check | Card-only refresh retains no borrowed receipt |
 
 Acceptance: the first three adversarial cases fail before the fix and all four pass afterward; the successful-native card-only case and existing exact-source positives continue to pass. Run focused tests, typecheck, workflow/specification/documentation validators, the full local hook, and final-SHA CI, Codecov and Bugbot Review. Promotion to trusted default is required before a live recheck can prove Approval recovers; a branch-only test cannot qualify the installed writer.
+
+### Staged PR Action-step inventory — #1182 (2026-12-16)
+
+The unpublished 3.16.1 promotion [#1181](https://github.com/vypdev/copilot/pull/1181) received a neutral Review with an inline finding at the staged validator. Its four previously added callback cases passed, but `isCopilotAction` ignored an additional local composite Action path. A read-only local mutation of each installed and setup PR workflow was accepted with `uses: ./.github/actions/extra`. Preserve #1181's neutral Review and failed coverage attempt as negative evidence; do not promote that source SHA.
+
+```mermaid
+flowchart LR
+  Y[Staged PR workflow] --> U[Enumerate every uses step]
+  U --> E{Exactly checkout v5, then one published Copilot callback?}
+  E -->|yes| P[Validate the remaining one-job contract]
+  E -->|no or unknown| B[Reject workflow before release]
+```
+
+Text equivalent: the staged workflow validator inventories every executable Action step, regardless of whether a Copilot-specific path classifier recognizes it. Only the reviewed checkout and the sole published Copilot callback with ID `copilot` are permitted in that order. Additional local wrappers or external Actions fail validation even without an acknowledgment setting. This constraint applies to the shipped installed and setup PR workflows while the published Action remains in the one-job stage; activating the separately reviewed two-job contract requires a later explicit change. The protected writer's authoritative default workflow comparison, source run/Check binding and self-hosted credential boundary remain separate mandatory gates.
+
+The visible failure remains the existing `single-job published-v3 Bugbot review` workflow-contract diagnostic. For an unpublished release candidate, retain the old PR, Check and run evidence; close that PR unmerged and use the documented complete replacement protocol on the same managed release branch. No new setting, permission, runner placement, model call, threshold, receipt format or historical oracle is introduced.
+
+Incremental budget: **eight distinct cases**: unchanged installed and setup workflows (two), extra local Action with ACK (two), extra local Action without ACK (two), and extra external Action with ACK (two). The original four adversarial cases fail before the fix; all eight pass after it. Acceptance requires a zero-extra-Action staged inventory, passing existing workflow-contract tests and validators, full local hook, and final-SHA CI, Codecov and Bugbot Review on the corrected candidate before promotion. Update the operator failure guide and capability catalog without changing the existing #1175 or #1177 evidence.
