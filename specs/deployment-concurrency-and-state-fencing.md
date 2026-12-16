@@ -608,15 +608,16 @@ sequenceDiagram
   Note over S,D: State n+1; comment may still show n
 ```
 
-The failure uses `workflow.deployment-presentation-failed`, names the retained
+The failure includes `workflow.deployment-presentation-failed`, names the retained
 revision in the result, and preserves the original blocked reason in the durable
 operation. No publication or PR mutation follows a blocked-state presentation failure. A retry rereads
 durable state and attempts a fresh projection; it never rewrites an earlier
 revision. A presentation failure does not create a second blocked transition.
-When a semantic deployment error and a presentation error occur together,
+The neutral [#1146 Review](https://github.com/vypdev/copilot/pull/1146) identified the generic nonretryable variant in [#1149](https://github.com/vypdev/copilot/issues/1149); retain that negative Review result. When a semantic deployment error and a presentation error occur together,
 the result MUST retain the semantic error first and append the presentation
-error. The durable failure's retryability remains governed by the semantic
-cause; a presentation failure cannot hide a nonretryable authorization denial.
+error. Without a specific semantic error, the result MUST retain `workflow.failed`
+with the saved block's original retryability first, then append the presentation
+error. A presentation failure cannot hide a nonretryable block or authorization denial.
 
 An accepted promotion has a different partial-success boundary. Once the
 `publishing` revision is saved, a dashboard or milestone write failure MUST NOT
@@ -642,12 +643,12 @@ sequenceDiagram
   G-->>G: Report saved revision and presentation failure
 ```
 
-The regression budget is fourteen cases: blocked-save then dashboard write failure,
+The regression budget is fifteen cases: blocked-save then dashboard write failure,
 initial dashboard failure without a second state save, milestone failure,
 dashboard snapshot wording in English and Spanish, stale preflight guidance,
 successful saved-revision projection, absent/foreign/older cached snapshots,
 accepted-promotion dispatch after dashboard, milestone and combined presentation failures,
-and a nonretryable semantic denial combined with dashboard failure. The deployment guide
+and nonretryable semantic and generic blocks combined with dashboard failure. The deployment guide
 and localized error catalog carry the same recovery instruction. No workflow
 permissions or persistence schema change.
 

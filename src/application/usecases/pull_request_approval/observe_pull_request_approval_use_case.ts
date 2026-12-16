@@ -135,6 +135,12 @@ export class ObservePullRequestApprovalUseCase {
                             && readbackDecision.status !== 'already-approved') {
                             if (readbackDecision.status === 'pending') {
                                 decision = readbackDecision;
+                            } else if (!readback.rulesReadable || !readback.dismissesStaleReviews
+                                || !readback.requiredChecks.includes('Copilot / Review')
+                                || !readback.reviewCheckPinnedToActions) {
+                                decision = compensationSuperseded();
+                                presentationEvidence = readback;
+                                skipPublication = true;
                             } else {
                                 const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
                                 decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
@@ -174,7 +180,10 @@ export class ObservePullRequestApprovalUseCase {
         decision: ApprovalDecision; evidence: ApprovalEvidence; reviewId?: number; failure?: ApplicationError;
         skipPublication?: boolean;
     } | undefined> {
-        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED') return undefined;
+        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED'
+            || !evidence.rulesReadable || !evidence.dismissesStaleReviews
+            || !evidence.requiredChecks.includes('Copilot / Review')
+            || !evidence.reviewCheckPinnedToActions) return undefined;
         let currentPolicy: string | undefined;
         try {
             currentPolicy = await this.port.readPolicy(target);
@@ -204,10 +213,9 @@ export class ObservePullRequestApprovalUseCase {
             || current.repositoryId !== evidence.repositoryId || current.pullNumber !== evidence.pullNumber
             || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
             || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
-            || current.rulesReadable !== evidence.rulesReadable
-            || current.dismissesStaleReviews !== evidence.dismissesStaleReviews
-            || current.requiredChecks.includes('Copilot / Review') !== evidence.requiredChecks.includes('Copilot / Review')
-            || current.reviewCheckPinnedToActions !== evidence.reviewCheckPinnedToActions
+            || !current.rulesReadable || !current.dismissesStaleReviews
+            || !current.requiredChecks.includes('Copilot / Review')
+            || !current.reviewCheckPinnedToActions
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes(decidePullRequestApproval(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };

@@ -118384,9 +118384,8 @@ class DeploymentOrchestrationRuntime {
             executed: true,
             steps: [sanitizedMessage, ...(presentationFailure
                     ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
-            errors: semanticError
-                ? [semanticError, ...(presentationFailure ? [presentationFailure] : [])]
-                : [presentationFailure ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+            errors: [semanticError ?? new application_error_1.ApplicationError("workflow.failed", sanitizedMessage, { retryable }),
+                ...(presentationFailure ? [presentationFailure] : [])],
         });
     }
     async publishDashboard(context, operation) {
@@ -125543,6 +125542,13 @@ class ObservePullRequestApprovalUseCase {
                             if (readbackDecision.status === 'pending') {
                                 decision = readbackDecision;
                             }
+                            else if (!readback.rulesReadable || !readback.dismissesStaleReviews
+                                || !readback.requiredChecks.includes('Copilot / Review')
+                                || !readback.reviewCheckPinnedToActions) {
+                                decision = compensationSuperseded();
+                                presentationEvidence = readback;
+                                skipPublication = true;
+                            }
                             else {
                                 const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
                                 decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
@@ -125580,7 +125586,10 @@ class ObservePullRequestApprovalUseCase {
         }
     }
     async compensateUnsafeApproval(target, evidence, expectedPolicy, policy) {
-        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED')
+        if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED'
+            || !evidence.rulesReadable || !evidence.dismissesStaleReviews
+            || !evidence.requiredChecks.includes('Copilot / Review')
+            || !evidence.reviewCheckPinnedToActions)
             return undefined;
         let currentPolicy;
         try {
@@ -125613,10 +125622,9 @@ class ObservePullRequestApprovalUseCase {
             || current.repositoryId !== evidence.repositoryId || current.pullNumber !== evidence.pullNumber
             || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
             || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
-            || current.rulesReadable !== evidence.rulesReadable
-            || current.dismissesStaleReviews !== evidence.dismissesStaleReviews
-            || current.requiredChecks.includes('Copilot / Review') !== evidence.requiredChecks.includes('Copilot / Review')
-            || current.reviewCheckPinnedToActions !== evidence.reviewCheckPinnedToActions
+            || !current.rulesReadable || !current.dismissesStaleReviews
+            || !current.requiredChecks.includes('Copilot / Review')
+            || !current.reviewCheckPinnedToActions
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes((0, pull_request_approval_1.decidePullRequestApproval)(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };

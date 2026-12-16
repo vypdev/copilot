@@ -140,6 +140,9 @@ after inspecting the durable configuration.
 If the underlying deployment action also failed, its semantic error remains
 first in the result and the presentation error follows it. A dashboard failure
 cannot turn a nonretryable authorization denial into a retryable result.
+When a blocked operation has no more specific semantic error, `workflow.failed`
+retains the saved block's retryability as the first error; the presentation
+failure follows it. Inspect the saved operation before retrying either write.
 
 If the promotion PR has already merged, Copilot saves `publishing` and attempts
 the dashboard and milestone before dispatching publication. A presentation

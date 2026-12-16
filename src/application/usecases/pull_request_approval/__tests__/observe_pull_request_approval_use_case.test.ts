@@ -136,6 +136,22 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.publishAssessment).toHaveBeenCalledWith(target, pending,
       expect.objectContaining({ code: 'review-check-pending' }), undefined);
   });
+  it.each([
+    ['Review is not required', { requiredChecks: ['CI Check'] }, 'review-check-not-required'],
+    ['Review is not App-pinned', { reviewCheckPinnedToActions: false }, 'review-check-source-not-required'],
+    ['branch rules are unreadable', { rulesReadable: false }, 'unsafe-rules'],
+    ['stale review dismissal is off', { dismissesStaleReviews: false }, 'unsafe-rules'],
+  ])('does not request changes for an earlier approval when %s', async (_label, change, code) => {
+    const current = { ...evidence(), ...change, reviews: [approved] };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue(current) });
+
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+
+    expect(result.decision).toMatchObject({ status: 'blocked', code });
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, current,
+      expect.objectContaining({ code }), undefined);
+  });
   it('does not compensate a posted approval while its new Review is pending', async () => {
     const current = evidence();
     const pending = { ...current, reviewCheck: { ...current.reviewCheck!, id: 91, status: 'in_progress', conclusion: null },
@@ -273,16 +289,17 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.requestChanges).toHaveBeenCalledTimes(1);
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
-  it('does not call a change request merge-blocking after its branch rule disappeared', async () => {
+  it('reports the removed rule after an accepted approval without posting a change request', async () => {
     const current = evidence();
     const unprotected = { ...current, requiredChecks: ['CI Check'], reviews: [approved] };
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(current)
       .mockResolvedValueOnce(unprotected)
-      .mockResolvedValueOnce(unprotected)
-      .mockResolvedValueOnce({ ...unprotected, reviews: [approved, changesRequested] }) });
+      .mockResolvedValueOnce(unprotected) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
-    expect(result.decision).toMatchObject({ status: 'pending', code: 'compensation-unknown' });
-    expect(gateway.requestChanges).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ decision: { status: 'pending', code: 'compensation-superseded' },
+      publication: 'not-applicable' });
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).not.toHaveBeenCalled();
   });
   it('never repeats a confirmed compensating review on the same head', async () => {
     const failed = { ...evidence(), reviewCheck: { ...evidence().reviewCheck!, conclusion: 'failure' },
