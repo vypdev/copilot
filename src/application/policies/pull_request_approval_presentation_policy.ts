@@ -152,7 +152,10 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
     readonly wakeup: string;
 }): string {
     const spanish = input.locale.toLowerCase().startsWith('es');
-    const compensationRecovery = input.decision.code === 'compensation-policy-changed'
+    const compensationRecovery = input.decision.code === 'compensation-unknown'
+        ? (spanish ? 'una aprobación anterior puede seguir activa; comprueba las revisiones nativas y reejecuta el observador cuando la evidencia sea estable; no confíes en la aprobación anterior'
+            : 'an earlier approval may still be active; inspect native reviews and rerun the observer when evidence is stable; do not rely on the earlier approval')
+        : input.decision.code === 'compensation-policy-changed'
         ? (spanish ? 'la política cambió; comprueba las revisiones nativas y evalúa la aprobación anterior bajo el modo actual'
             : 'the policy changed; inspect native reviews and assess the earlier approval under the current mode')
         : input.decision.code === 'compensation-policy-unavailable'
