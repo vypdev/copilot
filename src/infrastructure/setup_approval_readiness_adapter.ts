@@ -40,9 +40,24 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
                     ...items.filter(item => item.type === 'required_status_checks')
                         .flatMap(item => array(record(item.parameters)?.required_status_checks).map(check => record(check)?.context)),
                 ];
-                return { role, branch, readable: true, dismissesStaleReviews, approvalCheckCycle: required.includes('Copilot / Approval') };
+                const classicReviewSources = array(classicChecks?.checks)
+                    .map(check => record(check)).filter(check => check?.context === 'Copilot / Review');
+                const reviewSources: unknown[] = [
+                    ...classicReviewSources.map(check => check?.app_id),
+                    ...(classicReviewSources.length === 0 && array(classicChecks?.contexts).includes('Copilot / Review')
+                        ? [undefined] : []),
+                    ...items.filter(item => item.type === 'required_status_checks')
+                        .flatMap(item => array(record(item.parameters)?.required_status_checks)
+                            .map(check => record(check)).filter(check => check?.context === 'Copilot / Review')
+                            .map(check => check?.integration_id)),
+                ];
+                return { role, branch, readable: true, dismissesStaleReviews,
+                    approvalCheckCycle: required.includes('Copilot / Approval'),
+                    reviewCheckRequired: required.includes('Copilot / Review'),
+                    reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368) };
             } catch {
-                return { role, branch, readable: false, dismissesStaleReviews: false, approvalCheckCycle: false };
+                return { role, branch, readable: false, dismissesStaleReviews: false,
+                    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);

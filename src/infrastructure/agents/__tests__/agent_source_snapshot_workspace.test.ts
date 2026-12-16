@@ -167,21 +167,38 @@ it('source-context-C54: matching-base native child still receives an isolated ex
 });
 it('source-context-C22: a missing promisor object cannot invoke a lazy-fetch helper', () => {
     const missing = sourceSnapshotFixture(), sentinel = join(missing.directory, 'fetch-helper-ran');
-    const rawId = missing.git('rev-parse', `${missing.selected}:raw.txt`), objectPath = join(missing.root, '.git', 'objects', rawId.slice(0, 2), rawId.slice(2));
-    const objectBytes = readFileSync(objectPath);
     try {
+        // Keep the original source objects in a pack, then create a fresh loose blob
+        // that is guaranteed to be the only removable copy of the missing object.
+        missing.git('config', 'gc.auto', '0'); missing.git('config', 'maintenance.auto', 'false');
+        missing.git('branch', 'selected-fixture', missing.selected);
+        missing.git('repack', '-ad'); missing.git('prune-packed');
+        const packedId = missing.git('rev-parse', `${missing.selected}:raw.txt`);
+        expect(existsSync(join(missing.root, '.git', 'objects', packedId.slice(0, 2), packedId.slice(2)))).toBe(false);
+        expect(missing.git('cat-file', '-t', packedId)).toBe('blob');
+        missing.git('checkout', '--detach', '--force', missing.selected);
+        writeFileSync(join(missing.root, 'raw.txt'), 'unique promisor fixture blob\n');
+        missing.git('add', '--', 'raw.txt'); missing.git('commit', '-qm', 'promisor candidate');
+        const candidate = missing.git('rev-parse', 'HEAD');
+        const rawId = missing.git('rev-parse', `${candidate}:raw.txt`);
+        const objectPath = join(missing.root, '.git', 'objects', rawId.slice(0, 2), rawId.slice(2));
+        expect(existsSync(objectPath)).toBe(true);
+        missing.git('checkout', '--detach', '--force', missing.anchor);
         const helper = join(missing.directory, 'promisor-helper.cjs');
         writeFileSync(helper, `require('node:fs').writeFileSync(${JSON.stringify(sentinel)}, 'called'); process.exitCode=1;`);
         rmSync(objectPath); missing.git('config', 'extensions.partialClone', 'origin'); missing.git('config', 'remote.origin.promisor', 'true');
         missing.git('config', 'remote.origin.url', `ext::${process.execPath} ${helper}`);
         missing.git('config', 'protocol.ext.allow', 'always');
-        expect(() => missing.prepare()).toThrow(SddSourceContextFailure); expect(existsSync(sentinel)).toBe(false);
+        const prepareMissing = () => missing.planner().prepare({ configuration: { provider: 'codex', model: 'fixture-model' },
+            capability: 'findings', prompt: 'Read immutable source.', timeoutMs: 30_000, cwd: missing.root,
+            sourceSnapshot: { ...missing.source, baseSha: candidate } });
+        expect(prepareMissing).toThrow(SddSourceContextFailure); expect(existsSync(sentinel)).toBe(false);
         // Positive control: the same missing object really can invoke this local helper without the production guard.
         expect(() => execFileSync('git', ['-c', 'protocol.ext.allow=always', 'cat-file', '-e', rawId], {
             cwd: missing.root, timeout: 15_000, stdio: 'pipe', env: { ...process.env, GIT_NO_LAZY_FETCH: '0' },
         })).toThrow();
         expect(readFileSync(sentinel, 'utf8')).toBe('called');
-    } finally { writeFileSync(objectPath, objectBytes); missing.cleanup(); }
+    } finally { missing.cleanup(); }
 });
 it('keeps empty directory observations and rejects nonregular scanner inputs', () => {
     const plan = prepare(), dirs: string[] = [];

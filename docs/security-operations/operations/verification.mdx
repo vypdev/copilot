@@ -457,8 +457,9 @@ all of these together:
    observer workflow ref/SHA, producer workflow ID, source App ID, digest,
    generation, mode, and exact effective A/B profiles.
 3. The trusted default-branch producer workflow and its source-bound complete
-   B receipt. The source repository's PR workflow deliberately tests `uses: ./`
-   from PR code; its artifact cannot become approval authority. External
+   B receipt. The source repository's PR workflow uses the published Action;
+   an ordinary PR artifact still cannot substitute for the signed B receipt
+   required by an enforced rollout. External
    repositories also require a reviewed release and installation of the
    distributed producer and observer workflows. The setup package includes
    their dormant templates, but this source-only change does not install them.

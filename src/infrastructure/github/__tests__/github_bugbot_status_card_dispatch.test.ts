@@ -75,6 +75,18 @@ it('sends a typed handoff to the default branch and waits for the exact write st
     expect(mockRead.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({ run_id: 42 }));
 });
 
+it('returns a pending terminal handoff without occupying the review runner for the writer job', async () => {
+    const dispatcher = await createGithubBugbotStatusCardDispatcher(binding, {
+        ...environment, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1',
+    });
+    await expect(dispatcher!.terminal.publish(request)).resolves.toBe('pending');
+    expect(dispatcher!.pendingTerminal()).toEqual({ writerRunId: 42, title: acceptedRun().display_title,
+        pullNumber: 11, baseSha, baseRefSha, headSha });
+    expect(mockWrite.request).toHaveBeenCalledTimes(1);
+    expect(mockRead.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+    expect(mockRead.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+});
+
 it('reads a private PR with the publication credential while native evidence retains its narrower token', async () => {
     mockCurrent.mockImplementation(async (_owner, _repo, _number, token) => {
         if (token !== binding.token) throw Object.assign(new Error('Pull requests read permission required'), { status: 403 });

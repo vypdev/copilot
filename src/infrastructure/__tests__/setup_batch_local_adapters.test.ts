@@ -294,7 +294,9 @@ describe('isolated setup rendering and private durable receipts', () => {
     const existing = [{ path: '.github/workflows/copilot_pull_request.yml', content }];
     const result = await new SetupBatchWorkspaceAdapter().render(configuration, existing);
     const effective = result.find(file => file.path === existing[0].path)?.content ?? content;
-    expect(effective).toContain('codex'); expect(effective).not.toContain('runs-on: ubuntu-latest');
+    const jobs = (load(effective) as { jobs: Record<string, { 'runs-on': unknown }> }).jobs;
+    expect(jobs['copilot-pull-requests']['runs-on']).toEqual(['self-hosted', 'codex', 'Linux']);
+    expect(jobs['acknowledge-bugbot-status-card']).toBeUndefined();
     expect(result.find(file => file.path === '.github/workflows/copilot_pull_request_approval.yml')?.content).toContain('runs-on: ubuntu-latest');
   });
   it('produces stable backups across previews and preserves customized human guidance', async () => {

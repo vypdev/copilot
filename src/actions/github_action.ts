@@ -13,7 +13,7 @@ import { ConfigurationHandler } from '../manager/description/configuration_handl
 import { GitCliRepository } from '../data/repository/git_cli_repository';
 import { createIssueContentCompositionRoot } from '../infrastructure/composition/issue_content_composition_root';
 import { createProjectBoardCompositionRoot } from '../infrastructure/composition/project_board_composition_root';
-import { emitBugbotShadowSummary, finishGithubAction } from './github_action_completion';
+import { emitBugbotShadowSummary, finishBotAuthoredPullRequestReview, finishGithubAction } from './github_action_completion';
 import { getGithubActionInput } from './github_action_input';
 import { isEnabledInput, parseIssueWorkflowBoolean } from './input_boolean_policy';
 import { buildGithubActionExecution, hydrateGithubActionExecutionProjects, readGithubActionSingleAction } from './github_action_execution';
@@ -41,6 +41,7 @@ import { createLanguageQueryPort } from '../infrastructure/composition/agent_cap
 import { ResolveMessageCatalogUseCase } from '../application/usecases/localization/resolve_message_catalog_use_case';
 import { readGithubActionLocaleInputs } from './github_action_locale_inputs';
 import { publicationLocaleNeedsDynamicCatalog } from '../application/policies/publication_message_catalog';
+import { resolveActionSummaryCatalog } from '../application/policies/action_summary_message_catalog';
 import {
     resolveStaticApplicationErrorCatalog,
     type ApplicationErrorMessageReader,
@@ -293,11 +294,34 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         event: github.context.eventName,
         policy: verificationAuthority?.policyDigest ?? 'default',
     }) : undefined;
+    const evidence = createCopilotEvidenceCompositionRoot();
+    const summary = createGithubActionSummaryCompositionRoot();
+    // Comment reviews select the current PR revision during analysis. Their
+    // earlier authenticated workflow capture remains a recovery identity, not
+    // a pin for the live Check on the revision actually reviewed.
+    const commentReview = ['issue_comment', 'pull_request_review_comment'].includes(eventInputs.eventName);
+    const reviewProgress = createGithubBugbotReviewProgress({
+        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
+        expectedHead: commentReview ? undefined : execution.inputs?.pull_request?.head?.sha,
+        expectedBase: commentReview ? undefined : execution.inputs?.pull_request?.base?.sha,
+        allowSelectedHead: commentReview,
+        policy: verificationAuthority?.policyDigest,
+        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
+    }, evidence, summary);
     if (botAnalysisOnly) {
         // Bypass the normal lifecycle/issue route entirely. The only permitted
         // side effect is Bugbot's PR analysis and its own bounded presentation.
         execution.issueNumber = execution.pullRequest.number;
         prepareGithubAgentRuntime(aiInputs.requestedAgentTasks, ['reviewer']);
+        let botLanguageRuntimeAvailable = false;
+        if (publicationLocaleNeedsDynamicCatalog(execution.locale.pullRequest)) {
+            try {
+                prepareGithubAgentRuntime(aiInputs.requestedAgentTasks, ['planner']);
+                botLanguageRuntimeAvailable = true;
+            } catch {
+                logInfo('Bot-authored PR review translation is unavailable; using the bundled catalog fallback.');
+            }
+        }
         prepareShadowRuntime();
         const results = await createPullRequestUseCaseCompositionRoot({
             owner: execution.owner,
@@ -306,15 +330,20 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             reviewCancellation: new NativeBugbotReviewCancellationAdapter(),
             ...(shadowSettings ? { shadow: { workspace: process.env.GITHUB_WORKSPACE } } : {}),
             ...(verificationAuthority ? { verificationAuthority } : {}),
+            ...(reviewProgress ? { reviewProgress } : {}),
             ...(dispatcher ? { statusCard: dispatcher.terminal } : {}),
         }).reviewOnly(execution);
-        if (results.some(result => !result.success)) {
-            throw new Error('Bot-authored pull-request analysis did not complete.');
-        }
+        const botCatalog = await resolveActionSummaryCatalog(
+            execution.locale.pullRequest,
+            execution.ai.getAgentConfiguration('planner'),
+            new ResolveMessageCatalogUseCase(botLanguageRuntimeAvailable ? createLanguageQueryPort() : undefined),
+        );
+        const optionalReviewDiagnostic = await finishBotAuthoredPullRequestReview(execution, results, evidence,
+            dispatcher?.pendingTerminal(), verificationAuthority, botCatalog);
         const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode,
             execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run');
-        await core.summary.addRaw(['Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
-            shadowSummary].filter(Boolean).join('\n\n')).write();
+        await core.summary.addRaw([botCatalog.message('summary.botAuthoredReview'),
+            shadowSummary, optionalReviewDiagnostic].filter(Boolean).join('\n\n')).write();
         return;
     }
     logDebugInfo(
@@ -322,14 +351,6 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         `AI PR description mode: ${execution.ai.getPullRequestDescriptionMode()}, bugbot min severity: ${execution.ai.getBugbotMinSeverity()}.`,
     );
 
-    const evidence = createCopilotEvidenceCompositionRoot();
-    const summary = createGithubActionSummaryCompositionRoot();
-    const reviewProgress = createGithubBugbotReviewProgress({
-        ...repositoryBinding, pullNumber: Number(execution.pullRequest.number), expectedHead: execution.inputs?.pull_request?.head?.sha,
-        expectedBase: execution.inputs?.pull_request?.base?.sha,
-        policy: verificationAuthority?.policyDigest,
-        ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
-    }, evidence, summary);
     const results = await mainRun(
         execution,
         projectBoard.command,
@@ -396,6 +417,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             createNativeStatusReadPort(repositoryBinding),
         ),
         verificationAuthority,
+        dispatcher?.pendingTerminal(),
     );
 }
 
@@ -418,11 +440,12 @@ export async function runGitHubActionEntry(
             logError(semanticError);
             const message = earlyGithubActionErrorMessage();
             core.setFailed(renderApplicationErrorText(semanticError, message));
-            if (semanticError.recovery?.id.startsWith('stored-configuration-')) {
+            if (semanticError.recovery?.id.startsWith('stored-configuration-')
+                || semanticError.recovery?.id === 'issue-description-read-failed') {
                 try {
                     await createGithubActionSummaryCompositionRoot().publish(renderApplicationErrorMarkdown(semanticError, message));
                 } catch (summaryCause) {
-                    logError(toApplicationError(summaryCause, 'provider.unavailable', 'Unable to publish the configuration failure summary.'));
+                    logError(toApplicationError(summaryCause, 'provider.unavailable', 'Unable to publish the early failure summary.'));
                 }
             }
         }

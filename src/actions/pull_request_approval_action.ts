@@ -85,6 +85,8 @@ export async function runPullRequestApprovalAction(
         if (result.publication === 'failed' || [
             'invalid-policy', 'policy-unavailable', 'evidence-unavailable', 'target-mismatch',
             'pre-submit-unavailable', 'publication-unknown',
+            'compensation-policy-changed', 'compensation-policy-unavailable',
+            'compensation-evidence-unavailable', 'compensation-superseded',
         ].includes(result.decision.code) || result.failure) failedPulls.push(pullNumber);
         if (result.evidence) {
             core.summary.addRaw(renderApprovalRunSummary({

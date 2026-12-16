@@ -207,6 +207,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Revisa el estado actual y reintenta el paso fallido.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.deployment-presentation-failed': Object.freeze({
+    impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
+    action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
   'workflow.presentation-pending': Object.freeze({
     impact: 'Bugbot completó la revisión, pero los resúmenes históricos de revisión aún no están totalmente sincronizados.',
     action: 'Ejecuta una nueva revisión de Bugbot para continuar la reparación limitada de la presentación.',
@@ -220,6 +225,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
   'workflow.status-card-publication-failed': Object.freeze({
     impact: 'Bugbot completó el análisis, pero no publicó la tarjeta verificada de estado de la PR.',
     action: 'Inspecciona la ejecución del publicador y reintenta el mismo SHA de la PR cuando se resuelva el fallo de escritura.',
+    retainedState: PRESERVED_STATE_ES,
+  }),
+  'workflow.status-card-receipt-unavailable': Object.freeze({
+    impact: 'El publicador protegido no pudo acreditar el ID exacto del Check de Bugbot; la aprobación automática sigue bloqueada.',
+    action: 'Inspecciona la carga del artefacto del publicador y repite la revisión completa de Bugbot en el SHA actual.',
     retainedState: PRESERVED_STATE_ES,
   }),
   'workflow.status-card-verification-receipt-stale': Object.freeze({
@@ -374,6 +384,11 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: 'Inspect {permission} access for the runtime credential and the named evidence response. Correct authorization, missing-resource or schema errors before rerunning; retry transient failures only after provider recovery or rate-limit reset.',
     retainedState: 'No approval is authorized by this failed read. Existing PRs, reviews and completed external effects were preserved.',
 
+  }),
+  'issue-description-read-failed': Object.freeze({
+    impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
+    action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
+    retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
   }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
@@ -627,6 +642,11 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: 'Comprueba el acceso {permission} de la credencial de ejecución y la respuesta indicada. Corrige los errores de autorización, recurso o esquema antes de reejecutar; reintenta los fallos transitorios solo tras recuperarse el proveedor o restablecerse el límite.',
     retainedState: 'Esta lectura fallida no autoriza ninguna aprobación. Se conservaron las PRs, revisiones y efectos externos completados.',
 
+  }),
+  'issue-description-read-failed': Object.freeze({
+    impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
+    action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
+    retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
   }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',

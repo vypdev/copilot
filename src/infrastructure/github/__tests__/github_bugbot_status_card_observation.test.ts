@@ -1,5 +1,6 @@
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
-import { nativeBugbotAnalysisPath, readNativeBugbotStatusCardReview } from '../github_bugbot_status_card_observation';
+import { nativeBugbotAnalysisPath, readNativeBugbotSourceReviewCheckId,
+    readNativeBugbotStatusCardReview } from '../github_bugbot_status_card_observation';
 
 const repositoryUrl = 'https://github.com/vypdev/copilot';
 const runUrl = repositoryUrl + '/actions/runs/23/attempts/2';
@@ -23,7 +24,7 @@ const check = { id: 44, name: 'Copilot / Review', head_sha: source.head, externa
 
 it('loads the exact current native check with the matching workflow and repository', () => {
     expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, { total_count: 1, check_runs: [check] }))
-        .toEqual({ state: 'active', runId: 23, attempt: 2, runUrl, checkDetails: summary });
+        .toEqual({ state: 'active', runId: 23, attempt: 2, runUrl, checkDetails: summary, checkRunId: 44 });
 });
 
 it.each([
@@ -47,5 +48,32 @@ it('preserves a last authenticated observation from the native check details aft
     expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, status: 'completed', conclusion: 'cancelled' },
         { total_count: 1, check_runs: [{ ...check, status: 'completed', output: { text: summary },
             details_url: repositoryUrl + '/runs/' + check.id }] }))
-        .toEqual({ state: 'interrupted', runId: 23, attempt: 2, runUrl, checkDetails: summary });
+        .toEqual({ state: 'interrupted', runId: 23, attempt: 2, runUrl, checkDetails: summary, checkRunId: 44 });
+});
+
+it('binds a comment recheck to its own Check ID and rejects an unrelated PR association', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',
+        pull_requests: [] as typeof run.pull_requests };
+    expect(readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, commentRun,
+        { total_count: 1, check_runs: [check] })).toBe(44);
+    expect(readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, { ...commentRun,
+        pull_requests: [{ ...run.pull_requests[0], number: 12 }] },
+    { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, { ...commentRun,
+        path: '.github/workflows/unknown.yml', event: undefined },
+    { total_count: 1, check_runs: [check] })).toBeUndefined();
+});
+
+it('requires a native PR association for live review and never presents a comment run as native', () => {
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, pull_requests: [] },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, pull_requests: undefined },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, { ...run, path: undefined },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, { ...run, path: undefined },
+        { total_count: 1, check_runs: [check] })).toBeUndefined();
+    expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, {
+        ...run, path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', pull_requests: [],
+    }, { total_count: 1, check_runs: [check] })).toBeUndefined();
 });

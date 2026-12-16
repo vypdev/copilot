@@ -27,6 +27,12 @@ import { renderApprovalAssessment } from '../../../application/policies/pull_req
 import { hasExplicitClosingReference } from '../../../domain/pull_request_closing_reference';
 import { bugbotVerificationArtifactName, type BugbotVerificationArtifact } from '../../../domain/bugbot/verification_artifact';
 import { readApprovalBugbotArtifact } from './approval_bugbot_artifact';
+import { readApprovalReviewCheckIdentity } from '../../../domain/pull_request_approval';
+import { isBoundApprovalReviewProducer, type ApprovalReviewProducerRun } from './approval_review_check_producer';
+import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from './approval_review_executable_provenance';
+import { isBoundStatusCardReviewReceipt, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
+import { readApprovalStatusCardReviewReceipt } from './approval_status_card_review_receipt';
+import { canonicalGitObjectId } from '../../../domain/git_object_id';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -47,7 +53,14 @@ interface ApprovalGithubReview { readonly id: number; readonly user?: { readonly
 interface ApprovalGithubComment { readonly id: number; readonly user?: { readonly id?: number } | null; readonly body?: string | null }
 interface ApprovalGithubCheck extends ApprovalBugbotVerificationCheck { readonly id: number }
 interface ApprovalGithubRun extends ApprovalBugbotVerificationRun { readonly name: string }
-interface ApprovalGithubJob { readonly check_run_url?: string | null }
+interface ApprovalGithubJob {
+    readonly check_run_url?: string | null;
+    readonly name?: string | null;
+    readonly status?: string;
+    readonly conclusion?: string | null;
+    readonly head_sha?: string;
+    readonly run_attempt?: number;
+}
 interface ApprovalGithubArtifact { readonly id: number; readonly name: string; readonly expired: boolean; readonly size_in_bytes: number }
 interface ApprovalBugbotArtifact extends ApprovalGithubArtifact {
     readonly workflow_run?: { readonly id: number; readonly repository_id: number; readonly head_repository_id: number; readonly head_sha: string };
@@ -133,6 +146,12 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             && pull.head.repo?.id === target.repositoryId && pull.base.repo?.id === target.repositoryId
             && hasExplicitClosingReference(pull.body ?? '', `${target.owner}/${target.repository}`, branchIssue);
         const checkRuns = [...headChecks, ...mergeChecks];
+        const reviewChecks = headChecks.filter(check => check.name === 'Copilot / Review');
+        if (reviewChecks.some(check => !Number.isSafeInteger(check.id) || check.id <= 0)
+            || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
+            throw approvalEvidenceError('head-checks', 'invalid-response');
+        }
+        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);
@@ -181,6 +200,52 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
         const bugbot = verification?.requireReceipt
             ? readApprovalBugbotVerification(verification, verificationScope, verificationRuns, checkRuns, receiptArtifact)
             : botCards.length === 1 ? parseBugbotCard(botCards[0].body ?? '', headSha, target.pullNumber) : undefined;
+        const reviewIdentity = latestReviewCheck && readApprovalReviewCheckIdentity(latestReviewCheck.external_id ?? '');
+        let producerRunVerified = false;
+        let executableVerified = false;
+        if (policy.mode !== 'off' && latestReviewCheck && reviewIdentity && latestReviewCheck.status === 'completed'
+            && latestReviewCheck.conclusion === 'success') {
+            const receipt = bugbot?.verificationReceipt;
+            if (receipt && verificationRun?.id === receipt.runId && verificationRun.run_attempt === receipt.attempt
+                && verificationRun.source_head_sha === headSha && verificationRun.head_sha !== headSha
+                && receipt.checkRunId === latestReviewCheck.id && receipt.runId === reviewIdentity.runId
+                && receipt.attempt === reviewIdentity.attempt) {
+                // The signed rollout policy selects a separate default-branch verification workflow.
+                producerRunVerified = true;
+                executableVerified = true;
+            } else {
+                try {
+                    const runResponse = await readApprovalEvidence('review-run', () => this.octokit.rest.actions.getWorkflowRun({
+                        owner: target.owner, repo: target.repository, run_id: reviewIdentity.runId,
+                    }));
+                    const run = runResponse.data;
+                    if (Number.isSafeInteger(run.workflow_id) && run.workflow_id > 0) {
+                        const [workflowResponse, jobs] = await Promise.all([
+                            readApprovalEvidence('review-workflow', () => this.octokit.rest.actions.getWorkflow({
+                                owner: target.owner, repo: target.repository, workflow_id: run.workflow_id,
+                            })),
+                            this.allPages<ApprovalGithubJob>('review-jobs', this.octokit.rest.actions.listJobsForWorkflowRunAttempt, {
+                                owner: target.owner, repo: target.repository, run_id: reviewIdentity.runId,
+                                attempt_number: reviewIdentity.attempt,
+                            }),
+                        ]);
+                        if (policy.mode === 'guarded') {
+                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                        }
+                        const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(
+                            target, reviewIdentity, latestReviewCheck.id, diagnostics);
+                        producerRunVerified = (policy.mode !== 'guarded' || executableVerified) && trustedWriterReceiptVerified
+                            && isBoundApprovalReviewProducer({
+                                identity: reviewIdentity, repositoryId: target.repositoryId,
+                                pullNumber: target.pullNumber, headSha, baseSha,
+                                run, installedWorkflow: workflowResponse.data, jobs,
+                                matchingCheckCount: reviewChecks.filter(check => check.external_id === latestReviewCheck.external_id).length,
+                                trustedWriterReceiptVerified,
+                            });
+                    }
+                } catch (cause) { collectDiagnostic(diagnostics, cause); }
+            }
+        }
         const reviewFacts: ApprovalReviewFact[] = reviews.map((review: ApprovalGithubReview) => ({
             id: review.id,
             userId: review.user?.id ?? 0,
@@ -217,7 +282,18 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
+            reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             checks: checkFacts,
+            ...(latestReviewCheck ? { reviewCheck: {
+                id: latestReviewCheck.id,
+                sourceAppSlug: latestReviewCheck.app?.slug ?? '',
+                externalId: latestReviewCheck.external_id ?? '',
+                headSha: latestReviewCheck.head_sha,
+                conclusion: latestReviewCheck.conclusion,
+                status: latestReviewCheck.status,
+                producerRunVerified,
+                executableVerified,
+            } } : {}),
             bugbot,
             bugbotSeverity: this.settings.bugbotSeverity,
             bugbotDryRun: this.settings.bugbotDryRun,
@@ -225,6 +301,36 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             reviewHistoryComplete: reviews.length < 3000,
             ...(numericCoverage ? { numericCoverage } : {}),
         };
+    }
+
+    private async trustedReviewExecutable(
+        target: ApprovalObservationTarget, run: ApprovalReviewProducerRun, baseSha: string, headSha: string,
+    ): Promise<boolean> {
+        if (run.event === 'pull_request' && run.path === '.github/workflows/copilot_pull_request.yml'
+            && run.head_sha === headSha) {
+            const operations = ['review-executable-base', 'review-executable-head'] as const;
+            const [base, head] = await Promise.all(operations.map(async (operation, index) => {
+                const response = await readApprovalEvidence(operation, () => this.octokit.rest.repos.getContent({
+                    owner: target.owner, repo: target.repository, path: run.path!, ref: index === 0 ? baseSha : headSha,
+                }));
+                const bytes = readApprovalWorkflowFile(response.data);
+                if (!bytes) throw approvalEvidenceError(operation, 'invalid-response');
+                return bytes;
+            }));
+            return hasTrustedPullRequestReviewExecutable(base, head);
+        } else if (run.event === 'issue_comment') {
+            const response = await readApprovalEvidence('review-executable', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            return typeof response.data?.default_branch === 'string' && run.head_branch === response.data.default_branch
+                && typeof run.head_sha === 'string' && canonicalGitObjectId(run.head_sha) === run.head_sha;
+        } else if (run.event === 'pull_request_review_comment') {
+            // GitHub runs this event on a PR merge ref. Its reusable workflow checks out
+            // that ref and executes the local Action, so the PR can control its code.
+            // Keep the Review observable, but never let it authorize guarded approval.
+            return false;
+        }
+        return false;
     }
 
     private async bugbotVerificationArtifact(
@@ -253,6 +359,59 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             if (!attestation) throw approvalEvidenceError('bugbot-parse', 'artifact-invalid');
             return attestation;
         } catch (cause) { collectDiagnostic(diagnostics, cause); return undefined; }
+    }
+
+    private async trustedReviewCheckReceipt(
+        target: ApprovalObservationTarget,
+        identity: NonNullable<ReturnType<typeof readApprovalReviewCheckIdentity>>,
+        checkRunId: number,
+        diagnostics: ApprovalEvidenceDiagnostic[],
+    ): Promise<boolean> {
+        try {
+            const name = statusCardReviewReceiptName(identity.runId, identity.attempt, checkRunId);
+            const artifacts = await this.allPages<ApprovalBugbotArtifact>('review-artifacts', this.octokit.rest.actions.listArtifactsForRepo, {
+                owner: target.owner, repo: target.repository, name,
+            });
+            const matches = artifacts.filter(artifact => artifact.name === name && !artifact.expired
+                && Number.isSafeInteger(artifact.size_in_bytes) && artifact.size_in_bytes > 0
+                && artifact.size_in_bytes <= 64 * 1024 && artifact.workflow_run?.repository_id === target.repositoryId
+                && artifact.workflow_run.head_repository_id === target.repositoryId);
+            if (matches.length < 1 || matches.length > 20) throw approvalEvidenceError('review-artifacts', 'artifact-unavailable');
+            const repository = await readApprovalEvidence('review-writer-repository', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            for (const artifact of matches) {
+                try {
+                    const writer = (await readApprovalEvidence('review-writer-run', () => this.octokit.rest.actions.getWorkflowRun({
+                        owner: target.owner, repo: target.repository, run_id: artifact.workflow_run!.id,
+                    }))).data;
+                    const writerAttempt = writer.run_attempt ?? 0;
+                    if (writer.id !== artifact.workflow_run?.id || writer.head_sha !== artifact.workflow_run.head_sha
+                        || writer.path !== '.github/workflows/copilot_bugbot_status_card.yml'
+                        || writer.event !== 'workflow_dispatch' || writer.head_branch !== repository.data.default_branch
+                        || writer.repository?.id !== target.repositoryId || writer.head_repository?.id !== target.repositoryId
+                        || writer.status !== 'completed' || writer.conclusion !== 'success'
+                        || !Number.isSafeInteger(writer.workflow_id) || writer.workflow_id <= 0
+                        || !Number.isSafeInteger(writerAttempt) || writerAttempt <= 0) continue;
+                    const workflow = (await readApprovalEvidence('review-writer-workflow', () => this.octokit.rest.actions.getWorkflow({
+                        owner: target.owner, repo: target.repository, workflow_id: writer.workflow_id,
+                    }))).data;
+                    if (workflow.id !== writer.workflow_id || workflow.path !== writer.path || workflow.state !== 'active') continue;
+                    const response = await readApprovalEvidence('review-download', () => this.octokit.rest.actions.downloadArtifact({
+                        owner: target.owner, repo: target.repository, artifact_id: artifact.id, archive_format: 'zip',
+                    }));
+                    const data = response.data;
+                    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data)
+                        : data instanceof Uint8Array ? data : typeof data === 'string' ? Buffer.from(data, 'binary') : undefined;
+                    const receipt = bytes ? readApprovalStatusCardReviewReceipt(bytes) : undefined;
+                    if (receipt && isBoundStatusCardReviewReceipt(receipt, {
+                        repositoryId: target.repositoryId, checkRunId, identity,
+                        writerRunId: writer.id, writerAttempt,
+                    })) return true;
+                } catch (cause) { collectDiagnostic(diagnostics, cause); }
+            }
+            throw approvalEvidenceError('review-parse', 'artifact-mismatch');
+        } catch (cause) { collectDiagnostic(diagnostics, cause); return false; }
     }
 
     private async numericCoverage(
@@ -299,9 +458,18 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
     }
 
     async submitApproval(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview> {
+        return this.submitReview(target, headSha, body, 'APPROVE');
+    }
+
+    async requestChanges(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview> {
+        return this.submitReview(target, headSha, body, 'REQUEST_CHANGES');
+    }
+
+    private async submitReview(target: ApprovalObservationTarget, headSha: string, body: string,
+        event: 'APPROVE' | 'REQUEST_CHANGES'): Promise<ApprovalPostedReview> {
         const response = await this.octokit.rest.pulls.createReview({
             owner: target.owner, repo: target.repository, pull_number: target.pullNumber,
-            event: 'APPROVE', commit_id: headSha, body,
+            event, commit_id: headSha, body,
         });
         return {
             id: response.data.id,
@@ -368,6 +536,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
 
     private async effectiveRules(owner: string, repo: string, branch: string, diagnostics: ApprovalEvidenceDiagnostic[]): Promise<{
         readable: boolean; dismissesStaleReviews: boolean; requiredChecks: string[];
+        reviewCheckPinnedToActions: boolean;
     }> {
         try {
             const rulesResponse = await readApprovalEvidence('rules', async () => this.octokit.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', { owner, repo, branch }));
@@ -391,21 +560,35 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             const hasStaleRule = reviewRules.length > 0 || classicReview != null;
             const requiredChecks = new Set<string>();
             const classicChecks = record(classic?.required_status_checks);
+            const reviewSourceAppIds: unknown[] = [];
+            let classicReviewCheckHasSource = false;
             for (const item of array(classicChecks?.contexts)) if (typeof item === 'string') requiredChecks.add(item);
             for (const item of array(classicChecks?.checks)) {
-                const context = record(item)?.context;
+                const check = record(item);
+                const context = check?.context;
                 if (typeof context === 'string') requiredChecks.add(context);
+                if (context === 'Copilot / Review') {
+                    classicReviewCheckHasSource = true;
+                    reviewSourceAppIds.push(check?.app_id);
+                }
+            }
+            if (!classicReviewCheckHasSource && array(classicChecks?.contexts).includes('Copilot / Review')) {
+                reviewSourceAppIds.push(undefined);
             }
             for (const rule of rules.filter(item => item.type === 'required_status_checks')) {
                 for (const item of array(record(rule.parameters)?.required_status_checks)) {
-                    const context = record(item)?.context;
+                    const check = record(item);
+                    const context = check?.context;
                     if (typeof context === 'string') requiredChecks.add(context);
+                    if (context === 'Copilot / Review') reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks] };
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+                reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
+                    && reviewSourceAppIds.every(id => id === 15368) };
         } catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [] };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
         }
     }
 

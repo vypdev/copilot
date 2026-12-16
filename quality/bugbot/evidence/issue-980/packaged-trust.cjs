@@ -13,10 +13,10 @@ const ownerRepo = 'fixture/producer-trust';
 const pr = 42;
 const repositoryId = 27;
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40);
-const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 12 };
+const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 15368 };
 
-function receiptZip(value) {
-    const name = Buffer.from('copilot-bugbot-verification.json');
+function receiptZip(value, file = 'copilot-bugbot-verification.json') {
+    const name = Buffer.from(file);
     const data = Buffer.from(JSON.stringify(value));
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50);
@@ -52,13 +52,25 @@ function fixture(scenario) {
         publication: 'verified', outcome: 'complete',
         findingStates: { open: 0, reopened: 0, dismissed: 0, fixed: 0, obsolete: 0, verificationRequired: 0, unknown: 0 } };
     Object.assign(receipt, scenario.receipt);
-    const check = { id: 101, name: 'Copilot / Review', app: { id: 12 }, head_sha: head, check_suite: { id: 151 },
+    const check = { id: 101, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+        external_id: `bugbot:${pr}:${base}:${head}:${authority.policyDigest}:82:1`, check_suite: { id: 151 },
         status: 'completed', conclusion: 'success', output: { summary: '<!-- copilot-bugbot-verification:v1 ' + JSON.stringify(receipt) + ' -->' } };
-    if (scenario.foreignApp) check.app.id = 13;
+    if (scenario.foreignApp) check.app = { id: 13, slug: 'foreign-app' };
     const ciCheck = { id: 102, name: 'Fixture CI', app: { id: 12 }, head_sha: merge, status: 'completed', conclusion: 'success' };
     const run = { id: 82, name: 'Review', workflow_id: 31, check_suite_id: 51, head_sha: head,
-        status: 'completed', conclusion: 'success', run_attempt: 1, pull_requests: [{ number: pr }] };
+        path: '.github/workflows/copilot_pull_request.yml', event: 'pull_request',
+        repository: { id: repositoryId }, head_repository: { id: repositoryId },
+        status: 'completed', conclusion: 'success', run_attempt: 1,
+        pull_requests: [{ number: pr, head: { sha: head }, base: { sha: base } }] };
     const ciRun = { id: 83, name: 'CI', head_sha: merge, status: 'completed', conclusion: 'success', run_attempt: 1 };
+    const writer = { id: 84, name: 'Bugbot status card', workflow_id: 32, head_sha: base, head_branch: 'develop',
+        path: '.github/workflows/copilot_bugbot_status_card.yml', event: 'workflow_dispatch',
+        repository: { id: repositoryId }, head_repository: { id: repositoryId },
+        status: 'completed', conclusion: 'success', run_attempt: 1 };
+    const reviewReceipt = { version: 1, repositoryId, pullNumber: pr, baseSha: base, headSha: head,
+        policy: authority.policyDigest, sourceRunId: 82, sourceAttempt: 1, checkRunId: check.id,
+        writerRunId: writer.id, writerAttempt: writer.run_attempt };
+    const reviewWorkflow = Buffer.from('jobs:\n  copilot-pull-requests:\n    name: Copilot - Pull Request\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64');
     const state = { pullHeads: [], mutations: [], comments: [], reviews: scenario.human ? [{
         id: 300, user: { id: 11 }, state: scenario.human, commit_id: head, submitted_at: '2026-11-19T10:00:00Z',
     }] : [] };
@@ -80,6 +92,11 @@ function fixture(scenario) {
             throw new Error('Unexpected mutation');
         }
         if (resource === prefix + '/actions/variables/PR_APPROVAL_POLICY') return reply({ value: JSON.stringify(policy) });
+        if (resource === prefix) return reply({ id: repositoryId, default_branch: 'develop' });
+        if (resource === prefix + '/contents/.github/workflows/copilot_pull_request.yml'
+            && [base, head].includes(url.searchParams.get('ref'))) {
+            return reply({ type: 'file', encoding: 'base64', content: reviewWorkflow });
+        }
         if (resource === prefix + '/pulls/42') {
             state.pullHeads.push(pull.head.sha); return reply(pull);
         }
@@ -91,6 +108,14 @@ function fixture(scenario) {
         if (resource === prefix + '/commits/' + head + '/check-runs') return reply({ total_count: 1, check_runs: [check] });
         if (resource === prefix + '/commits/' + merge + '/check-runs') return reply({ total_count: 1, check_runs: [ciCheck] });
         if (resource === prefix + '/actions/runs') return reply({ total_count: 1, workflow_runs: [url.searchParams.get('head_sha') === head ? run : ciRun] });
+        if (resource === prefix + '/actions/runs/82') return reply(run);
+        if (resource === prefix + '/actions/runs/84') return reply(writer);
+        if (resource === prefix + '/actions/workflows/31') return reply({ id: 31, path: run.path, state: 'active' });
+        if (resource === prefix + '/actions/workflows/32') return reply({ id: 32, path: writer.path, state: 'active' });
+        if (resource === prefix + '/actions/runs/82/attempts/1/jobs') return reply({ total_count: 1, jobs: [{
+            name: scenario.wrongTerminalJob ? 'Acknowledge Bugbot status card' : 'Copilot - Pull Request', head_sha: head, run_attempt: 1,
+            status: 'completed', conclusion: 'success',
+        }] });
         if (resource === prefix + '/actions/runs/82/artifacts') return reply({ total_count: 1,
             artifacts: [{ id: 700, name: 'copilot-bugbot-verification-v1-82-1',
                 expired: false, size_in_bytes: 2000, workflow_run: { id: scenario.foreignArtifactRun ? 99 : 82, repository_id: repositoryId,
@@ -99,8 +124,20 @@ function fixture(scenario) {
             version: 1, runId: 82, attempt: 1,
             checkRunId: check.id, receipt: check.output.summary,
         }));
+        if (resource === prefix + '/actions/artifacts') return reply({ total_count: 1, artifacts: [{
+            id: 701, name: 'copilot-status-card-review-receipt-v1-82-1-101', expired: false,
+            size_in_bytes: 2000, workflow_run: { id: writer.id, repository_id: repositoryId,
+                head_repository_id: repositoryId, head_sha: writer.head_sha },
+        }] });
+        if (resource === prefix + '/actions/artifacts/701/zip') return reply(receiptZip(reviewReceipt,
+            'copilot-status-card-review-receipt.json'));
         if (resource === prefix + '/actions/runs/83/attempts/1/jobs') return reply({ total_count: 1, jobs: [{ check_run_url: 'https://api.github.com/repos/' + ownerRepo + '/check-runs/102' }] });
-        if (resource === prefix + '/rules/branches/develop') return reply([{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }]);
+        if (resource === prefix + '/rules/branches/develop') return reply([
+            { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+            { type: 'required_status_checks', parameters: { required_status_checks: [
+                { context: 'Copilot / Review', integration_id: 15368 },
+            ] } },
+        ]);
         if (resource === prefix + '/branches/develop/protection') return reply({ message: 'Not found' }, 404);
         if (resource === '/user') return reply({ id: 10 });
         console.error('UNEXPECTED FIXTURE ROUTE', resource);
@@ -115,7 +152,8 @@ const cases = [
     { id: 'foreign-receipt-run', receipt: { runId: 99 }, decision: 'pending (bugbot-missing)' },
     { id: 'foreign-artifact-run', foreignArtifactRun: true, decision: 'blocked (evidence-unavailable)', exit: 1 },
     { id: 'foreign-sha', receipt: { headSha: 'd'.repeat(40) }, decision: 'pending (bugbot-missing)' },
-    { id: 'foreign-app', foreignApp: true, decision: 'pending (bugbot-missing)' },
+    { id: 'foreign-app', foreignApp: true, decision: 'blocked (review-check-source)' },
+    { id: 'wrong-pr-terminal-job', wrongTerminalJob: true, decision: 'blocked (review-check-source)' },
     { id: 'prior-policy', receipt: { policyDigest: '1'.repeat(64), generation: 1 }, decision: 'pending (bugbot-missing)' },
     { id: 'prior-attempt', receipt: { attempt: 2 }, decision: 'pending (bugbot-missing)' },
     { id: 'authorized-current', decision: 'already-approved (approved)', approvals: 1 },
