@@ -150,7 +150,17 @@ export async function finishGithubAction(
         try { await summaryPort.publish(optionalEvidenceDiagnostic.text); }
         catch { logInfo(optionalEvidenceDiagnostic.summaryAppendFailure); }
     }
-    if (completionError) core.setFailed(renderApplicationErrorText(completionError, summary.errorMessage));
+    if (completionError) {
+        const primaryText = renderApplicationErrorText(completionError, summary.errorMessage);
+        const presentationFailure = ownsDeploymentPresentation
+            && completionError.code !== 'workflow.deployment-presentation-failed'
+            ? results.flatMap(result => result.errors ?? []).find(
+                error => error.code === 'workflow.deployment-presentation-failed')
+            : undefined;
+        core.setFailed(presentationFailure
+            ? `${primaryText}\n\n${renderApplicationErrorText(presentationFailure, summary.errorMessage)}`
+            : primaryText);
+    }
 }
 
 /** The PAT-authored PR route owns only review presentation and its Check. */

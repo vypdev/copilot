@@ -6,18 +6,24 @@ const workflow = (uses: string) => Buffer.from(`jobs:\n  copilot-pull-requests:\
 describe('guarded Review executable provenance', () => {
     it.each(['vypdev/copilot@v3', `vypdev/copilot@${'a'.repeat(40)}`])('accepts identical base/head workflow content with a publisher-owned Action reference (%s)', action => {
         const bytes = workflow(action);
-        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes)).toBe(true);
+        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes, bytes)).toBe(true);
     });
 
     it.each(['./', './.github/actions/copilot', 'other/copilot@v3', 'vypdev/copilot@feature', '${{ vars.ACTION }}'])('rejects a candidate-controlled or unrecognized Action reference (%s)', action => {
         const bytes = workflow(action);
-        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes)).toBe(false);
+        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes, bytes)).toBe(false);
     });
 
     it('rejects a head workflow changed from the trusted base, including a changed checkout step', () => {
         const base = workflow('vypdev/copilot@v3');
-        expect(hasTrustedPullRequestReviewExecutable(base, workflow('./'))).toBe(false);
-        expect(hasTrustedPullRequestReviewExecutable(base, Buffer.concat([base, Buffer.from('# altered\n')]))).toBe(false);
+        expect(hasTrustedPullRequestReviewExecutable(base, workflow('./'), base)).toBe(false);
+        expect(hasTrustedPullRequestReviewExecutable(base, Buffer.concat([base, Buffer.from('# altered\n')]), base)).toBe(false);
+    });
+
+    it('rejects equal PR-controlled workflows with extra executable steps absent from the trusted default', () => {
+        const authoritative = workflow('vypdev/copilot@v3');
+        const candidate = Buffer.concat([authoritative, Buffer.from('      - run: echo untrusted\n')]);
+        expect(hasTrustedPullRequestReviewExecutable(candidate, candidate, authoritative)).toBe(false);
     });
 
     it.each([
@@ -30,7 +36,7 @@ describe('guarded Review executable provenance', () => {
         'jobs: [',
     ])('rejects missing, duplicate and malformed producer steps', source => {
         const bytes = Buffer.from(source);
-        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes)).toBe(false);
+        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes, bytes)).toBe(false);
     });
 
     it('accepts only a bounded canonical GitHub file response', () => {
@@ -45,6 +51,6 @@ describe('guarded Review executable provenance', () => {
 
     it.each(['.github/workflows/copilot_pull_request.yml', 'setup/workflows/copilot_pull_request.yml'])('keeps the installed Review producer on the same trust boundary (%s)', path => {
         const bytes = readFileSync(path);
-        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes)).toBe(true);
+        expect(hasTrustedPullRequestReviewExecutable(bytes, bytes, bytes)).toBe(true);
     });
 });
