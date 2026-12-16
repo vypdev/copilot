@@ -86,6 +86,35 @@ This example is recommendation-only: it evaluates the same evidence but cannot s
 
 For quick CLI configuration, `--pr-approval-mode`, repeatable `--pr-approval-check 'name|App-ID|workflow-name'`, `--pr-approval-coverage-check`, and `--pr-approval-attest-producer` set the common check mode. Only attest after inspecting the exact workflow job, App ID, and coverage-enforcing step. `--non-interactive --yes` cannot invent a missing producer. `--dry-run` reports unverified remote facts without writing files or GitHub resources.
 
+## First guarded canary
+
+After the reviewed Action and approval observer reach the trusted default
+branch, run `copilot doctor` and confirm that the effective policy is `guarded`.
+For this repository, start after the v3.16.1 publication. Do not change the
+model-verification mode, branch rules, runner placement, or approval thresholds
+just to make the canary pass.
+
+1. Open a human-authored, same-repository, non-draft documentation PR linked to
+   its issue and targeting `develop`. Change only ordinary documentation; avoid
+   the protected paths listed in this policy and any extra configured exclusions.
+   Record the exact base and head SHAs. Do not submit a human approval first if
+   `skipWhenHumanApproved` is enabled.
+2. On that same head, wait for the configured `CI Check`, a terminal successful
+   `Copilot / Review`, complete Bugbot evidence without actionable findings, and
+   the protected writer's receipt bound to that Review Check ID. In this
+   repository, also confirm Codecov completed and passed for the exact commit.
+   A green Review Check or status card alone does not establish receipt
+   provenance. Inspect the observer's technical evidence and source/writer runs.
+3. Wait for the approval observer to settle. Count the canary as proven only
+   when GitHub shows a native `APPROVED` review by the approval bot on that exact
+   head, with the corresponding current assessment. A `Copilot / Approval` Check
+   or a neutral recommendation without that native review does not prove it.
+4. If any gate is pending, neutral, failed, or stale, keep the PR open and retain
+   its run identities and diagnostic. Correct the named cause before a deliberate
+   same-head recheck; do not loop on ambiguous review writes. A new push requires
+   fresh evidence for its new head. Never copy or rename a receipt to make an
+   attempt pass.
+
 ## Policy contract
 
 Setup stores one versioned JSON policy in the non-secret `PR_APPROVAL_POLICY` Variable and forwards it to the observer Action. The observer rereads the effective Variable before an approval write. Repository Variables override accessible organization Variables. Unknown versions, keys, or values fail closed.
