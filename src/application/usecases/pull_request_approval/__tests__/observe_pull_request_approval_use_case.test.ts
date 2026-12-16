@@ -400,6 +400,17 @@ describe('ObservePullRequestApprovalUseCase', () => {
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result.decision.code).toBe('publication-unknown');
   });
+  it('preserves a confirmed dismissal after an earlier same-head approval', async () => {
+    const dismissed = { ...approved, id: 8, state: 'DISMISSED', submittedAt: '2026-01-01T00:00:01Z' };
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce({ ...evidence(), reviews: [approved, dismissed] }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'recommend', code: 'approval-dismissed' });
+    expect(gateway.submitApproval).toHaveBeenCalledTimes(1);
+    expect(gateway.requestChanges).not.toHaveBeenCalled();
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+      expect.objectContaining({ code: 'approval-dismissed' }), undefined);
+  });
   it('preserves a confirmed native review when card publication fails', async () => {
     const gateway = port({
       loadEvidence: jest.fn().mockResolvedValueOnce(evidence()).mockResolvedValueOnce(evidence())

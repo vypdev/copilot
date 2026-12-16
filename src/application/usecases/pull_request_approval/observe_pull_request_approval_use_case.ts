@@ -159,7 +159,8 @@ export class ObservePullRequestApprovalUseCase {
                                 skipPublication = true;
                             } else {
                                 const compensation = await this.compensateUnsafeApproval(target, readback, rawPolicy, policy);
-                                decision = compensation?.decision ?? (latestBotReview(readback)?.state === 'CHANGES_REQUESTED'
+                                const latestState = latestBotReview(readback)?.state;
+                                decision = compensation?.decision ?? (latestState === 'CHANGES_REQUESTED' || latestState === 'DISMISSED'
                                     ? readbackDecision : compensationUnknown());
                                 presentationEvidence = compensation?.evidence ?? readback;
                                 reviewId = compensation?.reviewId;

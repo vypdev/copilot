@@ -3971,7 +3971,9 @@ linked writer run; the staged workflow never claims an ACK occurred. There is
 no new configuration, model choice, credential, PR approval grant, or change
 to the disabled A→B mode. Rollback restores the prior workflow code but may
 reintroduce the known queued-writer failure; it cannot erase earlier Checks.
-Risk-derived regression budget: at least six distinct controls for the
+The sixth neutral #1146 Review on `8557daf36` also found [#1153](https://github.com/vypdev/copilot/issues/1153): a workflow-level `COPILOT_BUGBOT_STATUS_CARD_ACK` is inherited by the staged producer even when its job and step declare no ACK. The validator MUST reject that setting at workflow, job and producer-step levels in both installed and setup files. The two workflow-level mutation cases failed before correction and passed after it; the expanded six-case location matrix adds four job/workflow variants to the prior step controls. Keep the dormant deferred two-job validator unchanged until separately reviewed activation. No runner, credential or rollout change follows from this correction.
+
+Risk-derived regression budget: at least ten distinct controls for the
 installed and setup single-job shapes, rejection of a premature deferred
 setting in each, isolated protected ACK provenance, and rejection of an
 untrusted ACK token or Action in the dormant two-job contract. Update the operator troubleshooting and feature overview,

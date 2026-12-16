@@ -1763,7 +1763,8 @@ function assertStagedBugbotReviewWorkflow(file, workflow) {
   // below testable for the subsequent activation change.
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'copilot-pull-requests'
     || source?.outputs !== undefined || producer?.id !== 'copilot'
-    || stepAck !== undefined || inheritedAck !== undefined) {
+    || stepAck !== undefined || inheritedAck !== undefined
+    || workflow.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== undefined) {
     throw new Error(`${relativeFile} must preserve the single-job published-v3 Bugbot review until deferred handoff is available.`);
   }
 }

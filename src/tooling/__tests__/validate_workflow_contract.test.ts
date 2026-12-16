@@ -1847,13 +1847,17 @@ describe('workflow contract validator', () => {
     expect(job.concurrency['cancel-in-progress']).toBe(true);
   });
 
-  it.each(['.github/workflows', 'setup/workflows'])(
-    'keeps %s PR review single-job until published v3 supports the handoff', directory => {
+  it.each([
+    ['.github/workflows', 'step'], ['.github/workflows', 'job'], ['.github/workflows', 'workflow'],
+    ['setup/workflows', 'step'], ['setup/workflows', 'job'], ['setup/workflows', 'workflow'],
+  ])('keeps %s PR review single-job when %s requests a deferred ACK', (directory, level) => {
     const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
     expect(() => validateWorkflow(file, workflow)).not.toThrow();
     const source = workflow.jobs['copilot-pull-requests'];
     expect(Object.keys(workflow.jobs)).toEqual(['copilot-pull-requests']);
-    source.steps.find((step: { id?: string }) => step.id === 'copilot').env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'deferred-v1';
+    if (level === 'step') source.steps.find((step: { id?: string }) => step.id === 'copilot').env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'deferred-v1';
+    else if (level === 'job') source.env = { ...source.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
+    else workflow.env = { ...workflow.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
     expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
   });
 
