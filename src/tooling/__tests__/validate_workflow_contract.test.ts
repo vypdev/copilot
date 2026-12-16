@@ -151,6 +151,17 @@ describe('workflow contract validator', () => {
   );
 
   it.each(['.github/workflows', 'setup/workflows'].flatMap(directory =>
+    ['observe-approval', 'observe-approval-enforced'].flatMap(job =>
+      ['missing', 'single'].map(queue => [directory, job, queue]))))(
+    'retains pending Approval wakeups in %s/%s when queue is %s', (directory, job, queue) => {
+      expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {
+        if (queue === 'missing') delete workflow.jobs[job].concurrency.queue;
+        else workflow.jobs[job].concurrency.queue = queue;
+      }, 'must retain the repository-wide Approval queue');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'].flatMap(directory =>
     ['copilot_commit.yml', 'copilot_branch_sync.yml'].flatMap(name =>
       ['remove', 'shadow'].map(mutation => [directory, name, mutation]))))(
     'rejects %s/%s when permission-probe exclusion is %s', (directory, name, mutation) => {
