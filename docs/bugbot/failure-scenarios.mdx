@@ -563,6 +563,14 @@ Review Check IDs with the protected writer artifact name. Preserve the failed
 attempt; after the installed writer is corrected, rerun one same-head
 `/copilot recheck`. Do not copy or rename the old receipt.
 
+A failed native acknowledgment can leave a **finished** analysis marker in
+its failed Review Check. That marker belongs to the old run. If a later
+PR-conversation `/copilot recheck` has its own exact live Review Check, the
+protected writer uses that recheck for the current card and receipt. An absent
+or mismatched recheck Check, or a newer native run that superseded it, still
+blocks publication and preserves the prior card. Inspect the two run and Check
+links before retrying; the earlier failed run remains failed.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;
