@@ -1377,6 +1377,19 @@ describe('workflow contract validator', () => {
     expect(() => assertRunner(file, workflow)).toThrow('must retain the manually dispatched platform fixture jobs');
   });
 
+  it.each([
+    ['setup-platform-smoke', 'Local setup fixtures only'],
+    ['setup-platform-smoke', 'Isolated agent runtime fixtures'],
+    ['setup-self-hosted-codex-smoke', 'Local setup fixtures only'],
+    ['setup-self-hosted-codex-smoke', 'Isolated agent runtime fixtures'],
+  ])('keeps %s / %s on the macOS-safe Jest launcher', (jobName, stepName) => {
+    const file = path.join(process.cwd(), '.github', 'workflows', 'setup_platform_smoke.yml');
+    const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+    const step = workflow.jobs[jobName].steps.find((entry: { name?: string }) => entry.name === stepName);
+    step.run = step.run.replace('node scripts/run-jest.cjs', 'pnpm exec jest');
+    expect(() => assertRunner(file, workflow)).toThrow('macOS-safe Jest launcher');
+  });
+
   it('requires full platform coverage and an explicitly opted-in Windows Codecov upload', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'setup_platform_smoke.yml');
     const original = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
