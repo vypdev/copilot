@@ -168349,10 +168349,20 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
+        if (commentRefresh && active && compareNativeRunOrder(origin, active) < 0) {
+            return { reason: 'A newer native review superseded this comment recheck.', retryable: false };
+        }
         if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
             && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
             return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
                 retryable: true };
+        }
+        if (commentRefresh && sourceCheckRunId && active?.status === 'completed'
+            && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
+            // The recheck owns a new live Check. The previous native Check may
+            // retain a successful analysis marker despite failed publication;
+            // it cannot supply the recheck's card projection or receipt.
+            return { review: { runId, attempt, state: 'complete', checkRunId: sourceCheckRunId } };
         }
         if (!active && !sourceCheckRunId) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',

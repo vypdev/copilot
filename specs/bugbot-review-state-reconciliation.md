@@ -3,7 +3,7 @@
 - Status: Implemented
 - Date: 2026-09-11
 - Catalog capability ID: `bugbot-review-state-reconciliation`
-- Last verified: 2026-10-26 on `develop` plus issue #700 regression campaign; PR #394 retains the earlier live UX evidence
+- Last verified: 2026-12-17 on the #1195 local regression; trusted-default live confirmation remains pending. The issue #700 campaign and PR #394 retain earlier UX evidence.
 - Owners: `vypdev/copilot` product and engineering maintainers
 - Scope: make every Bugbot pull-request surface present one coherent, current,
   recoverable finding state without erasing the historical review record.
@@ -4101,3 +4101,23 @@ Text equivalent: the staged workflow validator inventories every executable Acti
 The visible failure remains the existing `single-job published-v3 Bugbot review` workflow-contract diagnostic. For an unpublished release candidate, retain the old PR, Check and run evidence; close that PR unmerged and use the documented complete replacement protocol on the same managed release branch. No new setting, permission, runner placement, model call, threshold, receipt format or historical oracle is introduced.
 
 Incremental budget: **eight distinct cases**: unchanged installed and setup workflows (two), extra local Action with ACK (two), extra local Action without ACK (two), and extra external Action with ACK (two). The original four adversarial cases fail before the fix; all eight pass after it. Acceptance requires a zero-extra-Action staged inventory, passing existing workflow-contract tests and validators, full local hook, and final-SHA CI, Codecov and Bugbot Review on the corrected candidate before promotion. Update the operator failure guide and capability catalog without changing the existing #1175 or #1177 evidence.
+
+### Completed comment recheck after failed native acknowledgment — #1195 (2026-12-17)
+
+On [#1194](https://github.com/vypdev/copilot/pull/1194), the native analysis completed with a finished, no-findings progress marker, but its protected publication failed. A later trusted `/copilot recheck` produced its own exact Review Check and completed analysis. The writer nevertheless projected the earlier failed native Check as an interrupted review and rejected the terminal card as invalid. Preserve both failed acknowledgments and the prior card; neither is evidence of a qualifying Approval receipt. [#1195](https://github.com/vypdev/copilot/issues/1195) corrects the writer's selection of the comment source Check.
+
+```mermaid
+flowchart LR
+  C[Trusted comment recheck] --> S{Exact source Review Check visible?}
+  S -->|no| B[Keep prior card; bounded observation failure]
+  S -->|yes| N{Newer native review supersedes recheck?}
+  N -->|yes| B
+  N -->|no| P[Project completed recheck and bind its Check ID]
+  P --> W[Publish current card and exact receipt after existing gates]
+```
+
+Text equivalent: the protected writer first authenticates the comment run, its producer and acknowledgment jobs, current PR head and base, and the exact live Review Check for that run and attempt. A newer native run MUST supersede an older comment recheck regardless of whether that native run is active, successful or failed. When the latest same-head native attempt is completed with failure, cancellation or timeout, a present exact comment Check MUST supply the recheck's completed projection and receipt identity. The earlier native Check's finished analysis marker does not describe the comment recheck. An absent, forged or stale comment Check MUST NOT publish a card or receipt. The existing final PR and canonical-card currentness checks still run before writing.
+
+The infrastructure GitHub adapter owns run and Check identity reads; the existing presentation projection and Approval observer retain their contracts. The operator sees `workflow.status-card-observation-unavailable` if the exact Check is absent, `workflow.status-card-source-unverified` if superseded, or the current card and Check-linked receipt after a valid recheck. The old failed run remains visible. No new configuration, model invocation, workflow permission, runner move, artifact schema, A→B activation or retrospective oracle change is introduced. Recovery requires the reviewed writer on trusted default, then one same-head PR-conversation recheck; a branch-only test cannot establish installed behavior.
+
+Incremental budget: **six distinct controls**: completed failed native run with a finished clean marker and valid exact comment Check (card plus exact receipt); missing comment Check (zero writes); forged comment Check identity (zero writes); and newer failed, successful and active native runs (zero writes in each case). The positive case and newer successful and active negatives MUST fail before the correction and pass afterward. Existing delayed-Check, card-only refresh and source/job/currentness tests MUST continue to pass. Update the operator guide and catalog, run focused tests, typecheck, lint, specification and documentation validators, then require final-SHA CI, Codecov and Bugbot Review before promotion. Live acceptance additionally requires the trusted-default writer to publish a receipt for the exact recheck Check without reclassifying the prior failed attempts.
