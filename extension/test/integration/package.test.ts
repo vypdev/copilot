@@ -61,8 +61,10 @@ it('rejects package publication drift and verifies meaningful missing orchestrat
         (value: ReturnType<typeof pkg>) => { delete value.scripts['build:extension']; },
         (value: ReturnType<typeof pkg>) => { value.scripts.build = 'true'; },
         (value: ReturnType<typeof pkg>) => { value.scripts.test = 'true'; },
+        (value: ReturnType<typeof pkg>) => { value.scripts.test = 'jest'; },
         (value: ReturnType<typeof pkg>) => { value.scripts.typecheck = 'true'; },
         (value: ReturnType<typeof pkg>) => { delete value.scripts['test:coverage']; },
+        (value: ReturnType<typeof pkg>) => { value.scripts['test:coverage'] = value.scripts['test:coverage'].replace('node scripts/run-jest.cjs', 'jest'); },
         (value: ReturnType<typeof pkg>) => { value.scripts['test:coverage'] = 'jest --coverage && node scripts/validate-coverage-budgets.cjs'; },
     ]) { const value = pkg(); mutate(value); expect(() => validatePackageContract(value, extension(), workspace(), ci())).toThrow(); }
     expect(() => validatePackageContract(pkg(), { ...extension(), private: false }, workspace(), ci())).toThrow('identity');

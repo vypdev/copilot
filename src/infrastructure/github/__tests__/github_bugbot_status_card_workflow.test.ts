@@ -336,6 +336,68 @@ it('binds a delayed recheck Check after a failed native Check on the same head',
     expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
 });
 
+it('publishes the exact recheck after a failed native ACK left a finished clean analysis marker', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    const terminalSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'no-findings', headSha: source.head, baseSha: source.base,
+        baseRefSha: source.baseRef, pullNumber: source.pullNumber, elapsedMs: 250000,
+        observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+    }, externalId);
+    const failedNativeCheck = { ...nativeReviewCheck, status: 'completed',
+        output: { summary: terminalSummary } };
+    configureCommentReview([failedNativeCheck, commentCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, verifiedBody, { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('does not publish a finished-native recheck without its own exact live Check', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    const terminalSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'no-findings', headSha: source.head, baseSha: source.base,
+        baseRefSha: source.baseRef, pullNumber: source.pullNumber, elapsedMs: 250000,
+        observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+    }, externalId);
+    const failedNativeCheck = { ...nativeReviewCheck, status: 'completed',
+        output: { summary: terminalSummary } };
+    configureCommentReview([failedNativeCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a forged recheck Check after a failed native publication', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck,
+        { ...commentCheck, external_id: commentExternalId + ':forged' }], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['failed', 'failure'],
+    ['successful', 'success'],
+    ['active', null],
+])('rejects a recheck superseded by a newer %s native review', async (_state, conclusion) => {
+    const newer = { ...run, status: conclusion === null ? 'in_progress' : 'completed', conclusion,
+        created_at: '2026-11-18T04:21:00Z' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [newer]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+            message: 'A newer native review superseded this comment recheck.' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('refreshes a successful native card without assigning its Check to a comment source', async () => {
     const completed = { ...run, status: 'completed', conclusion: 'success' };
     configureCommentReview([nativeReviewCheck], [completed]);

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { SddCatalogCompatibilityFailure, SDD_CATALOG_COMPATIBILITY_REASONS } from '../../../../../domain/sdd_catalog_compatibility';
 import { SddTrustedCatalogMissingFailure } from '../../../../../domain/sdd_trusted_catalog_failure';
 import { SddSourceContextFailure } from '../../../../../domain/agent_source_snapshot';
+import { AgentResponseSchemaFailure } from '../../../../../domain/agent_response_schema_failure';
+import { AgentResponseLengthFailure } from '../../../../../domain/agent_response_length_failure';
 import { readSddGateRecord, renderSddGateRecord, parseSddPlan, SddOwnershipFailure, SddDraftFormatFailure, SDD_MIN_DRAFT_CHARACTERS } from '../../../../../domain/pre_branch_sdd';
 import { PreBranchSddGateUseCase, type PreBranchSddContext } from '../../../sdd/pre_branch_sdd_gate_use_case';
 import type { SddCatalogSnapshot, SddPreparedDraft } from '../../../../ports/pre_branch_sdd_ports';
@@ -1704,6 +1706,48 @@ it('keeps malformed analysis outside ownership recovery and publishes only a saf
 
 
 describe('blocked SDD diagnostics regression (#714)', () => {
+  it.each([
+    { phase: 'analysis', kind: 'schema', error: new AgentResponseSchemaFailure('required', '$.PRIVATE_PATH', 'PRIVATE_RESPONSE') },
+    { phase: 'draft', kind: 'schema', error: new AgentResponseSchemaFailure('required', '$.PRIVATE_PATH', 'PRIVATE_RESPONSE') },
+    { phase: 'analysis', kind: 'length', error: new AgentResponseLengthFailure('$.PRIVATE_PATH', 100) },
+    { phase: 'draft', kind: 'length', error: new AgentResponseLengthFailure('$.PRIVATE_PATH', 100) },
+  ] as const)('reports an invalid $phase agent $kind response as a provider contract failure with a safe phase', async ({ phase, error }) => {
+    const h = harness();
+    if (phase === 'draft') h.query.mockResolvedValueOnce({ ...plan, newCapability: null });
+    h.query.mockRejectedValueOnce(error);
+
+    const outcome = await h.useCase.begin(context());
+
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results[0].errors[0].code).toBe('provider.contract-invalid');
+    expect(h.comments).toHaveLength(1);
+    expect(h.comments[0].body).toContain(`Phase:** \`${phase}\``);
+    expect(h.comments[0].body).not.toMatch(/PRIVATE_PATH|PRIVATE_RESPONSE|workflow.failed/u);
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('classifies a malformed admitted inventory before model drafting and retains its bounded diagnostic', async () => {
+    const h = harness();
+    const issueBody = '| Requirement | Behavior |\n|---|---|\n| PAY-01 | PRIVATE_UNTRUSTED_BEHAVIOR | unexpected third cell |';
+    const request = { ...context(), issueBody };
+    h.getDescription.mockResolvedValue(issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, newCapability: null });
+
+    const outcome = await h.useCase.begin(request);
+
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results[0].errors[0].code).toBe('validation.invalid-input');
+    expect(h.query).toHaveBeenCalledTimes(1);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.comments).toHaveLength(1);
+    expect(h.comments[0].body).toContain('requirement-mapping');
+    expect(h.comments[0].body).toContain('Validation diagnostics');
+    expect(h.comments[0].body).not.toContain('workflow.failed');
+    expect(h.comments[0].body).not.toContain('after one automatic repair');
+    expect(h.comments[0].body).not.toContain('PRIVATE_UNTRUSTED_BEHAVIOR');
+  });
+
   it('publishes a safe actionable failure card after the single repair is exhausted', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, newCapability: null }).mockResolvedValue({ markdown: writerDraft('# PRIVATE_CANDIDATE') });
@@ -2164,6 +2208,7 @@ describe('confirmed missing trusted catalog recovery (#808)', () => {
     const h = harness(undefined, true); h.loadSnapshot.mockRejectedValue(new Error('PRIVATE_PROVIDER_FAILURE'));
     const outcome = await h.useCase.begin(context()); expect(outcome.status).toBe('blocked');
     expect(outcome.results[0].errors[0].code).toBe('workflow.failed');
+    expect(h.comments[0].body).toContain('Phase:** `source`');
     expect(h.comments[0].body).not.toMatch(/PRIVATE_PROVIDER_FAILURE|Trusted source revision/u); expect(h.query).not.toHaveBeenCalled();
   });
   it('resumes normal drafting only after a new reviewed source becomes available', async () => {

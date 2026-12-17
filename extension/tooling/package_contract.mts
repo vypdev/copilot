@@ -28,9 +28,10 @@ export function validatePackageContract(root: Package, extension: Package, works
         || extension.scripts?.['test:center-browsers'] !== 'node tooling/center_browser_cli.mts') fail('dedicated native H3 center command required');
     if (!root.scripts?.build?.includes('ncc build src/actions/github_action.ts')
         || !root.scripts.build.includes('pnpm run build:extension')
-        || root.scripts.test !== 'jest'
+        || root.scripts.test !== 'node scripts/run-jest.cjs'
         || !root.scripts.typecheck?.includes('tsc --noEmit')
-        || !root.scripts['test:coverage']?.includes('validate-coverage-budgets.cjs')
+        || !root.scripts['test:coverage']?.startsWith('node scripts/run-jest.cjs --coverage ')
+        || !root.scripts['test:coverage'].includes('validate-coverage-budgets.cjs')
         || !root.scripts['test:coverage'].includes('pnpm run test:extension')) fail('root verification orchestration changed');
     const runs = Object.values(ci.jobs ?? {}).flatMap(job => job.steps ?? []).map(step => step.run?.trim());
     for (const command of ['pnpm install --frozen-lockfile', 'pnpm run build', 'pnpm run typecheck',

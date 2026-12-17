@@ -161,6 +161,18 @@ available, and shows a correlation reference. A welcome or recommendation does
 not replace this blocking result. No new branch or specification is published
 by a failed preparation attempt.
 
+If the admitted inventory fails before a draft exists, the card reports
+`validation.invalid-input` and its available closed table check without claiming
+that a draft repair was attempted. If an analysis or draft agent returns a
+response that violates its structured schema, the card reports
+`provider.contract-invalid` and the fixed phase (`analysis` or `draft`). An
+unexpected failure can still report `workflow.failed`; its fixed phase identifies
+where preparation stopped, while the correlation reference and linked run support
+investigation. These phase names disclose no prompt, schema path, rejected
+response, raw provider message, or source content. Resolve the cause before a
+new issue event; a retry does not change validation rules or grant branch
+readiness.
+
 Open **Validation diagnostics** in that card. It shows the closed validation
 check and, where available, the affected section, data-row ordinal and expected
 or observed counts. For example, a reverse mapping row may expect two cases
