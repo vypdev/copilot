@@ -818,7 +818,13 @@ function assertNoUnsafeCondition(relativeFile, jobId, job) {
     throw new Error(`${relativeFile} job ${jobId} has a bypass-capable if condition.`);
   }
   for (const [stepIndex, step] of (job.steps ?? []).entries()) {
-    if (typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
+    const boundedSummary = relativeFile.startsWith('.github/workflows/')
+      && MUTATION_WORKFLOW_MANIFEST.some(entry => relativeFile.endsWith(`/${entry.file}`))
+      && ['prepare-version-files', 'prepare-compiled-files'].includes(jobId)
+      && step.name === 'Summarize preparation evidence'
+      && step.if === '${{ always() }}'
+      && step.run === 'node scripts/release-preparation/prepare.cjs summary';
+    if (!boundedSummary && typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
       throw new Error(`${relativeFile} job ${jobId} step ${stepIndex + 1} has a bypass-capable if condition.`);
     }
   }
@@ -1328,9 +1334,11 @@ function assertMutationWorkflow(file, workflow) {
   } else {
     assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], PREPARE_VERSION_TIMEOUT_MINUTES);
     assertExactTimeout(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], PREPARE_COMPILED_TIMEOUT_MINUTES);
-    const compiledCheckout = workflow.jobs['prepare-compiled-files'].steps?.find(step => step.uses === CHECKOUT_ACTION);
-    if (compiledCheckout?.with?.['fetch-depth'] !== 0) {
-      throw new Error(`${relativeFile} prepare-compiled-files must fetch full official master history before protected Action validation.`);
+    for (const jobId of ['prepare-version-files', 'prepare-compiled-files']) {
+      const checkout = workflow.jobs[jobId].steps?.find(step => step.id === 'checkout-source' && step.uses === CHECKOUT_ACTION);
+      if (checkout?.with?.['fetch-depth'] !== 0) {
+        throw new Error(`${relativeFile} ${jobId} must fetch full official master history before protected Action validation.`);
+      }
     }
     assertExactTimeout(relativeFile, 'tag', workflow.jobs.tag, TAG_TIMEOUT_MINUTES);
     assertExactNeeds(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], ['validate', 'candidate-preflight', 'prepare-version-files']);
@@ -1752,31 +1760,6 @@ function assertNativeVerificationWorkflow(file, workflow) {
 
 }
 
-function assertStagedBugbotReviewWorkflow(file, workflow) {
-  if (path.basename(file) !== 'copilot_pull_request.yml') return;
-  const relativeFile = relativeWorkflow(file);
-  const source = workflow.jobs?.['copilot-pull-requests'];
-  const action = expectedCopilotAction(relativeFile);
-  // The staged source contract has only checkout and one published callback.
-  // Count every `uses` step: a local composite Action can hide a callback even
-  // when its path is not recognized by isCopilotAction.
-  const actionSteps = source?.steps?.filter(step => Object.hasOwn(step ?? {}, 'uses')) ?? [];
-  const producer = actionSteps[1];
-  const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
-  const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
-  // Both installed and setup workflows must remain single-job until a reviewed
-  // release publishes the deferred producer. Keep the dormant two-job contract
-  // below testable for the subsequent activation change.
-  if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'copilot-pull-requests'
-    || source?.outputs !== undefined || actionSteps.length !== 2
-    || actionSteps[0]?.uses !== 'actions/checkout@v5'
-    || producer?.uses !== action || producer?.id !== 'copilot'
-    || stepAck !== undefined || inheritedAck !== undefined
-    || workflow.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== undefined) {
-    throw new Error(`${relativeFile} must preserve the single-job published-v3 Bugbot review until deferred handoff is available.`);
-  }
-}
-
 function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedAction = isProtectedBugbotAckAction) {
   if (path.basename(file) !== 'copilot_pull_request.yml') return;
   const relativeFile = relativeWorkflow(file);
@@ -1786,6 +1769,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
   const source = workflow.jobs?.['copilot-pull-requests'];
   const action = expectedCopilotAction(relativeFile);
   const producer = source?.steps?.find(step => step.uses === action);
+  const actionSteps = source?.steps?.filter(step => Object.hasOwn(step ?? {}, 'uses')) ?? [];
   const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
@@ -1793,6 +1777,9 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
   const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
   const allowedAckStepFields = ['env', 'name', 'uses', 'with'];
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
+    || actionSteps.length !== 2 || actionSteps[0]?.uses !== 'actions/checkout@v5'
+    || actionSteps[1] !== producer || producer?.uses !== action
+    || workflow.env !== undefined
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
     || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
     || producer?.id !== 'copilot' || (stepAck ?? inheritedAck) !== 'deferred-v1'
@@ -1836,7 +1823,7 @@ function validateWorkflow(file, workflow) {
     return;
   }
   assertNativeVerificationWorkflow(file, workflow);
-  assertStagedBugbotReviewWorkflow(file, workflow);
+  assertDeferredBugbotAcknowledgmentWorkflow(file, workflow);
   assertManualRepoWiseWorkflow(file, workflow);
   assertDirectEventTriggers(file, workflow);
   assertTrustedBugbotProducerWorkflow(file, workflow);

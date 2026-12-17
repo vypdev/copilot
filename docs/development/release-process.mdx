@@ -13,6 +13,64 @@ description: Evidence required before publishing a Copilot release.
 7. Push explicitly to the intended branch.
 8. Verify local and remote SHAs match and the working tree is clean.
 
+## Preparation failure and candidate proof
+
+The previous 3.16.2 workflow could fail in the version-file commit step with an
+empty `Error:` from its Git wrapper. Two attempts in
+[#1200](https://github.com/vypdev/copilot/issues/1200) produced no candidate.
+Keep both failed runs as failures; elapsed time and a later runner snapshot do
+not identify an OOM, I/O, timeout or provider cause. Do not retry publication or
+promote a branch without a proved candidate SHA.
+
+The [SDD](https://github.com/vypdev/copilot/blob/develop/specs/configurable-release-orchestration.md)
+defines a bounded preparation Job Summary with the last observed phase,
+process exit code or signal (or `unknown`), candidate proof state, run link,
+and next safe action. The internal release and hotfix workflows implement this
+contract. A failed commit must not be
+followed by an unchanged push reported as success. If a local commit exists but
+its remote SHA is unproved, preserve that partial state and compare the exact
+ref before any supported retry. Keep build, tests, lint, source identity,
+protected checks and review in force.
+
+Read the internal workflow's preparation summary
+before acting: `none` means no candidate was proved; `partial` means a local
+commit exists but the remote ref is not proved; `ready` means the remote SHA
+matched the prepared commit. An observed nonzero exit or signal identifies a
+process result, not a host cause. `unknown` means the runner did not provide a
+trustworthy result. The normal push is attempted only after a successful
+commit, and the next preparation checkout uses the proved version commit SHA.
+When version or compiled files have no diff, preparation creates an empty commit
+so the same pre-commit build, tests and lint run before a new candidate SHA can
+be proved. A failed hook still blocks the candidate.
+The adapter also requires a bounded `complete` receipt from the hook after Git
+reports success. If that receipt is absent, any local commit remains unproved
+and no push or candidate output follows.
+The installed setup workflow templates retain their existing behavior; this
+internal diagnostic does not claim coverage for those templates.
+
+Both internal preparation checkouts fetch the full official `master` history.
+The version-file pre-commit hook and the compiled-file validation check that
+protected Bugbot Actions are pinned to SHAs in that history. A shallow checkout
+cannot prove this property, so workflow-contract validation rejects it before
+the release can prepare a candidate. In #1200, a later attempt failed this
+check inside the hook; the causes of the first two attempts remain unknown.
+
+If an installation, version update, build/validation, or replacement
+verification step fails before the commit adapter runs, the summary uses the
+trusted GitHub step outcome to name that phase. Its process result remains
+`unknown`: a step-level failure does not prove a child exit code, signal, or
+host cause. If checkout fails, the repository script may be unavailable, so
+inspect the linked run directly; do not infer a candidate from a missing
+summary.
+
+To investigate a current failure, use the linked workflow run and the last
+verified operation/ref state. Ask for timestamped host process, kernel, cgroup
+or I/O evidence before naming a host cause. Do not publish raw runner logs,
+environment variables, tokens, private cases, or model responses in the issue
+or in a diagnostic artifact. An opt-in full-log artifact needs a separate
+privacy and retention design; ordinary GitHub Actions logs remain available
+under the repository's existing access rules.
+
 ## npm package
 
 The CLI is published as the public scoped package `@vypdev/copilot`. The package exposes the global `copilot` executable and includes the compiled Action and CLI bundles, `action.yml`, and the setup templates needed by `copilot setup`.
