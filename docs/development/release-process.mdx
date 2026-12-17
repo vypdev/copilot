@@ -22,14 +22,25 @@ Keep both failed runs as failures; elapsed time and a later runner snapshot do
 not identify an OOM, I/O, timeout or provider cause. Do not retry publication or
 promote a branch without a proved candidate SHA.
 
-The [proposed SDD amendment](https://github.com/vypdev/copilot/blob/develop/specs/configurable-release-orchestration.md#release-preparation-failure-evidence-and-candidate-integrity--proposed-amendment-for-1201-2026-12-17)
-requires a bounded preparation summary with the last proven phase, observed
-exit code or signal (or `unknown`), candidate proof state, run link, and next
-safe action. This behavior is **not deployed yet**. A failed commit must not be
+The [SDD amendment](https://github.com/vypdev/copilot/blob/develop/specs/configurable-release-orchestration.md#release-preparation-failure-evidence-and-candidate-integrity--proposed-amendment-for-1201-2026-12-17)
+specifies a bounded preparation Job Summary with the last observed phase,
+process exit code or signal (or `unknown`), candidate proof state, run link,
+and next safe action. The #1201 implementation is under review and this
+behavior is **not deployed to `master` yet**. A failed commit must not be
 followed by an unchanged push reported as success. If a local commit exists but
 its remote SHA is unproved, preserve that partial state and compare the exact
 ref before any supported retry. Keep build, tests, lint, source identity,
 protected checks and review in force.
+
+When the new internal workflow is available, read its preparation summary
+before acting: `none` means no candidate was proved; `partial` means a local
+commit exists but the remote ref is not proved; `ready` means the remote SHA
+matched the prepared commit. An observed nonzero exit or signal identifies a
+process result, not a host cause. `unknown` means the runner did not provide a
+trustworthy result. The normal push is attempted only after a successful
+commit, and the next preparation checkout uses the proved version commit SHA.
+The installed setup workflow templates retain their existing behavior; this
+internal diagnostic does not claim coverage for those templates.
 
 To investigate a current failure, use the linked workflow run and the last
 verified operation/ref state. Ask for timestamped host process, kernel, cgroup

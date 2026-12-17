@@ -818,7 +818,13 @@ function assertNoUnsafeCondition(relativeFile, jobId, job) {
     throw new Error(`${relativeFile} job ${jobId} has a bypass-capable if condition.`);
   }
   for (const [stepIndex, step] of (job.steps ?? []).entries()) {
-    if (typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
+    const boundedSummary = relativeFile.startsWith('.github/workflows/')
+      && MUTATION_WORKFLOW_MANIFEST.some(entry => relativeFile.endsWith(`/${entry.file}`))
+      && ['prepare-version-files', 'prepare-compiled-files'].includes(jobId)
+      && step.name === 'Summarize preparation evidence'
+      && step.if === '${{ always() }}'
+      && step.run === 'node scripts/release-preparation/prepare.cjs summary';
+    if (!boundedSummary && typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
       throw new Error(`${relativeFile} job ${jobId} step ${stepIndex + 1} has a bypass-capable if condition.`);
     }
   }

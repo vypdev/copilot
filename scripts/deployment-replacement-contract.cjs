@@ -1,9 +1,9 @@
 'use strict';
 const phaseCondition = (job, compiled) => {
   const last = compiled ? 'prepare-compiled-files' : 'prepare-version-files';
-  if (job === 'promote') return "${{ !cancelled() && needs.validate.result == 'success' && ((inputs.mode == 'prepare' && needs." + last + ".result == 'success') || (inputs.mode == 'replace' && needs.candidate-preflight.result == 'success' && ((needs.candidate-preflight.outputs.mode == 'prepare' && needs." + last + ".result == 'success' && needs." + last + ".outputs.candidate-sha != '') || needs.candidate-preflight.outputs.mode == 'recover'))) }}";
+  if (job === 'promote') return "${{ !cancelled() && needs.validate.result == 'success' && ((inputs.mode == 'prepare' && needs." + last + ".result == 'success'" + (compiled ? " && needs." + last + ".outputs.candidate-sha != ''" : '') + ") || (inputs.mode == 'replace' && needs.candidate-preflight.result == 'success' && ((needs.candidate-preflight.outputs.mode == 'prepare' && needs." + last + ".result == 'success' && needs." + last + ".outputs.candidate-sha != '') || needs.candidate-preflight.outputs.mode == 'recover'))) }}";
   const base = "!cancelled() && needs.validate.result == 'success' && (inputs.mode == 'prepare' || (inputs.mode == 'replace' && needs.candidate-preflight.result == 'success' && needs.candidate-preflight.outputs.mode == 'prepare'))";
-  return '${{ ' + base + (job === 'prepare-compiled-files' ? " && needs.prepare-version-files.result == 'success'" : '') + ' }}';
+  return '${{ ' + base + (job === 'prepare-compiled-files' ? " && needs.prepare-version-files.result == 'success' && needs.prepare-version-files.outputs.candidate-sha != ''" : '') + ' }}';
 };
 function assertReplacementContract(file, workflow) {
   const fail = message => { throw new Error(`${file} candidate replacement ${message}.`); };
@@ -36,21 +36,50 @@ function assertReplacementContract(file, workflow) {
     const job = jobs[id]; const guard = job.steps.find(step => step.name === 'Verify reviewed replacement source');
     const identity = job.steps.find(step => step.id === 'candidate-identity');
     const checkout = job.steps[0]; const expected = id === 'prepare-version-files' ? '${{ inputs.source-sha }}' : '${{ needs.prepare-version-files.outputs.candidate-sha }}';
-    if (checkout.with?.ref !== '${{ needs.candidate-preflight.outputs.source-branch || github.ref }}'
-      || guard?.if !== "${{ inputs.mode == 'replace' }}" || guard.uses !== 'actions/github-script@v9' || guard.env?.EXPECTED_SHA !== expected
-      || !String(guard.with?.script).includes('current !== process.env.EXPECTED_SHA') || job.steps.indexOf(guard) !== 1) fail('must pin reviewed source before preparation');
+    if (setup) {
+      if (checkout.with?.ref !== '${{ needs.candidate-preflight.outputs.source-branch || github.ref }}'
+        || guard?.if !== "${{ inputs.mode == 'replace' }}" || guard.uses !== 'actions/github-script@v9' || guard.env?.EXPECTED_SHA !== expected
+        || !String(guard.with?.script).includes('current !== process.env.EXPECTED_SHA') || job.steps.indexOf(guard) !== 1) fail('must pin reviewed source before preparation');
+      if (job.outputs?.['candidate-sha'] !== '${{ steps.candidate-identity.outputs.candidate-sha }}'
+        || identity?.if !== "${{ inputs.mode == 'replace' }}" || identity.name !== 'Confirm prepared replacement identity'
+        || identity.uses !== 'actions/github-script@v9' || identity.env?.SOURCE_BRANCH !== '${{ needs.candidate-preflight.outputs.source-branch }}'
+        || identity !== job.steps.at(-1) || !String(identity.with?.script).includes('response.data.object.sha !== candidate')
+        || !String(identity.with?.script).includes("['status', '--porcelain']") || !String(identity.with?.script).includes("core.setOutput('candidate-sha', candidate)")) fail('must identify the exact clean validated candidate after the normal push');
+      continue;
+    }
+    const version = id === 'prepare-version-files';
+    const summary = job.steps.at(-1);
+    const kind = file.includes('hotfix') ? 'hotfix' : 'release';
+    if (checkout.with?.ref !== (version ? '${{ needs.candidate-preflight.outputs.source-branch || github.ref }}' : expected)
+      || (version && (guard?.if !== "${{ inputs.mode == 'replace' }}" || guard.uses !== 'actions/github-script@v9'
+        || guard.env?.EXPECTED_SHA !== expected || !String(guard.with?.script).includes('current !== process.env.EXPECTED_SHA')
+        || job.steps.indexOf(guard) !== 1))
+      || (!version && guard !== undefined)) fail('must pin reviewed source before preparation');
     if (job.outputs?.['candidate-sha'] !== '${{ steps.candidate-identity.outputs.candidate-sha }}'
-      || identity?.if !== "${{ inputs.mode == 'replace' }}" || identity.name !== 'Confirm prepared replacement identity'
-      || identity.uses !== 'actions/github-script@v9' || identity.env?.SOURCE_BRANCH !== '${{ needs.candidate-preflight.outputs.source-branch }}'
-      || identity !== job.steps.at(-1) || !String(identity.with?.script).includes('response.data.object.sha !== candidate')
-      || !String(identity.with?.script).includes("['status', '--porcelain']") || !String(identity.with?.script).includes("core.setOutput('candidate-sha', candidate)")) fail('must identify the exact clean validated candidate after the normal push');
+      || identity?.name !== (version ? 'Commit version files' : 'Commit compiled action')
+      || identity.if !== undefined || identity.run !== `node scripts/release-preparation/prepare.cjs commit ${version ? 'version' : 'compiled'}`
+      || identity.env?.PREPARE_KIND !== kind || identity.env?.PREPARE_VERSION !== '${{ inputs.version }}'
+      || identity.env?.SOURCE_BRANCH !== '${{ needs.candidate-preflight.outputs.source-branch || github.ref_name }}'
+      || identity.env?.EXPECTED_SOURCE_SHA !== (version
+        ? "${{ inputs.mode == 'replace' && inputs.source-sha || github.sha }}" : expected)
+      || identity !== job.steps.at(-2) || Object.hasOwn(identity, 'continue-on-error')
+      || summary?.name !== 'Summarize preparation evidence' || summary.if !== '${{ always() }}'
+      || summary.run !== 'node scripts/release-preparation/prepare.cjs summary'
+      || summary.env?.REPOSITORY_LOCALE !== "${{ vars.REPOSITORY_LOCALE || 'en-US' }}"
+      || Object.hasOwn(summary, 'continue-on-error')
+      || job.steps.some(step => String(step.uses).startsWith('EndBug/add-and-commit@'))) {
+      fail('must commit, push and prove the candidate through the bounded local adapter');
+    }
   }
   const full = jobs[last]; const verification = full.steps.find(step => step.id === 'replacement-verification');
   if (verification?.name !== 'Complete fresh replacement verification' || verification.if !== "${{ inputs.mode == 'replace' }}"
     || !verification.run || Object.hasOwn(verification, 'continue-on-error')
-    || full.steps.indexOf(verification) >= full.steps.findIndex(step => String(step.uses).startsWith('EndBug/add-and-commit@'))
-    || full.steps.at(-1).env?.VERIFICATION_RESULT !== '${{ steps.replacement-verification.outcome }}'
-    || !String(full.steps.at(-1).with?.script).includes("process.env.VERIFICATION_RESULT !== 'success'")) fail('must require complete project verification before candidate identity');
+    || (setup ? full.steps.indexOf(verification) >= full.steps.findIndex(step => String(step.uses).startsWith('EndBug/add-and-commit@'))
+      || full.steps.at(-1).env?.VERIFICATION_RESULT !== '${{ steps.replacement-verification.outcome }}'
+      || !String(full.steps.at(-1).with?.script).includes("process.env.VERIFICATION_RESULT !== 'success'")
+      : full.steps.indexOf(verification) >= full.steps.findIndex(step => step.id === 'candidate-identity'))) {
+    fail('must require complete project verification before candidate identity');
+  }
   const promotion = jobs.promote;
   const replace = promotion.steps.find(step => step.with?.['single-action'] === 'replace_deployment_action');
   const normal = promotion.steps.find(step => step.with?.['single-action'] === 'prepare_deployment_action');
@@ -62,6 +91,6 @@ function assertReplacementContract(file, workflow) {
     || replace.with?.token !== '${{ secrets.PAT }}' || Object.entries(expectedProofs).some(([key, value]) => replace.with[key] !== value)
     || Object.entries(normal.with).some(([key, value]) => !['single-action'].includes(key) && replace.with[key] !== value)
     || promotion.steps.filter(step => step.with?.['single-action'] === 'replace_deployment_action').length !== 1
-    || promotion.steps[0].with?.ref !== "${{ inputs.mode == 'replace' && (needs.candidate-preflight.outputs.mode == 'recover' && needs.candidate-preflight.outputs.candidate-sha || needs." + last + '.outputs.candidate-sha) || github.ref }}') fail('must bind replacement to the fresh producer output or recorded recovery');
+    || promotion.steps[0].with?.ref !== "${{ inputs.mode == 'replace' && (needs.candidate-preflight.outputs.mode == 'recover' && needs.candidate-preflight.outputs.candidate-sha || needs." + last + '.outputs.candidate-sha) || ' + (setup ? 'github.ref' : 'needs.' + last + '.outputs.candidate-sha') + ' }}') fail('must bind replacement to the fresh producer output or recorded recovery');
 }
 module.exports = { phaseCondition, assertReplacementContract };

@@ -22,7 +22,7 @@ it.each(paths)('runs only the correct fresh/recovery/no-op phases in %s', file =
     expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(mode === 'replace' && preflightMode === 'recover');
     needs[last as keyof typeof needs].result = 'skipped'; expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(mode === 'replace' && preflightMode === 'recover');
     needs[last as 'prepare-version-files'].result = 'success'; needs[last as 'prepare-version-files'].outputs['candidate-sha'] = '';
-    expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(mode === 'prepare' || mode === 'replace' && preflightMode === 'recover');
+    expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(!compiled && mode === 'prepare' || mode === 'replace' && preflightMode === 'recover');
   }
 });
 it.each(paths)('executes strict replace input validation in %s before credentials', file => {
@@ -38,6 +38,14 @@ it.each(paths)('executes reviewed source guard and final native identity proof i
   const candidate = 'a'.repeat(40); const execFileSync = jest.fn(() => candidate); const setFailed = jest.fn();
   for (const expected of [candidate, 'b'.repeat(40), '', 'short']) {
     setFailed.mockClear(); runInNewContext(guard.with.script, { require: () => ({ execFileSync }), process: { env: { EXPECTED_SHA: expected } }, core: { setFailed } }); expect(setFailed).toHaveBeenCalledTimes(expected === candidate ? 0 : 1);
+  }
+  if (!file.startsWith('setup/')) {
+    const proof = job.steps.find((step: any) => step.id === 'candidate-identity');
+    expect(proof.run).toBe('node scripts/release-preparation/prepare.cjs commit version');
+    expect(proof.env.EXPECTED_SOURCE_SHA).toBe("${{ inputs.mode == 'replace' && inputs.source-sha || github.sha }}");
+    expect(proof.env.SOURCE_BRANCH).toBe('${{ needs.candidate-preflight.outputs.source-branch || github.ref_name }}');
+    expect(job.steps.at(-1)).toMatchObject({ name: 'Summarize preparation evidence', if: '${{ always() }}', run: 'node scripts/release-preparation/prepare.cjs summary' });
+    return;
   }
   const proof = job.steps.at(-1); const setOutput = jest.fn();
   const getRef = jest.fn().mockResolvedValue({ data: { object: { type: 'commit', sha: candidate } } });
