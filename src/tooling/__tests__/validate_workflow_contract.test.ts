@@ -553,11 +553,16 @@ describe('workflow contract validator', () => {
     expect(() => assertPortableRunShell(file, workflow)).toThrow('must select shell: bash');
   });
 
-  it.each(['release_workflow.yml', 'hotfix_workflow.yml'])(
-    'fetches protected master history before replacement validation in %s', fileName => {
+  it.each([
+    ['release_workflow.yml', 'prepare-version-files'],
+    ['release_workflow.yml', 'prepare-compiled-files'],
+    ['hotfix_workflow.yml', 'prepare-version-files'],
+    ['hotfix_workflow.yml', 'prepare-compiled-files'],
+  ])(
+    'fetches protected master history before replacement validation in %s/%s', (fileName, jobId) => {
       const { file, workflow } = loadMutationWorkflow('.github/workflows', fileName);
-      const checkout = workflow.jobs['prepare-compiled-files'].steps.find(
-        (step: { uses?: string }) => step.uses === 'actions/checkout@v5',
+      const checkout = workflow.jobs[jobId].steps.find(
+        (step: { id?: string; uses?: string }) => step.id === 'checkout-source' && step.uses === 'actions/checkout@v5',
       );
       expect(checkout.with['fetch-depth']).toBe(0);
       expect(() => validateWorkflow(file, workflow)).not.toThrow();

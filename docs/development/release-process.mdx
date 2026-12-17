@@ -13,26 +13,26 @@ description: Evidence required before publishing a Copilot release.
 7. Push explicitly to the intended branch.
 8. Verify local and remote SHAs match and the working tree is clean.
 
-## Preparation failure and candidate proof (proposed for #1201)
+## Preparation failure and candidate proof
 
-The current 3.16.2 workflow can fail in the version-file commit step with an
+The previous 3.16.2 workflow could fail in the version-file commit step with an
 empty `Error:` from its Git wrapper. Two attempts in
 [#1200](https://github.com/vypdev/copilot/issues/1200) produced no candidate.
 Keep both failed runs as failures; elapsed time and a later runner snapshot do
 not identify an OOM, I/O, timeout or provider cause. Do not retry publication or
 promote a branch without a proved candidate SHA.
 
-The [SDD amendment](https://github.com/vypdev/copilot/blob/develop/specs/configurable-release-orchestration.md#release-preparation-failure-evidence-and-candidate-integrity--proposed-amendment-for-1201-2026-12-17)
-specifies a bounded preparation Job Summary with the last observed phase,
+The [SDD](https://github.com/vypdev/copilot/blob/develop/specs/configurable-release-orchestration.md)
+defines a bounded preparation Job Summary with the last observed phase,
 process exit code or signal (or `unknown`), candidate proof state, run link,
-and next safe action. The #1201 implementation is under review and this
-behavior is **not deployed to `master` yet**. A failed commit must not be
+and next safe action. The internal release and hotfix workflows implement this
+contract. A failed commit must not be
 followed by an unchanged push reported as success. If a local commit exists but
 its remote SHA is unproved, preserve that partial state and compare the exact
 ref before any supported retry. Keep build, tests, lint, source identity,
 protected checks and review in force.
 
-When the new internal workflow is available, read its preparation summary
+Read the internal workflow's preparation summary
 before acting: `none` means no candidate was proved; `partial` means a local
 commit exists but the remote ref is not proved; `ready` means the remote SHA
 matched the prepared commit. An observed nonzero exit or signal identifies a
@@ -47,6 +47,13 @@ reports success. If that receipt is absent, any local commit remains unproved
 and no push or candidate output follows.
 The installed setup workflow templates retain their existing behavior; this
 internal diagnostic does not claim coverage for those templates.
+
+Both internal preparation checkouts fetch the full official `master` history.
+The version-file pre-commit hook and the compiled-file validation check that
+protected Bugbot Actions are pinned to SHAs in that history. A shallow checkout
+cannot prove this property, so workflow-contract validation rejects it before
+the release can prepare a candidate. In #1200, a later attempt failed this
+check inside the hook; the causes of the first two attempts remain unknown.
 
 If an installation, version update, build/validation, or replacement
 verification step fails before the commit adapter runs, the summary uses the
