@@ -1995,3 +1995,220 @@ The completion Job Summary must show a failed, retryable native issue projection
 even when functional state is already `completed`. This is transient result
 evidence, never a rewrite of persisted completion/publication facts. Reserve the
 three presentation/Action cases above before implementing this projection.
+
+### Release preparation failure evidence and candidate integrity — proposed amendment for #1201 (2026-12-17)
+
+**Decision and status.** This appendix is a proposed contract for #1201, prepared
+under #1202. The existing release and hotfix behavior above remains the observed
+baseline until the implementation PR passes its gates. The cause of the two failed
+#1200 prepare attempts is **unresolved**. The later bounded snapshot of the same
+runner cannot establish the historical exit or resource condition. The failed
+runs and the rejected pre-branch SDD drafts remain negative evidence; this
+appendix does not recast them as successful preparation.
+
+**Problem and evidence.** The version-file commit step of #1200 failed twice
+before a candidate commit existed. Its third-party Git wrapper displayed an
+empty `Error:` and then attempted an unchanged push, leaving maintainers without
+a trustworthy phase or exit fact. The current workflow uses a Git commit action
+inside the self-hosted prepare job; dependency installation installs the local
+pre-commit hook, which runs build, tests and lint. The hook reports a child exit
+or signal when it survives to observe one, but cannot report its own abrupt
+death. The current release issue reports `prepare` failure and links the run.
+[Failed run](https://github.com/vypdev/copilot/actions/runs/49991774743),
+[Git hooks](https://git-scm.com/docs/githooks), and the
+[wrapper's v9 commit catch](https://github.com/EndBug/add-and-commit/blob/v9/src/main.ts)
+are inspectable evidence. Neither the empty error nor elapsed time proves OOM,
+I/O, a timeout, a runner restart, or a provider fault.
+
+**Goals and fixed limits.** The release operator MUST learn the last proven
+preparation phase, the commit or hook's observed exit code or signal when one
+exists, the candidate status, and the next safe action from a bounded Job
+Summary. A failed or unproven commit MUST NOT be presented as a candidate,
+advanced to promotion, or followed by an unchanged push described as success.
+Build, tests, lint, source identity, protected-branch checks, review, and
+publication receipts remain mandatory. No new public variable is proposed;
+diagnostic limits, sanitization and candidate proof are not configurable.
+Changing runner placement, permissions, production mode, or the user's review
+policy is outside this amendment. Uploading full logs, provider responses, or
+private cases as artifacts is a separate privacy-reviewed capability.
+
+**Flow and ownership.** The trusted release workflow owns source checkout and
+stage ordering; the existing hook owns local build, tests and lint. A pure
+classification decision maps only trusted process observations to a closed
+status; the Git/process adapter obtains exit or signal facts without letting
+untrusted error text become a public category. The presentation renderer writes
+bounded summary text separately from Git mutation. The issue/orchestration
+adapter retains the existing operation identity and run link. No provider DTO,
+secret, environment dump, or raw child output may cross into the classification
+or public issue card.
+
+```mermaid
+flowchart LR
+  S[Verified release source] --> H[Build, tests and lint in commit hook]
+  H -->|observed failure| F[Blocked; no candidate proof]
+  H -->|commit completed| P[Push with expected ref]
+  P -->|remote SHA proved| C[Candidate ready for promotion]
+  P -->|failure or unknown| F
+```
+
+Text equivalent: verify the source, run all hook checks, commit, push only a
+successful commit, and prove that the remote SHA is the candidate before
+promotion. Any unproven transition blocks and preserves the original issue,
+source ref, failed run and retriable operation identity.
+
+| State | Visible fact | Next action |
+|---|---|---|
+| Pending | Source SHA pinned; commit validation has not completed | Wait for the prepare job |
+| Failed before commit | Last observed hook stage and bounded exit/signal, or `unknown` | Inspect linked run and correct the diagnosed cause |
+| Commit created, push unproved | Local SHA exists; remote candidate is unverified | Compare the exact remote ref before retry; never infer publication |
+| Candidate proved | Remote ref equals the committed SHA; checks remain mandatory | Continue ordinary protected promotion |
+| Completed | Tag, package, Release and reconciliation receipts verified | Close only through existing completion rules |
+
+**Representative GitHub content** (illustrative values; no host cause claimed):
+
+```markdown
+## Release 3.16.3 — preparation in progress
+Source: pinned release branch. Candidate: pending. No action required yet.
+[Open preparation run](https://github.com/vypdev/copilot/actions/runs/49991774743)
+
+## Release 3.16.3 — preparation blocked
+Commit validation stopped during build. Observed result: unavailable.
+Candidate: none proved. No production change was made.
+Action: inspect the linked run and retry the same reviewed source after correction.
+[Open preparation run](https://github.com/vypdev/copilot/actions/runs/49991774743)
+
+## Release 3.16.3 — commit made, push unproved
+Local commit exists; the remote branch has not been proved to contain it.
+Candidate: blocked. Action: compare the exact ref before a supported retry.
+
+## Release 3.16.3 — candidate ready
+Remote candidate SHA proved. Protected promotion and its checks are next.
+
+## Release 3.16.3 — complete
+Publication and reconciliation receipts verified. No action required.
+```
+
+The first visible content answers status, completed facts, next action, impact,
+and inspection link. English and Spanish variants MUST use the same semantic
+facts and a textual status; narrow/mobile, light/dark and screen-reader views
+MUST NOT depend on color or icon alone. A stable issue card is updated in place;
+the new diagnostic does not add routine comments. Technical process facts may
+appear in a collapsed detail or Job Summary, never as an opaque blank error.
+
+**Failure and recovery.** An observed nonzero exit names the exact stage and
+bounded code. An observed signal names the signal. If the hook or wrapper dies
+without a trustworthy child result, the status is `unknown`; it MUST NOT label
+the event OOM or timeout. Any resource category is reported only when a
+trusted, timestamped runner or process fact supports it. A timeout, cancellation,
+stale source, moved remote ref, failed push, missing SHA, or partial prior push
+retains the last verified state and blocks candidate promotion. A retry MUST
+re-read the exact source and remote ref under the existing operation identity
+and must never force-push, duplicate a release, or erase the failed attempt.
+Before an irreversible publication, existing candidate replacement and recovery
+contracts still govern any source change. Rollback of this diagnostic leaves
+prior durable receipts untouched; it must not reinterpret a failed run as passed.
+
+**Security, configuration and observability.** Existing self-hosted runner
+placement and workflow permissions remain fixed. Environment variables, tokens,
+private model content, raw stdout/stderr and stack traces MUST NOT be copied into
+issue comments or a downloadable diagnostic artifact. The workflow may retain
+its ordinary GitHub Actions log under existing access controls; the bounded Job
+Summary exposes only phase, exit/signal or `unknown`, candidate proof state,
+operation/run link and next action. Correlation uses the existing run and issue
+identity; no new persistent schema or opt-in variable is introduced. There is
+no automatic retry of an unclassified failure. The operator guide MUST explain
+what a missing process result means and how to obtain independent host evidence.
+
+**Architecture and verification boundary.** Pure process-result classification
+MUST be testable without GitHub, a runner, network or filesystem. The hook and
+workflow are adapters/entrypoints; neither may reinterpret an unknown result as
+success. Existing workflow-contract validation MUST assert commit-step ordering,
+all three checks, normal push semantics, unchanged ref and permission contracts,
+and candidate SHA proof. Dependency tests MUST reject a presentation component
+that mutates Git state or an adapter that supplies a speculative host category.
+A small implementation may use existing modules; any new file requires an SDD
+and catalog evidence update in #1201 before it is treated as part of this
+contract.
+
+**Numeric test budget for #1201: 26 distinct new cases.** These are proposed
+cases, not executed tests or evidence that the historical job passed.
+
+| Area | Minimum distinct cases | Required behavior |
+|---|---:|---|
+| Pure result classification | 5 | success, nonzero exit, signal, missing result, unsupported category |
+| Hook and process adapter | 5 | build/test/lint stage, abrupt hook termination, no secret echo |
+| Workflow and Git contract | 6 | exact staged file, successful commit/push, no unchanged push, moved ref, failed push, missing remote SHA |
+| Presentation and localization | 8 | pending, blocked, partial and ready in English and Spanish, safe links and redaction |
+| Integration and recovery | 2 | same-source replay, partial remote state without duplicate candidate |
+| **Total** | **26** | No double counting; existing repository-wide gates remain |
+
+The following inventory reserves each distinct case and its observable result.
+
+| Case ID | Area | Requirements | Scenario |
+|---|---|---|---|
+| release-prep-C01 | Pure result classification | RPE-1 | successful child exit maps to success |
+| release-prep-C02 | Pure result classification | RPE-1 | nonzero child exit retains its bounded code |
+| release-prep-C03 | Pure result classification | RPE-1 | observed child signal retains its name |
+| release-prep-C04 | Pure result classification | RPE-1 | missing result maps to unknown rather than success |
+| release-prep-C05 | Pure result classification | RPE-1, RPE-4 | unsupported resource detail is rejected |
+| release-prep-C06 | Hook and process adapter | RPE-1, RPE-5 | build stage is recorded before invocation |
+| release-prep-C07 | Hook and process adapter | RPE-1, RPE-5 | tests stage follows successful build only |
+| release-prep-C08 | Hook and process adapter | RPE-1, RPE-5 | lint stage follows successful tests only |
+| release-prep-C09 | Hook and process adapter | RPE-1 | abrupt hook death retains last stage without invented signal |
+| release-prep-C10 | Hook and process adapter | RPE-4 | bounded receipt excludes environment and secret text |
+| release-prep-C11 | Workflow and Git contract | RPE-2 | only the version file is staged for its commit |
+| release-prep-C12 | Workflow and Git contract | RPE-2, RPE-5 | successful commit pushes once and proves remote SHA |
+| release-prep-C13 | Workflow and Git contract | RPE-1, RPE-2 | failed commit cannot push or create candidate proof |
+| release-prep-C14 | Workflow and Git contract | RPE-3 | moved source or target ref blocks preparation |
+| release-prep-C15 | Workflow and Git contract | RPE-3 | failed push retains local SHA but blocks candidate |
+| release-prep-C16 | Workflow and Git contract | RPE-2, RPE-3 | missing remote SHA cannot count as candidate |
+| release-prep-C17 | Presentation and localization | RPE-4 | pending summary is actionable in English |
+| release-prep-C18 | Presentation and localization | RPE-4 | pending summary is actionable in Spanish |
+| release-prep-C19 | Presentation and localization | RPE-1, RPE-4 | blocked summary states unknown cause in English |
+| release-prep-C20 | Presentation and localization | RPE-1, RPE-4 | blocked summary states unknown cause in Spanish |
+| release-prep-C21 | Presentation and localization | RPE-3, RPE-4 | partial push summary is actionable in English |
+| release-prep-C22 | Presentation and localization | RPE-3, RPE-4 | partial push summary is actionable in Spanish |
+| release-prep-C23 | Presentation and localization | RPE-2, RPE-4 | ready summary proves candidate in English |
+| release-prep-C24 | Presentation and localization | RPE-2, RPE-4 | ready summary proves candidate in Spanish |
+| release-prep-C25 | Integration and recovery | RPE-3, RPE-5 | same-source replay checks exact ref and retains failure |
+| release-prep-C26 | Integration and recovery | RPE-2, RPE-3 | partial remote state cannot create duplicate candidate |
+
+| Requirement | Reserved cases |
+|---|---|
+| RPE-1 | release-prep-C01, release-prep-C02, release-prep-C03, release-prep-C04, release-prep-C05, release-prep-C06, release-prep-C07, release-prep-C08, release-prep-C09, release-prep-C13, release-prep-C19, release-prep-C20 |
+| RPE-2 | release-prep-C11, release-prep-C12, release-prep-C13, release-prep-C16, release-prep-C23, release-prep-C24, release-prep-C26 |
+| RPE-3 | release-prep-C14, release-prep-C15, release-prep-C16, release-prep-C21, release-prep-C22, release-prep-C25, release-prep-C26 |
+| RPE-4 | release-prep-C05, release-prep-C10, release-prep-C17, release-prep-C18, release-prep-C19, release-prep-C20, release-prep-C21, release-prep-C22, release-prep-C23, release-prep-C24 |
+| RPE-5 | release-prep-C06, release-prep-C07, release-prep-C08, release-prep-C12, release-prep-C25 |
+
+
+Changed pure decision branches require full branch coverage; added runtime lines
+and all new workflow branches require direct tests. Existing global coverage,
+workflow, architecture, specification, documentation, package and native Linux
+checks remain in force. Deterministic fake processes and Git refs test failure
+paths; no live provider call, private corpus, production write or runner mutation
+is acceptance evidence. A reviewer MUST inspect one rendered pending, blocked,
+partial and ready summary for wording and narrow-view readability.
+
+**Acceptance and traceability.** #1201 is complete only when: (RPE-1) a failing
+build, test or lint reports the proven stage and exit/signal or `unknown` and no
+candidate; (RPE-2) a successful commit is pushed once and its remote SHA is
+proved before promotion; (RPE-3) a push/identity failure retains a partial
+state and safe same-source recovery; (RPE-4) all public issue and summary output
+passes privacy, localization and accessibility checks; (RPE-5) no existing
+verification or protected merge gate is weakened. RPE-1 maps to pure and hook
+cases, RPE-2/3 to workflow and integration cases, RPE-4 to presentation cases,
+and RPE-5 to workflow-contract and package gates. The operator release process
+is the user documentation for every requirement; the implementation PR must
+update the SDD, catalog evidence, tests and guide together if its concrete
+boundary differs from this proposal.
+
+**Implementation sequence and definition of done.** First reproduce the generic
+failure with a deterministic fake hook; then implement the bounded result and
+candidate proof behind the existing workflow boundary; then test every failure,
+partial and replay path; then update the Job Summary, guide and catalog; finally
+run all required checks and a native canary. The PR must include 26 distinct
+passing cases, changed-module and global coverage, workflow/spec/docs validation,
+clean architecture checks, protected Review on its final SHA, and an operator
+inspection of the rendered states. A later host report can refine a *new*
+operational action but cannot alter the preserved #1200 result.
