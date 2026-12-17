@@ -90,7 +90,7 @@ For quick CLI configuration, `--pr-approval-mode`, repeatable `--pr-approval-che
 
 After the reviewed Action and approval observer reach the trusted default
 branch, run `copilot doctor` and confirm that the effective policy is `guarded`.
-For this repository, start after the v3.16.1 publication. Do not change the
+Check the installed observer version before each run. Do not change the
 model-verification mode, branch rules, runner placement, or approval thresholds
 just to make the canary pass.
 
@@ -107,13 +107,14 @@ just to make the canary pass.
    provenance. Inspect the observer's technical evidence and source/writer runs.
 3. Wait for the approval observer to settle. Count the canary as proven only
    when GitHub shows a native `APPROVED` review by the approval bot on that exact
-   head, with the corresponding current assessment. A `Copilot / Approval` Check
-   or a neutral recommendation without that native review does not prove it.
+   head, with the corresponding current assessment. A neutral `Copilot / Approval`
+   recommendation is expected for a PR that touches protected files; it is not
+   an approval. A Check without that native review does not prove the canary.
 4. If any gate is pending, neutral, failed, or stale, keep the PR open and retain
    its run identities and diagnostic. Correct the named cause before a deliberate
    same-head recheck; do not loop on ambiguous review writes. A new push requires
-   fresh evidence for its new head. Never copy or rename a receipt to make an
-   attempt pass.
+   fresh evidence for its new head. Preserve failed attempts alongside later
+   successes; never copy or rename a receipt to make an attempt pass.
 
 ## Policy contract
 
