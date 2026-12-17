@@ -2809,3 +2809,46 @@ lines and reports22/22 modified coverable lines fully hit against9d391572,
 with zero misses/partials. All four changed runtime modules reach100% of
 statements, branches, functions and lines. Official exact-head Codecov and
 complete remote gates remain required. Live provider recovery remains separate.
+
+## Issue #1215 — safe preparation failure classification (2026-12-17)
+
+The #1214 companion SDD attempt exposed a `workflow.failed` card before any
+draft or branch existed. A prior attempt had reported a specific, bounded
+requirement-mapping failure. The later generic card did not establish whether
+analysis, inventory, drafting, or validation failed. This correction restores
+the existing blocked-preparation contract without changing branch admission,
+the one-repair budget, or the selected immutable source.
+
+The gate assigns a closed preparation phase before source loading, analysis,
+inventory admission, drafting, validation, and final freshness checks. Its
+presentation policy accepts only those fixed phase names. A typed agent schema
+or unexpected response-length rejection becomes `provider.contract-invalid`;
+the card includes the phase but never the schema path, rejected response, prompt,
+or provider message. A format rejection already carrying a bounded validator
+diagnostic becomes `validation.invalid-input` and shows that diagnostic. A
+pre-draft rejection does not claim that automatic repair occurred. An unknown
+failure retains `workflow.failed` and its correlation reference, but also shows
+the last known phase so the operator can investigate the right step.
+
+Representative blocked view: `Error code: provider.contract-invalid; Phase:
+draft; Specific table facts are unavailable`. The next action is to inspect
+the provider integration and linked run. The card states that this preparation
+attempt published no branch or SDD. An invalid issue inventory instead shows
+its closed requirement/case/path check and section or count coordinates.
+Neither result grants readiness or causes an automatic retry.
+
+| Area | Minimum distinct cases | Acceptance |
+|---|---:|---|
+| Admitted inventory | 1 | Malformed requirement row reports a safe validation diagnostic before drafting and no false repair claim. |
+| Agent response contract | 4 | Schema and length failures in analysis and draft report provider contract failure and the correct closed phase without response text. |
+| Unknown source failure | 1 | An untyped source read retains `workflow.failed` but includes the source phase and no raw error. |
+| Total | 6 | Distinct executable paths; repeated runs add no cases. |
+
+Update `docs/issues/pre-branch-sdds.mdx` with the operator interpretation.
+The gate, presentation policy, and their focused suites own this fix; run
+typecheck, specification validation, generated-catalog validation, build,
+lint, the complete repository hook, and exact-head PR CI and coverage. The
+local checks prove classification and absence of disclosure, not the cause of
+the historical provider run or successful publication for #1214. Rollback
+removes the classification and phase projection together; it must not alter
+retained answers, SDDs, branches, or the #975 verification baseline.
