@@ -375,7 +375,7 @@ function assertPlatformCoverageAndValidators(relativeFile, job, includesWindows 
     const extension = steps.find(step => step?.name === 'Full Windows extension coverage');
     const failureLog = steps.find(step => step?.name === 'Preserve Windows extension failure log');
     const repositoryCommands = [
-      'pnpm exec jest --coverage --json --outputFile=coverage/setup-acceptance-jest.json --verbose=false',
+      'node scripts/run-jest.cjs --coverage --json --outputFile=coverage/setup-acceptance-jest.json --verbose=false',
       'node scripts/validate-coverage-budgets.cjs',
       'node scripts/validate-setup-assistant-acceptance.cjs coverage/setup-acceptance-jest.json',
     ].join('\n');
@@ -412,9 +412,11 @@ function assertPlatformCoverageAndValidators(relativeFile, job, includesWindows 
     || validationStep.if !== undefined) {
     throw new Error(`${relativeFile} must retain full platform documentation and contract validators after coverage.`);
   }
+  const jestFixtureNames = ['Local setup fixtures only', 'Isolated agent runtime fixtures'];
+  if (jestFixtureNames.some(name => !steps.find(step => step?.name === name)?.run?.startsWith('node scripts/run-jest.cjs '))) {
+    throw new Error(`${relativeFile} must run platform Jest fixtures through the macOS-safe Jest launcher.`);
+  }
   if (!steps.some(step => step?.run === 'pnpm run validate:npm-package && pnpm run smoke:npm-package')
-    || !steps.some(step => step?.name === 'Local setup fixtures only')
-    || !steps.some(step => step?.name === 'Isolated agent runtime fixtures')
     || !steps.some(step => step?.run === 'pnpm run build')
     || !steps.some(step => step?.run === 'pnpm run typecheck')) {
     throw new Error(`${relativeFile} must retain build, typecheck, setup, agent and packaged npm fixtures on every platform.`);
