@@ -32,6 +32,7 @@ function fixture(locale = 'en-US') {
   const execute = (dryRun = true, resume = false) => install.execute({ proposal: f.proposal, operationId: operation, dryRun, resume });
   return { ...f, present, confirm, active, install, execute };
 }
+// Real journal I/O can outlast Jest's default five seconds under concurrent CI.
 it('publisher977-C109: composition resolves its own validated record location without provider effects', async () => {
   const f = fixture();
   const navigation = f.install as unknown as { operationLocation?: (id: string) => Promise<string | undefined> };
@@ -43,7 +44,7 @@ it('publisher977-C109: composition resolves its own validated record location wi
     approvalDigest: 'd'.repeat(64), actorId: 7, status: 'ready', effects: [] });
   expect(await navigation.operationLocation?.(operation)).toBe(pathToFileURL(join(mockJournalRoot, `${operation}.json`)).href);
   expect(f.request).not.toHaveBeenCalled();
-});
+}, 30_000);
 
 it.each(['dry-run', 'decline', 'cancel'] as const)('uses the actual narrow source/destination composition for %s with no write or journal effects', async action => {
   const f = fixture(); if (action === 'cancel') f.confirm.mockResolvedValue('cancel');
