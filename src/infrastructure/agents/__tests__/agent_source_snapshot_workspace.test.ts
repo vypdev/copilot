@@ -100,10 +100,12 @@ it('source-context-C36: selected-tree provider configuration is rejected without
         local.git('add', 'opencode.json'); local.git('commit', '-qm', 'forbidden provider configuration'); const selected = local.git('rev-parse', 'HEAD');
         local.git('checkout', '--detach', '--force', local.anchor);
         expect(() => local.planner('opencode').prepare({ configuration: { provider: 'opencode', model: 'model' }, capability: 'findings',
-            prompt: 'Read.', timeoutMs: 30_000, sourceSnapshot: { ...local.source, baseSha: selected } })).toThrow('project configuration');
+            // This fixture packs a selected tree before checking the forbidden configuration.
+            // Preserve the production deadline logic while allowing full-suite CI contention.
+            prompt: 'Read.', timeoutMs: 90_000, sourceSnapshot: { ...local.source, baseSha: selected } })).toThrow('project configuration');
         expect(local.git('rev-parse', 'HEAD')).toBe(local.anchor);
     } finally { local.cleanup(); }
-});
+}, 120_000);
 it('source-context-C33: source byte tampering prevents child launch and cleans owned runtime', async () => {
     const plan = prepare(); chmodSync(join(plan.workspace, 'raw.txt'), 0o600); writeFileSync(join(plan.workspace, 'raw.txt'), 'changed');
     await expect(runAgentCli(plan, 'Read.')).rejects.toMatchObject({ reason: 'view-integrity' }); expect(existsSync(plan.runtimeDirectory)).toBe(false);
