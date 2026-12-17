@@ -4128,7 +4128,7 @@ Incremental budget: **six distinct controls**: completed failed native run with 
 - Review gates: trust boundary, workflow contracts, deterministic tests, documentation, final-SHA CI/coverage/Review, trusted-default publication and live same-head canary.
 - Open decisions: none. This change does not enable A→B verification or alter finding policy.
 
-The 3.16.1 Action on `master` already produces the deferred handoff. On
+Since 3.16.1, the published Action has produced the deferred handoff. On
 [#1192](https://github.com/vypdev/copilot/pull/1192), the ordinary PR workflow
 still used the staged one-job path: its terminal writer waited in the source
 job, remained queued beyond that job's acknowledgment window, then failed
@@ -4156,10 +4156,14 @@ Both installed and setup workflows MUST expose the exact handoff and head from
 the sole published Copilot Action and MUST run the dependent ACK job for every
 non-skipped source. Its only executable step MUST use the protected full-SHA
 `vypdev/copilot` Action with `GITHUB_TOKEN`, no PR checkout, PAT or model
-credential. The source retains its current runner, analysis concurrency and
-PAT scope; the protected writer retains its self-hosted runner. No new public
-Variable, persistent schema or permission is introduced. The ACK's four
-scoped token permissions and 120-minute job bound are fixed. The workflow
+credential. The validator MUST reject any workflow-level `env`: GitHub would
+inherit it into the ACK job, even when that job's own `env` is empty. Secret
+bindings remain scoped to the source Action step; the ACK receives only its
+four explicitly reviewed step environment fields. The source retains its
+current runner, analysis concurrency and PAT scope; the protected writer retains its
+self-hosted runner. No new public variable, persistent schema or permission is
+introduced. The ACK's four scoped token permissions and 120-minute job bound
+are fixed. The workflow
 validator MUST enforce the two-job shape and continue to reject extra source
 Action wrappers. The publisher independently verifies the installed workflow
 bytes and source identity, so an unmerged PR carrying this workflow cannot
@@ -4179,8 +4183,9 @@ workflow but may restore the known queue timeout; it cannot erase failures.
 | Installed and setup positive structure | 2 | Both use the exact two-job handoff and reviewed Action. |
 | Missing handoff or ACK | 4 | Each file rejects both omissions. |
 | Workflow-level override and extra callback | 4 | Each file rejects both authority changes. |
+| Inherited workflow environment | 4 | Each file rejects both a benign value and a secret binding before the ACK can inherit them. |
 | Credential and pin mutation | 2 | PAT and untrusted Action are rejected. |
-| **Total** | **12** | Distinct structural cases, plus existing dispatcher and ACK runtime suites. |
+| **Total** | **16** | Distinct structural cases, plus existing dispatcher and ACK runtime suites. |
 
 Acceptance requires these cases, existing exact-run/attempt, missing-handoff,
 queued/failed writer, stale-head and no-duplicate-dispatch tests; typecheck,

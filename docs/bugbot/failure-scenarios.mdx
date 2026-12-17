@@ -491,6 +491,9 @@ writer. The writer names a source-verification failure and keeps the prior
 card and receipt. Use a current PR-conversation recheck or a trusted native
 PR run to refresh the card. The admitted source job releases the self-hosted
 runner before its credential-free acknowledgment waits for the trusted writer.
+Keep credentials scoped to the source Action step. A workflow-level `env` is
+inherited by the acknowledgment job, so the installed and setup PR workflow
+validator rejects it entirely.
 A missing handoff settles its matching live Review Check as failed; inspect
 the source and acknowledgment jobs.
 If the reviewed PR head advances after the webhook, recovery uses the head

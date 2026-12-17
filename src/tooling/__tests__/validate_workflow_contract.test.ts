@@ -1877,6 +1877,19 @@ describe('workflow contract validator', () => {
     },
   );
 
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects workflow environment inherited by the credential-free acknowledger in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      for (const inheritedEnvironment of [
+        { PUBLIC_FLAG: 'true' },
+        { PAT: "${{ secrets['PAT'] }}" },
+      ]) {
+        workflow.env = inheritedEnvironment;
+        expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      }
+    },
+  );
+
   it('enforces the active deferred writer contract without PAT', () => {
     const { file, workflow } = deferredSetupWorkflow();
     expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
