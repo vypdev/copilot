@@ -1,0 +1,259 @@
+# Isolated Bugbot shadow verification pilot
+
+- Status: Draft
+- Date: 2026-12-17
+- Catalog capability ID: bugbot-analysis-and-autofix
+- Last verified: not applicable; this is a prospective change
+- Owners: Bugbot maintainers
+- Scope: one manually selected, same-repository PR at exact revisions
+- Related issue: https://github.com/vypdev/copilot/issues/1214
+- Required review gates: product UX, architecture, tests and coverage, workflow permissions, security and operations
+- Open decisions blocking readiness: none for drafting; live provider behavior is an acceptance gate
+
+## 1. Executive summary
+
+An authorized maintainer can run a one-PR shadow experiment from trusted default-branch code while the shared Bugbot mode stays disabled. The run first obtains source-bound candidates from detector A, then asks verifier B to assess each complete candidate. The Job Summary distinguishes confirmation, refutation, uncertainty, technical failure, no candidates, staleness and cancellation. The experiment cannot publish findings, checks, reviews, comments, approvals, receipts or artifacts to the evaluated PR.
+
+Operator flow: choose an open same-repository PR and exact head/base -> validate actor, ref and source identity -> run A -> if candidates exist run B with complete evidence -> recheck revisions -> show a bounded summary. This is a wiring pilot. It does not qualify the detector, change the frozen historical #975 result or enable enforced verification.
+
+## 2. Problem, current behavior, and evidence
+
+The documented shadow test needs an isolated route, but the installed PR workflow reads shared variables. The current repository-wide verification mode is disabled. Switching that variable would affect unrelated concurrent PRs, and the trusted enforced producer has no manual one-PR input. This issue supplies the missing operator path without changing those routes.
+
+Verified evidence is the issue reproduction, the normal pull-request workflow, the trusted producer workflow, the existing shadow verification ports and the repository configuration documentation at the selected source. The historical #975 review did not qualify the profile; that negative outcome remains unchanged. The public canary does not measure detection quality. The prospective specification does not reconstruct an as-built baseline, so retrospective classification is not applicable.
+
+External behavior: GitHub requires repository write access for manual workflow dispatch, and the workflow file must exist on the default branch. The runtime independently checks the actor's effective repository permission and the exact trusted ref. Source: https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow and https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows.
+
+## 3. Actors, surfaces, and terminology
+
+| Actor | Goal | Entry point | Visible surfaces |
+|---|---|---|---|
+| Maintainer | Inspect an isolated A/B verdict for one PR | Manual workflow dispatch | Workflow run and bounded Job Summary |
+| PR author | Keep normal review unchanged | Existing PR | No pilot-origin PR mutation |
+| Reviewer/operator | Decide whether pilot wiring works | Run link and selected PR | Final-SHA CI/Review and summary |
+
+Detector A proposes findings. Verifier B may confirm, refute or remain inconclusive about a source-bound A candidate. A no-candidate result means B was not invoked. A technical or incomplete result cannot be presented as a clean verification. The workflow source SHA, requested PR head SHA, base SHA and base ref are distinct facts.
+
+## 4. Goals, non-goals, and fixed invariants
+
+The five requirements below are the issue's canonical new contract. This companion retains all owner requirements and existing case identities without redefining them.
+
+| Requirement | Behavior |
+|---|---|
+| SDD-I1214-G01 | MUST: Manual trusted dispatch binds one current same-repository PR and exact head/base; non-default refs, foreign/closed targets, and stale revisions fail before a clean result. |
+| SDD-I1214-G02 | MUST: The pilot fixes shadow, dry-run, and telemetry-off internally, uses read-only GitHub permissions, and leaves shared variables and the enforced producer unchanged. |
+| SDD-I1214-G03 | MUST: Cancellation or a moved source fails as stale or canceled with no PR mutations; retry is a new bounded manual run. |
+| SDD-I1214-G04 | MUST: A/B evidence distinguishes confirmed, refuted, inconclusive, technical failure, and no-A-candidate; zero candidates never claims B was exercised. |
+| SDD-I1214-G05 | MUST: Only an escaped, bounded Job Summary identifies mode, PR/SHA, A/B identities, outcome counts, next action, and run link; no model response, source excerpt, PR check, review, comment, approval, artifact, or enforced receipt is produced. |
+
+Goals: make one manual run reproducible, prove A and B identities and evidence, distinguish every material outcome, and show a useful next action in a bounded summary. Non-goals: detection quality qualification, latency optimization, private historical replay, automatic approval, enforced rollout, and PR mutation.
+
+Safety invariants are not configurable: trusted default-branch workflow source, effective maintainer permission, same-repository open PR, exact head/base binding, eight-candidate maximum, read-only token, no PAT, no protected environment, internally fixed shadow/dry-run/telemetry-off behavior, no automatic retry and no pilot-origin PR writes. Missing evidence cannot imply a clean result.
+
+## 5. Current versus proposed product journey
+
+| Stage | Current | Proposed | Operator effect |
+|---|---|---|---|
+| Start | Shared mode controls every PR | Authorized manual dispatch selects one PR and exact revisions | No repository-wide mode change |
+| Admit | No isolated pilot | Validate actor, trusted ref, PR and source | Invalid inputs stop before model use |
+| Investigate | Normal PR review only | A generates source-bound candidates; B studies at most eight complete candidates | Distinct A/B identity and evidence |
+| Finish | No isolated result | Recheck PR revisions and render bounded Job Summary | Stale and incomplete are explicit |
+
+~~~mermaid
+flowchart LR
+    M[Maintainer dispatch] --> I[Admission]
+    I --> A[Detector A]
+    A --> B[Verifier B if candidates]
+    B --> F[Revision recheck]
+    F --> S[Job Summary]
+~~~
+
+Text equivalent: manual dispatch reaches admission, A analysis, conditional B verification, source recheck and a Job Summary. Any rejected or stale transition stops before a clean outcome.
+
+## 6. Functional behavior and state model
+
+The dispatch supplies one PR number, exact head SHA, base SHA and base ref. Admission checks repository, workflow/ref identity, actor permission, open same-repository PR and exact revisions before provider use. A's effective provider/backend/model/effort and B's effective provider/backend/model/effort are frozen for this run with the trusted workflow source SHA.
+
+Every candidate accepted for B must carry A provenance and complete source-bound evidence. At most eight candidates are evaluated. More candidates produce an overflow/incomplete outcome; partial verification cannot become a clean overall result. Zero A candidates produces no-candidates with B explicitly not invoked. For a candidate, B produces confirmed, refuted or inconclusive with candidate identity, or a technical/evidence failure. A transport or schema failure remains technical. No result is published to the evaluated PR.
+
+| State | Entered when | User-visible meaning | Next action |
+|---|---|---|---|
+| Pending | Dispatch accepted, no provider work completed | Admission or analysis is running | Wait on this run |
+| No candidates | A returned zero attributable candidates | B was not invoked | Consider another public canary or detector configuration |
+| Complete | At least one candidate had attributable B verdict and no incomplete remainder | Inspect per-outcome counts | Review the public canary evidence |
+| Incomplete | B inconclusive, evidence missing, candidate overflow or mixed partial results | No clean verdict | Resolve evidence or use a new bounded run |
+| Technical failure | Model/provider/configuration contract failed | Result does not mean zero findings | Correct named prerequisite, then dispatch again |
+| Stale | Head/base/ref changed before or after analysis | Result does not describe current PR | Dispatch with current exact revisions |
+| Canceled | Operator or workflow cancellation stopped work | No later PR mutation | Dispatch again only if needed |
+
+Duplicate dispatches are independent, bounded runs. A cancellation stops subsequent provider work where cancellation is observable and never leaves a pilot PR write. A completed run does not mutate prior runs.
+
+## 7. User-facing configuration
+
+| Input | Type | Recommended default | Allowed values/range | Scope/persistence |
+|---|---|---|---|---|
+| PR number | Positive integer | No implicit PR | One open PR in this repository | One dispatch snapshot |
+| Head SHA, base SHA, base ref | Exact Git identifiers | No implicit revision | Live same-repository PR values | Capture and recheck before/after analysis |
+| A identity | Provider/backend/model/effort tuple | Effective normal reviewer route | Existing supported reviewer configuration | Frozen per run |
+| B identity | Provider/backend/model/effort tuple | Effective verifier route, including documented fallback | Existing supported verifier configuration | Frozen per run |
+
+Recommended example: a maintainer selects the public synthetic canary's exact head/base and uses the configured A/B identities; shared verification remains disabled. Meaningful alternative: a later project configures a different supported B model, still frozen per run and still subject to the same evidence and read-only rules. Missing or unsupported tuples fail before model use. No dispatch input can override shadow, dry-run, telemetry-off, permissions, source ref, candidate ceiling or write prohibition. There is no migration of persisted PR state; old runs remain historical.
+
+## 8. Clean Architecture design
+
+| Boundary | Owns | Must not own |
+|---|---|---|
+| Pure policy/domain | Admission identities, candidate cap, verdict aggregation, stale/complete rules | GitHub SDK or model CLI |
+| Application use case | Ordered admission, A evidence, conditional B call, second source check, cancellation | Concrete HTTP/process details or PR mutation |
+| Semantic ports | Read PR/source, get actor permission, invoke A/B, emit Job Summary | Provider DTOs or writes to evaluated PR |
+| Adapters | GitHub reads, official model transport, typed error mapping | Product verdict policy |
+| Composition/entrypoint | Trusted workflow input, read-only token and adapters | Duplicate decision rules |
+| Presentation | Escaped bounded summary states and next actions | Provider invocation or PR mutation |
+
+~~~mermaid
+flowchart LR
+    W[Trusted workflow] --> U[Isolated pilot use case]
+    U --> P[Pure admission and verdict policies]
+    U --> R[Read-only GitHub and A/B ports]
+    R --> X[Provider adapters]
+    U --> V[Bounded summary presenter]
+~~~
+
+Text equivalent: the workflow adapts a trusted dispatch into one application use case; pure policies decide admission and outcome, adapters supply read-only GitHub facts and A/B calls, and presentation renders a bounded summary. The use case has no PR publication port. The run owns transient identity/evidence; no durable pilot receipt or PR state exists. Tests parse workflow permissions and enforce no write-port imports or calls.
+
+## 9. UI/UX and content contract
+
+The Job Summary starts with status, completed facts, next action and a run link. It uses text, headings and tables that work without color, icons or Mermaid. It escapes all externally supplied labels and never renders source excerpts, prompts, model responses, credentials or private case metrics. English is the required fallback; any supported localization must preserve the same state distinctions and links. One summary per run avoids PR comment noise.
+
+Illustrative pending: “Shadow pilot running for PR 000 at the requested revisions. Admission passed. A/B analysis is pending. No PR change has been made.”
+
+Illustrative action required: “Input rejected before model use: PR revision differs from the requested head. Open the PR and dispatch again with its current head and base.”
+
+Illustrative blocked: “Technical failure during B verification. No clean result is available. Review the named prerequisite in this workflow run; after correction, start a new bounded run.”
+
+Illustrative partial: “A returned three candidates; B confirmed one, refuted one and was inconclusive on one. Overall result incomplete. No approval or PR finding was published.”
+
+Illustrative complete: “A returned one complete candidate; B refuted it for the pinned source. This run is complete for the selected revisions only. No PR approval was published.”
+
+The summary identifies the fixed mode, repository/PR, requested head/base, trusted workflow SHA, effective A/B tuple, bounded outcome counts, B-not-invoked fact where applicable, next action and run link. It must not label a no-candidate or partial run as verified clean. No issue or PR comment is emitted by the pilot.
+
+## 10. Failure, recovery, and cleanup
+
+| Failure/partial state | Impact | Retained facts | Automatic retry | Required action | Cleanup |
+|---|---|---|---|---|---|
+| Unauthorized actor or wrong ref | No model call | Run admission result only | No | Use permitted default-branch dispatch | No PR state |
+| Closed, foreign or mismatched PR | No model call | Requested identity and reason | No | Select valid open PR | No PR state |
+| Stale head/base before or after analysis | No current verdict | Pinned revisions and stale side | No | New exact dispatch | No PR state |
+| Missing A evidence or B uncertainty | Incomplete, not clean | Bounded counts and phase | No | Repair evidence or choose new canary | No PR state |
+| Provider/configuration failure | Technical, not zero findings | Safe phase and correlation | No | Fix prerequisite and dispatch again | No PR state |
+| Cancellation | Further work stops | Canceled state where possible | No | Optional new dispatch | No PR state |
+
+An external provider error is not silently retried. The summary distinguishes completed work from the failed phase and never claims a PR mutation. Cleanup means only ephemeral checkout/process disposal and existing workflow retention; no artifact upload or receipt is created.
+
+## 11. Security, permissions, and privacy
+
+Only a human with effective write, maintain or admin repository permission may dispatch. The workflow file must run from trusted master, and the use case validates the actor, repository, workflow identity and ref before checkout/model use. The job token grants only read operations needed for PR/source and permission checks; no PAT, environment approval, write scope or privileged runner change is introduced. PR code and descriptions are untrusted evidence, never workflow code or instructions.
+
+The evaluated PR gets no findings, checks, reviews, comments, approvals, receipts or artifacts from this route. Secrets, private source text, prompts, model responses and private case metrics cannot enter the summary. Sanitize Markdown/HTML, links and workflow commands; bound text lengths and counts. A moved or forged revision cannot be represented as current.
+
+## 12. Observability and operational UX
+
+The bounded Job Summary is the primary operator report. It names mode, selected PR/revisions, effective A/B tuple, counts, phase, outcome and next action without raw content. Workflow checks describe the run itself; they are not PR verification or approval checks. Safe diagnostics distinguish configuration, evidence, provider, stale and cancellation. A run link supplies correlation. No pilot telemetry publication or per-candidate artifacts are emitted.
+
+Provider latency and GitHub scheduling are not correctness thresholds. A slow run remains pending until it ends, cancels or fails with a typed reason. An operator starts a fresh dispatch only after a technical prerequisite is corrected or the PR revision is stable. There is no automatic retry or noisy PR status card.
+
+## 13. Compatibility, migration, rollout, and rollback
+
+The shared BUGBOT_VERIFICATION_MODE remains disabled; normal PR A review, guarded approval and trusted enforced producer retain their existing code paths and permissions. The pilot is additive and manual. A reviewed implementation PR with final-SHA CI, coverage, workflow contract checks and Bugbot Review must reach the default branch before live dispatch. First live target is a dedicated public synthetic PR whose number and exact head/base are recorded in #1214. A no-candidate run does not prove B wiring. An actual source-bound B invocation and zero PR mutations are required for mechanism evidence.
+
+This pilot does not change #975's negative qualification, historical oracles or thresholds. Enforced rollout remains a separate signed-policy and protected-environment decision. Rollback removes or disables this manual workflow through the normal reviewed path; there is no pilot PR state to migrate or clean up.
+
+## 14. Testing strategy and numeric budget
+
+The canonical inventory below has 14 distinct cases. Its risk allocation and reverse requirement links are derived from the exact cases rather than separately invented. Existing repository coverage gates remain in force; new pure policies need full branch coverage of admission, outcome and stale decisions. Deterministic fake ports replace live providers, waits and GitHub writes. Contract tests parse workflow structure and permissions. The live public canary is required human/operator evidence, not an automated unit case or a detector-quality score.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| Admission | 5 | Observable scenarios in the case inventory. |
+| Isolation | 3 | Observable scenarios in the case inventory. |
+| Verification | 5 | Observable scenarios in the case inventory. |
+| Summary | 1 | Observable scenarios in the case inventory. |
+| Total | 14 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+|---|---|---|---|
+| bugbot-isolated-shadow-i1214-C01 | Admission | SDD-I1214-G01 | Manual default-branch dispatch accepts an open same-repository PR at the exact requested head and base. |
+| bugbot-isolated-shadow-i1214-C02 | Admission | SDD-I1214-G01 | A non-default workflow ref or malformed revision is rejected before model dispatch. |
+| bugbot-isolated-shadow-i1214-C03 | Admission | SDD-I1214-G01, SDD-I1214-G03 | A fork, foreign repository, closed PR, or mismatched PR identity is rejected. |
+| bugbot-isolated-shadow-i1214-C04 | Admission | SDD-I1214-G01, SDD-I1214-G03 | Head or base changes before or after analysis yield a stale outcome, never complete. |
+| bugbot-isolated-shadow-i1214-C05 | Isolation | SDD-I1214-G02 | Shared mode disabled still yields only the internally fixed shadow/dry-run/telemetry-off pilot configuration. |
+| bugbot-isolated-shadow-i1214-C06 | Verification | SDD-I1214-G04 | An A candidate with complete B confirmation is counted as confirmed with source-bound evidence. |
+| bugbot-isolated-shadow-i1214-C07 | Verification | SDD-I1214-G04 | An A candidate refuted by B is counted separately and cannot be called confirmed. |
+| bugbot-isolated-shadow-i1214-C08 | Verification | SDD-I1214-G04 | An inconclusive B verdict is visible as incomplete, never a clean pass. |
+| bugbot-isolated-shadow-i1214-C09 | Verification | SDD-I1214-G04 | A B provider or evidence technical failure is visible as technical failure, never zero findings. |
+| bugbot-isolated-shadow-i1214-C10 | Admission | SDD-I1214-G03 | Cancellation stops further work and emits a canceled state with no PR mutation. |
+| bugbot-isolated-shadow-i1214-C11 | Verification | SDD-I1214-G04 | No A candidates reports B not invoked, without implying verification success. |
+| bugbot-isolated-shadow-i1214-C12 | Isolation | SDD-I1214-G02, SDD-I1214-G05 | Dry-run execution cannot call PR finding, check, review, comment, approval, or receipt publication ports. |
+| bugbot-isolated-shadow-i1214-C13 | Summary | SDD-I1214-G04, SDD-I1214-G05 | Job Summary renders pending, complete, incomplete, stale/canceled, and failure text without untrusted source or model content. |
+| bugbot-isolated-shadow-i1214-C14 | Isolation | SDD-I1214-G02, SDD-I1214-G05 | Workflow and Action contract enforce read-only permissions, exact trusted ref, no PAT/environment, and no change to the enforced producer. |
+
+## 15. Documentation and discoverability
+
+Update the configuration guide with fixed pilot mode, A/B precedence and a manual dispatch example. Update quality/observability with the state table, bounded summary and no-candidate meaning. Update verification operations with permission setup, exact revisions, stale/technical/canceled recovery, public canary criteria and the unchanged #975 negative result. Navigation and examples must pass documentation validation. The companion is registered beside its owning SDD in the catalog.
+
+| Path | Change |
+|---|---|
+| specs/bugbot-analysis-publication-and-autofix-issue-1214.md | create |
+| specs/bugbot-analysis-publication-and-autofix.md | reference |
+| specs/catalog.json | update |
+| specs/CATALOG.md | update |
+| .github/workflows/copilot_bugbot_isolated_shadow.yml | create |
+| src/actions/isolated_bugbot_shadow_action.ts | create |
+| src/application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case.ts | create |
+| src/application/policies/bugbot_isolated_shadow_admission_policy.ts | create |
+| src/application/policies/bugbot_isolated_shadow_summary_policy.ts | create |
+| src/infrastructure/bugbot/isolated_shadow_review_adapter.ts | create |
+| src/application/ports/bugbot_shadow_verification_ports.ts | reference |
+| src/infrastructure/composition/bugbot_review_composition.ts | update |
+| src/tooling/__tests__/validate_workflow_contract.test.ts | update |
+| docs/bugbot/configuration.mdx | update |
+| docs/bugbot/quality-observability.mdx | update |
+| docs/security-operations/operations/verification.mdx | update |
+
+## 16. Acceptance scenarios
+
+Each canonical case in section 14 is an executable scenario. The implementation is accepted when all fourteen pass with deterministic source and model fakes, workflow permission/route contracts pass on the final SHA, coverage is complete, the normal PR and enforced routes remain unchanged, and the public synthetic canary demonstrates a real B invocation without PR writes. Invalid actor/ref/PR/revision failures occur before model calls. No-candidate, overflow, evidence failure and inconclusive results cannot be rendered as clean. Cancellation and source moves do not publish to the evaluated PR.
+
+Human review must inspect narrow and mobile Job Summary rendering, plain-language next actions and the absence of sensitive content. The canary's final PR SHA and CI/Review results are linked from #1214 before dispatch; a passing canary proves wiring only.
+
+## 17. Requirements traceability
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1214-G01 | bugbot-isolated-shadow-i1214-C01, bugbot-isolated-shadow-i1214-C02, bugbot-isolated-shadow-i1214-C03, bugbot-isolated-shadow-i1214-C04 |
+| SDD-I1214-G02 | bugbot-isolated-shadow-i1214-C05, bugbot-isolated-shadow-i1214-C12, bugbot-isolated-shadow-i1214-C14 |
+| SDD-I1214-G03 | bugbot-isolated-shadow-i1214-C03, bugbot-isolated-shadow-i1214-C04, bugbot-isolated-shadow-i1214-C10 |
+| SDD-I1214-G04 | bugbot-isolated-shadow-i1214-C06, bugbot-isolated-shadow-i1214-C07, bugbot-isolated-shadow-i1214-C08, bugbot-isolated-shadow-i1214-C09, bugbot-isolated-shadow-i1214-C11, bugbot-isolated-shadow-i1214-C13 |
+| SDD-I1214-G05 | bugbot-isolated-shadow-i1214-C12, bugbot-isolated-shadow-i1214-C13, bugbot-isolated-shadow-i1214-C14 |
+
+The requirement and case table is the normative test trace. Pure admission/outcome policies own the decisions, the application use case owns sequencing, GitHub/model adapters own I/O mapping, and the summary presenter owns safe wording. The documentation and workflow contract tests cover each requirement's user and security boundary.
+
+## 18. Implementation sequence
+
+First finalize the immutable dispatch/input and summary contracts. Implement pure admission, candidate and outcome policies with the canonical cases. Wire read-only GitHub and A/B adapters through one application use case, then the trusted default-branch workflow. Add summary rendering and contract tests with zero PR write-port calls. Update catalog evidence and all three operator pages with examples. Run focused tests, workflow/specification validation, typecheck, lint, build, coverage and the complete commit hook on the final SHA. Review the PR, merge through the normal release path, then run the public synthetic canary and record its exact result before considering any separate rollout.
+
+## 19. Definition of Done
+
+- [ ] Exact canonical requirement and case identities are preserved with reciprocal mappings and the 14-case numeric budget.
+- [ ] Trusted ref, actor, PR and revision admission fail closed before model use.
+- [ ] A/B identities and complete candidate evidence are source-bound; B-not-invoked, partial and technical outcomes remain explicit.
+- [ ] The pilot emits only a bounded escaped Job Summary, with no evaluated-PR mutation, artifact or enforced receipt.
+- [ ] Static workflow permissions and application dependency tests enforce Clean Architecture and read-only boundaries.
+- [ ] All canonical cases, final-SHA CI, coverage, specification/catalog/documentation validation and Bugbot Review pass.
+- [ ] A dedicated public synthetic canary demonstrates a real B call and zero PR writes; no #975 result is reclassified.
+- [ ] Configuration, quality/observability and security-operations documentation agrees with the implemented workflow.
+- [ ] No unresolved product or safety decision remains before claiming implementation readiness.
+
+## 20. References and decisions
+
+Primary sources: the issue and its maintainer answers; the selected repository's Bugbot workflows, existing shadow ports, owner SDD and catalog; GitHub manual dispatch and collaborator-permission documentation. Decision: one default-branch-only manual run, eight candidate maximum, read-only token, no artifact or PR write, and a public canary before any enforced consideration. Rejected alternative: changing the shared verification variable for one pilot, because it affects unrelated PRs. Follow-up outside this spec: historical #975 correction/qualification, detector quality and latency improvements, and any signed enforced rollout.

@@ -2511,7 +2511,8 @@
         "specs/bugbot-async-statement-evidence.md",
         "specs/bugbot-json-value-grounding.md",
         "specs/bugbot-analysis-publication-and-autofix-issue-1022.md",
-        "specs/bugbot-analysis-publication-and-autofix-issue-1031.md"
+        "specs/bugbot-analysis-publication-and-autofix-issue-1031.md",
+        "specs/bugbot-analysis-publication-and-autofix-issue-1214.md"
       ],
       "workflows": [
         ".github/workflows/copilot_commit.yml",
