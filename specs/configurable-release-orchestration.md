@@ -2130,6 +2130,49 @@ A small implementation may use existing modules; any new file requires an SDD
 and catalog evidence update in #1201 before it is treated as part of this
 contract.
 
+**Implementation mapping for #1201 (under review).** The pure classifier and
+localized summary renderer live in `scripts/release-preparation/policy.cjs`;
+`scripts/release-preparation/prepare.cjs` is the Git/process and Job Summary
+adapter. `scripts/git-hooks/release-stage-receipt.cjs` records only the current
+build, tests or lint stage and the child result in runner scratch; the existing
+`scripts/git-hooks/pre-commit.cjs` invokes it. The two internal workflows
+`.github/workflows/release_workflow.yml` and
+`.github/workflows/hotfix_workflow.yml` replace the third-party commit/push
+step, pin the next checkout to the proved version commit, and require the
+compiled candidate output before promotion. Their guards are in
+`scripts/deployment-replacement-contract.cjs` and
+`scripts/validate-workflow-contract.cjs`, with cases in
+`src/tooling/__tests__/release_preparation.test.ts`,
+`src/tooling/__tests__/pre_commit_hook.test.ts`,
+`src/tooling/__tests__/deployment_replacement_workflows.test.ts`, and
+`src/tooling/__tests__/validate_workflow_contract.test.ts`. Installed setup
+templates still use their existing process and are outside this internal
+runner incident; this amendment does not claim that they have the new receipt.
+
+**Review correction for pre-commit failures.** The internal workflow now passes
+the fixed GitHub `steps.<id>.outcome` fields for checkout, source guard, setup,
+dependency installation, version update, build/validation and full replacement
+verification to its summary adapter. If one fails before the commit adapter
+starts, a closed mapping names the failed phase and leaves the process result
+`unknown` and candidate `none`; it never guesses a child exit, signal or host
+cause. A real commit-adapter receipt takes precedence. The workflow contract
+checks each step ID and outcome binding, and direct tests cover absent receipts
+and failed installation/build. If checkout itself fails, the repository script
+may not be present to write a summary; the run remains the authoritative
+failure record. These regression cases supplement the 26 reserved cases below.
+
+**Review correction for empty diffs and test integrity.** An unchanged version
+or compiled tree now takes the same commit-hook gate through an allow-empty
+commit, producing a new SHA only after build, tests and lint pass. A failed
+hook leaves no candidate and no push. The adapter rejects an unchanged local
+SHA even after a reported successful commit. A successful Git exit also needs
+the hook's bounded `complete` receipt; if it is missing, the local commit is
+partial and cannot be pushed or exposed as a candidate. Git fixture cases
+cover both preparation modes, a failed empty-diff hook and absent completion.
+The hook-order tests now assert
+the presence of both events before comparing positions, so a missing stage
+receipt cannot satisfy ordering by an `indexOf` value of -1.
+
 **Numeric test budget for #1201: 26 distinct new cases.** These are proposed
 cases, not executed tests or evidence that the historical job passed.
 

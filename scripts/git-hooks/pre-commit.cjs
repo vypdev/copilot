@@ -7,6 +7,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const { createVerificationEnvironment } = require('./verification-environment.cjs');
+const { recordReleaseStage } = require('./release-stage-receipt.cjs');
 
 const root = path.resolve(__dirname, '..', '..');
 const gitVariables = spawnSync('git', ['rev-parse', '--local-env-vars'], {
@@ -25,7 +26,9 @@ const opts = {
 const packageManager = process.env.COPILOT_PACKAGE_MANAGER || 'corepack pnpm@10.12.4';
 
 function run(name, args, stage) {
+  recordReleaseStage(stage);
   const r = spawnSync(name, args, opts);
+  recordReleaseStage(stage, r);
   if (r.status === 0 && !r.error && !r.signal) return;
 
   let reason;
@@ -40,3 +43,4 @@ function run(name, args, stage) {
 run(packageManager, ['run', 'build'], 'build');
 run(packageManager, ['test'], 'tests');
 run(packageManager, ['run', 'lint'], 'lint');
+recordReleaseStage('complete', { status: 0 });
