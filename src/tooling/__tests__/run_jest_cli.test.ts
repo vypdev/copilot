@@ -1,4 +1,4 @@
-const { jestNodeArgs } = require('../../../scripts/run-jest.cjs');
+const { jestNodeArgs, signalExitCode } = require('../../../scripts/run-jest.cjs');
 
 describe('Jest Node launcher', () => {
   const entrypoint = '/jest/bin/jest.js';
@@ -17,4 +17,10 @@ describe('Jest Node launcher', () => {
       ]);
     },
   );
+
+  it('distinguishes an interrupted worker from an ordinary test failure', () => {
+    expect(signalExitCode('SIGINT')).toBe(130);
+    expect(signalExitCode('SIGTERM')).toBe(143);
+    expect(signalExitCode('SIGKILL')).toBe(137);
+  });
 });

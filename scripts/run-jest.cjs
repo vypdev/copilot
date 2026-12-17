@@ -2,12 +2,18 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const { constants } = require('node:os');
 
 function jestNodeArgs(platform, arch, entrypoint, args) {
   // Node 24+ can crash a Jest worker in V8 GC on macOS arm64. Keep the
   // workaround local to that platform; workers inherit the Node flag.
   const flags = platform === 'darwin' && arch === 'arm64' ? ['--no-sparkplug'] : [];
   return [...flags, entrypoint, ...args];
+}
+
+function signalExitCode(signal) {
+  const signalNumber = constants.signals[signal];
+  return signalNumber === undefined ? 1 : 128 + signalNumber;
 }
 
 function main() {
@@ -26,9 +32,9 @@ function main() {
   });
   child.once('exit', (code, signal) => {
     if (signal) console.error(`Jest process ended by ${signal}.`);
-    process.exitCode = signal ? 1 : code ?? 1;
+    process.exitCode = signal ? signalExitCode(signal) : code ?? 1;
   });
 }
 
 if (require.main === module) main();
-module.exports = { jestNodeArgs };
+module.exports = { jestNodeArgs, signalExitCode };
