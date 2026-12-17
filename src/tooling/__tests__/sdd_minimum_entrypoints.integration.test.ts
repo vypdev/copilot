@@ -103,7 +103,7 @@ describe.each(['issue', 'issue-comment'] as const)('undersized SDD through ordin
         const f = await fixture(fault);
         const results = await f.invoke(entry);
         const errors = results.flatMap(r => [...r.errors]);
-        expect(errors.some(e => e.code === (fault === 'provider' ? 'provider.unavailable' : fault === 'malformed' ? 'workflow.failed' : 'validation.invalid-input'))).toBe(true);
+        expect(errors.some(e => e.code === (fault === 'provider' ? 'provider.unavailable' : fault === 'malformed' ? 'provider.contract-invalid' : 'validation.invalid-input'))).toBe(true);
         const draftCalls = () => f.execute.mock.calls.filter(([request]) => request.sourceSnapshot?.phase === 'draft');
         expect(draftCalls()).toHaveLength(1);
         expect(f.execute.mock.calls.every(([request]) => request.sourceSnapshot?.baseSha === baseSha)).toBe(true);
@@ -121,7 +121,13 @@ describe.each(['issue', 'issue-comment'] as const)('undersized SDD through ordin
                 const statusId = status()[0].id;
                 await f.invoke(entry);
                 expect(status()).toHaveLength(1); expect(status()[0].id).toBe(statusId); expect(draftCalls()).toHaveLength(2);
-            } else expect(status()[0].body).not.toContain('sdd-draft-response-too-short');
+            } else {
+                expect(status()[0].body).not.toContain('sdd-draft-response-too-short');
+                if (fault === 'malformed') {
+                    expect(status()[0].body).toContain('Phase:** `draft`');
+                    expect(status()[0].body).not.toContain('PRIVATE_REJECTED_RESPONSE');
+                }
+            }
         }
         expect(f.prepare.invoke).not.toHaveBeenCalled(); expect(f.publish).not.toHaveBeenCalled(); expect(f.validateDraft).not.toHaveBeenCalled();
         expect(f.recommend.invoke).not.toHaveBeenCalled(); expect(f.deploy.invoke).not.toHaveBeenCalled(); expect(f.labels()).not.toContain('branched');
