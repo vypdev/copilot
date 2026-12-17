@@ -161,6 +161,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: true
+          fetch-depth: 0
           ref: ${{ needs.candidate-preflight.outputs.source-branch || github.ref }}
       - name: Verify reviewed replacement source
         id: source-guard

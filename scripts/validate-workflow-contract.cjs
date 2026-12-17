@@ -1334,9 +1334,11 @@ function assertMutationWorkflow(file, workflow) {
   } else {
     assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], PREPARE_VERSION_TIMEOUT_MINUTES);
     assertExactTimeout(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], PREPARE_COMPILED_TIMEOUT_MINUTES);
-    const compiledCheckout = workflow.jobs['prepare-compiled-files'].steps?.find(step => step.uses === CHECKOUT_ACTION);
-    if (compiledCheckout?.with?.['fetch-depth'] !== 0) {
-      throw new Error(`${relativeFile} prepare-compiled-files must fetch full official master history before protected Action validation.`);
+    for (const jobId of ['prepare-version-files', 'prepare-compiled-files']) {
+      const checkout = workflow.jobs[jobId].steps?.find(step => step.id === 'checkout-source' && step.uses === CHECKOUT_ACTION);
+      if (checkout?.with?.['fetch-depth'] !== 0) {
+        throw new Error(`${relativeFile} ${jobId} must fetch full official master history before protected Action validation.`);
+      }
     }
     assertExactTimeout(relativeFile, 'tag', workflow.jobs.tag, TAG_TIMEOUT_MINUTES);
     assertExactNeeds(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], ['validate', 'candidate-preflight', 'prepare-version-files']);

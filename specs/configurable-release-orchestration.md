@@ -1996,11 +1996,10 @@ even when functional state is already `completed`. This is transient result
 evidence, never a rewrite of persisted completion/publication facts. Reserve the
 three presentation/Action cases above before implementing this projection.
 
-### Release preparation failure evidence and candidate integrity — proposed amendment for #1201 (2026-12-17)
+### Release preparation failure evidence and candidate integrity — #1201 (2026-12-17)
 
-**Decision and status.** This appendix is a proposed contract for #1201, prepared
-under #1202. The existing release and hotfix behavior above remains the observed
-baseline until the implementation PR passes its gates. The cause of the two failed
+**Decision and status.** This appendix records the internal workflow contract
+implemented under #1201 and #1204. The cause of the two failed
 #1200 prepare attempts is **unresolved**. The later bounded snapshot of the same
 runner cannot establish the historical exit or resource condition. The failed
 runs and the rejected pre-branch SDD drafts remain negative evidence; this
@@ -2130,7 +2129,7 @@ A small implementation may use existing modules; any new file requires an SDD
 and catalog evidence update in #1201 before it is treated as part of this
 contract.
 
-**Implementation mapping for #1201 (under review).** The pure classifier and
+**Implementation mapping for #1201.** The pure classifier and
 localized summary renderer live in `scripts/release-preparation/policy.cjs`;
 `scripts/release-preparation/prepare.cjs` is the Git/process and Job Summary
 adapter. `scripts/git-hooks/release-stage-receipt.cjs` records only the current
@@ -2173,8 +2172,8 @@ The hook-order tests now assert
 the presence of both events before comparing positions, so a missing stage
 receipt cannot satisfy ordering by an `indexOf` value of -1.
 
-**Numeric test budget for #1201: 26 distinct new cases.** These are proposed
-cases, not executed tests or evidence that the historical job passed.
+**Numeric test budget for #1201: 26 distinct new cases.** These are regression
+requirements, not evidence that the historical job passed.
 
 | Area | Minimum distinct cases | Required behavior |
 |---|---:|---|
@@ -2255,3 +2254,51 @@ passing cases, changed-module and global coverage, workflow/spec/docs validation
 clean architecture checks, protected Review on its final SHA, and an operator
 inspection of the rendered states. A later host report can refine a *new*
 operational action but cannot alter the preserved #1200 result.
+
+### Trusted preparation checkout history — #1205 (2026-12-17)
+
+**Observed problem and decision.** A later #1200 preparation run reached the
+version-file pre-commit hook and failed workflow-contract validation because
+its checkout was shallow. The protected Bugbot Action validator requires proof
+that the pinned SHA belongs to official `master` history. The first two #1200
+failures remain unattributed; this diagnosis applies only to the later run.
+Both internal release and hotfix `prepare-version-files` jobs MUST fetch full
+history, matching their existing `prepare-compiled-files` jobs. The version
+checkout is the trust boundary for the hook and compiled validation.
+
+```mermaid
+flowchart LR
+  S[Reviewed source ref] --> C[Full-history preparation checkout]
+  C --> H[Version-file hook: build, tests, lint]
+  H --> V[Prove pinned Action SHA in official master]
+  V --> P[Prove candidate SHA on remote ref]
+  C -- shallow or untrusted --> B[Block with no candidate]
+  V -- proof fails --> B
+```
+
+**Operator flow and output.** A successful hook and remote proof may produce a
+`ready` preparation summary. A shallow checkout fails validation and the Job
+Summary stays `blocked`, with `candidate: none`; the issue retains the failed
+run link. An example operator note is: “Preparation blocked in tests; no
+candidate was proved. Inspect the linked run and trusted checkout history.”
+It does not claim OOM, I/O, or a cause for earlier attempts. No model response,
+private case, token, or raw runner log enters the summary or issue.
+
+**Configuration and ownership.** The internal release/hotfix workflows own
+checkout depth; `scripts/validate-workflow-contract.cjs` enforces it for both
+preparation jobs. The installed setup templates are outside this correction.
+No new user variable, permission, runner location, timeout, model setting, or
+weaker Action pin rule is introduced. Existing protected review and source
+identity gates remain mandatory.
+
+**Numeric regression budget and acceptance.** Four direct workflow-contract
+cases cover release/version, release/compiled, hotfix/version, and
+hotfix/compiled. Each MUST accept the full-history checkout and reject depth
+one; the version cases are new and the compiled cases retain their prior
+coverage. The full workflow validator, specification and documentation gates,
+package smoke, hook, and final-SHA CI/Review remain required. The operator
+guide MUST describe the checkout requirement and distinguish the known later
+failure from the two unresolved earlier failures. This correction is complete
+only when both internal workflows, the contract validator, these four cases,
+the SDD/catalog, and the guide agree, and a fresh preparation run proves a
+candidate without skipping the hook.
