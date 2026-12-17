@@ -89,9 +89,11 @@ async function recoveryFixture(options: { active?: () => boolean; writer?: (writ
   return { ...f, journal, execute, review, receipt, posts, cleanup: () => rm(directory, { recursive: true, force: true }) };
 }
 describe('freshly reviewed legacy batch recovery through real Git delivery', () => {
-  // Each case runs two durable journal traversals and real cleanup. Native
-  // observations include one sync at 4,977 ms and another pending at 5,152 ms;
-  // use the existing integration allowance without changing product deadlines.
+  // These cases use durable journal traversals, real Git delivery, and cleanup.
+  // Native observations include sync at 4,977 ms and pending at 5,152 ms, and
+  // two CI cases exceeded Jest's 5-second default. Keep the existing integration
+  // allowance scoped to this suite without changing product deadlines.
+  const realGitRecoveryTimeoutMs = 20_000;
   it.each((['branch', 'pull-request'] as const).flatMap(phase => (['drift', 'cancelled', 'provider'] as const).map(reason => ({ phase, reason }))))(
     'publisher-inventory-C58: review-b0 ordinary batch retains verified $phase after $reason and preserves its existing recovery policy without inventory authority', async ({ phase, reason }) => {
       let active = true;
@@ -130,7 +132,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
         expect(retained).not.toContain('inventoryReview'); expect(retained).not.toContain('private-recovery-fixture');
         expect(f.request.mock.calls.some(([route]) => /reviews|collaborators/.test(route))).toBe(false);
       } finally { await f.cleanup(); }
-    }, 20_000);
+    }, realGitRecoveryTimeoutMs);
   it('publisher977-C96: cancelled preparation intent resumes through the real v1 journal without repeating resources', async () => {
     let active = true, cancelled = false, preparedResourceSaves = 0;
     const f = await recoveryFixture({ active: () => active });
@@ -153,7 +155,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
       expect(f.review).toHaveBeenCalledTimes(2); expect(f.resources.labels).toHaveBeenCalledTimes(1);
       expect(f.resources.issueTypes).toHaveBeenCalledTimes(1); expect(f.posts('git/trees')).toHaveLength(1);
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
   it.each((['tree', 'commit', 'branch', 'pull-request'] as const).flatMap(phase =>
     (['freshness-read', 'Git-proof-read'] as const).map(boundary => ({ phase, boundary }))))(
     'publisher977-C95: cancellation during $phase $boundary stops the real provider write and retains prior facts', async ({ phase, boundary }) => {
@@ -207,7 +209,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
         expect(f.resources.labels).toHaveBeenCalledTimes(1); expect(f.resources.issueTypes).toHaveBeenCalledTimes(1);
         expect(f.review).toHaveBeenCalledTimes(1);
       } finally { await f.cleanup(); }
-    },
+    }, realGitRecoveryTimeoutMs,
   );
   it.each(['manifest-read', 'base-commit-read'] as const)('retries a confirmed pre-POST %s failure without repeating resources', async failure => {
     const f = await recoveryFixture();
@@ -233,7 +235,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
       for (const route of ['git/trees', 'git/commits', 'git/refs', 'pulls']) expect(f.posts(route)).toHaveLength(1);
       expect(JSON.stringify(await f.receipt())).not.toContain('private-recovery-fixture');
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
   it('retains a known commit when its later proof read fails and never repeats object creation', async () => {
     const f = await recoveryFixture();
     try {
@@ -248,7 +250,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
       expect((await f.execute()).targets[0].status).toBe('waiting-for-merge');
       expect(f.posts('git/trees')).toHaveLength(1); expect(f.posts('git/commits')).toHaveLength(1);
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
   it.each([
     ['ref-read', 'GET /repos/{owner}/{repo}/git/ref/{ref}', 'git/refs', 1],
     ['ref-create', 'POST /repos/{owner}/{repo}/git/refs', 'git/refs', 2],
@@ -268,7 +270,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
       expect(f.posts('git/trees')).toHaveLength(1); expect(f.posts('git/commits')).toHaveLength(1);
       expect(f.posts(createdRoute)).toHaveLength(attempts);
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
   it.each(['git/trees', 'git/commits'] as const)('never repeats an unknown %s POST without its object identity', async failedRoute => {
     const f = await recoveryFixture();
     try {
@@ -281,7 +283,7 @@ describe('freshly reviewed legacy batch recovery through real Git delivery', () 
       expect((await f.execute()).targets[0]).toMatchObject({ status: 'partial', reason: 'provider' });
       expect(f.posts(failedRoute)).toHaveLength(1); expect(f.posts('git/refs')).toHaveLength(0); expect(f.posts('pulls')).toHaveLength(0);
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
 });
 describe('installer-owned GitHub write boundaries', () => {
   it('rejects malformed legacy manifest JSON before Git delivery without echoing its content', async () => {
