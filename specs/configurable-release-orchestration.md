@@ -2142,6 +2142,46 @@ cases, not executed tests or evidence that the historical job passed.
 | Integration and recovery | 2 | same-source replay, partial remote state without duplicate candidate |
 | **Total** | **26** | No double counting; existing repository-wide gates remain |
 
+The following inventory reserves each distinct case and its observable result.
+
+| Case ID | Area | Requirements | Scenario |
+|---|---|---|---|
+| release-prep-C01 | Pure result classification | RPE-1 | successful child exit maps to success |
+| release-prep-C02 | Pure result classification | RPE-1 | nonzero child exit retains its bounded code |
+| release-prep-C03 | Pure result classification | RPE-1 | observed child signal retains its name |
+| release-prep-C04 | Pure result classification | RPE-1 | missing result maps to unknown rather than success |
+| release-prep-C05 | Pure result classification | RPE-1, RPE-4 | unsupported resource detail is rejected |
+| release-prep-C06 | Hook and process adapter | RPE-1, RPE-5 | build stage is recorded before invocation |
+| release-prep-C07 | Hook and process adapter | RPE-1, RPE-5 | tests stage follows successful build only |
+| release-prep-C08 | Hook and process adapter | RPE-1, RPE-5 | lint stage follows successful tests only |
+| release-prep-C09 | Hook and process adapter | RPE-1 | abrupt hook death retains last stage without invented signal |
+| release-prep-C10 | Hook and process adapter | RPE-4 | bounded receipt excludes environment and secret text |
+| release-prep-C11 | Workflow and Git contract | RPE-2 | only the version file is staged for its commit |
+| release-prep-C12 | Workflow and Git contract | RPE-2, RPE-5 | successful commit pushes once and proves remote SHA |
+| release-prep-C13 | Workflow and Git contract | RPE-1, RPE-2 | failed commit cannot push or create candidate proof |
+| release-prep-C14 | Workflow and Git contract | RPE-3 | moved source or target ref blocks preparation |
+| release-prep-C15 | Workflow and Git contract | RPE-3 | failed push retains local SHA but blocks candidate |
+| release-prep-C16 | Workflow and Git contract | RPE-2, RPE-3 | missing remote SHA cannot count as candidate |
+| release-prep-C17 | Presentation and localization | RPE-4 | pending summary is actionable in English |
+| release-prep-C18 | Presentation and localization | RPE-4 | pending summary is actionable in Spanish |
+| release-prep-C19 | Presentation and localization | RPE-1, RPE-4 | blocked summary states unknown cause in English |
+| release-prep-C20 | Presentation and localization | RPE-1, RPE-4 | blocked summary states unknown cause in Spanish |
+| release-prep-C21 | Presentation and localization | RPE-3, RPE-4 | partial push summary is actionable in English |
+| release-prep-C22 | Presentation and localization | RPE-3, RPE-4 | partial push summary is actionable in Spanish |
+| release-prep-C23 | Presentation and localization | RPE-2, RPE-4 | ready summary proves candidate in English |
+| release-prep-C24 | Presentation and localization | RPE-2, RPE-4 | ready summary proves candidate in Spanish |
+| release-prep-C25 | Integration and recovery | RPE-3, RPE-5 | same-source replay checks exact ref and retains failure |
+| release-prep-C26 | Integration and recovery | RPE-2, RPE-3 | partial remote state cannot create duplicate candidate |
+
+| Requirement | Reserved cases |
+|---|---|
+| RPE-1 | release-prep-C01, release-prep-C02, release-prep-C03, release-prep-C04, release-prep-C05, release-prep-C06, release-prep-C07, release-prep-C08, release-prep-C09, release-prep-C13, release-prep-C19, release-prep-C20 |
+| RPE-2 | release-prep-C11, release-prep-C12, release-prep-C13, release-prep-C16, release-prep-C23, release-prep-C24, release-prep-C26 |
+| RPE-3 | release-prep-C14, release-prep-C15, release-prep-C16, release-prep-C21, release-prep-C22, release-prep-C25, release-prep-C26 |
+| RPE-4 | release-prep-C05, release-prep-C10, release-prep-C17, release-prep-C18, release-prep-C19, release-prep-C20, release-prep-C21, release-prep-C22, release-prep-C23, release-prep-C24 |
+| RPE-5 | release-prep-C06, release-prep-C07, release-prep-C08, release-prep-C12, release-prep-C25 |
+
+
 Changed pure decision branches require full branch coverage; added runtime lines
 and all new workflow branches require direct tests. Existing global coverage,
 workflow, architecture, specification, documentation, package and native Linux
