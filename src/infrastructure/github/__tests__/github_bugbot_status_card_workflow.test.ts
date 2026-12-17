@@ -382,8 +382,12 @@ it('rejects a forged recheck Check after a failed native publication', async () 
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
-it('rejects a recheck superseded by a newer failed native review', async () => {
-    const newer = { ...run, status: 'completed', conclusion: 'failure',
+it.each([
+    ['failed', 'failure'],
+    ['successful', 'success'],
+    ['active', null],
+])('rejects a recheck superseded by a newer %s native review', async (_state, conclusion) => {
+    const newer = { ...run, status: conclusion === null ? 'in_progress' : 'completed', conclusion,
         created_at: '2026-11-18T04:21:00Z' };
     configureCommentReview([nativeReviewCheck, commentCheck], [newer]);
 
