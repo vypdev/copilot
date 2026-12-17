@@ -91,36 +91,11 @@ function loadMutationWorkflow(directory: string, fileName: string): { file: stri
 }
 
 function deferredSetupWorkflow(): { file: string; workflow: MutationWorkflow } {
-  const loaded = loadMutationWorkflow('setup/workflows', 'copilot_pull_request.yml');
-  const source = loaded.workflow.jobs['copilot-pull-requests'];
-  const producer = source.steps.find((step: { id?: string }) => step.id === 'copilot');
-  source.outputs = {
-    'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',
-    'bugbot-status-card-head': '${{ steps.copilot.outputs.bugbot-status-card-head }}',
-  };
-  producer.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'deferred-v1';
-  const trusted = JSON.parse(readFileSync(path.join(process.cwd(),
-    'src/application/policies/trusted_bugbot_ack_action.json'), 'utf8')).action;
-  loaded.workflow.jobs['acknowledge-bugbot-status-card'] = {
-    name: 'Acknowledge Bugbot status card',
-    needs: 'copilot-pull-requests',
-    if: "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}",
-    'runs-on': 'ubuntu-latest',
-    'timeout-minutes': 120,
-    permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
-    steps: [{ name: 'Acknowledge exact writer result', uses: trusted,
-      with: { token: '${{ github.token }}' }, env: {
-        COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
-        COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
-        COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
-        COPILOT_BUGBOT_SOURCE_JOB_RESULT: '${{ needs.copilot-pull-requests.result }}',
-      } }],
-  };
-  return loaded;
+  return loadMutationWorkflow('setup/workflows', 'copilot_pull_request.yml');
 }
 
-// Pin ancestry is tested in an isolated Git fixture below; these mutations
-// exercise only the dormant deferred workflow shape.
+// Pin ancestry is tested in an isolated Git fixture below. These mutations
+// exercise the installed deferred workflow shape.
 const assertDeferredFixture = (file: string, workflow: MutationWorkflow) =>
   assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, () => true);
 
@@ -293,7 +268,7 @@ describe('workflow contract validator', () => {
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
     const producer = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
     producer.uses = './';
-    expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
   });
 
   it.each(['.github/workflows', 'setup/workflows'])(
@@ -1858,63 +1833,64 @@ describe('workflow contract validator', () => {
     expect(job.concurrency['cancel-in-progress']).toBe(true);
   });
 
-  it.each([
-    ['.github/workflows', 'step'], ['.github/workflows', 'job'], ['.github/workflows', 'workflow'],
-    ['setup/workflows', 'step'], ['setup/workflows', 'job'], ['setup/workflows', 'workflow'],
-  ])('keeps %s PR review single-job when %s requests a deferred ACK', (directory, level) => {
-    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
-    expect(() => validateWorkflow(file, workflow)).not.toThrow();
-    const source = workflow.jobs['copilot-pull-requests'];
-    expect(Object.keys(workflow.jobs)).toEqual(['copilot-pull-requests']);
-    if (level === 'step') source.steps.find((step: { id?: string }) => step.id === 'copilot').env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'deferred-v1';
-    else if (level === 'job') source.env = { ...source.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
-    else workflow.env = { ...workflow.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
-    expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
-  });
-
-  it.each([
-    ['.github/workflows', 'duplicate published Action'],
-    ['.github/workflows', 'local Action'],
-    ['setup/workflows', 'duplicate published Action'],
-    ['setup/workflows', 'local Action'],
-  ])('rejects a later callback carrying deferred ACK in %s (%s)', (directory, variant) => {
-    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
-    const source = workflow.jobs['copilot-pull-requests'];
-    const producer = source.steps.find((step: { id?: string }) => step.id === 'copilot');
-    source.steps.push({
-      id: 'later-callback',
-      uses: variant === 'local Action' ? './' : producer.uses,
-      env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' },
-    });
-
-    expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
-  });
-
   it.each(['.github/workflows', 'setup/workflows'])(
-    'accepts the unchanged staged PR Action inventory in %s', (directory) => {
+    'requires an exact deferred PR handoff and credential-free acknowledger in %s', directory => {
       const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
       expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      expect(Object.keys(workflow.jobs).sort()).toEqual([
+        'acknowledge-bugbot-status-card', 'copilot-pull-requests',
+      ]);
+      const source = workflow.jobs['copilot-pull-requests'];
+      expect(source.steps.find((step: { id?: string }) => step.id === 'copilot')
+        .env.COPILOT_BUGBOT_STATUS_CARD_ACK).toBe('deferred-v1');
+      expect(source.outputs['bugbot-status-card-handoff'])
+        .toBe('${{ steps.copilot.outputs.bugbot-status-card-handoff }}');
+      expect(source.outputs['bugbot-status-card-head'])
+        .toBe('${{ steps.copilot.outputs.bugbot-status-card-head }}');
+      const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+      expect(ack.needs).toBe('copilot-pull-requests');
+      expect(ack['runs-on']).toBe('ubuntu-latest');
+      expect(JSON.stringify(ack)).not.toMatch(/\bsecrets\s*(?:\.|\[)/u);
     },
   );
 
-  it.each([
-    ['.github/workflows', './.github/actions/extra', true],
-    ['setup/workflows', './.github/actions/extra', true],
-    ['.github/workflows', './.github/actions/extra', false],
-    ['setup/workflows', './.github/actions/extra', false],
-    ['.github/workflows', 'actions/github-script@v9', true],
-    ['setup/workflows', 'actions/github-script@v9', true],
-  ])('rejects an additional staged PR Action step in %s (%s, ACK=%s)', (directory, extraAction, withAck) => {
-    const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
-    workflow.jobs['copilot-pull-requests'].steps.push({
-      id: 'additional-action',
-      uses: extraAction,
-      ...(withAck ? { env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } } : {}),
-    });
-    expect(() => validateWorkflow(file, workflow)).toThrow('single-job published-v3 Bugbot review');
-  });
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects a missing deferred handoff or dependent job in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      const source = workflow.jobs['copilot-pull-requests'];
+      delete source.outputs['bugbot-status-card-handoff'];
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      source.outputs['bugbot-status-card-handoff'] = '${{ steps.copilot.outputs.bugbot-status-card-handoff }}';
+      delete workflow.jobs['acknowledge-bugbot-status-card'];
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    },
+  );
 
-  it('preserves the dormant deferred writer contract without PAT', () => {
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects a PR-level acknowledgment override and extra executable callbacks in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      workflow.env = { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      delete workflow.env;
+      workflow.jobs['copilot-pull-requests'].steps.push({ uses: 'actions/github-script@v9' });
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects workflow environment inherited by the credential-free acknowledger in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      for (const inheritedEnvironment of [
+        { PUBLIC_FLAG: 'true' },
+        { PAT: "${{ secrets['PAT'] }}" },
+      ]) {
+        workflow.env = inheritedEnvironment;
+        expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      }
+    },
+  );
+
+  it('enforces the active deferred writer contract without PAT', () => {
     const { file, workflow } = deferredSetupWorkflow();
     expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
     expect(() => assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, () => false))

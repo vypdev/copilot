@@ -287,7 +287,7 @@ describe('isolated setup rendering and private durable receipts', () => {
       expect(copy).not.toHaveBeenCalled(); expect(JSON.stringify(existing)).toBe(before);
     } finally { copy.mockRestore(); }
   });
-  it('retains target-specific runner locations in real package templates and keeps the approval observer isolated', async () => {
+  it('retains target-specific analysis runners while isolating acknowledgment and approval', async () => {
     const configuration = createDefaultSetupConfiguration();
     configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'recommend' };
     const content = readFileSync(join(__dirname, '..', '..', '..', 'setup', 'workflows', 'copilot_pull_request.yml'), 'utf8')
@@ -297,7 +297,7 @@ describe('isolated setup rendering and private durable receipts', () => {
     const effective = result.find(file => file.path === existing[0].path)?.content ?? content;
     const jobs = (load(effective) as { jobs: Record<string, { 'runs-on': unknown }> }).jobs;
     expect(jobs['copilot-pull-requests']['runs-on']).toEqual(['self-hosted', 'codex', 'Linux']);
-    expect(jobs['acknowledge-bugbot-status-card']).toBeUndefined();
+    expect(jobs['acknowledge-bugbot-status-card']['runs-on']).toBe('ubuntu-latest');
     expect(result.find(file => file.path === '.github/workflows/copilot_pull_request_approval.yml')?.content).toContain('runs-on: ubuntu-latest');
   });
   it('produces stable backups across previews and preserves customized human guidance', async () => {

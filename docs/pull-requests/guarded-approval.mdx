@@ -168,7 +168,10 @@ development branch and that the workflow bytes at PR base and head match the
 authoritative workflow on the repository default branch. A changed workflow
 or local `./` Action cannot supply the card or receipt. Admitted default-branch issue-comment
 rechecks still require their separate active acknowledgment job. A missing
-writer receipt keeps Approval blocked.
+writer receipt keeps Approval blocked. The active two-job PR workflow also
+requires its dependent acknowledgment job to finish successfully before the
+native run can be successful; Approval still checks the exact source job,
+current Review Check and protected writer receipt.
 
 Guarded approval also verifies where the Review executable came from. For a
 `pull_request` run, it reads the workflow at the current base, PR head and

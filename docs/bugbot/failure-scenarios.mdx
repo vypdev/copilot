@@ -449,7 +449,7 @@ actual publication guard. After correcting the named cause, use one
 Check before considering guarded approval.
 GitHub can briefly project a deferred workflow as completed or queued after
 its producer finishes while the dependent acknowledgment job starts. For
-admitted issue-comment handoffs and a later activated two-job PR workflow, the writer
+admitted issue-comment and native PR handoffs, the writer
 requires the exact successful producer and an active acknowledgment job from
 the same run, attempt, and workflow head, plus the current Review Check. It
 repeats read-only observation within the same bound when those jobs are not
@@ -457,26 +457,23 @@ yet visible. A failed producer, ended acknowledgment, or mismatched job
 identity remains a source-verification failure; no card is published and the
 old Review result is retained. Inspect the jobs in the linked native run
 before retrying the current SHA.
-The installed PR workflow and setup template remain single-job during the
-staged rollout. `validate:workflows` permits only the reviewed checkout Action
-and sole published Copilot Action among executable `uses` steps. It rejects
-additional local composite or external Actions even if a callback classifier
-would not recognize their paths or they omit the deferred acknowledgment flag.
-This prevents an extra wrapper from escaping the staged inventory. Keep the
-failed validation visible and correct the release source before retrying. A later reviewed change can install the two-job contract after
-the matching Action is published. A staged one-job PR workflow has no dependent
-acknowledgment job. If its source run has already ended, the protected writer
-accepts only a completed successful run with exactly one completed successful
-`Copilot - Pull Request` job bound to the same attempt and reviewed head. It
-also reads that workflow at the immutable PR base and head and from the trusted
-default branch: all bytes must match, and its sole producer must use the
-published Action. A changed workflow or local `./` Action blocks the card until
-a trusted workflow is installed. The
-writer then verifies the current Review Check, PR comparison and canonical card
-before publishing the terminal card and exact Check receipt. A missing,
-failed, foreign or ambiguous job still blocks publication. The later two-job
-PR activation must explicitly disable this one-job path and retain the
-dependent acknowledgment checks.
+The installed PR workflow and setup template now use a dependent
+`Acknowledge Bugbot status card` job. Their source jobs pass only the exact
+handoff and reviewed head; the dependent job runs on a separate hosted lane
+with `GITHUB_TOKEN` and a protected full-SHA Action. The status-card writer
+remains on a self-hosted runner. `validate:workflows` rejects missing or
+altered handoffs, an extra executable Action, PAT or model credentials in the
+acknowledgment job, a mutable or PR-controlled Action, and changed permissions.
+If the writer is queued, wait for the linked acknowledgment job. If it fails,
+inspect the source, writer and acknowledgment runs before rechecking the same
+head. A new success does not rewrite an earlier failed Review.
+
+For historical one-job PR runs created before this activation, the protected
+writer may accept a completed successful source job only when the immutable
+base, head and trusted default workflow bytes are identical and every exact
+run, attempt, PR and Review Check guard passes. A workflow change in an
+unreleased PR cannot authorize its own terminal card. That compatibility
+path does not apply to a two-job run or comment workflow.
 Even an unchanged card is acknowledged only after the final PR and card
 currentness check. If the PR comparison changed, the Check reports a source
 verification failure; if only the review or canonical card changed, it reports
@@ -494,6 +491,9 @@ writer. The writer names a source-verification failure and keeps the prior
 card and receipt. Use a current PR-conversation recheck or a trusted native
 PR run to refresh the card. The admitted source job releases the self-hosted
 runner before its credential-free acknowledgment waits for the trusted writer.
+Keep credentials scoped to the source Action step. A workflow-level `env` is
+inherited by the acknowledgment job, so the installed and setup PR workflow
+validator rejects it entirely.
 A missing handoff settles its matching live Review Check as failed; inspect
 the source and acknowledgment jobs.
 If the reviewed PR head advances after the webhook, recovery uses the head
