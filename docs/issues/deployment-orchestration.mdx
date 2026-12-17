@@ -137,6 +137,17 @@ a state change; the native preflight rejects a mismatched revision. A failed
 dashboard write reports `workflow.deployment-presentation-failed` and preserves
 the saved operation. Fix the presentation write and retry the current phase only
 after inspecting the durable configuration.
+If the underlying deployment action also failed, its semantic error remains
+first in the result and the presentation error follows it. A dashboard failure
+cannot turn a nonretryable authorization denial into a retryable result.
+When a blocked operation has no more specific semantic error, `workflow.failed`
+retains the saved block's retryability as the first error; the presentation
+failure follows it. Inspect the saved operation before retrying either write.
+When both failures occur, the GitHub Action failure message names the semantic
+problem and separately warns that the dashboard or milestone could not be
+updated. It does not expose the provider's raw error. Treat the saved operation
+and the workflow run as authoritative before choosing a recovery step; the
+dashboard comment may still show an older revision.
 
 If the promotion PR has already merged, Copilot saves `publishing` and attempts
 the dashboard and milestone before dispatching publication. A presentation

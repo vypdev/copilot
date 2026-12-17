@@ -818,7 +818,13 @@ function assertNoUnsafeCondition(relativeFile, jobId, job) {
     throw new Error(`${relativeFile} job ${jobId} has a bypass-capable if condition.`);
   }
   for (const [stepIndex, step] of (job.steps ?? []).entries()) {
-    if (typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
+    const boundedSummary = relativeFile.startsWith('.github/workflows/')
+      && MUTATION_WORKFLOW_MANIFEST.some(entry => relativeFile.endsWith(`/${entry.file}`))
+      && ['prepare-version-files', 'prepare-compiled-files'].includes(jobId)
+      && step.name === 'Summarize preparation evidence'
+      && step.if === '${{ always() }}'
+      && step.run === 'node scripts/release-preparation/prepare.cjs summary';
+    if (!boundedSummary && typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
       throw new Error(`${relativeFile} job ${jobId} step ${stepIndex + 1} has a bypass-capable if condition.`);
     }
   }
@@ -989,6 +995,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || JSON.stringify(permissions) !== JSON.stringify({ actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' })
     || job.concurrency?.group !== 'copilot-approval-${{ github.repository }}'
     || job.concurrency?.['cancel-in-progress'] !== false
+    || job.concurrency?.queue !== 'max'
     || (sourceRepositoryWorkflow ? !trustedSourceCheckout
       : job.steps?.length !== 1 || observerStep?.uses !== DISTRIBUTED_COPILOT_ACTION)
     || observerStep?.with?.['pr-approval-observer'] !== 'true'
@@ -996,7 +1003,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || observerStep?.with?.['pr-approval-policy'] !== "${{ vars.PR_APPROVAL_POLICY || '' }}"
     || observerStep?.env?.COPILOT_APPROVAL_CHECK_TOKEN !== '${{ github.token }}'
     || /actions\/cache|\brun\s*:/u.test(JSON.stringify(job))) {
-    throw new Error(`${relativeFile} must keep the privileged observer isolated from PR-head code and use narrow permissions.`);
+    throw new Error(`${relativeFile} must retain the repository-wide Approval queue, keep the privileged observer isolated from PR-head code and use narrow permissions.`);
   }
   const enforcedStep = enforced?.steps?.[1];
   const enforcedCheckout = enforced?.steps?.length === 2
@@ -1009,6 +1016,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || JSON.stringify(enforced?.permissions) !== JSON.stringify(permissions)
     || enforced?.concurrency?.group !== job.concurrency.group
     || enforced?.concurrency?.['cancel-in-progress'] !== false
+    || enforced?.concurrency?.queue !== 'max'
     || !enforcedCheckout
     || enforcedStep?.with?.['pr-approval-observer'] !== 'true'
     || enforcedStep?.with?.['bugbot-verification-mode'] !== 'enforced'
@@ -1017,7 +1025,7 @@ function assertApprovalObserverWorkflow(file, workflow) {
     || enforcedStep?.env?.BUGBOT_ROLLOUT_POLICY !== '${{ secrets.BUGBOT_ROLLOUT_POLICY }}'
     || enforcedStep?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
     || /actions\/cache|\brun\s*:/u.test(JSON.stringify(enforced))) {
-    throw new Error(`${relativeFile} must isolate enforced approval behind the default-branch Environment and signed policy.`);
+    throw new Error(`${relativeFile} must retain the repository-wide Approval queue and isolate enforced approval behind the default-branch Environment and signed policy.`);
   }
   const boundInputs = {
     'pr-approval-policy': "${{ vars.PR_APPROVAL_POLICY || '' }}",
@@ -1326,6 +1334,10 @@ function assertMutationWorkflow(file, workflow) {
   } else {
     assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], PREPARE_VERSION_TIMEOUT_MINUTES);
     assertExactTimeout(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], PREPARE_COMPILED_TIMEOUT_MINUTES);
+    const compiledCheckout = workflow.jobs['prepare-compiled-files'].steps?.find(step => step.uses === CHECKOUT_ACTION);
+    if (compiledCheckout?.with?.['fetch-depth'] !== 0) {
+      throw new Error(`${relativeFile} prepare-compiled-files must fetch full official master history before protected Action validation.`);
+    }
     assertExactTimeout(relativeFile, 'tag', workflow.jobs.tag, TAG_TIMEOUT_MINUTES);
     assertExactNeeds(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], ['validate', 'candidate-preflight', 'prepare-version-files']);
     assertExactNeeds(relativeFile, 'promote', workflow.jobs.promote, ['validate', 'candidate-preflight', 'prepare-compiled-files']);
@@ -1746,22 +1758,26 @@ function assertNativeVerificationWorkflow(file, workflow) {
 
 }
 
-function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow) {
+function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedAction = isProtectedBugbotAckAction) {
   if (path.basename(file) !== 'copilot_pull_request.yml') return;
   const relativeFile = relativeWorkflow(file);
-  if (!isProtectedBugbotAckAction(TRUSTED_BUGBOT_ACK_ACTION)) {
+  if (!isProtectedAction(TRUSTED_BUGBOT_ACK_ACTION)) {
     throw new Error(`${relativeFile} must pin the acknowledger to a full SHA on the fetched master of the official vypdev/copilot remote; add that remote and fetch master with full history before validation.`);
   }
   const source = workflow.jobs?.['copilot-pull-requests'];
-  const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
   const action = expectedCopilotAction(relativeFile);
   const producer = source?.steps?.find(step => step.uses === action);
+  const actionSteps = source?.steps?.filter(step => Object.hasOwn(step ?? {}, 'uses')) ?? [];
   const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
+  const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
   const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
   const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
   const allowedAckStepFields = ['env', 'name', 'uses', 'with'];
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
+    || actionSteps.length !== 2 || actionSteps[0]?.uses !== 'actions/checkout@v5'
+    || actionSteps[1] !== producer || producer?.uses !== action
+    || workflow.env !== undefined
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
     || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
     || producer?.id !== 'copilot' || (stepAck ?? inheritedAck) !== 'deferred-v1'

@@ -91,9 +91,9 @@ export function sourceSnapshotFixture(withSdd = false) {
     const source: AgentSourceSnapshot = Object.freeze({ kind: 'pre-branch-sdd', phase: 'analysis', baseSha: selected });
     const planner = (provider: AgentProvider = 'codex') => new AgentExecutionPlanner({ resolveWorkspace: () => root,
         resolveExecutable: () => executable, readVersion: () => getAgentRuntimeManifestEntry(provider).reviewedVersion });
-    const prepare = (provider: AgentProvider = 'codex') => planner(provider).prepare({
+    const prepare = (provider: AgentProvider = 'codex', timeoutMs = 30_000) => planner(provider).prepare({
         configuration: { provider, model: 'fixture-model' }, capability: 'findings', prompt: 'Read immutable source.',
-        timeoutMs: 30_000, cwd: root, sourceSnapshot: source,
+        timeoutMs, cwd: root, sourceSnapshot: source,
     });
     const outerFacts = () => ({ head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain'),
         index: createHash('sha256').update(readFileSync(join(root, '.git', 'index'))).digest('hex'), worktrees: git('worktree', 'list', '--porcelain') });

@@ -849,6 +849,39 @@ describe('finishGithubAction', () => {
         expect(mockPublishInvoke).not.toHaveBeenCalled();
     });
 
+    it('reports a simultaneous deployment presentation failure beside the primary semantic error', async () => {
+        const action = Object.assign(singleActionExecution(), {
+            singleAction: { ...singleActionExecution().singleAction, issue: 11, isDeploymentOrchestrationAction: true },
+            currentConfiguration: { results: [], deploymentOrchestration: deploymentOperation() },
+        }) as Execution;
+        const primary = new ApplicationError('workflow.invalid-event', 'Reviewed source differs from the prepared source');
+        const presentation = new ApplicationError('workflow.deployment-presentation-failed', 'PRIVATE_DETAIL_SHOULD_NOT_APPEAR');
+
+        await finishGithubAction(action, [new Result({ id: 'DeploymentOrchestrationUseCase', success: false,
+            executed: true, errors: [primary, presentation] })], {} as never, {} as never,
+        undefined, { publish: mockSummaryPublish });
+
+        const failure = jest.mocked(core.setFailed).mock.calls.at(-1)?.[0] as string;
+        expect(failure).toContain('Impacto:');
+        expect(failure).toContain('workflow.invalid-event');
+        expect(failure).toContain('workflow.deployment-presentation-failed');
+        expect(failure).toContain('el panel puede mostrar una revisión anterior');
+        expect(failure).not.toContain('PRIVATE_DETAIL_SHOULD_NOT_APPEAR');
+        expect(mockSummaryPublish).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not imply a deployment presentation failure when only the semantic action failed', async () => {
+        const action = Object.assign(singleActionExecution(), {
+            singleAction: { ...singleActionExecution().singleAction, issue: 11, isDeploymentOrchestrationAction: true },
+            currentConfiguration: { results: [], deploymentOrchestration: deploymentOperation() },
+        }) as Execution;
+        await finishGithubAction(action, [new Result({ id: 'DeploymentOrchestrationUseCase', success: false,
+            executed: true, errors: [new ApplicationError('workflow.invalid-event', 'Reviewed source differs')] })],
+        {} as never, {} as never, undefined, { publish: mockSummaryPublish });
+
+        expect(jest.mocked(core.setFailed).mock.calls.at(-1)?.[0]).not.toContain('workflow.deployment-presentation-failed');
+    });
+
     it('reports pending native completion in the deployment summary while retaining completed functional state', async () => {
         const base = deploymentOperation(); const productionSha = 'c'.repeat(40);
         const operation = { ...base, phase: 'completed', productionSha, publicationVerified: true,
