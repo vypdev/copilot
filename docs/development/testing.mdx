@@ -26,6 +26,8 @@ Jest worker with `SIGSEGV` before its suite runs ([Node.js issue #62393](https:/
 Linux and Windows keep their default Node execution. The wrapper preserves all
 Jest arguments, exit status, test assertions, and coverage budgets. A worker
 crash is still a failed run; rerun the complete gate after investigating it.
+The setup platform smoke workflow uses the same launcher for its focused
+fixtures and Windows coverage, so its macOS matrix does not bypass the flag.
 
 `validate:documentation` also enforces heading fragments, the complete setup
 workflow and single-action catalogs, parity between the six embedded issue
