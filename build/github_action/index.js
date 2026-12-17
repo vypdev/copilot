@@ -96376,6 +96376,7 @@ async function runGitHubAction(verificationAuthority) {
             event: eventName, ref, actor, server: serverUrl, workflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
             locale: (0, github_action_locale_inputs_1.readGithubActionLocaleInputs)(github_action_input_1.getGithubActionInput).pullRequest,
             policy: verificationAuthority?.policyDigest ?? 'default',
+            developmentBranch: (0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.DEVELOPMENT_BRANCH),
             inputs: { pullNumber: payload.inputs?.pull_number, work: payload.inputs?.work, operation: payload.inputs?.operation },
         });
         if (effect === 'skipped')
@@ -149573,9 +149574,9 @@ function readApprovalWorkflowFile(value) {
     const bytes = Buffer.from(encoded, 'base64');
     return bytes.length <= MAX_WORKFLOW_BYTES && bytes.toString('base64') === encoded ? bytes : undefined;
 }
-/** A PR may supply review data, but cannot supply the Action executable used for approval evidence. */
-function hasTrustedPullRequestReviewExecutable(base, head) {
-    if (!base.equals(head))
+/** A PR may supply review data, but its base and head cannot establish executable trust. */
+function hasTrustedPullRequestReviewExecutable(base, head, authoritative) {
+    if (!base.equals(head) || !base.equals(authoritative))
         return false;
     try {
         const workflow = (0, js_yaml_1.load)(base.toString('utf8'), { schema: js_yaml_1.JSON_SCHEMA });
@@ -149920,7 +149921,7 @@ class PullRequestApprovalRepository {
                             }),
                         ]);
                         if (policy.mode === 'guarded') {
-                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha, pull.base.ref);
                         }
                         const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(target, reviewIdentity, latestReviewCheck.id, diagnostics);
                         producerRunVerified = (policy.mode !== 'guarded' || executableVerified) && trustedWriterReceiptVerified
@@ -149994,20 +149995,30 @@ class PullRequestApprovalRepository {
             ...(numericCoverage ? { numericCoverage } : {}),
         };
     }
-    async trustedReviewExecutable(target, run, baseSha, headSha) {
+    async trustedReviewExecutable(target, run, baseSha, headSha, baseRef) {
         if (run.event === 'pull_request' && run.path === '.github/workflows/copilot_pull_request.yml'
             && run.head_sha === headSha) {
-            const operations = ['review-executable-base', 'review-executable-head'];
-            const [base, head] = await Promise.all(operations.map(async (operation, index) => {
+            const repository = await (0, approval_evidence_read_1.readApprovalEvidence)('review-executable-repository', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            const defaultBranch = repository.data?.default_branch;
+            if (typeof defaultBranch !== 'string' || !defaultBranch) {
+                throw (0, approval_evidence_error_1.approvalEvidenceError)('review-executable-repository', 'invalid-response');
+            }
+            if (baseRef !== defaultBranch && baseRef !== this.settings.developmentBranch)
+                return false;
+            const operations = ['review-executable-base', 'review-executable-head', 'review-executable-authority'];
+            const refs = [baseSha, headSha, defaultBranch];
+            const [base, head, authoritative] = await Promise.all(operations.map(async (operation, index) => {
                 const response = await (0, approval_evidence_read_1.readApprovalEvidence)(operation, () => this.octokit.rest.repos.getContent({
-                    owner: target.owner, repo: target.repository, path: run.path, ref: index === 0 ? baseSha : headSha,
+                    owner: target.owner, repo: target.repository, path: run.path, ref: refs[index],
                 }));
                 const bytes = (0, approval_review_executable_provenance_1.readApprovalWorkflowFile)(response.data);
                 if (!bytes)
                     throw (0, approval_evidence_error_1.approvalEvidenceError)(operation, 'invalid-response');
                 return bytes;
             }));
-            return (0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(base, head);
+            return (0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(base, head, authoritative);
         }
         else if (run.event === 'issue_comment') {
             const response = await (0, approval_evidence_read_1.readApprovalEvidence)('review-executable', () => this.octokit.rest.repos.get({
@@ -153090,6 +153101,8 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'review-workflow': 'actions-read',
     'review-executable-base': 'contents-read',
     'review-executable-head': 'contents-read',
+    'review-executable-authority': 'contents-read',
+    'review-executable-repository': 'repository-read',
     'review-executable': 'repository-read',
     'review-jobs': 'actions-read',
     'review-artifacts': 'actions-read',
@@ -168171,10 +168184,6 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
     const pullRequests = new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)());
     const { source, runId, attempt, kind } = request;
     const repositoryUrl = binding.server + '/' + repository;
-    const sameSource = (current) => current !== undefined
-        && current.repositoryId === source.repositoryId && current.pullNumber === source.pullNumber
-        && current.base === source.base && current.baseRef === source.baseRef
-        && current.head === source.head && current.policy === source.policy;
     const readRun = async () => (await api.rest.actions.getWorkflowRun({ ...scope, run_id: runId })).data;
     const readSource = async () => {
         const identity = await pullRequests.getBugbotSourceBoundPullRequestIdentity(binding.owner, binding.repository, source.pullNumber, binding.evidenceToken);
@@ -168182,11 +168191,17 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const base = (0, git_object_id_1.canonicalGitObjectId)(identity.baseSha);
         const baseRef = (0, git_object_id_1.canonicalGitObjectId)(identity.baseRefSha);
         const head = (0, git_object_id_1.canonicalGitObjectId)(identity.headSha);
-        return state === 'open' && baseRepository.id === source.repositoryId
+        return state === 'open' && baseRepository.id === source.repositoryId && identity.baseRef
             && headRepositoryOwner === binding.owner && headRepositoryName === binding.repository
-            && base && baseRef && head ? { repositoryId: baseRepository.id, pullNumber, base, baseRef, head, policy: binding.policy } : undefined;
+            && base && baseRef && head ? { repositoryId: baseRepository.id, pullNumber, base, baseRef, head,
+            targetBranch: identity.baseRef, policy: binding.policy } : undefined;
     };
     const initial = await readSource();
+    const sameSource = (current) => current !== undefined
+        && current.repositoryId === source.repositoryId && current.pullNumber === source.pullNumber
+        && current.base === source.base && current.baseRef === source.baseRef
+        && current.head === source.head && current.policy === source.policy
+        && current.targetBranch === initial?.targetBranch;
     if (!sameSource(initial)) {
         if (kind === 'progress')
             return 'skipped';
@@ -168218,10 +168233,17 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             return { reason: 'The issue-comment source did not run from the trusted default branch.', retryable: false };
         }
         if (originEvent === 'pull_request') {
+            if (initial?.targetBranch !== repo.data.default_branch
+                && initial?.targetBranch !== binding.developmentBranch) {
+                return { reason: 'The native PR target is not an allowed trusted branch.', retryable: false };
+            }
             let baseWorkflow;
             let headWorkflow;
+            let authoritativeWorkflow;
             try {
-                [baseWorkflow, headWorkflow] = await Promise.all([source.base, source.head].map(async (ref) => {
+                [baseWorkflow, headWorkflow, authoritativeWorkflow] = await Promise.all([
+                    source.base, source.head, repo.data.default_branch,
+                ].map(async (ref) => {
                     const response = await api.rest.repos.getContent({ ...scope, path: github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath, ref });
                     return (0, approval_review_executable_provenance_1.readApprovalWorkflowFile)(response.data);
                 }));
@@ -168230,8 +168252,9 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 return { reason: 'The native PR workflow content is unavailable for executable verification.',
                     retryable: true };
             }
-            if (!baseWorkflow || !headWorkflow || !(0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(baseWorkflow, headWorkflow)) {
-                return { reason: 'The native PR workflow differs across base and head or lacks the published Action.',
+            if (!baseWorkflow || !headWorkflow || !authoritativeWorkflow
+                || !(0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(baseWorkflow, headWorkflow, authoritativeWorkflow)) {
+                return { reason: 'The native PR workflow differs from the trusted default workflow or lacks the published Action.',
                     retryable: false };
             }
         }
@@ -168323,6 +168346,14 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         const sourceCheckRunId = kind === 'state-refresh'
             ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
+        const commentRefresh = kind === 'state-refresh'
+            && (origin.path === '.github/workflows/copilot_issue_comment.yml'
+                || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
+        if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
+            && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
+            return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
+                retryable: true };
+        }
         if (!active && !sourceCheckRunId) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
                 retryable: true };
@@ -168341,7 +168372,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         }
         if (current)
             return { review: kind === 'state-refresh'
-                    ? { ...current, ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } : current };
+                    ? { ...current, checkRunId: sourceCheckRunId } : current };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.

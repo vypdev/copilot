@@ -13,7 +13,9 @@ jest.setTimeout(30_000);
 let fixture: ReturnType<typeof sourceSnapshotFixture>;
 const plans: AgentExecutionPlan[] = [];
 let priorWorkspace: string | undefined;
-const prepare = (provider: 'codex' | 'opencode' | 'cursor' = 'codex') => { const plan = fixture.prepare(provider); plans.push(plan); return plan; };
+const prepare = (provider: 'codex' | 'opencode' | 'cursor' = 'codex', timeoutMs?: number) => {
+    const plan = fixture.prepare(provider, timeoutMs); plans.push(plan); return plan;
+};
 const verify = (plan: AgentExecutionPlan) => verifySourceSnapshotWorkspace(plan.sourceSnapshot!, plan.workspace, plan.runtimeDirectory, plan.artifacts);
 beforeAll(() => { fixture = sourceSnapshotFixture(); });
 beforeEach(() => { priorWorkspace = process.env.GITHUB_WORKSPACE; if (process.env.GITHUB_ACTIONS === 'true') process.env.GITHUB_WORKSPACE = fixture.root; });
@@ -49,13 +51,15 @@ it('source-context-C11: a source binding does not broaden execution maxima', () 
 });
 
 it('source-context-C15/source-context-C16/source-context-C17/source-context-C28: imports every exact blob without attributes/archive conversion or outer mutations', () => {
-    const before = fixture.outerFacts(), plan = prepare();
+    // The full coverage run shares Linux runner CPU with other Git fixtures. This
+    // case checks byte identity, so its native preparation may use a wider fixture budget.
+    const before = fixture.outerFacts(), plan = prepare('codex', 90_000);
     expect(plan.workspace).not.toBe(fixture.root); expect(plan.sourceSnapshot?.baseSha).toBe(fixture.selected);
     for (const [path, bytes] of Object.entries(fixture.files)) expect(readFileSync(join(plan.workspace, path))).toEqual(bytes);
     expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: plan.workspace, encoding: 'utf8' }).trim()).toBe(fixture.selected);
     if (process.platform !== 'win32') expect(lstatSync(join(plan.workspace, 'scripts/check.sh')).mode & 0o777).toBe(0o500);
     expect(() => verify(plan)).not.toThrow(); expect(fixture.outerFacts()).toEqual(before);
-});
+}, 120_000);
 it('source-context-C18/source-context-C20: creates independent metadata with no source config, hooks, history or remotes', () => {
     const sentinel = join(fixture.directory, 'forbidden-configuration-ran');
     fixture.git('config', 'core.fsmonitor', `echo sentinel > ${sentinel}`);

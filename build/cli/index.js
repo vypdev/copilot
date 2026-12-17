@@ -116775,9 +116775,9 @@ function readApprovalWorkflowFile(value) {
     const bytes = Buffer.from(encoded, 'base64');
     return bytes.length <= MAX_WORKFLOW_BYTES && bytes.toString('base64') === encoded ? bytes : undefined;
 }
-/** A PR may supply review data, but cannot supply the Action executable used for approval evidence. */
-function hasTrustedPullRequestReviewExecutable(base, head) {
-    if (!base.equals(head))
+/** A PR may supply review data, but its base and head cannot establish executable trust. */
+function hasTrustedPullRequestReviewExecutable(base, head, authoritative) {
+    if (!base.equals(head) || !base.equals(authoritative))
         return false;
     try {
         const workflow = (0, js_yaml_1.load)(base.toString('utf8'), { schema: js_yaml_1.JSON_SCHEMA });
@@ -117122,7 +117122,7 @@ class PullRequestApprovalRepository {
                             }),
                         ]);
                         if (policy.mode === 'guarded') {
-                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha, pull.base.ref);
                         }
                         const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(target, reviewIdentity, latestReviewCheck.id, diagnostics);
                         producerRunVerified = (policy.mode !== 'guarded' || executableVerified) && trustedWriterReceiptVerified
@@ -117196,20 +117196,30 @@ class PullRequestApprovalRepository {
             ...(numericCoverage ? { numericCoverage } : {}),
         };
     }
-    async trustedReviewExecutable(target, run, baseSha, headSha) {
+    async trustedReviewExecutable(target, run, baseSha, headSha, baseRef) {
         if (run.event === 'pull_request' && run.path === '.github/workflows/copilot_pull_request.yml'
             && run.head_sha === headSha) {
-            const operations = ['review-executable-base', 'review-executable-head'];
-            const [base, head] = await Promise.all(operations.map(async (operation, index) => {
+            const repository = await (0, approval_evidence_read_1.readApprovalEvidence)('review-executable-repository', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            const defaultBranch = repository.data?.default_branch;
+            if (typeof defaultBranch !== 'string' || !defaultBranch) {
+                throw (0, approval_evidence_error_1.approvalEvidenceError)('review-executable-repository', 'invalid-response');
+            }
+            if (baseRef !== defaultBranch && baseRef !== this.settings.developmentBranch)
+                return false;
+            const operations = ['review-executable-base', 'review-executable-head', 'review-executable-authority'];
+            const refs = [baseSha, headSha, defaultBranch];
+            const [base, head, authoritative] = await Promise.all(operations.map(async (operation, index) => {
                 const response = await (0, approval_evidence_read_1.readApprovalEvidence)(operation, () => this.octokit.rest.repos.getContent({
-                    owner: target.owner, repo: target.repository, path: run.path, ref: index === 0 ? baseSha : headSha,
+                    owner: target.owner, repo: target.repository, path: run.path, ref: refs[index],
                 }));
                 const bytes = (0, approval_review_executable_provenance_1.readApprovalWorkflowFile)(response.data);
                 if (!bytes)
                     throw (0, approval_evidence_error_1.approvalEvidenceError)(operation, 'invalid-response');
                 return bytes;
             }));
-            return (0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(base, head);
+            return (0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(base, head, authoritative);
         }
         else if (run.event === 'issue_comment') {
             const response = await (0, approval_evidence_read_1.readApprovalEvidence)('review-executable', () => this.octokit.rest.repos.get({
@@ -120185,6 +120195,8 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'review-workflow': 'actions-read',
     'review-executable-base': 'contents-read',
     'review-executable-head': 'contents-read',
+    'review-executable-authority': 'contents-read',
+    'review-executable-repository': 'repository-read',
     'review-executable': 'repository-read',
     'review-jobs': 'actions-read',
     'review-artifacts': 'actions-read',

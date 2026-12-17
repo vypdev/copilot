@@ -94,7 +94,7 @@ function fixture(scenario) {
         if (resource === prefix + '/actions/variables/PR_APPROVAL_POLICY') return reply({ value: JSON.stringify(policy) });
         if (resource === prefix) return reply({ id: repositoryId, default_branch: 'develop' });
         if (resource === prefix + '/contents/.github/workflows/copilot_pull_request.yml'
-            && [base, head].includes(url.searchParams.get('ref'))) {
+            && [base, head, 'develop'].includes(url.searchParams.get('ref'))) {
             return reply({ type: 'file', encoding: 'base64', content: reviewWorkflow });
         }
         if (resource === prefix + '/pulls/42') {

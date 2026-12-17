@@ -3,6 +3,8 @@ import { encodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } 
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
+import { readFileSync } from 'node:fs';
+import { JSON_SCHEMA, load } from 'js-yaml';
 
 const mockApi = { rest: {
     repos: { get: jest.fn(), getContent: jest.fn() },
@@ -40,7 +42,7 @@ const source = { repositoryId: 19, pullNumber: 11, base: 'a'.repeat(40), baseRef
 const trustedWorkflow = 'jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n';
 const workflowFile = (content: string) => ({ type: 'file', encoding: 'base64',
     content: Buffer.from(content).toString('base64') });
-const identity = { number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: source.head,
+const identity = { number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: source.head,
     baseRepository: { id: 19, owner: 'vypdev', name: 'copilot' },
     headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open' };
 const url = 'https://github.com/vypdev/copilot';
@@ -72,7 +74,7 @@ const oldBody = renderBugbotStatusCard(buildBugbotReviewProjection({
 }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.base });
 const base = { owner: 'vypdev', repository: 'copilot', event: 'workflow_dispatch', ref: 'refs/heads/develop',
     workflowRef: runRef, actor: 'vypbot', token: 'test-writer', evidenceToken: 'test-reader', server: 'https://github.com',
-    locale: 'en-US', policy: 'default' };
+    locale: 'en-US', policy: 'default', developmentBranch: 'develop' };
 const progress = { source, runId: 23, attempt: 2, kind: 'progress' as const };
 const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
@@ -111,6 +113,13 @@ function configureCommentReview(checks: readonly unknown[], workflowRuns: readon
     mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: checks.length, check_runs: checks } });
 }
 
+it('passes the configured development branch through the trusted publisher workflow', () => {
+    const parsed = load(readFileSync('.github/workflows/copilot_bugbot_status_card.yml', 'utf8'),
+        { schema: JSON_SCHEMA }) as { jobs: { publish: { steps: { name?: string; with?: Record<string, string> }[] } } };
+    const writer = parsed.jobs.publish.steps.find(step => step.name === 'Publish canonical comment');
+    expect(writer?.with?.['development-branch']).toBe("${{ vars.DEVELOPMENT_BRANCH || 'develop' }}");
+});
+
 beforeEach(() => {
     jest.resetAllMocks();
     mockReadNativeReview.mockImplementation((...args: unknown[]) =>
@@ -132,9 +141,20 @@ it('reads the authenticated native observation after admission and updates the c
         path: '.github/workflows/copilot_pull_request.yml', ref: source.base });
     expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
         path: '.github/workflows/copilot_pull_request.yml', ref: source.head });
+    expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+        path: '.github/workflows/copilot_pull_request.yml', ref: 'develop' });
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining('18/50 partitions validated'), { commitSha: source.head });
     expect(mockUpdate.mock.calls[0][2].endsWith(oldBody)).toBe(true);
     expect(mockAdd).not.toHaveBeenCalled();
+});
+
+it('accepts a configured development target only when its workflow matches trusted default', async () => {
+    mockApi.rest.repos.get.mockResolvedValue({ data: { id: 19, default_branch: 'master' } });
+    await expect(invoke(progress, { ref: 'refs/heads/master',
+        workflowRef: 'vypdev/copilot/.github/workflows/copilot_bugbot_status_card.yml@refs/heads/master' }))
+        .resolves.toBe('updated');
+    expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+        path: '.github/workflows/copilot_pull_request.yml', ref: 'master' });
 });
 
 it.each([
@@ -145,6 +165,35 @@ it.each([
         data: workflowFile(ref === source.base ? trustedWorkflow : headWorkflow),
     }));
     await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a native review targeting an author-controlled same-repository base', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, baseRef: 'feature/attacker-base' });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockApi.rest.repos.getContent).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects equal PR-controlled workflows that differ from the authoritative default', async () => {
+    const attackerWorkflow = trustedWorkflow + '      - run: echo untrusted\n';
+    mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
+        data: workflowFile(ref === 'develop' ? trustedWorkflow : attackerWorkflow),
+    }));
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('fails closed when the authoritative default workflow cannot be read', async () => {
+    const original = mockApi.rest.repos.getContent.getMockImplementation()!;
+    mockApi.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => {
+        if (params.ref === 'develop') throw new Error('fixture authority unavailable');
+        return original(params);
+    });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -261,6 +310,45 @@ it('binds the comment Check after a managed PR workflow is skipped', async () =>
     configureCommentReview([nativeReviewCheck, commentCheck], [skipped]);
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('waits for the recheck Check instead of borrowing a failed native Check receipt', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('binds a delayed recheck Check after a failed native Check on the same head', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockApi.rest.checks.listForRef.mockResolvedValueOnce({ data: {
+        total_count: 1, check_runs: [nativeReviewCheck],
+    } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockApi.rest.checks.listForRef.mock.calls.length).toBeGreaterThan(1);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('refreshes a successful native card without assigning its Check to a comment source', async () => {
+    const completed = { ...run, status: 'completed', conclusion: 'success' };
+    configureCommentReview([nativeReviewCheck], [completed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('does not assign an active native Check to a comment-only card refresh', async () => {
+    configureCommentReview([nativeReviewCheck], [run]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('waits for the exact run when only an older matching run is visible', async () => {
@@ -567,11 +655,11 @@ it('rejects a terminal analysis result from a non-native source workflow', async
 it('stops a terminal visibility retry when the PR head changes', async () => {
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     mockCurrent.mockResolvedValueOnce({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: source.head,
+        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: source.head,
         baseRepository: { id: 19 }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open',
     });
     mockCurrent.mockResolvedValue({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: 'd'.repeat(40),
+        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: 'd'.repeat(40),
         baseRepository: { id: 19 }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open',
     });
     await expect(invoke(terminal)).rejects.toMatchObject({
@@ -581,9 +669,19 @@ it('stops a terminal visibility retry when the PR head changes', async () => {
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it('stops a terminal visibility retry when the PR is retargeted with unchanged SHAs', async () => {
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockCurrent.mockResolvedValueOnce(identity).mockResolvedValue({ ...identity, baseRef: 'other-target' });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The pull request base or head changed while awaiting the native review observation.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('names a changed PR source before reading native run or comment inventories', async () => {
     mockCurrent.mockResolvedValue({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: 'd'.repeat(40),
+        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: 'd'.repeat(40),
         baseRepository: { id: 19 }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open',
     });
     await expect(invoke(terminal)).rejects.toMatchObject({

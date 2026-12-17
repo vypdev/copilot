@@ -9400,6 +9400,8 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'review-workflow': 'actions-read',
     'review-executable-base': 'contents-read',
     'review-executable-head': 'contents-read',
+    'review-executable-authority': 'contents-read',
+    'review-executable-repository': 'repository-read',
     'review-executable': 'repository-read',
     'review-jobs': 'actions-read',
     'review-artifacts': 'actions-read',

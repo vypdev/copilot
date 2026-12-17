@@ -4024,3 +4024,80 @@ The protected writer MUST reject progress and terminal handoffs from `pull_reque
 Representative writer result: `workflow.status-card-source-unverified` with “The source workflow cannot attest a trusted status card producer executable.” The prior canonical card remains visible and no receipt is emitted. For a blocked inline review comment the operator uses `/copilot recheck` in the PR conversation on the same head, or waits for a trusted native PR run. No workflow permission, runner, Variable, A→B mode or historical oracle changes.
 
 Incremental budget: **at least twelve distinct controls**: completed review-comment source with an exact-looking Check after a skipped native PR run, active review-comment terminal refresh, review-comment progress, wrong review-comment path/event identity, review-state source, branch-push source, changed native workflow bytes, a local native Action, foreign issue-comment branch, missing issue-comment workflow SHA, trusted native PR terminal publication, and trusted issue-comment recheck after a skipped PR run. The first, fifth through ninth cases MUST fail under the old writer and pass after correction; each untrusted source MUST make zero card and receipt writes; both trusted positive paths MUST continue to pass. Retain the old #1098 evidence as historical context, update the operator failure guide, Approval guide and catalog, and run focused tests, full coverage, normal hook, specification/documentation/workflow validators, and final-SHA CI, Codecov and Bugbot Review before promotion.
+
+### Authoritative native Review workflow — #1175 (2026-12-16)
+
+The published 3.16.0 reconciliation [#1174](https://github.com/vypdev/copilot/pull/1174) received a neutral Review with an open high-severity finding: equal workflow bytes at a PR-selected base and head do not make that base trusted. This is separate from #1170's version mismatch. Preserve #1174's finding and its canceled static CI attempt as negative evidence; this change does not revise either result.
+
+```mermaid
+flowchart LR
+  P[Native PR handoff] --> T{Target is default or configured development branch?}
+  T -->|no| B[Keep prior card; fail Review source check]
+  T -->|yes| A[Read workflow from trusted default, PR base and PR head]
+  A --> E{All bytes identical and published Action step valid?}
+  E -->|no or unavailable| B
+  E -->|yes| C[Verify exact run, Check, PR and card currentness]
+  C --> W[Publish card and receipt]
+```
+
+Text equivalent: a native PR handoff first verifies its live target branch, then compares both candidate workflow files with the authoritative workflow on the repository default branch. Only an exact match and the existing run, Check and currentness gates permit publication. An unreadable authority or a retargeted PR fails closed; the prior card remains historical and Approval receives no qualifying receipt.
+
+The writer MUST admit a native PR target only when its provider-owned base ref equals the repository default branch or the existing trusted `DEVELOPMENT_BRANCH` setting passed by the default-branch writer workflow. It MUST pin that target name during all source rereads, in addition to the existing base/head SHA and live target-tip checks. Its pure executable predicate MUST require identical bounded workflow bytes at PR base, PR head and the authenticated default-branch source, then verify the single published `copilot` Action step. Other steps cannot be supplied by a PR-controlled base because the whole file must match the default source. The existing default-branch `issue_comment` recheck retains its distinct authentication path and can recover a native review blocked while development's workflow lags default. There is no new organization variable, permission, runner, model setting, signed policy, artifact schema, or historical-oracle change.
+
+The pure policy belongs in `approval_review_executable_provenance`; the GitHub writer adapter owns three bounded content reads and live PR identity, and the Approval adapter applies the same authority rule. Neither adapter may infer trust from a branch name alone. The protected writer remains the sole card/receipt mutator. A denied or malformed authority read yields an observation diagnostic; a valid but different or untrusted workflow yields `workflow.status-card-source-unverified`. A queued progress handoff may be superseded, but a terminal attempt must leave an explicit Check result. The public card and Check show current status, the retained last verified result, and a link to the writer run; they never claim clean evidence from a rejected source. The operator checks the branch/workflow alignment and requests `/copilot recheck` on the same head after fixing the source. Normal successful cards and the existing blocked wording remain readable on mobile and in both supported locales; no new text-only status is introduced.
+
+| Additional risk area | Minimum distinct cases | Observable result |
+|---|---:|---|
+| Pure executable policy | 2 | Equal candidate files with extra steps fail against default; exact default bytes pass |
+| Writer admission and currentness | 4 | Untrusted target, changed authority, denied authority and retargeted PR produce no card or receipt |
+| Guarded Approval adapter | 3 | Equal malicious candidate, unconfigured target and denied authority withhold approval with bounded diagnostics |
+| Workflow and integration | 1 | Trusted writer receives existing development setting; current default and development targets remain supported |
+| **Total** | **10** | Distinct cases augment, rather than replace, the #1164 budget |
+
+Acceptance: the adversarial equal-base/head case MUST fail before the correction and produce zero writer mutations after it; a valid default or configured development target with exact authoritative workflow MUST still publish; missing authority and target drift MUST fail closed; an admitted comment recheck MUST remain usable. Run focused tests, workflow/specification/documentation validators, typecheck, full local hook, and final-SHA CI, Codecov and Bugbot Review. Promote only after the reviewed code reaches trusted default; a branch-only test cannot prove installed behavior. Rollback restores the prior trust gap and must not be used to reinterpret #1174's finding.
+
+The first #1176 Review exposed another staged-workflow gap: the setup validator checked only the first matching Copilot step, allowing a later callback to carry deferred acknowledgment while the one-job rollout was still active. The staged validator MUST require exactly one Copilot Action callback, require that sole callback to use the published Action with ID `copilot`, and reject any additional local or published callback before the deferred contract is activated. Four additional adversarial controls cover later published/local callbacks in both installed and setup workflows; preserve the failed Review and first failed build attempt as negative evidence. This validation does not replace the writer's authenticated source check.
+
+### Exact comment recheck receipt after a failed native Review — #1177 (2026-12-16)
+
+On [#1176](https://github.com/vypdev/copilot/pull/1176), a successful same-head issue-comment recheck produced a current green Review Check, but guarded Approval could not find its protected-writer receipt. The writer had uploaded a receipt named for the prior failed native Check while using the comment run as its source. Preserve that mismatched artifact, failed Approval observer and earlier native failure as negative evidence. A green Review Check by itself is insufficient for Approval.
+
+```mermaid
+flowchart LR
+  C[Comment source run and attempt] --> E{Exact source Review Check visible?}
+  E -->|yes| R[Bind source Check ID to writer receipt]
+  E -->|no, failed native run| W[Retry bounded observation; then fail closed]
+  E -->|no, card-only refresh| N[Refresh card without receipt]
+  R --> A[Approval may verify exact writer and Check identities]
+```
+
+Text equivalent: the protected writer authenticates the comment source, current PR and jobs; it reads the Review Check for that exact source run and attempt. A failed native PR Check on the same head cannot stand in for it. If the native attempt failed and the comment Check is not yet visible, the writer waits within its existing observation budget and leaves the prior card and receipt unchanged on exhaustion. A card-only refresh after a successful or active native run may remain visible, but emits no Approval receipt without an exact comment Check. When the comment Check appears later in the bounded window, the writer publishes only its ID. No new variable, runner, model call, artifact schema, permission, threshold or historical-oracle change is needed.
+
+The GitHub writer adapter owns this source-to-Check binding; the existing Approval observer continues to demand a matching protected-writer receipt. The operator sees `workflow.status-card-observation-unavailable` for a missing source Check, or `review-artifacts (artifact-unavailable)` if an older installed writer emitted the wrong receipt. Inspect the source run, both Check IDs and the writer artifact name; after a reviewed fix reaches trusted default, perform one same-head recheck. Do not copy, rename or forge a receipt. Keep the prior card and all failed runs inspectable.
+
+| Additional case | Expected result |
+|---|---|
+| Failed native Check, no exact comment Check | Bounded wait, then no card or receipt write |
+| Failed native Check, delayed exact comment Check | Receipt binds the delayed source Check ID only |
+| Active native Check, no exact comment Check | Card-only refresh may proceed without a receipt |
+| Successful native run, no exact comment Check | Card-only refresh retains no borrowed receipt |
+
+Acceptance: the first three adversarial cases fail before the fix and all four pass afterward; the successful-native card-only case and existing exact-source positives continue to pass. Run focused tests, typecheck, workflow/specification/documentation validators, the full local hook, and final-SHA CI, Codecov and Bugbot Review. Promotion to trusted default is required before a live recheck can prove Approval recovers; a branch-only test cannot qualify the installed writer.
+
+### Staged PR Action-step inventory — #1182 (2026-12-16)
+
+The unpublished 3.16.1 promotion [#1181](https://github.com/vypdev/copilot/pull/1181) received a neutral Review with an inline finding at the staged validator. Its four previously added callback cases passed, but `isCopilotAction` ignored an additional local composite Action path. A read-only local mutation of each installed and setup PR workflow was accepted with `uses: ./.github/actions/extra`. Preserve #1181's neutral Review and failed coverage attempt as negative evidence; do not promote that source SHA.
+
+```mermaid
+flowchart LR
+  Y[Staged PR workflow] --> U[Enumerate every uses step]
+  U --> E{Exactly checkout v5, then one published Copilot callback?}
+  E -->|yes| P[Validate the remaining one-job contract]
+  E -->|no or unknown| B[Reject workflow before release]
+```
+
+Text equivalent: the staged workflow validator inventories every executable Action step, regardless of whether a Copilot-specific path classifier recognizes it. Only the reviewed checkout and the sole published Copilot callback with ID `copilot` are permitted in that order. Additional local wrappers or external Actions fail validation even without an acknowledgment setting. This constraint applies to the shipped installed and setup PR workflows while the published Action remains in the one-job stage; activating the separately reviewed two-job contract requires a later explicit change. The protected writer's authoritative default workflow comparison, source run/Check binding and self-hosted credential boundary remain separate mandatory gates.
+
+The visible failure remains the existing `single-job published-v3 Bugbot review` workflow-contract diagnostic. For an unpublished release candidate, retain the old PR, Check and run evidence; close that PR unmerged and use the documented complete replacement protocol on the same managed release branch. No new setting, permission, runner placement, model call, threshold, receipt format or historical oracle is introduced.
+
+Incremental budget: **eight distinct cases**: unchanged installed and setup workflows (two), extra local Action with ACK (two), extra local Action without ACK (two), and extra external Action with ACK (two). The original four adversarial cases fail before the fix; all eight pass after it. Acceptance requires a zero-extra-Action staged inventory, passing existing workflow-contract tests and validators, full local hook, and final-SHA CI, Codecov and Bugbot Review on the corrected candidate before promotion. Update the operator failure guide and capability catalog without changing the existing #1175 or #1177 evidence.

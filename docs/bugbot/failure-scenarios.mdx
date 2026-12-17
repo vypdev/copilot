@@ -457,16 +457,21 @@ yet visible. A failed producer, ended acknowledgment, or mismatched job
 identity remains a source-verification failure; no card is published and the
 old Review result is retained. Inspect the jobs in the linked native run
 before retrying the current SHA.
-The installed PR workflow and setup template remain single-job during the 3.15.0
-promotion because the previously published `v3` cannot produce the deferred
-handoff. A later reviewed change can install the two-job contract after the
-matching Action is published. A staged one-job PR workflow has no dependent
+The installed PR workflow and setup template remain single-job during the
+staged rollout. `validate:workflows` permits only the reviewed checkout Action
+and sole published Copilot Action among executable `uses` steps. It rejects
+additional local composite or external Actions even if a callback classifier
+would not recognize their paths or they omit the deferred acknowledgment flag.
+This prevents an extra wrapper from escaping the staged inventory. Keep the
+failed validation visible and correct the release source before retrying. A later reviewed change can install the two-job contract after
+the matching Action is published. A staged one-job PR workflow has no dependent
 acknowledgment job. If its source run has already ended, the protected writer
 accepts only a completed successful run with exactly one completed successful
 `Copilot - Pull Request` job bound to the same attempt and reviewed head. It
-also reads that workflow at the immutable PR base and head: the bytes must
-match, and its producer must use the published Action. A changed workflow or
-local `./` Action blocks the card until a trusted workflow is installed. The
+also reads that workflow at the immutable PR base and head and from the trusted
+default branch: all bytes must match, and its sole producer must use the
+published Action. A changed workflow or local `./` Action blocks the card until
+a trusted workflow is installed. The
 writer then verifies the current Review Check, PR comparison and canonical card
 before publishing the terminal card and exact Check receipt. A missing,
 failed, foreign or ambiguous job still blocks publication. The later two-job
@@ -501,7 +506,15 @@ The Review Check now carries the presentation failure category through to its
 public error code. `workflow.status-card-writer-queued` means an exact trusted
 terminal writer remained queued past the acknowledgment window.
 `workflow.status-card-source-unverified` means the checked PR head, target
-branch, live Check or writer identity changed or could not be verified.
+branch, live Check or writer identity changed or could not be verified. For a
+native PR run, the protected writer also rejects a target outside the default
+or configured development branch, or a base/head workflow that does not match
+the authoritative default-branch workflow byte for byte. Matching files on a
+PR-controlled base are insufficient. Keep the last verified card, inspect the
+target and exact workflow revision, then use an authorized `/copilot recheck`
+on the current head while the native workflow versions are reconciled. A
+missing authoritative workflow read is an observation failure; it must not
+produce a clean card or an Approval receipt.
 `workflow.status-card-observation-unavailable` means the exact
 native run or Review Check did not become visible within the bounded read
 window; retry the same SHA after inspecting those observations. Use
@@ -540,6 +553,18 @@ also applies when no matching native PR run appears in the complete inventory.
 A contributor commit on the managed branch also triggers the ordinary PR
 workflow, but does not erase a failed recheck or make its Check successful.
 A refreshed card alone does not authorize automatic approval.
+
+A same-head comment recheck can also race an earlier native Review Check. The
+protected writer must name only the Check from the authenticated comment run
+and attempt in its Approval receipt. If a failed native run is visible but the
+comment Check is not, it waits within the bounded observation window and then
+reports `workflow.status-card-observation-unavailable` without changing the
+card or receipt. A card-only refresh with no exact comment Check never borrows
+the native Check ID. If `Copilot / Review` later succeeds but Approval reports
+`review-artifacts (artifact-unavailable)`, compare the public source run and
+Review Check IDs with the protected writer artifact name. Preserve the failed
+attempt; after the installed writer is corrected, rerun one same-head
+`/copilot recheck`. Do not copy or rename the old receipt.
 
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason

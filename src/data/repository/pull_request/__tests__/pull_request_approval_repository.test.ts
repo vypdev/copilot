@@ -430,6 +430,7 @@ describe('PullRequestApprovalRepository', () => {
     f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
     const valid = await f.repository.loadEvidence(target);
     expect(valid.reviewCheck?.producerRunVerified).toBe(true);
+    expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
     expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), valid).status)
       .toBe('eligible');
     const response = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
@@ -505,6 +506,47 @@ describe('PullRequestApprovalRepository', () => {
     expect(evidence.reviewCheck?.executableVerified).toBe(false);
     expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: base }));
     expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
+  });
+
+  it('rejects equal PR-controlled workflows with extra steps absent from the trusted default', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === 'main'
+      ? original(params)
+      : { data: { type: 'file', encoding: 'base64', content: Buffer.from(
+        'jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n      - run: echo untrusted\n',
+      ).toString('base64') } });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
+  });
+
+  it('withholds native Review provenance for an unconfigured target branch', async () => {
+    const f = evidenceFixture();
+    f.pat.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/feature/attacker-base',
+      object: { type: 'commit', sha: base } } });
+    const original = f.pat.rest.pulls.get.getMockImplementation()!;
+    f.pat.rest.pulls.get.mockImplementation(async (params: { pull_number: number }) => {
+      const response = await original(params);
+      return { data: { ...response.data, base: { ...response.data.base, ref: 'feature/attacker-base' } } };
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(f.pat.rest.repos.getContent).not.toHaveBeenCalled();
+  });
+
+  it('names an unavailable authoritative workflow and withholds guarded approval', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => {
+      if (params.ref === 'main') throw { status: 403 };
+      return original(params);
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-executable-authority', reason: 'http-403', permission: 'contents-read' });
   });
 
   it('names a denied trusted-base workflow read and withholds approval', async () => {

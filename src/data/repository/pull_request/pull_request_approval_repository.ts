@@ -230,7 +230,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                             }),
                         ]);
                         if (policy.mode === 'guarded') {
-                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha);
+                            executableVerified = await this.trustedReviewExecutable(target, run, baseSha, headSha, pull.base.ref);
                         }
                         const trustedWriterReceiptVerified = await this.trustedReviewCheckReceipt(
                             target, reviewIdentity, latestReviewCheck.id, diagnostics);
@@ -304,20 +304,29 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
     }
 
     private async trustedReviewExecutable(
-        target: ApprovalObservationTarget, run: ApprovalReviewProducerRun, baseSha: string, headSha: string,
+        target: ApprovalObservationTarget, run: ApprovalReviewProducerRun, baseSha: string, headSha: string, baseRef: string,
     ): Promise<boolean> {
         if (run.event === 'pull_request' && run.path === '.github/workflows/copilot_pull_request.yml'
             && run.head_sha === headSha) {
-            const operations = ['review-executable-base', 'review-executable-head'] as const;
-            const [base, head] = await Promise.all(operations.map(async (operation, index) => {
+            const repository = await readApprovalEvidence('review-executable-repository', () => this.octokit.rest.repos.get({
+                owner: target.owner, repo: target.repository,
+            }));
+            const defaultBranch = repository.data?.default_branch;
+            if (typeof defaultBranch !== 'string' || !defaultBranch) {
+                throw approvalEvidenceError('review-executable-repository', 'invalid-response');
+            }
+            if (baseRef !== defaultBranch && baseRef !== this.settings.developmentBranch) return false;
+            const operations = ['review-executable-base', 'review-executable-head', 'review-executable-authority'] as const;
+            const refs = [baseSha, headSha, defaultBranch];
+            const [base, head, authoritative] = await Promise.all(operations.map(async (operation, index) => {
                 const response = await readApprovalEvidence(operation, () => this.octokit.rest.repos.getContent({
-                    owner: target.owner, repo: target.repository, path: run.path!, ref: index === 0 ? baseSha : headSha,
+                    owner: target.owner, repo: target.repository, path: run.path!, ref: refs[index],
                 }));
                 const bytes = readApprovalWorkflowFile(response.data);
                 if (!bytes) throw approvalEvidenceError(operation, 'invalid-response');
                 return bytes;
             }));
-            return hasTrustedPullRequestReviewExecutable(base, head);
+            return hasTrustedPullRequestReviewExecutable(base, head, authoritative);
         } else if (run.event === 'issue_comment') {
             const response = await readApprovalEvidence('review-executable', () => this.octokit.rest.repos.get({
                 owner: target.owner, repo: target.repository,

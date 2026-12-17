@@ -163,20 +163,22 @@ protected writer artifact upload. No model content is stored in this receipt.
 During the 3.15.0 one-job PR staging, the protected writer can publish the
 terminal card and exact receipt after the native run ends only when its sole
 `Copilot - Pull Request` job completed successfully for the same attempt and
-reviewed head. It also checks that the workflow bytes at PR base and head
-match and use the published Action. A changed workflow or local `./` Action
-cannot supply the card or receipt. Admitted default-branch issue-comment
+reviewed head. It also checks that the PR targets the default or configured
+development branch and that the workflow bytes at PR base and head match the
+authoritative workflow on the repository default branch. A changed workflow
+or local `./` Action cannot supply the card or receipt. Admitted default-branch issue-comment
 rechecks still require their separate active acknowledgment job. A missing
 writer receipt keeps Approval blocked.
 
 Guarded approval also verifies where the Review executable came from. For a
-`pull_request` run, it reads the workflow at the current base and PR head,
-requires identical content, and checks that the `copilot` step uses the
-published `vypdev/copilot@v3` Action or an exact commit reference. The local
+`pull_request` run, it reads the workflow at the current base, PR head and
+trusted default branch. It requires all three copies to be identical and
+checks that the `copilot` step uses the published `vypdev/copilot@v3` Action
+or an exact commit reference. The local
 `./` Action in a PR checkout cannot authorize approval. An `issue_comment`
 recheck must run on the repository's default branch with a canonical 40- or
-64-character Git object ID. A missing, non-string, malformed, zero, padded, or foreign run ID keeps
-approval blocked even if the Review Check is green. A
+64-character Git object ID. A missing, non-string, malformed, zero, padded,
+or foreign run ID keeps approval blocked even if the Review Check is green. A
 `pull_request_review_comment` run uses the PR merge ref, so its Review cannot
 authorize approval with this proof; use `/copilot recheck` as an issue comment
 or let a trusted PR workflow run. Its reusable runtime checks out that merge
@@ -187,9 +189,15 @@ callbacks and branch-push sources that execute local PR code. The separately sig
 workflow retains its signed policy and exact Check binding. A successful
 Review Check or writer receipt does not bypass this gate. If the card says
 `review-executable-untrusted`, install the published Action in the Review
-workflow and rerun Bugbot on the current head. If it names
-`review-executable-base` or `review-executable-head`, verify the runtime PAT's
-Contents read access and retry. Existing reviews remain visible.
+workflow, align the target's workflow with trusted default, and rerun Bugbot
+on the current head. An author-controlled target branch cannot qualify native
+Review evidence. If development temporarily has different workflow bytes,
+request `/copilot recheck` from the PR conversation after checking the
+trusted default workflow. If the diagnostic names `review-executable-base`,
+`review-executable-head`, or `review-executable-authority`, verify the runtime
+token's Contents read access; `review-executable-repository` needs repository
+read access. Existing reviews remain visible, and no approval is posted while
+the evidence is blocked.
 For `review-executable` on an `issue_comment` recheck, inspect repository
 metadata read access and the authenticated source run's branch and Git object
 ID before retrying. The Review Check and writer receipt remain separate gates.
