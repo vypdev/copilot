@@ -20,6 +20,13 @@ corepack pnpm@10.12.4 run validate:specifications
 git diff --check
 ```
 
+The repository's Jest scripts launch Node with `--no-sparkplug` on macOS arm64.
+This avoids an intermittent Node/V8 GC crash that can terminate an arbitrary
+Jest worker with `SIGSEGV` before its suite runs ([Node.js issue #62393](https://github.com/nodejs/node/issues/62393)).
+Linux and Windows keep their default Node execution. The wrapper preserves all
+Jest arguments, exit status, test assertions, and coverage budgets. A worker
+crash is still a failed run; rerun the complete gate after investigating it.
+
 `validate:documentation` also enforces heading fragments, the complete setup
 workflow and single-action catalogs, parity between the six embedded issue
 examples and their setup templates, and high-risk release contracts such as
