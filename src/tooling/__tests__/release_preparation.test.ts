@@ -106,6 +106,16 @@ afterEach(() => {
 });
 
 describe('release preparation result policy', () => {
+  it.each([
+    ['PREPARE_INSTALL_OUTCOME', 'dependencies'],
+    ['PREPARE_VERSION_OUTCOME', 'version'],
+    ['PREPARE_BUILD_OUTCOME', 'build-validation'],
+    ['PREPARE_VERIFICATION_OUTCOME', 'verification'],
+  ])('retains the failed workflow phase from %s without inventing a process result', (key, stage) => {
+    expect(policy.earlyFailure({ [key]: 'failure' })).toEqual({ stage, candidate: 'none', result: { kind: 'unknown' }, reason: 'unknown' });
+    expect(policy.earlyFailure({ [key]: 'success' })).toBeUndefined();
+    expect(policy.earlyFailure({ [key]: 'private token' })).toBeUndefined();
+  });
   it('release-prep-C01: a successful child exit is success', () => {
     expect(policy.classifyProcessResult({ status: 0 })).toEqual({ kind: 'success' });
   });
@@ -169,6 +179,19 @@ describe('release preparation hook receipt', () => {
     expect(summary).toContain('Process result: unknown');
     expect(summary).toContain('Candidate: none');
     expect(summary).not.toContain('https://');
+  });
+  it('uses the trusted failed install outcome when the commit adapter never ran', () => {
+    const f = fixture();
+    expect(summaryInProcess(f, { PREPARE_INSTALL_OUTCOME: 'failure' })).toBe(0);
+    const summary = readFileSync(f.summary, 'utf8');
+    expect(summary).toContain('Last observed phase: dependencies');
+    expect(summary).toContain('Process result: unknown');
+    expect(summary).toContain('Candidate: none');
+  });
+  it('uses the trusted failed build outcome in the compiled job without an adapter receipt', () => {
+    const f = fixture();
+    expect(summaryInProcess(f, { GITHUB_JOB: 'prepare-compiled-files', PREPARE_BUILD_OUTCOME: 'failure' })).toBe(0);
+    expect(readFileSync(f.summary, 'utf8')).toContain('Last observed phase: build and validation');
   });
   it('fails with a bounded message if the Job Summary cannot be written', () => {
     const f = fixture(); const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);

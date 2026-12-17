@@ -1,6 +1,22 @@
 const SHA = /^[a-f0-9]{40}$/u;
-const STAGES = new Set(['source', 'stage', 'build', 'tests', 'lint', 'commit', 'push', 'readback', 'ready']);
+const STAGES = new Set(['source', 'setup', 'dependencies', 'version', 'stage', 'build', 'build-validation', 'verification', 'tests', 'lint', 'commit', 'push', 'readback', 'ready']);
 const REASONS = new Set(['unknown', 'ready', 'invalid-input', 'source-moved', 'staged-changes', 'scope', 'dirty', 'commit-failed', 'push-failed', 'remote-unproved']);
+const EARLY_STEPS = [
+  ['PREPARE_CHECKOUT_OUTCOME', 'source'],
+  ['PREPARE_SOURCE_GUARD_OUTCOME', 'source'],
+  ['PREPARE_NODE_SETUP_OUTCOME', 'setup'],
+  ['PREPARE_PNPM_SETUP_OUTCOME', 'setup'],
+  ['PREPARE_INSTALL_OUTCOME', 'dependencies'],
+  ['PREPARE_VERSION_OUTCOME', 'version'],
+  ['PREPARE_BUILD_OUTCOME', 'build-validation'],
+  ['PREPARE_VERIFICATION_OUTCOME', 'verification'],
+];
+
+function earlyFailure(env) {
+  let stage;
+  for (const [key, name] of EARLY_STEPS) if (env?.[key] === 'failure') stage = name;
+  return stage ? { stage, candidate: 'none', result: { kind: 'unknown' }, reason: 'unknown' } : undefined;
+}
 
 function classifyProcessResult(result) {
   if (result?.status === 0 && !result.error && !result.signal) return { kind: 'success' };
@@ -49,8 +65,8 @@ function renderSummary(value, language = 'en') {
   const result = receipt.result.kind === 'exit' ? `exit ${receipt.result.code}`
     : receipt.result.kind === 'signal' ? receipt.result.signal : receipt.result.kind;
   const stages = language === 'es'
-    ? { source: 'origen', stage: 'índice Git', build: 'compilación', tests: 'pruebas', lint: 'lint', commit: 'commit', push: 'push', readback: 'lectura remota', ready: 'listo' }
-    : { source: 'source', stage: 'Git index', build: 'build', tests: 'tests', lint: 'lint', commit: 'commit', push: 'push', readback: 'remote readback', ready: 'ready' };
+    ? { source: 'origen', setup: 'configuración', dependencies: 'dependencias', version: 'versión', stage: 'índice Git', build: 'compilación', 'build-validation': 'compilación y validación', verification: 'verificación', tests: 'pruebas', lint: 'lint', commit: 'commit', push: 'push', readback: 'lectura remota', ready: 'listo' }
+    : { source: 'source', setup: 'setup', dependencies: 'dependencies', version: 'version update', stage: 'Git index', build: 'build', 'build-validation': 'build and validation', verification: 'verification', tests: 'tests', lint: 'lint', commit: 'commit', push: 'push', readback: 'remote readback', ready: 'ready' };
   const reasons = language === 'es'
     ? { unknown: 'resultado no demostrado', ready: 'SHA remoto demostrado', 'invalid-input': 'datos de entrada inválidos', 'source-moved': 'origen o ref movido', 'staged-changes': 'índice Git con cambios previos', scope: 'archivos fuera del alcance', dirty: 'checkout compilado con cambios', 'commit-failed': 'validación o commit fallido', 'push-failed': 'push normal fallido', 'remote-unproved': 'SHA remoto sin demostrar' }
     : { unknown: 'result unproved', ready: 'remote SHA proved', 'invalid-input': 'invalid inputs', 'source-moved': 'source or ref moved', 'staged-changes': 'Git index had prior changes', scope: 'files outside allowed scope', dirty: 'compiled checkout remained modified', 'commit-failed': 'validation or commit failed', 'push-failed': 'normal push failed', 'remote-unproved': 'remote SHA unproved' };
@@ -68,4 +84,4 @@ function renderSummary(value, language = 'en') {
   return `## Release preparation\n\nLast observed phase: ${stages[receipt.stage]}. Process result: ${result}. Reason: ${reasons[receipt.reason]}. Candidate: ${receipt.candidate}.\n\n${next}\n`;
 }
 
-module.exports = { classifyProcessResult, normalizeBranch, parseRemoteRef, safeReceipt, renderSummary };
+module.exports = { classifyProcessResult, earlyFailure, normalizeBranch, parseRemoteRef, safeReceipt, renderSummary };

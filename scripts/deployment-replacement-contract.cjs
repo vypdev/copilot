@@ -70,6 +70,22 @@ function assertReplacementContract(file, workflow) {
       || job.steps.some(step => String(step.uses).startsWith('EndBug/add-and-commit@'))) {
       fail('must commit, push and prove the candidate through the bounded local adapter');
     }
+    const observedSteps = [
+      ['checkout-source', 'PREPARE_CHECKOUT_OUTCOME', 'actions/checkout@v5'],
+      ['setup-node', 'PREPARE_NODE_SETUP_OUTCOME', 'actions/setup-node@v7'],
+      ['setup-pnpm', 'PREPARE_PNPM_SETUP_OUTCOME', 'pnpm/action-setup@v5'],
+      ['install-dependencies', 'PREPARE_INSTALL_OUTCOME', 'Install dependencies'],
+      ...(version
+        ? [['source-guard', 'PREPARE_SOURCE_GUARD_OUTCOME', 'Verify reviewed replacement source'],
+          ['update-version', 'PREPARE_VERSION_OUTCOME', 'Update version']]
+        : [['build-validation', 'PREPARE_BUILD_OUTCOME', 'Build and validate'],
+          ['replacement-verification', 'PREPARE_VERIFICATION_OUTCOME', 'Complete fresh replacement verification']]),
+    ];
+    if (observedSteps.some(([stepId, key, identity]) => {
+      const step = job.steps.find(item => item.id === stepId);
+      return !step || (step.name !== identity && step.uses !== identity)
+        || summary.env?.[key] !== '${{ steps.' + stepId + '.outcome }}';
+    })) fail('must expose each pre-commit preparation failure phase to the bounded summary');
   }
   const full = jobs[last]; const verification = full.steps.find(step => step.id === 'replacement-verification');
   if (verification?.name !== 'Complete fresh replacement verification' || verification.if !== "${{ inputs.mode == 'replace' }}"

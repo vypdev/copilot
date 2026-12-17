@@ -72,6 +72,13 @@ const mutations: [string, (w: any) => void][] = [
 it.each(paths.flatMap(file => mutations.map(([reason, mutate]) => [file, reason, mutate] as const)))('rejects %s replacement bypass: %s', (file, _reason, mutate) => {
   const workflow = read(file); mutate(workflow); expect(() => validateWorkflow(resolve(file), workflow)).toThrow();
 });
+it.each(['.github/workflows/release_workflow.yml', '.github/workflows/hotfix_workflow.yml'])('requires %s to bind the early failure outcome to the summary', file => {
+  const workflow = read(file);
+  const job = workflow.jobs['prepare-version-files'];
+  const summary = job.steps.at(-1);
+  delete summary.env.PREPARE_INSTALL_OUTCOME;
+  expect(() => validateWorkflow(resolve(file), workflow)).toThrow('pre-commit preparation failure phase');
+});
 it.each(['release_workflow.yml', 'hotfix_workflow.yml'])('keeps %s preflight fixed hosted under every supported runner choice', file => {
   expect(setupRunnerRole(file, 'candidate-preflight')).toBe('isolated');
   expect(selectedSetupRunsOn({ mode: 'hosted', profileId: '', group: '', labels: [], validation: 'hosted' }, setupRunnerRole(file, 'candidate-preflight'))).toBeUndefined();

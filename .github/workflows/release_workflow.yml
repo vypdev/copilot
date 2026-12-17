@@ -157,11 +157,13 @@ jobs:
     outputs:
       candidate-sha: ${{ steps.candidate-identity.outputs.candidate-sha }}
     steps:
-      - uses: actions/checkout@v5
+      - id: checkout-source
+        uses: actions/checkout@v5
         with:
           persist-credentials: true
           ref: ${{ needs.candidate-preflight.outputs.source-branch || github.ref }}
       - name: Verify reviewed replacement source
+        id: source-guard
         if: ${{ inputs.mode == 'replace' }}
         uses: actions/github-script@v9
         env:
@@ -173,17 +175,21 @@ jobs:
             if (!/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA || '') || current !== process.env.EXPECTED_SHA) {
               core.setFailed('The reviewed replacement source moved before preparation. No new candidate proof is available.');
             }
-      - uses: actions/setup-node@v7
+      - id: setup-node
+        uses: actions/setup-node@v7
         with:
           node-version: '24.x'
-      - uses: pnpm/action-setup@v5
+      - id: setup-pnpm
+        uses: pnpm/action-setup@v5
         with:
           version: 10.12.4
           standalone: false
           dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
       - name: Install dependencies
+        id: install-dependencies
         run: pnpm install --frozen-lockfile
       - name: Update version
+        id: update-version
         uses: actions/github-script@v9
         env:
           VERSION: ${{ inputs.version }}
@@ -205,6 +211,14 @@ jobs:
         if: ${{ always() }}
         env:
           REPOSITORY_LOCALE: ${{ vars.REPOSITORY_LOCALE || 'en-US' }}
+          PREPARE_CHECKOUT_OUTCOME: ${{ steps.checkout-source.outcome }}
+          PREPARE_SOURCE_GUARD_OUTCOME: ${{ steps.source-guard.outcome }}
+          PREPARE_NODE_SETUP_OUTCOME: ${{ steps.setup-node.outcome }}
+          PREPARE_PNPM_SETUP_OUTCOME: ${{ steps.setup-pnpm.outcome }}
+          PREPARE_INSTALL_OUTCOME: ${{ steps.install-dependencies.outcome }}
+          PREPARE_VERSION_OUTCOME: ${{ steps.update-version.outcome }}
+          PREPARE_BUILD_OUTCOME: ${{ steps.build-validation.outcome }}
+          PREPARE_VERIFICATION_OUTCOME: ${{ steps.replacement-verification.outcome }}
         run: node scripts/release-preparation/prepare.cjs summary
 
   prepare-compiled-files:
@@ -218,23 +232,28 @@ jobs:
     outputs:
       candidate-sha: ${{ steps.candidate-identity.outputs.candidate-sha }}
     steps:
-      - uses: actions/checkout@v5
+      - id: checkout-source
+        uses: actions/checkout@v5
         with:
           persist-credentials: true
           fetch-depth: 0
           ref: ${{ needs.prepare-version-files.outputs.candidate-sha }}
-      - uses: pnpm/action-setup@v5
+      - id: setup-pnpm
+        uses: pnpm/action-setup@v5
         with:
           version: 10.12.4
           standalone: false
           dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
-      - uses: actions/setup-node@v7
+      - id: setup-node
+        uses: actions/setup-node@v7
         with:
           node-version: '24.x'
           cache: pnpm
       - name: Install dependencies
+        id: install-dependencies
         run: pnpm install --frozen-lockfile
       - name: Build and validate
+        id: build-validation
         run: |
           pnpm run build
           pnpm run validate:npm-package
@@ -261,6 +280,14 @@ jobs:
         if: ${{ always() }}
         env:
           REPOSITORY_LOCALE: ${{ vars.REPOSITORY_LOCALE || 'en-US' }}
+          PREPARE_CHECKOUT_OUTCOME: ${{ steps.checkout-source.outcome }}
+          PREPARE_SOURCE_GUARD_OUTCOME: ${{ steps.source-guard.outcome }}
+          PREPARE_NODE_SETUP_OUTCOME: ${{ steps.setup-node.outcome }}
+          PREPARE_PNPM_SETUP_OUTCOME: ${{ steps.setup-pnpm.outcome }}
+          PREPARE_INSTALL_OUTCOME: ${{ steps.install-dependencies.outcome }}
+          PREPARE_VERSION_OUTCOME: ${{ steps.update-version.outcome }}
+          PREPARE_BUILD_OUTCOME: ${{ steps.build-validation.outcome }}
+          PREPARE_VERIFICATION_OUTCOME: ${{ steps.replacement-verification.outcome }}
         run: node scripts/release-preparation/prepare.cjs summary
 
   promote:

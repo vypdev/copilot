@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { classifyProcessResult, normalizeBranch, parseRemoteRef, renderSummary, safeReceipt } = require('./policy.cjs');
+const { classifyProcessResult, earlyFailure, normalizeBranch, parseRemoteRef, renderSummary, safeReceipt } = require('./policy.cjs');
 
 const SHA = /^[a-f0-9]{40}$/u;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
@@ -176,7 +176,7 @@ function runCommit(mode) {
 }
 
 function writeSummary() {
-  let receipt = { stage: 'source', candidate: 'none' };
+  let receipt = earlyFailure(process.env) ?? { stage: 'source', candidate: 'none' };
   try {
     const paths = artifactPaths(process.env);
     receipt = JSON.parse(fs.readFileSync(paths.receipt, 'utf8'));

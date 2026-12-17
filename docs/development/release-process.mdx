@@ -42,6 +42,14 @@ commit, and the next preparation checkout uses the proved version commit SHA.
 The installed setup workflow templates retain their existing behavior; this
 internal diagnostic does not claim coverage for those templates.
 
+If an installation, version update, build/validation, or replacement
+verification step fails before the commit adapter runs, the summary uses the
+trusted GitHub step outcome to name that phase. Its process result remains
+`unknown`: a step-level failure does not prove a child exit code, signal, or
+host cause. If checkout fails, the repository script may be unavailable, so
+inspect the linked run directly; do not infer a candidate from a missing
+summary.
+
 To investigate a current failure, use the linked workflow run and the last
 verified operation/ref state. Ask for timestamped host process, kernel, cgroup
 or I/O evidence before naming a host cause. Do not publish raw runner logs,

@@ -2149,6 +2149,18 @@ compiled candidate output before promotion. Their guards are in
 templates still use their existing process and are outside this internal
 runner incident; this amendment does not claim that they have the new receipt.
 
+**Review correction for pre-commit failures.** The internal workflow now passes
+the fixed GitHub `steps.<id>.outcome` fields for checkout, source guard, setup,
+dependency installation, version update, build/validation and full replacement
+verification to its summary adapter. If one fails before the commit adapter
+starts, a closed mapping names the failed phase and leaves the process result
+`unknown` and candidate `none`; it never guesses a child exit, signal or host
+cause. A real commit-adapter receipt takes precedence. The workflow contract
+checks each step ID and outcome binding, and direct tests cover absent receipts
+and failed installation/build. If checkout itself fails, the repository script
+may not be present to write a summary; the run remains the authoritative
+failure record. These regression cases supplement the 26 reserved cases below.
+
 **Numeric test budget for #1201: 26 distinct new cases.** These are proposed
 cases, not executed tests or evidence that the historical job passed.
 
