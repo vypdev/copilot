@@ -502,9 +502,9 @@
       "id": "release-orchestration",
       "title": "Configurable production-first release orchestration",
       "status": "implemented",
-      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound",
+      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-16",
+      "lastVerified": "2026-12-17",
       "specs": [
         "specs/configurable-release-orchestration.md",
         "specs/configurable-release-orchestration-traceability.md",
@@ -521,7 +521,8 @@
       ],
       "entrypoints": [
         "src/application/usecases/actions/deployment_orchestration_use_case.ts",
-        "src/actions/deployment_candidate_preflight_action.ts"
+        "src/actions/deployment_candidate_preflight_action.ts",
+        "scripts/release-preparation/prepare.cjs"
       ],
       "code": [
         "src/domain/deployment_configuration.ts",
@@ -565,6 +566,10 @@
         "deployment-recovery/action.yml",
         "deployment-recovery/index.cjs",
         "scripts/deployment-replacement-contract.cjs",
+        "scripts/release-preparation/policy.cjs",
+        "scripts/git-hooks/release-stage-receipt.cjs",
+        "scripts/git-hooks/pre-commit.cjs",
+        "scripts/validate-workflow-contract.cjs",
         "src/domain/deployment_issue_completion.ts",
         "src/data/repository/deployment/github_deployment_issue_completion.ts",
         "src/application/usecases/actions/deferred_deployment_completion.ts"
@@ -585,6 +590,8 @@
         "src/data/repository/deployment/__tests__/github_deployment_adapters.test.ts",
         "src/application/__tests__/architecture_boundaries.test.ts",
         "src/tooling/__tests__/validate_workflow_contract.test.ts",
+        "src/tooling/__tests__/release_preparation.test.ts",
+        "src/tooling/__tests__/pre_commit_hook.test.ts",
         "src/infrastructure/composition/__tests__/push_single_action_capability_port_binding.test.ts",
         "src/application/services/__tests__/deployment_merge_effects.test.ts",
         "src/data/repository/deployment/__tests__/github_deployment_merge_error.test.ts",

@@ -657,12 +657,20 @@ describe('workflow contract validator', () => {
       }
 
       const commitSteps = preparationJobIds.flatMap(jobId => workflow.jobs[jobId].steps)
-        .filter((step: { uses?: string }) => step.uses?.startsWith('EndBug/add-and-commit@'));
+        .filter((step: { uses?: string; run?: string }) => directory === '.github/workflows'
+          ? step.run?.startsWith('node scripts/release-preparation/prepare.cjs commit ')
+          : step.uses?.startsWith('EndBug/add-and-commit@'));
       expect(commitSteps).toHaveLength(preparationJobIds.length);
       for (const step of commitSteps) {
-        expect(step.with.committer_name).toBe('GitHub Actions');
-        expect(step.with.committer_email).toBe('actions@github.com');
-        expect(step.with.default_author).toBe('user_info');
+        if (directory === '.github/workflows') {
+          expect(step.id).toBe('candidate-identity');
+          expect(step.env.SOURCE_BRANCH).toBe('${{ needs.candidate-preflight.outputs.source-branch || github.ref_name }}');
+          expect(step.env.EXPECTED_SOURCE_SHA).toBeDefined();
+        } else {
+          expect(step.with.committer_name).toBe('GitHub Actions');
+          expect(step.with.committer_email).toBe('actions@github.com');
+          expect(step.with.default_author).toBe('user_info');
+        }
       }
     },
   );

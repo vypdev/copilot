@@ -10,15 +10,39 @@ import type { AgentProvider } from '../../../domain/agent';
 import type { AgentSourceSnapshot } from '../../../domain/agent_source_snapshot';
 import { sddConsistencyFixture } from '../../../testing/sdd_consistency_fixture';
 
+const fixtureGitTimeoutMs = 15_000;
+const fixtureGitOperations = new Set(['init', 'config', 'add', 'commit', 'rev-parse', 'update-index',
+    'checkout', 'status', 'worktree', 'branch', 'repack', 'prune-packed', 'cat-file', 'replace', 'hash-object',
+    'remote', 'push', 'ls-remote']);
+
+/** Keep subprocess errors serializable and identify only a reviewed Git operation. */
+export function sourceSnapshotFixtureGitFailure(args: readonly string[], cause: unknown): Error {
+    let commandIndex = 0;
+    while (args[commandIndex] === '-c') commandIndex += 2;
+    const candidate = args[commandIndex];
+    const operation = fixtureGitOperations.has(candidate) ? candidate : 'unknown';
+    const details = typeof cause === 'object' && cause !== null ? cause as { code?: unknown; status?: unknown } : {};
+    const timedOut = details.code === 'ETIMEDOUT';
+    const status = Number.isSafeInteger(details.status) && Number(details.status) >= 0 && Number(details.status) <= 255
+        ? ` (exit ${details.status})` : '';
+    return new Error(`Source snapshot fixture Git ${operation} ${timedOut ? `timed out after ${fixtureGitTimeoutMs / 1000} seconds` : `failed${status}`}.`);
+}
+
 /** Native local-only fixture. Never invokes a provider, network, hooks or a task checkout mutation. */
 export function sourceSnapshotFixture(withSdd = false) {
     const directory = realpathSync(mkdtempSync(join(tmpdir(), 'copilot-source-context-fixture-')));
     const root = join(directory, 'anchor'), hooks = join(directory, 'hooks');
     mkdirSync(root); mkdirSync(hooks);
-    const git = (...args: string[]) => execFileSync('git', ['-c', `core.hooksPath=${hooks}`, ...args], {
-        cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: 15_000,
-        env: { ...process.env, GIT_CONFIG_GLOBAL: join(directory, 'empty.config'), GIT_CONFIG_NOSYSTEM: '1' },
-    }).trim();
+    const git = (...args: string[]) => {
+        try {
+            return execFileSync('git', ['-c', `core.hooksPath=${hooks}`, ...args], {
+                cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: fixtureGitTimeoutMs,
+                env: { ...process.env, GIT_CONFIG_GLOBAL: join(directory, 'empty.config'), GIT_CONFIG_NOSYSTEM: '1' },
+            }).trim();
+        } catch (cause) {
+            throw sourceSnapshotFixtureGitFailure(args, cause);
+        }
+    };
     writeFileSync(join(directory, 'empty.config'), '');
     git('init', '--quiet'); git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.test');
     writeFileSync(join(root, 'README.md'), '# Bootstrap\n'); git('add', '.'); git('commit', '-qm', 'bootstrap');
@@ -49,7 +73,14 @@ export function sourceSnapshotFixture(withSdd = false) {
     git('-c', 'core.autocrlf=false', '-c', 'core.attributesfile=', 'add', '.');
     // Write blob bytes directly into the index, bypassing even fixture attributes.
     for (const [path, value] of Object.entries(files)) {
-        const id = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: root, input: value, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+        let id: string;
+        try {
+            id = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+                cwd: root, input: value, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: fixtureGitTimeoutMs,
+            }).trim();
+        } catch (cause) {
+            throw sourceSnapshotFixtureGitFailure(['hash-object'], cause);
+        }
         git('update-index', '--cacheinfo', path === 'scripts/check.sh' ? '100755' : '100644', id, path);
     }
     git('commit', '-qm', 'selected source'); const selected = git('rev-parse', 'HEAD');
