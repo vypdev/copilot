@@ -41,7 +41,7 @@ function output(result) {
 function readHook(paths) {
   try {
     const data = JSON.parse(fs.readFileSync(paths.hook, 'utf8'));
-    if (!['build', 'tests', 'lint'].includes(data.stage)) return undefined;
+    if (!['build', 'tests', 'lint', 'complete'].includes(data.stage)) return undefined;
     return { stage: data.stage, result: { status: data.status, signal: data.signal } };
   } catch { return undefined; }
 }
@@ -114,24 +114,29 @@ function runCommit(mode) {
       fail(paths, stage, observed(staged), 'none', undefined, 'scope');
       return;
     }
-    if (pathsStaged.length) {
-      stage = 'commit';
-      writeReceipt(paths, { stage, candidate: 'none' });
-      const commit = runGit(['-c', 'user.name=GitHub Actions', '-c', 'user.email=actions@github.com',
-        'commit', '-m', `gh-action: ${mode === 'version' ? 'prepare' : 'compile'} ${kind} ${version}`], {
-        inherit: true, env: { ...process.env, COPILOT_RELEASE_HOOK_STAGE_PATH: paths.hook },
-      });
-      if (classifyProcessResult(commit).kind !== 'success') {
-        const hook = readHook(paths);
-        fail(paths, hook?.stage ?? stage, hook?.result && classifyProcessResult(hook.result).kind !== 'success'
-          ? hook.result : observed(commit), 'none', undefined, 'commit-failed');
-        return;
-      }
+    stage = 'commit';
+    writeReceipt(paths, { stage, candidate: 'none' });
+    // An empty compiled diff is valid, but the commit hook must still run before candidate proof.
+    const commit = runGit(['-c', 'user.name=GitHub Actions', '-c', 'user.email=actions@github.com',
+      'commit', ...(pathsStaged.length ? [] : ['--allow-empty']),
+      '-m', `gh-action: ${mode === 'version' ? 'prepare' : 'compile'} ${kind} ${version}`], {
+      inherit: true, env: { ...process.env, COPILOT_RELEASE_HOOK_STAGE_PATH: paths.hook },
+    });
+    if (classifyProcessResult(commit).kind !== 'success') {
+      const hook = readHook(paths);
+      fail(paths, hook?.stage ?? stage, hook?.result && classifyProcessResult(hook.result).kind !== 'success'
+        ? hook.result : observed(commit), 'none', undefined, 'commit-failed');
+      return;
     }
     const after = runGit(['rev-parse', 'HEAD']);
     localSha = output(after);
-    if (classifyProcessResult(after).kind !== 'success' || !SHA.test(localSha)) {
+    if (classifyProcessResult(after).kind !== 'success' || !SHA.test(localSha) || localSha === sourceSha) {
       fail(paths, 'commit', observed(after), 'none', undefined, 'commit-failed');
+      return;
+    }
+    const completedHook = readHook(paths);
+    if (completedHook?.stage !== 'complete' || classifyProcessResult(completedHook.result).kind !== 'success') {
+      fail(paths, 'commit', {}, 'partial', localSha, 'hook-unproved');
       return;
     }
     if (mode === 'compiled') {

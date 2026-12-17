@@ -39,6 +39,12 @@ matched the prepared commit. An observed nonzero exit or signal identifies a
 process result, not a host cause. `unknown` means the runner did not provide a
 trustworthy result. The normal push is attempted only after a successful
 commit, and the next preparation checkout uses the proved version commit SHA.
+When version or compiled files have no diff, preparation creates an empty commit
+so the same pre-commit build, tests and lint run before a new candidate SHA can
+be proved. A failed hook still blocks the candidate.
+The adapter also requires a bounded `complete` receipt from the hook after Git
+reports success. If that receipt is absent, any local commit remains unproved
+and no push or candidate output follows.
 The installed setup workflow templates retain their existing behavior; this
 internal diagnostic does not claim coverage for those templates.
 

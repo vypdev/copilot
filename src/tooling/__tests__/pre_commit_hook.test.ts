@@ -44,6 +44,8 @@ describe('pre-commit validation child outcomes', () => {
     expect(result.calls.map(([, ...args]) => args)).toEqual([
       ['rev-parse', '--local-env-vars'], ['run', 'build'], ['test'], ['run', 'lint'],
     ]);
+    expect(result.events).toContain('build:start');
+    expect(result.events).toContain('spawn:build');
     expect(result.events.indexOf('build:start')).toBeLessThan(result.events.indexOf('spawn:build'));
   });
 
@@ -52,12 +54,16 @@ describe('pre-commit validation child outcomes', () => {
     expect(result.exits).toEqual([1]);
     expect(result.calls).toHaveLength(3);
     expect(result.messages).toEqual([expect.stringContaining('terminated by SIGTERM during tests; commit blocked')]);
+    expect(result.events).toContain('build:success');
+    expect(result.events).toContain('tests:start');
     expect(result.events.indexOf('build:success')).toBeLessThan(result.events.indexOf('tests:start'));
     expect(result.events).not.toContain('lint:start');
   });
 
   it('release-prep-C08: lint follows successful tests only', () => {
     const result = exerciseHook([ok(), ok(), ok()]);
+    expect(result.events).toContain('tests:success');
+    expect(result.events).toContain('lint:start');
     expect(result.events.indexOf('tests:success')).toBeLessThan(result.events.indexOf('lint:start'));
     expect(result.events.at(-1)).toBe('complete:success');
   });

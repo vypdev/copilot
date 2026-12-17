@@ -2161,6 +2161,18 @@ and failed installation/build. If checkout itself fails, the repository script
 may not be present to write a summary; the run remains the authoritative
 failure record. These regression cases supplement the 26 reserved cases below.
 
+**Review correction for empty diffs and test integrity.** An unchanged version
+or compiled tree now takes the same commit-hook gate through an allow-empty
+commit, producing a new SHA only after build, tests and lint pass. A failed
+hook leaves no candidate and no push. The adapter rejects an unchanged local
+SHA even after a reported successful commit. A successful Git exit also needs
+the hook's bounded `complete` receipt; if it is missing, the local commit is
+partial and cannot be pushed or exposed as a candidate. Git fixture cases
+cover both preparation modes, a failed empty-diff hook and absent completion.
+The hook-order tests now assert
+the presence of both events before comparing positions, so a missing stage
+receipt cannot satisfy ordering by an `indexOf` value of -1.
+
 **Numeric test budget for #1201: 26 distinct new cases.** These are proposed
 cases, not executed tests or evidence that the historical job passed.
 

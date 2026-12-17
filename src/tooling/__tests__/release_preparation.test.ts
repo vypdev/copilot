@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -38,12 +38,14 @@ function fixture() {
   git(checkout, 'push', '-q', '-u', 'origin', branch);
   const source = git(checkout, 'rev-parse', 'HEAD');
   writeFileSync(path.join(checkout, 'package.json'), `{"version":"${version}"}\n`);
-  return { root, remote, checkout, runner, source, output: path.join(runner, 'output'), summary: path.join(runner, 'summary') };
+  const result = { root, remote, checkout, runner, source, output: path.join(runner, 'output'), summary: path.join(runner, 'summary') };
+  installSuccessfulCommitHook(result);
+  return result;
 }
 
 type Fixture = ReturnType<typeof fixture>;
 
-function run(f: Fixture, overrides: Record<string, string> = {}) {
+function run(f: Fixture, overrides: Record<string, string> = {}, mode: 'version' | 'compiled' = 'version') {
   const settings = {
     GIT_CONFIG_GLOBAL: path.join(f.root, 'global.gitconfig'), RUNNER_TEMP: f.runner,
     GITHUB_RUN_ID: '1201', GITHUB_RUN_ATTEMPT: '1', GITHUB_JOB: 'prepare-version-files',
@@ -57,7 +59,7 @@ function run(f: Fixture, overrides: Record<string, string> = {}) {
     Object.assign(process.env, settings);
     process.chdir(f.checkout);
     process.exitCode = 0;
-    preparation.runCommit('version');
+    preparation.runCommit(mode);
     return { status: process.exitCode ?? 0 };
   } finally {
     process.chdir(cwd);
@@ -99,6 +101,12 @@ function hook(f: Fixture, name: string, content: string) {
   writeFileSync(file, `#!/bin/sh\n${content}\n`);
   chmodSync(file, 0o755);
   return file;
+}
+
+function installSuccessfulCommitHook(f: Fixture, before = '') {
+  const file = path.join(f.checkout, '.git', 'hooks', 'pre-commit');
+  writeFileSync(file, `#!/bin/sh\n${before}printf '%s\\n' '{"stage":"complete","status":0,"signal":null}' > "$COPILOT_RELEASE_HOOK_STAGE_PATH"\n`);
+  chmodSync(file, 0o755);
 }
 
 afterEach(() => {
@@ -214,6 +222,45 @@ describe('release preparation Git adapter', () => {
     expect(readFileSync(f.output, 'utf8')).toBe(`candidate-sha=${candidate}\n`);
     expect(receipt(f)).toMatchObject({ candidate: 'ready', localSha: candidate, reason: 'ready' });
   });
+  it('an empty version diff still invokes the hook before publishing a new candidate SHA', () => {
+    const f = fixture();
+    writeFileSync(path.join(f.checkout, 'package.json'), '{"version":"1.0.0"}\n');
+    const observed = path.join(f.runner, 'hook-invoked');
+    installSuccessfulCommitHook(f, 'printf \'verified\\n\' > "$RUNNER_TEMP/hook-invoked"\n');
+    expect(run(f).status).toBe(0);
+    expect(readFileSync(observed, 'utf8')).toBe('verified\n');
+    expect(remoteHead(f)).not.toBe(f.source);
+    expect(receipt(f)).toMatchObject({ candidate: 'ready', localSha: remoteHead(f) });
+    expect(git(f.checkout, 'show', '--format=', '--name-only', 'HEAD')).toBe('');
+  });
+  it('an empty compiled diff still invokes the hook before publishing a new candidate SHA', () => {
+    const f = fixture();
+    writeFileSync(path.join(f.checkout, 'package.json'), '{"version":"1.0.0"}\n');
+    const observed = path.join(f.runner, 'hook-invoked');
+    installSuccessfulCommitHook(f, 'printf \'verified\\n\' > "$RUNNER_TEMP/hook-invoked"\n');
+    expect(run(f, { GITHUB_JOB: 'prepare-compiled-files' }, 'compiled').status).toBe(0);
+    expect(readFileSync(observed, 'utf8')).toBe('verified\n');
+    expect(remoteHead(f)).not.toBe(f.source);
+    expect(readFileSync(path.join(f.runner, 'copilot-preparation-1201-1-prepare-compiled-files.json'), 'utf8')).toContain('"candidate":"ready"');
+  });
+  it('a failing hook on an empty diff cannot publish a candidate', () => {
+    const f = fixture();
+    writeFileSync(path.join(f.checkout, 'package.json'), '{"version":"1.0.0"}\n');
+    const file = path.join(f.checkout, '.git', 'hooks', 'pre-commit');
+    writeFileSync(file, '#!/bin/sh\nprintf \'%s\\n\' \'{"stage":"build","status":42,"signal":null}\' > "$COPILOT_RELEASE_HOOK_STAGE_PATH"\nexit 42\n'); chmodSync(file, 0o755);
+    expect(run(f).status).toBe(1);
+    expect(remoteHead(f)).toBe(f.source);
+    expect(receipt(f)).toMatchObject({ stage: 'build', candidate: 'none', reason: 'commit-failed', result: { kind: 'exit', code: 42 } });
+    expect(() => readFileSync(f.output)).toThrow();
+  });
+  it('a missing hook completion receipt cannot prove a candidate even after Git commits', () => {
+    const f = fixture();
+    rmSync(path.join(f.checkout, '.git', 'hooks', 'pre-commit'));
+    expect(run(f).status).toBe(1);
+    expect(remoteHead(f)).toBe(f.source);
+    expect(receipt(f)).toMatchObject({ stage: 'commit', candidate: 'partial', reason: 'hook-unproved', result: { kind: 'unknown' } });
+    expect(() => readFileSync(f.output)).toThrow();
+  });
   it('release-prep-C13: a failed commit cannot push or create candidate proof', () => {
     const f = fixture();
     const file = path.join(f.checkout, '.git', 'hooks', 'pre-commit');
@@ -248,7 +295,7 @@ describe('release preparation Git adapter', () => {
     writeFileSync(file, '#!/bin/sh\nexit 1\n'); chmodSync(file, 0o755);
     expect(run(f).status).toBe(1);
     const failure = receipt(f); expect(failure.candidate).toBe('none');
-    unlinkSync(file);
+    installSuccessfulCommitHook(f);
     expect(run(f).status).toBe(0);
     expect(remoteHead(f)).toBe(git(f.checkout, 'rev-parse', 'HEAD'));
     expect(failure.reason).toBe('commit-failed');
