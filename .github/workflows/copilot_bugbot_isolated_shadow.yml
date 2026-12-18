@@ -1,0 +1,72 @@
+name: Copilot - Isolated Bugbot Shadow Pilot
+
+on:
+  repository_dispatch:
+    types: [copilot_bugbot_isolated_shadow_v1]
+
+# The collaborator permission lookup requires installation-token Metadata: read;
+# GitHub Actions does not expose Metadata or Administration in this permissions map.
+# https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  isolated-shadow:
+    name: Isolated Bugbot A to B read-only pilot
+    runs-on: [self-hosted, codex, Linux]
+    timeout-minutes: 180
+    steps:
+      - name: Require trusted default-branch event
+        shell: bash
+        env:
+          EXPECTED_WORKFLOW_REF: vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master
+        run: |
+          if [ "$GITHUB_REF" != 'refs/heads/master' ] || [ "$GITHUB_WORKFLOW_REF" != "$EXPECTED_WORKFLOW_REF" ]; then
+            echo '::error title=Pilot source rejected::Run the installed pilot from master only.'
+            exit 1
+          fi
+
+      - name: Checkout exact trusted workflow revision
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run isolated read-only pilot
+        uses: ./
+        with:
+          token: ${{ github.token }}
+          isolated-shadow-pull-number: ${{ github.event.client_payload.pull_number }}
+          isolated-shadow-head-sha: ${{ github.event.client_payload.head_sha }}
+          isolated-shadow-base-sha: ${{ github.event.client_payload.base_sha }}
+          isolated-shadow-base-ref: ${{ github.event.client_payload.base_ref }}
+          agent-provider: ${{ vars.AGENT_PROVIDER || 'codex' }}
+          agent-model-provider: ${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}
+          agent-model: ${{ vars.AGENT_MODEL || 'gpt-6-luna' }}
+          agent-effort: ${{ vars.AGENT_EFFORT }}
+          reviewer-provider: ${{ vars.REVIEWER_PROVIDER }}
+          reviewer-model-provider: ${{ vars.REVIEWER_MODEL_PROVIDER }}
+          reviewer-model: ${{ vars.REVIEWER_MODEL }}
+          reviewer-effort: ${{ vars.REVIEWER_EFFORT }}
+          bugbot-verifier-provider: ${{ vars.BUGBOT_VERIFIER_PROVIDER }}
+          bugbot-verifier-model-provider: ${{ vars.BUGBOT_VERIFIER_MODEL_PROVIDER }}
+          bugbot-verifier-model: ${{ vars.BUGBOT_VERIFIER_MODEL }}
+          bugbot-verifier-effort: ${{ vars.BUGBOT_VERIFIER_EFFORT }}
+        env:
+          COPILOT_ISOLATED_SHADOW_PILOT: read-v1
+          BUGBOT_SHADOW_PILOT_CANARY_PR: ${{ vars.BUGBOT_SHADOW_PILOT_CANARY_PR }}
+          AGENT_PROVIDER: ${{ vars.AGENT_PROVIDER || 'codex' }}
+          AGENT_MODEL_PROVIDER: ${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL || 'gpt-6-luna' }}
+          AGENT_EFFORT: ${{ vars.AGENT_EFFORT }}
+          AGENT_ALLOWED_MODEL_PROVIDERS: ${{ vars.AGENT_ALLOWED_MODEL_PROVIDERS || 'openai' }}
+          AGENT_ALLOWED_MODELS: ${{ vars.AGENT_ALLOWED_MODELS || 'openai/gpt-6-luna' }}
+          # This pilot uses the controlled runner's existing Codex session.
+          # Never map an Actions secret into a branch-dispatchable workflow.
+          CODEX_API_KEY: ''
+          OPENAI_API_KEY: ''

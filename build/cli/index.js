@@ -130375,6 +130375,7 @@ async function askManagedBrokeredTurn(request) {
             configuration, capability: 'findings', prompt, timeoutMs: agent_execution_plan_1.AGENT_EXECUTION_TIMEOUT_MAX_MS,
         }, cwd);
         output = await (0, agent_cli_execution_1.runAgentCli)(plan, prompt, signal);
+        request.onInvocation?.({ model: configuration.model });
     }
     catch (error) {
         const category = error instanceof agent_cli_contracts_1.AgentCliError ? error.category : undefined;
@@ -130421,11 +130422,16 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
                 reviewCaches.set(review, cache);
             const sharedRead = cache && ((key, read, onHit) => cache(JSON.stringify([candidate.repository.owner, candidate.repository.name, source.repo, key]), read, onHit));
             const cwd = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tmpdir)(), 'bugbot-shadow-'));
+            let providerInvoked = false;
             try {
                 const result = await investigate(source, subject, {
                     id: candidate.id, hypothesis: candidate.hypothesis, detectorLocation: candidate.anchor, allowBase: candidate.allowBase,
                 }, cwd, async (request) => {
-                    const turn = await transport({ ...request, configuration, candidateId: candidate.id });
+                    const turn = await transport({ ...request, configuration, candidateId: candidate.id,
+                        onInvocation(invocation) {
+                            providerInvoked = true;
+                            request.onInvocation?.(invocation);
+                        } });
                     if (turn.fact.reportedModel && turn.fact.reportedModel !== configuration.model) {
                         return { ...turn, fact: { ...turn.fact, failure: 'reported-model-mismatch' } };
                     }
@@ -130436,6 +130442,7 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
                 const reportedModel = reported.find(model => model !== configuration.model) ?? reported[0];
                 const investigation = lifecycle ? {
                     operation: result.operation,
+                    providerInvoked,
                     turnDurationsMs: result.turnDurationsMs ?? [],
                     contextRestarts: result.contextRestarts ?? 0,
                     closureRepairs: result.closures.length,
@@ -165503,7 +165510,6 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
     const started = performance.now();
     const argv = flags(cwd, schema, threadId, configuration);
     const invocation = codexInvocation(argv);
-    onInvocation?.(invocation);
     const env = runtime?.environment ?? Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL']
         .filter(key => process.env[key]).map(key => [key, process.env[key]]));
     return new Promise(resolve => {
@@ -165523,7 +165529,11 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
             let event;
             try { event = JSON.parse(line); } catch { return; }
             if (event.type === 'thread.started') actualThread = event.thread_id;
-            if (event.type === 'turn.started') turnStarted = true;
+            if (event.type === 'turn.started' && !turnStarted) {
+                turnStarted = true;
+                try { onInvocation?.(invocation); }
+                catch { stop('provider-evidence-unavailable'); }
+            }
             if (event.type === 'turn.failed') {
                 const category = providerFailure(event.error);
                 if (category === 'provider-safety-stop') failure = category;

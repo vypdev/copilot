@@ -113,6 +113,50 @@ verification. It defaults to `disabled`. Set `BUGBOT_DRY_RUN=true` as well
 when testing without ordinary Bugbot writes. Shadow verdicts do not change
 publication or approval.
 
+### Manual isolated shadow pilot
+
+`Copilot - Isolated Bugbot Shadow Pilot` is a separate manually requested workflow for one
+public synthetic PR. Its repository Variable `BUGBOT_SHADOW_PILOT_CANARY_PR`
+must equal the selected PR number. After the reviewed workflow is installed on
+`master`, submit one authenticated repository dispatch API event of type
+`copilot_bugbot_isolated_shadow_v1`. Its `client_payload` contains exactly
+`pull_number` (JSON integer), `head_sha`, `base_sha` and `base_ref` (strings)
+from the current PR. For example, prepare a local `pilot-dispatch.json` with
+this shape, replacing the example identities with values read immediately
+before dispatch:
+
+```json
+{"event_type":"copilot_bugbot_isolated_shadow_v1","client_payload":{"pull_number":42,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","base_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","base_ref":"develop"}}
+```
+
+Then run `gh api --method POST repos/vypdev/copilot/dispatches --input pilot-dispatch.json`.
+GitHub executes this event from the installed default-branch workflow; there
+is no branch selector. The workflow forwards these four fields to Action inputs
+`isolated-shadow-pull-number`, `isolated-shadow-head-sha`,
+`isolated-shadow-base-sha` and `isolated-shadow-base-ref`; they do not enable
+the pilot on an ordinary PR workflow. The runtime accepts only the trusted default branch and a dispatcher
+with write, maintain or admin permission. It rechecks the same-repository open
+PR and live revisions before and after A/B analysis. An unset canary Variable,
+private repository, changed revision or unsupported profile blocks model use
+or marks the result stale.
+
+The pilot fixes shadow, dry-run and telemetry-off internally while the shared
+`BUGBOT_VERIFICATION_MODE` remains `disabled`. It uses a read-only GitHub token,
+no PAT or protected Environment, and does not create PR findings, checks,
+reviews, comments, approvals, receipts or artifacts. It uses the controlled
+runner's existing Codex session and maps no Actions API key. Other workflows
+on that runner remain a separate trust boundary. The initial
+credential boundary supports Codex with the OpenAI backend for both A and B; the normal
+Bugbot configuration outside this pilot still supports its documented provider
+choices. The pilot allows different allowed OpenAI model IDs and efforts for A
+and B. Other provider routes need a separately reviewed credential boundary.
+
+At most eight attributable A candidates reach B. The Job Summary reports
+confirmed, refuted, inconclusive, technical-failure, overflow, or no-candidate
+counts without source or model prose. A zero-candidate run says B was not
+invoked; it does not demonstrate double verification. This workflow does not
+qualify a profile for enforcement or change the negative #975 historical result.
+
 The normal findings configuration selects model **A** for the project.
 `BUGBOT_VERIFIER_*` selects model **B** independently from the providers and
 models supported by the installed runtime and allowlists. B tests each

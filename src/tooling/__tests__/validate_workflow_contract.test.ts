@@ -18,6 +18,7 @@ interface ContractModule {
   assertQueueWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertDirectEventTriggers(file: string, workflow: Record<string, unknown>): void;
   assertTrustedBugbotProducerWorkflow(file: string, workflow: Record<string, unknown>): void;
+  assertIsolatedShadowPilotWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertRunner(file: string, workflow: Record<string, unknown>): void;
   assertPortableRunShell(file: string, workflow: Record<string, unknown>): void;
   assertMajorActionReferences(file: string, workflow: Record<string, unknown>): void;
@@ -49,6 +50,7 @@ const {
   assertQueueWorkflow,
   assertDirectEventTriggers,
   assertTrustedBugbotProducerWorkflow,
+  assertIsolatedShadowPilotWorkflow,
   assertRunner,
   assertPortableRunShell,
   assertMajorActionReferences,
@@ -113,6 +115,29 @@ function expectMutationRejected(
 const validWorkflow = yaml.load(readFileSync(queueFile, 'utf8')) as MutationWorkflow;
 
 describe('workflow contract validator', () => {
+  it('pins the isolated shadow pilot to a default-branch event for a public canary', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_bugbot_isolated_shadow.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    const mutations: Array<(copy: MutationWorkflow) => void> = [
+      copy => { copy.on.pull_request = {}; },
+      copy => { copy.on.workflow_dispatch = {}; },
+      copy => { copy.on.repository_dispatch.types = ['other']; },
+      copy => { copy.permissions.checks = 'write'; },
+      copy => { copy.jobs['isolated-shadow']['runs-on'] = 'ubuntu-latest'; },
+      copy => { copy.jobs['isolated-shadow'].steps[0].run += '\necho untrusted'; },
+      copy => { copy.jobs['isolated-shadow'].steps[1].with.ref = '${{ github.event.client_payload.head_sha }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps[1].with['persist-credentials'] = true; },
+      copy => { copy.jobs['isolated-shadow'].steps[2].with['trusted-bugbot-producer'] = 'true'; },
+      copy => { copy.jobs['isolated-shadow'].steps[2].env.CODEX_API_KEY = '${{ secrets.PAT }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps[2].with['reviewer-model'] = '${{ secrets["OTHER"] }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps.push({ uses: 'actions/upload-artifact@v4' }); },
+    ];
+    for (const mutate of mutations) {
+      const copy = JSON.parse(JSON.stringify(workflow)) as MutationWorkflow;
+      mutate(copy);
+      expect(() => assertIsolatedShadowPilotWorkflow(file, copy)).toThrow('default-branch public-canary, trusted-master, read-only pilot boundary');
+    }
+  });
   it.each(['.github/workflows', 'setup/workflows'])(
     'pins the trusted Bugbot producer to the protected default-branch workflow and signed inputs in %s', directory => {
     const file = path.join(process.cwd(), directory, 'copilot_bugbot_verification_producer.yml');

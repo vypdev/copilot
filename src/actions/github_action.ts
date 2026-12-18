@@ -55,11 +55,16 @@ import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github
 import { readBugbotRolloutAuthority } from '../infrastructure/bugbot/verification_rollout_authority_adapter';
 import { readExactTrustedBugbotRolloutProducer, type ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
 import { runTrustedBugbotProducerAction } from './trusted_bugbot_producer_action';
+import { runIsolatedBugbotShadowAction } from './isolated_bugbot_shadow_action';
 import { readDeferredAcknowledgmentRuntime, runGithubBugbotDeferredStatusCardAcknowledgment,
     settleBugbotMissingDeferredHandoff } from '../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 
 export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+    if (process.env.COPILOT_ISOLATED_SHADOW_PILOT === 'read-v1') {
+        await runIsolatedBugbotShadowAction();
+        return;
+    }
     if (process.env.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1') {
         const runtime = readDeferredAcknowledgmentRuntime(process.env);
         const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);

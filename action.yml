@@ -8,6 +8,18 @@ inputs:
   pr-approval-observer:
     description: "Run the isolated, trusted-default-branch pull-request approval observer."
     default: "false"
+  isolated-shadow-pull-number:
+    description: "Exact PR number for a read-only manual A to B shadow pilot."
+    default: ""
+  isolated-shadow-head-sha:
+    description: "Exact requested PR head SHA for the isolated pilot."
+    default: ""
+  isolated-shadow-base-sha:
+    description: "Exact requested PR base SHA for the isolated pilot."
+    default: ""
+  isolated-shadow-base-ref:
+    description: "Exact requested PR base ref for the isolated pilot."
+    default: ""
   trusted-bugbot-producer:
     description: "Run the signed default-branch A to B verification producer. Requires the protected verification Environment."
     default: "false"
