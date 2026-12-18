@@ -431,16 +431,22 @@ A created setup PR is Waiting for merge, not an installed/verified result.
 The optional `Copilot - Isolated Bugbot Shadow Pilot` workflow is an operator
 check, not the signed rollout producer. Configure the repository Variable
 `BUGBOT_SHADOW_PILOT_CANARY_PR` with one open public synthetic PR number. A
-maintainer with write, maintain or admin permission dispatches from the trusted
-default branch and supplies that PR's exact head SHA, base SHA and base ref.
+maintainer with write, maintain or admin permission submits the dedicated
+`repository_dispatch` event with that PR's exact head SHA, base SHA and base
+ref in its four-field `client_payload`. GitHub selects the installed default
+branch before assigning the job. See the [configuration recipe](/bugbot/configuration#manual-isolated-shadow-pilot).
 An unset or mismatched canary, private repository, fork, closed PR, wrong ref,
 invalid SHA or moved source is rejected before a clean result. The first
 installation accepts only Codex/OpenAI for A and B; changing either to another
 provider requires a reviewed credential boundary. The GitHub job grants read
 permissions and uses the controlled runner's existing Codex session for those
-active roles. It maps no Actions credential into the dispatchable workflow and
+active roles. It maps no Actions credential into the pilot workflow and
 has no PAT or protected Environment. It never checks out PR-head code as
 workflow code. If the runner session is unavailable, the pilot fails closed.
+The runner's ambient session remains a separate trust boundary for other
+workflows with access to that runner; this event prevents selecting a modified
+branch copy of this pilot. If a dispatch creates no run, check that the
+workflow is installed on `master` and that the event type matches exactly.
 
 The pilot publishes only a bounded Job Summary. Review its final state and
 phase: `no-candidates` means B was not invoked; `incomplete` includes missing

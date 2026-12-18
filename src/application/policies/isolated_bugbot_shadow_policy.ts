@@ -12,6 +12,7 @@ export interface IsolatedShadowAdmission {
     readonly canaryPullNumber: number;
     readonly defaultBranch: string;
     readonly event: string;
+    readonly dispatchPayloadValid: boolean;
     readonly ref: string;
     readonly workflowRef: string;
     readonly workflowSha: string;
@@ -53,7 +54,7 @@ export function admitIsolatedShadow(input: IsolatedShadowAdmission, pull: Bugbot
         || !head || !base || !workflow || !/^[A-Za-z0-9._/-]{1,200}$/u.test(input.baseRef)
         || !/^[A-Za-z0-9._-]+$/u.test(input.owner) || !/^[A-Za-z0-9._-]+$/u.test(input.repository)
         || !/^[A-Za-z0-9._/-]{1,200}$/u.test(input.defaultBranch)
-        || input.event !== 'workflow_dispatch'
+        || input.event !== 'repository_dispatch' || input.dispatchPayloadValid !== true
         || input.ref !== `refs/heads/${input.defaultBranch}`
         || input.workflowRef !== `${input.owner}/${input.repository}/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/${input.defaultBranch}`
         || input.actorType !== 'User'

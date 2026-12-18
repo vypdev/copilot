@@ -97898,19 +97898,28 @@ const input_keys_1 = __nccwpck_require__(88539);
 const input = (name) => core.getInput(name).trim();
 const failed = (phase) => ({ ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false),
     state: 'technical-failure', phase });
-/** Manual trusted-default-branch pilot. Its token and ports have read authority only. */
+/** Manual default-branch repository event. Its token and ports have read authority only. */
 async function runIsolatedBugbotShadowAction() {
     const context = github.context;
     const repository = context.payload.repository;
+    const payload = context.payload.client_payload;
+    const fields = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : undefined;
+    const dispatchPayloadValid = context.payload.action === 'copilot_bugbot_isolated_shadow_v1'
+        && fields !== undefined
+        && Object.keys(fields).sort().join(',') === 'base_ref,base_sha,head_sha,pull_number'
+        && typeof fields.pull_number === 'number' && Number.isSafeInteger(fields.pull_number)
+        && typeof fields.head_sha === 'string' && typeof fields.base_sha === 'string'
+        && typeof fields.base_ref === 'string';
     const token = (0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.TOKEN, { required: true });
     const owner = context.repo.owner;
     const name = context.repo.repo;
-    const actor = process.env.GITHUB_TRIGGERING_ACTOR ?? context.actor;
+    // Re-runs retain the original dispatcher's authority, not the re-run initiator's.
+    const actor = context.actor;
     const requested = {
         owner, repository: name, repositoryId: repository?.id ?? 0,
         repositoryPublic: false, // REST visibility is required before admission; the event flag is insufficient.
         canaryPullNumber: Number(process.env.BUGBOT_SHADOW_PILOT_CANARY_PR ?? ''),
-        defaultBranch: repository?.default_branch ?? '', event: context.eventName,
+        defaultBranch: repository?.default_branch ?? '', event: context.eventName, dispatchPayloadValid,
         ref: context.ref, workflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
         workflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '', actorPermission: '', actorType: '',
         pullNumber: Number(input('isolated-shadow-pull-number')),
@@ -108992,7 +109001,7 @@ function admitIsolatedShadow(input, pull) {
         || !head || !base || !workflow || !/^[A-Za-z0-9._/-]{1,200}$/u.test(input.baseRef)
         || !/^[A-Za-z0-9._-]+$/u.test(input.owner) || !/^[A-Za-z0-9._-]+$/u.test(input.repository)
         || !/^[A-Za-z0-9._/-]{1,200}$/u.test(input.defaultBranch)
-        || input.event !== 'workflow_dispatch'
+        || input.event !== 'repository_dispatch' || input.dispatchPayloadValid !== true
         || input.ref !== `refs/heads/${input.defaultBranch}`
         || input.workflowRef !== `${input.owner}/${input.repository}/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/${input.defaultBranch}`
         || input.actorType !== 'User'
@@ -133088,8 +133097,29 @@ async function runIsolatedShadowPilot(admission, detector, verifier, ports, sign
         const trace = new bugbot_candidate_trace_1.BugbotCandidateTrace();
         const telemetry = new bugbot_review_telemetry_1.BugbotReviewTelemetry(operation);
         const started = Date.now();
-        const prepared = await inPhase('detection', () => (0, analyze_bugbot_revision_use_case_1.analyzeBugbotRevision)(operation, context, { agent: ports.detector, telemetry, trace,
-            isSourceCurrent: async () => !await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true) }));
+        let sourceDriftObserved = false;
+        let prepared;
+        try {
+            prepared = await inPhase('detection', () => (0, analyze_bugbot_revision_use_case_1.analyzeBugbotRevision)(operation, context, { agent: ports.detector, telemetry, trace,
+                isSourceCurrent: async () => {
+                    const moved = await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true);
+                    sourceDriftObserved || (sourceDriftObserved = moved);
+                    return !moved;
+                } }));
+        }
+        catch (error) {
+            if (error instanceof IsolatedShadowPilotPhaseError && error.cause instanceof framed_review_1.BugbotReviewCompletenessError
+                && error.cause.facts.resource === 'identity') {
+                const current = await inPhase('detection-source', () => ports.context.getSourceBoundPullRequest(admission.pullNumber));
+                const sides = (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, current);
+                if (sides.length > 0 || sourceDriftObserved
+                    || await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
+                    return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'detection',
+                        staleSides: sides.length > 0 ? sides : ['source'] };
+                }
+            }
+            throw error;
+        }
         if (!prepared)
             throw new application_error_1.ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
         const findings = prepared.activeFindings ?? prepared.toPublish;

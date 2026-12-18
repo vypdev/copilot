@@ -37,9 +37,10 @@ beforeEach(() => {
     Object.assign(process.env, { GITHUB_TRIGGERING_ACTOR: 'maintainer', GITHUB_WORKFLOW_REF:
         'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master',
         GITHUB_WORKFLOW_SHA: 'c'.repeat(40), BUGBOT_SHADOW_PILOT_CANARY_PR: '42', GITHUB_WORKSPACE: '/trusted' });
-    Object.assign(github.context, { eventName: 'workflow_dispatch', ref: 'refs/heads/master', actor: 'maintainer',
+    Object.assign(github.context, { eventName: 'repository_dispatch', ref: 'refs/heads/master', actor: 'maintainer',
         serverUrl: 'https://github.com', runId: 99, repo: { owner: 'vypdev', repo: 'copilot' },
-        payload: { repository: { id: 7, private: false, default_branch: 'master' } } });
+        payload: { action: 'copilot_bugbot_isolated_shadow_v1', repository: { id: 7, private: false, default_branch: 'master' },
+            client_payload: { pull_number: 42, head_sha: head, base_sha: base, base_ref: 'develop' } } });
     (core.getInput as jest.Mock).mockImplementation((key: string) => ({
         'isolated-shadow-pull-number': '42', 'isolated-shadow-head-sha': head,
         'isolated-shadow-base-sha': base, 'isolated-shadow-base-ref': 'develop',
@@ -145,6 +146,17 @@ describe('isolated shadow Action boundary', () => {
         expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
         expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('admission-validation.invalid-input'));
     });
+    it.each([
+        ['wrong event type', { action: 'other' }],
+        ['missing base SHA', { client_payload: { pull_number: 42, head_sha: head, base_ref: 'develop' } }],
+        ['extra payload field', { client_payload: { pull_number: 42, head_sha: head, base_sha: base, base_ref: 'develop', extra: 'x' } }],
+    ])('rejects %s before model use', async (_name, update) => {
+        Object.assign(github.context, { payload: { ...github.context.payload, ...update } });
+        await runIsolatedBugbotShadowAction();
+        expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
+        expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('admission-validation.invalid-input'));
+    });
     it('names a stale head without starting either provider', async () => {
         const liveHead = 'd'.repeat(40);
         (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({
@@ -174,6 +186,15 @@ describe('isolated shadow Action boundary', () => {
         expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
         expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
         expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('admission-validation.invalid-input'));
+    });
+    it('checks the original dispatch actor even when a maintainer re-runs the job', async () => {
+        Object.assign(github.context, { actor: 'dispatch-bot' });
+        process.env.GITHUB_TRIGGERING_ACTOR = 'maintainer';
+        const octokit = github.getOctokit('read-token') as ReturnType<typeof github.getOctokit>;
+        (octokit.rest.users.getByUsername as unknown as jest.Mock).mockResolvedValueOnce({ data: { type: 'Bot' } });
+        await runIsolatedBugbotShadowAction();
+        expect(octokit.rest.users.getByUsername).toHaveBeenCalledWith({ username: 'dispatch-bot' });
+        expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
     });
     it('blocks a different provider before model dispatch', async () => {
         (resolveBugbotShadowConfiguration as jest.Mock).mockReturnValue({ ...pair, provider: 'opencode' });

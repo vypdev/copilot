@@ -107,8 +107,28 @@ export async function runIsolatedShadowPilot(
         const trace = new BugbotCandidateTrace();
         const telemetry = new BugbotReviewTelemetry(operation);
         const started = Date.now();
-        const prepared = await inPhase('detection', () => analyzeBugbotRevision(operation, context, { agent: ports.detector, telemetry, trace,
-            isSourceCurrent: async () => !await hasNewerBugbotRevision(context, ports.context, 'before-publication', true) }));
+        let sourceDriftObserved = false;
+        let prepared;
+        try {
+            prepared = await inPhase('detection', () => analyzeBugbotRevision(operation, context, { agent: ports.detector, telemetry, trace,
+                isSourceCurrent: async () => {
+                    const moved = await hasNewerBugbotRevision(context, ports.context, 'before-publication', true);
+                    sourceDriftObserved ||= moved;
+                    return !moved;
+                } }));
+        } catch (error) {
+            if (error instanceof IsolatedShadowPilotPhaseError && error.cause instanceof BugbotReviewCompletenessError
+                && error.cause.facts.resource === 'identity') {
+                const current = await inPhase('detection-source', () => ports.context.getSourceBoundPullRequest!(admission.pullNumber));
+                const sides = identifyIsolatedShadowStaleSides(admission, current);
+                if (sides.length > 0 || sourceDriftObserved
+                    || await hasNewerBugbotRevision(context, ports.context, 'before-publication', true)) {
+                    return { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'detection',
+                        staleSides: sides.length > 0 ? sides : ['source'] };
+                }
+            }
+            throw error;
+        }
         if (!prepared) throw new ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
         const findings = prepared.activeFindings ?? prepared.toPublish;
         candidateCount = findings.length;

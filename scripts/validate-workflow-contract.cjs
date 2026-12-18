@@ -978,12 +978,11 @@ function assertIsolatedShadowPilotWorkflow(file, workflow) {
   const dispatch = steps?.[0];
   const checkout = steps?.[1];
   const pilot = steps?.[2];
-  const inputNames = ['base_ref', 'base_sha', 'head_sha', 'pull_number'];
   const permissions = { actions: 'read', checks: 'read', contents: 'read', issues: 'read', 'pull-requests': 'read' };
   const expectedRef = 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master';
   const expectedGuard = [
     `if [ "$GITHUB_REF" != 'refs/heads/master' ] || [ "$GITHUB_WORKFLOW_REF" != "$EXPECTED_WORKFLOW_REF" ]; then`,
-    `  echo '::error title=Pilot source rejected::Dispatch this workflow from master only.'`,
+    `  echo '::error title=Pilot source rejected::Run the installed pilot from master only.'`,
     '  exit 1',
     'fi',
   ].join('\n');
@@ -996,9 +995,7 @@ function assertIsolatedShadowPilotWorkflow(file, workflow) {
     'COPILOT_ISOLATED_SHADOW_PILOT', 'OPENAI_API_KEY'];
   const source = JSON.stringify(workflow);
   if (workflow.name !== 'Copilot - Isolated Bugbot Shadow Pilot'
-    || !isDeepStrictEqual(Object.keys(workflow.on ?? {}), ['workflow_dispatch'])
-    || !isDeepStrictEqual(Object.keys(workflow.on?.workflow_dispatch?.inputs ?? {}).sort(), inputNames)
-    || inputNames.some(name => workflow.on.workflow_dispatch.inputs[name]?.required !== true)
+    || !isDeepStrictEqual(workflow.on, { repository_dispatch: { types: ['copilot_bugbot_isolated_shadow_v1'] } })
     || !isDeepStrictEqual(workflow.permissions, permissions)
     || !isDeepStrictEqual(Object.keys(workflow.jobs ?? {}), ['isolated-shadow'])
     || !isDeepStrictEqual(job?.['runs-on'], ['self-hosted', 'codex', 'Linux'])
@@ -1023,14 +1020,14 @@ function assertIsolatedShadowPilotWorkflow(file, workflow) {
     || pilot?.env?.BUGBOT_SHADOW_PILOT_CANARY_PR !== '${{ vars.BUGBOT_SHADOW_PILOT_CANARY_PR }}'
     || pilot?.env?.CODEX_API_KEY !== ''
     || pilot?.env?.OPENAI_API_KEY !== ''
-    || pilot?.with?.['isolated-shadow-pull-number'] !== '${{ inputs.pull_number }}'
-    || pilot?.with?.['isolated-shadow-head-sha'] !== '${{ inputs.head_sha }}'
-    || pilot?.with?.['isolated-shadow-base-sha'] !== '${{ inputs.base_sha }}'
-    || pilot?.with?.['isolated-shadow-base-ref'] !== '${{ inputs.base_ref }}'
+    || pilot?.with?.['isolated-shadow-pull-number'] !== '${{ github.event.client_payload.pull_number }}'
+    || pilot?.with?.['isolated-shadow-head-sha'] !== '${{ github.event.client_payload.head_sha }}'
+    || pilot?.with?.['isolated-shadow-base-sha'] !== '${{ github.event.client_payload.base_sha }}'
+    || pilot?.with?.['isolated-shadow-base-ref'] !== '${{ github.event.client_payload.base_ref }}'
     || pilot?.with?.['trusted-bugbot-producer'] !== undefined
     || pilot?.with?.['bugbot-verification-mode'] !== undefined
     || [...source.matchAll(/\bsecrets\s*(?:\.|\[)/gu)].length !== 0) {
-    throw new Error(`${relativeFile} must preserve the manual public-canary, trusted-master, read-only pilot boundary.`);
+    throw new Error(`${relativeFile} must preserve the default-branch public-canary, trusted-master, read-only pilot boundary.`);
   }
 }
 

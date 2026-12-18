@@ -20,19 +20,28 @@ const input = (name: string): string => core.getInput(name).trim();
 const failed = (phase: string): IsolatedShadowOutcome => ({ ...projectIsolatedShadowOutcome(0, undefined, false),
     state: 'technical-failure', phase });
 
-/** Manual trusted-default-branch pilot. Its token and ports have read authority only. */
+/** Manual default-branch repository event. Its token and ports have read authority only. */
 export async function runIsolatedBugbotShadowAction(): Promise<void> {
     const context = github.context;
     const repository = context.payload.repository;
+    const payload = context.payload.client_payload;
+    const fields = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : undefined;
+    const dispatchPayloadValid = context.payload.action === 'copilot_bugbot_isolated_shadow_v1'
+        && fields !== undefined
+        && Object.keys(fields).sort().join(',') === 'base_ref,base_sha,head_sha,pull_number'
+        && typeof fields.pull_number === 'number' && Number.isSafeInteger(fields.pull_number)
+        && typeof fields.head_sha === 'string' && typeof fields.base_sha === 'string'
+        && typeof fields.base_ref === 'string';
     const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
     const owner = context.repo.owner;
     const name = context.repo.repo;
-    const actor = process.env.GITHUB_TRIGGERING_ACTOR ?? context.actor;
+    // Re-runs retain the original dispatcher's authority, not the re-run initiator's.
+    const actor = context.actor;
     const requested: IsolatedShadowAdmission = {
         owner, repository: name, repositoryId: repository?.id ?? 0,
         repositoryPublic: false, // REST visibility is required before admission; the event flag is insufficient.
         canaryPullNumber: Number(process.env.BUGBOT_SHADOW_PILOT_CANARY_PR ?? ''),
-        defaultBranch: repository?.default_branch ?? '', event: context.eventName,
+        defaultBranch: repository?.default_branch ?? '', event: context.eventName, dispatchPayloadValid,
         ref: context.ref, workflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
         workflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '', actorPermission: '', actorType: '',
         pullNumber: Number(input('isolated-shadow-pull-number')),

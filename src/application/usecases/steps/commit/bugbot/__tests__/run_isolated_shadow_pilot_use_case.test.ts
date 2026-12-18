@@ -4,6 +4,7 @@ import { loadBugbotContext } from '../load_bugbot_context_use_case';
 import { analyzeBugbotRevision } from '../analyze_bugbot_revision_use_case';
 import { observeBugbotShadowVerification } from '../observe_bugbot_shadow_verification';
 import { hasNewerBugbotRevision } from '../bugbot_review_freshness';
+import { BugbotReviewCompletenessError } from '../../../../../../domain/bugbot/framed_review';
 import type { IsolatedShadowAdmission } from '../../../../../policies/isolated_bugbot_shadow_policy';
 
 jest.mock('../load_bugbot_context_use_case', () => ({
@@ -17,7 +18,7 @@ const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const admission: IsolatedShadowAdmission = {
     owner: 'vypdev', repository: 'copilot', repositoryId: 7, repositoryPublic: true, canaryPullNumber: 42, defaultBranch: 'master',
-    event: 'workflow_dispatch', ref: 'refs/heads/master',
+    event: 'repository_dispatch', dispatchPayloadValid: true, ref: 'refs/heads/master',
     workflowRef: 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master',
     workflowSha: 'c'.repeat(40), actorPermission: 'write', actorType: 'User', pullNumber: 42, headSha: head, baseSha: base, baseRef: 'develop',
 };
@@ -201,6 +202,30 @@ describe('isolated shadow pilot orchestration', () => {
         jest.mocked(hasNewerBugbotRevision).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never, ports() as never);
         expect(result).toMatchObject({ state: 'stale', phase: 'detection', staleSides: ['source'], candidates: 1 });
+        expect(observeBugbotShadowVerification).not.toHaveBeenCalled();
+    });
+    it('reports framed A identity failure as stale when the live head moved during analysis', async () => {
+        const bindings = ports();
+        bindings.context.getSourceBoundPullRequest.mockResolvedValueOnce(pull).mockResolvedValueOnce({ ...pull, headSha: base });
+        jest.mocked(analyzeBugbotRevision).mockRejectedValueOnce(new BugbotReviewCompletenessError('identity'));
+        const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never, bindings as never);
+        expect(result).toMatchObject({ state: 'stale', phase: 'detection', staleSides: ['head'], candidates: 0 });
+        expect(observeBugbotShadowVerification).not.toHaveBeenCalled();
+    });
+    it('retains the framed freshness observation when a second source read has the same PR identity', async () => {
+        jest.mocked(hasNewerBugbotRevision).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        jest.mocked(analyzeBugbotRevision).mockImplementationOnce(async (_operation, _context, dependencies) => {
+            expect(await dependencies.isSourceCurrent?.()).toBe(false);
+            throw new BugbotReviewCompletenessError('identity');
+        });
+        const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never, ports() as never);
+        expect(result).toMatchObject({ state: 'stale', phase: 'detection', staleSides: ['source'], candidates: 0 });
+        expect(observeBugbotShadowVerification).not.toHaveBeenCalled();
+    });
+    it('keeps a framed A identity failure technical when the live source has not moved', async () => {
+        jest.mocked(analyzeBugbotRevision).mockRejectedValueOnce(new BugbotReviewCompletenessError('identity'));
+        await expect(runIsolatedShadowPilot(admission, detector as never, verifier as never,
+            ports() as never)).rejects.toMatchObject({ phase: 'detection', reason: 'evidence-identity' });
         expect(observeBugbotShadowVerification).not.toHaveBeenCalled();
     });
     it('does not turn a moved source after B into a complete verdict', async () => {

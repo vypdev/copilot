@@ -115,15 +115,17 @@ function expectMutationRejected(
 const validWorkflow = yaml.load(readFileSync(queueFile, 'utf8')) as MutationWorkflow;
 
 describe('workflow contract validator', () => {
-  it('pins the isolated shadow pilot to a manual public canary on a trusted read-only revision', () => {
+  it('pins the isolated shadow pilot to a default-branch event for a public canary', () => {
     const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_bugbot_isolated_shadow.yml');
     expect(() => validateWorkflow(file, workflow)).not.toThrow();
     const mutations: Array<(copy: MutationWorkflow) => void> = [
       copy => { copy.on.pull_request = {}; },
+      copy => { copy.on.workflow_dispatch = {}; },
+      copy => { copy.on.repository_dispatch.types = ['other']; },
       copy => { copy.permissions.checks = 'write'; },
       copy => { copy.jobs['isolated-shadow']['runs-on'] = 'ubuntu-latest'; },
       copy => { copy.jobs['isolated-shadow'].steps[0].run += '\necho untrusted'; },
-      copy => { copy.jobs['isolated-shadow'].steps[1].with.ref = '${{ inputs.head_sha }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps[1].with.ref = '${{ github.event.client_payload.head_sha }}'; },
       copy => { copy.jobs['isolated-shadow'].steps[1].with['persist-credentials'] = true; },
       copy => { copy.jobs['isolated-shadow'].steps[2].with['trusted-bugbot-producer'] = 'true'; },
       copy => { copy.jobs['isolated-shadow'].steps[2].env.CODEX_API_KEY = '${{ secrets.PAT }}'; },
@@ -133,7 +135,7 @@ describe('workflow contract validator', () => {
     for (const mutate of mutations) {
       const copy = JSON.parse(JSON.stringify(workflow)) as MutationWorkflow;
       mutate(copy);
-      expect(() => assertIsolatedShadowPilotWorkflow(file, copy)).toThrow('manual public-canary, trusted-master, read-only pilot boundary');
+      expect(() => assertIsolatedShadowPilotWorkflow(file, copy)).toThrow('default-branch public-canary, trusted-master, read-only pilot boundary');
     }
   });
   it.each(['.github/workflows', 'setup/workflows'])(

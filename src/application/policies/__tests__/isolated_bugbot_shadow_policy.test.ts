@@ -8,7 +8,7 @@ const base = 'b'.repeat(40);
 const workflow = 'c'.repeat(40);
 const admission: IsolatedShadowAdmission = {
     owner: 'vypdev', repository: 'copilot', repositoryId: 7, repositoryPublic: true, canaryPullNumber: 42, defaultBranch: 'master',
-    event: 'workflow_dispatch', ref: 'refs/heads/master',
+    event: 'repository_dispatch', dispatchPayloadValid: true, ref: 'refs/heads/master',
     workflowRef: 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master',
     workflowSha: workflow, actorPermission: 'write', actorType: 'User', pullNumber: 42, headSha: head, baseSha: base, baseRef: 'develop',
 };
@@ -44,6 +44,8 @@ describe('isolated shadow admission and bounded outcome', () => {
         ['bot actor', { actorType: 'Bot' }],
         ['bad SHA', { headSha: 'oops' }],
         ['wrong event', { event: 'pull_request' }],
+        ['branch-selectable dispatch', { event: 'workflow_dispatch' }],
+        ['malformed dispatch payload', { dispatchPayloadValid: false }],
         ['private repository', { repositoryPublic: false }],
         ['wrong canary', { canaryPullNumber: 43 }],
     ])('rejects %s before model work', (_name, update) => {
