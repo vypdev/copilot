@@ -21,6 +21,8 @@ import { SetupPublisherJournalAdapter } from '../setup_publisher_journal_adapter
 jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
 const operation = 'a67c8e40-93be-43ed-a7ed-e07378c7e773';
 const base = 'a'.repeat(40); const prepared = 'c'.repeat(40);
+// Real Git delivery and durable journal traversal can exceed Jest's default 5 s under Linux coverage.
+const realGitRecoveryTimeoutMs = 20_000;
 function fixture() {
   const target = { id: 7, ownerId: 3, owner: 'acme', name: 'repo', defaultBranch: 'master', baseSha: base,
     private: true, archived: false, disabled: false, canPush: true };
@@ -91,9 +93,8 @@ async function recoveryFixture(options: { active?: () => boolean; writer?: (writ
 describe('freshly reviewed legacy batch recovery through real Git delivery', () => {
   // These cases use durable journal traversals, real Git delivery, and cleanup.
   // Native observations include sync at 4,977 ms and pending at 5,152 ms, and
-  // two CI cases exceeded Jest's 5-second default. Keep the existing integration
-  // allowance scoped to this suite without changing product deadlines.
-  const realGitRecoveryTimeoutMs = 20_000;
+  // two CI cases exceeded Jest's 5-second default. Keep the integration allowance
+  // scoped to real Git recovery without changing product deadlines.
   it.each((['branch', 'pull-request'] as const).flatMap(phase => (['drift', 'cancelled', 'provider'] as const).map(reason => ({ phase, reason }))))(
     'publisher-inventory-C58: review-b0 ordinary batch retains verified $phase after $reason and preserves its existing recovery policy without inventory authority', async ({ phase, reason }) => {
       let active = true;
@@ -714,7 +715,7 @@ describe('publisher977-C124 durable resource checkpoint before delivery', () => 
       for (const route of ['git/trees', 'git/commits', 'git/refs', 'pulls']) expect(f.posts(route)).toHaveLength(1);
       expect(await f.receipt()).toEqual(JSON.parse(JSON.stringify(second)));
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
   it('publisher977-C124 preserves unknown legacy preparation across a new pre-delivery read failure', async () => {
     let failed = false;
     const f = await recoveryFixture({ writer: writer => {
@@ -731,5 +732,5 @@ describe('publisher977-C124 durable resource checkpoint before delivery', () => 
       expect(f.request.mock.calls.some(([route]) => route.startsWith('POST '))).toBe(false);
       expect(await f.receipt()).toEqual(JSON.parse(JSON.stringify(second)));
     } finally { await f.cleanup(); }
-  });
+  }, realGitRecoveryTimeoutMs);
 });
