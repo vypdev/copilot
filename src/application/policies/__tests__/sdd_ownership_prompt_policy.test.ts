@@ -25,6 +25,9 @@ it('discards only the false first-SDD merge prerequisite after a verified first 
   const selectedBase = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
     text: 'Should this issue’s first SDD be merged into the selected base before branch readiness?' }] };
   expect(resolveRetainedSddMergeQuestion(selectedBase, linked).questions).toEqual([]);
+  const equivalent = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
+    text: 'Could the first SDD for this issue be merged into the selected base before branch readiness?' }] };
+  expect(resolveRetainedSddMergeQuestion(equivalent, linked).questions).toEqual([]);
   const spanish = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
     text: '¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama?' }] };
   expect(resolveRetainedSddMergeQuestion(spanish, linked).questions).toEqual([]);

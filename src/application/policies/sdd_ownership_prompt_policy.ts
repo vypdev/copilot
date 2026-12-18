@@ -44,7 +44,7 @@ export function renderSddOwnershipInstructions(context?: SddOwnershipAnalysisCon
 export function resolveRetainedSddMergeQuestion(plan: SddPlan, context?: SddOwnershipAnalysisContext): SddPlan {
   if (context?.kind !== 'linked-owner' || !context.firstCommitSha || plan.questions.length !== 1) return plan;
   const question = plan.questions[0].text.trim();
-  const english = /^(?:Should|Can|Could|Must) this issue[’']s first(?: verified)? SDD be merged into (?:(?:the )?selected base|(?:its )?historical parent) before (?:branch readiness|revising this linked branch)\?$/iu;
+  const english = /^(?:Should|Can|Could|Must) (?:this issue[’']s first(?: verified)? SDD|the first(?: verified)? SDD (?:for|of) this issue) be merged into (?:(?:the )?selected base|(?:its )?historical parent) before (?:branch readiness|revising this linked branch)\?$/iu;
   const spanish = /^¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama\?$/iu;
   return english.test(question) || spanish.test(question)
     ? Object.freeze({ ...plan, questions: Object.freeze([]) }) : plan;
