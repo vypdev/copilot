@@ -43,14 +43,9 @@ export function renderSddOwnershipInstructions(context?: SddOwnershipAnalysisCon
 /** Discard only the observed false prerequisite after the first SDD is already verified on the retained branch. */
 export function resolveRetainedSddMergeQuestion(plan: SddPlan, context?: SddOwnershipAnalysisContext): SddPlan {
   if (context?.kind !== 'linked-owner' || !context.firstCommitSha || plan.questions.length !== 1) return plan;
-  const question = plan.questions[0].text;
-  const merge = /\b(?:merge|merged|merging|fusionar|fusionarse|fusionad[ao]|integrar|integrarse|integrad[ao])\b/iu.test(question);
-  const firstSdd = /\b(?:first|initial|primer[ao]?|inicial)\b/iu.test(question)
-    && /\b(?:SDD|specification|especificaci[oó]n)\b/iu.test(question);
-  const sameIssue = /\b(?:this issue|this linked branch|this retained branch|de esta incidencia|de esta rama vinculada)\b/iu.test(question);
-  const historicalParent = /\b(?:historical parent|original parent|parent branch|selected base|padre hist[oó]rico|rama padre|base seleccionada)\b/iu.test(question);
-  const revisionGate = /\b(?:before revising|before drafting the revision|to revise|before branch readiness|antes de revisar|antes de redactar la revisi[oó]n|antes de preparar la rama)\b/iu.test(question);
-  const distinctDependency = /\b(?:another|other|different|separate|otra|otro|diferente|separad[ao])\b/iu.test(question);
-  return merge && firstSdd && sameIssue && historicalParent && revisionGate && !distinctDependency
+  const question = plan.questions[0].text.trim();
+  const english = /^(?:Should|Can|Could|Must) this issue[’']s first(?: verified)? SDD be merged into (?:(?:the )?selected base|(?:its )?historical parent) before (?:branch readiness|revising this linked branch)\?$/iu;
+  const spanish = /^¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama\?$/iu;
+  return english.test(question) || spanish.test(question)
     ? Object.freeze({ ...plan, questions: Object.freeze([]) }) : plan;
 }

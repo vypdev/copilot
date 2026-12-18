@@ -47,4 +47,7 @@ it('retains a merge question about a different issue even if it mentions a first
   const dependency = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
     text: 'Should this issue’s first SDD be merged into its historical parent before branch readiness for the other capability?' }] };
   expect(resolveRetainedSddMergeQuestion(dependency, linked).questions).toEqual(dependency.questions);
+  const mixed = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
+    text: 'Should this issue’s first SDD be merged into the selected base before branch readiness, and what public canary should be selected?' }] };
+  expect(resolveRetainedSddMergeQuestion(mixed, linked).questions).toEqual(mixed.questions);
 });

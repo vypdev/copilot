@@ -2869,7 +2869,8 @@ not as a publication prerequisite for this issue's already verified first SDD.
 It MAY ask about a distinct external prerequisite PR or an unresolved product
 decision. A sole question explicitly asking to merge this issue's verified
 first SDD into the selected base before branch readiness MUST be discarded;
-ambiguous or mixed questions remain blocking for human review. The same owner,
+the recognizer MUST match the complete, single-clause question. Ambiguous or
+mixed questions remain blocking for human review. The same owner,
 path, source freshness, publication verification, and three-round guards remain.
 
 ```text
