@@ -124,7 +124,7 @@ export function renderIsolatedShadowSummary(input: IsolatedShadowAdmission, outc
         + `Workflow SHA: \`${safe(input.workflowSha)}\`.\n\nA: ${identity(detector)}. B: ${identity(verifier)}.\n\n`
         + `Candidates: ${outcome.candidates}; B invoked: ${outcome.bInvoked === 'unknown' ? 'unknown' : outcome.bInvoked ? 'yes' : 'no'}; `
         + `confirmed: ${outcome.confirmed}; refuted: ${outcome.refuted}; inconclusive: ${outcome.inconclusive}; `
-        + `technical: ${outcome.technical}; overflow: ${outcome.overflow}.\n\n`
+        + `technical: ${outcome.technical}; overflow: ${outcome.overflow}; B observations: ${outcome.verified}.\n\n`
         + (outcome.observations.length ? `Bounded B observations (ordinal within this run; no source or model prose):\n`
             + outcome.observations.map(item => `- Candidate ${item.number}: ${item.verdict}; citations: ${item.citations}.`).join('\n') + `\n\n` : '')
         + `${outcome.state === 'stale' ? `Stale identity: ${outcome.staleSides?.join(', ') || 'source'}. ` : ''}${next}\n\n`

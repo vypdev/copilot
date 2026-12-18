@@ -5,7 +5,8 @@ import { PullRequestReviewOperationError } from '../application/ports/pull_reque
 import { readBugbotVerifierOverrides, resolveBugbotShadowConfiguration } from '../application/policies/bugbot_shadow_configuration_policy';
 import { admitIsolatedShadow, identifyIsolatedShadowStaleSides, projectIsolatedShadowOutcome, renderIsolatedShadowSummary,
     type IsolatedShadowAdmission, type IsolatedShadowOutcome } from '../application/policies/isolated_bugbot_shadow_policy';
-import { IsolatedShadowPilotPhaseError, runIsolatedShadowPilot } from '../application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case';
+import { IsolatedShadowPilotPhaseError, runIsolatedShadowPilot,
+    type IsolatedShadowPilotProgress } from '../application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case';
 import { createFindingsQueryPort } from '../infrastructure/composition/agent_capability_composition_root';
 import { createIsolatedBugbotShadowReadComposition } from '../infrastructure/composition/isolated_bugbot_shadow_read_composition';
 import { createInstalledBugbotShadowVerifier } from '../infrastructure/bugbot/installed_bugbot_shadow_adapter';
@@ -43,6 +44,7 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
     let detector;
     let verifier;
     let outcome: IsolatedShadowOutcome | undefined;
+    let progress: IsolatedShadowPilotProgress | undefined;
     const controller = new AbortController();
     const abortOnSignal = () => controller.abort();
     process.once('SIGTERM', abortOnSignal);
@@ -90,7 +92,7 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
                 verifier: createInstalledBugbotShadowVerifier({ owner, name },
                     process.env.GITHUB_WORKSPACE, undefined,
                     createGitHubBugbotCiReader({ owner, repo: name }, octokit.rest.actions)),
-            }, controller.signal);
+            }, controller.signal, current => { progress = current; });
             phase = 'summary';
             if (outcome.state !== 'canceled') {
                 const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
@@ -113,7 +115,8 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
             ? outcome ? { ...outcome, state: 'canceled', phase }
                 : { ...projectIsolatedShadowOutcome(0, undefined, false, true), phase }
             : outcome ? { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
-                state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
+                state: 'technical-failure', phase: failurePhase, verified: outcome.verified, bInvoked: outcome.bInvoked }
+                : { ...failed(failurePhase), ...(progress ?? {}) };
     }
     const placeholder = { provider: 'unavailable', modelProvider: 'unavailable', model: 'unavailable' };
     try {

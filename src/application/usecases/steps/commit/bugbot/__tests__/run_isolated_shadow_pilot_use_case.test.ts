@@ -177,11 +177,23 @@ describe('isolated shadow pilot orchestration', () => {
         expect(result).toMatchObject({ state: 'complete', refuted: 1, bInvoked: true });
     });
     it('names a B adapter failure without a clean result', async () => {
+        const progress = jest.fn();
         jest.mocked(analyzeBugbotRevision).mockResolvedValueOnce({ activeFindings: [finding(0)],
             toPublish: [finding(0)], overflowCount: 0, resolvedFindingIds: new Set() } as never);
         jest.mocked(observeBugbotShadowVerification).mockRejectedValueOnce(new Error('Synthetic verifier failure'));
         await expect(runIsolatedShadowPilot(admission, detector as never, verifier as never,
-            ports() as never)).rejects.toMatchObject({ phase: 'verification', reason: 'unavailable' });
+            ports() as never, undefined, progress)).rejects.toMatchObject({ phase: 'verification', reason: 'unavailable' });
+        expect(progress).toHaveBeenLastCalledWith({ candidates: 1, verified: 0, bInvoked: 'unknown' });
+    });
+    it('retains completed B progress when the final freshness read fails', async () => {
+        const progress = jest.fn();
+        jest.mocked(analyzeBugbotRevision).mockResolvedValueOnce({ activeFindings: [finding(0)],
+            toPublish: [finding(0)], overflowCount: 0, resolvedFindingIds: new Set() } as never);
+        jest.mocked(hasNewerBugbotRevision).mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+            .mockRejectedValueOnce(new Error('Synthetic final freshness failure'));
+        await expect(runIsolatedShadowPilot(admission, detector as never, verifier as never,
+            ports() as never, undefined, progress)).rejects.toThrow('Synthetic final freshness failure');
+        expect(progress).toHaveBeenLastCalledWith({ candidates: 1, verified: 1, bInvoked: true });
     });
     it('marks movement after A as stale before B', async () => {
         jest.mocked(analyzeBugbotRevision).mockResolvedValueOnce({ activeFindings: [finding(0)],

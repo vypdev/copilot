@@ -40,6 +40,13 @@ export interface IsolatedShadowPilotPorts {
     readonly verifier: BugbotShadowVerificationPort;
 }
 
+/** Safe scalar progress retained by the Action when a later read or verifier fails. */
+export interface IsolatedShadowPilotProgress {
+    readonly candidates: number;
+    readonly verified: number;
+    readonly bInvoked: IsolatedShadowOutcome['bInvoked'];
+}
+
 /** An A/B review with no mutation or publication capability in its dependency graph. */
 export async function runIsolatedShadowPilot(
     admission: IsolatedShadowAdmission,
@@ -47,6 +54,7 @@ export async function runIsolatedShadowPilot(
     verifier: Readonly<AgentConfiguration>,
     ports: IsolatedShadowPilotPorts,
     signal?: AbortSignal,
+    onProgress?: (progress: IsolatedShadowPilotProgress) => void,
 ): Promise<IsolatedShadowOutcome> {
     let candidateCount = 0;
     let completedReport: BugbotShadowVerificationReport | undefined;
@@ -104,6 +112,7 @@ export async function runIsolatedShadowPilot(
         if (!prepared) throw new ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
         const findings = prepared.activeFindings ?? prepared.toPublish;
         candidateCount = findings.length;
+        onProgress?.({ candidates: candidateCount, verified: 0, bInvoked: false });
         const sourceMovedAfterDetection = await hasNewerBugbotRevision(context, ports.context, 'before-publication', true);
         if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, undefined, false, true);
         if (sourceMovedAfterDetection) {
@@ -112,11 +121,14 @@ export async function runIsolatedShadowPilot(
         if (candidateCount === 0) return projectIsolatedShadowOutcome(0, undefined, context.coverage.status === 'complete');
         const bounded = findings.slice(0, ISOLATED_SHADOW_CANDIDATE_LIMIT);
         verificationStarted = true;
+        onProgress?.({ candidates: candidateCount, verified: 0, bInvoked: 'unknown' });
         const report = await inPhase('verification', () => observeBugbotShadowVerification(operation, context, {
             ...prepared, activeFindings: bounded, toPublish: bounded, overflowCount: 0,
             resolvedFindingIds: new Set<string>(), resolvedFindingResolutions: new Map(),
         }, ports.verifier, trace, Date.now() - started, verifier));
         completedReport = report;
+        const completed = projectIsolatedShadowOutcome(candidateCount, report, false);
+        onProgress?.({ candidates: candidateCount, verified: completed.verified, bInvoked: completed.bInvoked });
         if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, report, false, true);
         if (await hasNewerBugbotRevision(context, ports.context, 'before-publication', true)) {
             return { ...projectIsolatedShadowOutcome(candidateCount, report, false), state: 'stale', phase: 'verification', staleSides: ['source'] };

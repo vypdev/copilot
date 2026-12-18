@@ -446,7 +446,10 @@ The pilot publishes only a bounded Job Summary. Review its final state and
 phase: `no-candidates` means B was not invoked; `incomplete` includes missing
 evidence or more than eight candidates; `technical-failure` names the failed
 phase; `stale` requires a new exact dispatch; `canceled` requires a new run if
-still needed. A complete run is scoped to the pinned source. No pilot-origin PR
+still needed. A technical failure retains known A candidate and completed B
+observation counts plus invocation state. `B invoked: unknown` means the
+provider may have started before the failure. A complete run is scoped to the
+pinned source. No pilot-origin PR
 finding, check, review, comment, approval, receipt or artifact is expected.
 Check the evaluated PR after the public canary for zero pilot mutations. Keep
 `BUGBOT_VERIFICATION_MODE=disabled`; the canary proves wiring only and leaves

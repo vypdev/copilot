@@ -191,4 +191,27 @@ describe('isolated shadow Action boundary', () => {
         expect(summary).not.toContain('PRIVATE RESPONSE MUST NOT LEAK');
         expect(core.setFailed).toHaveBeenCalled();
     });
+    it('retains the candidate count and unknown B start after a verifier exception', async () => {
+        (runIsolatedShadowPilot as jest.Mock).mockImplementationOnce(async (_admission, _detector, _verifier, _ports, _signal,
+            onProgress: (progress: { candidates: number; verified: number; bInvoked: 'unknown' }) => void) => {
+            onProgress({ candidates: 1, verified: 0, bInvoked: 'unknown' });
+            throw new IsolatedShadowPilotPhaseError('verification', 'unavailable', new Error('Synthetic failure'));
+        });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **technical-failure**. Phase: verification-unavailable.');
+        expect(summary).toContain('Candidates: 1; B invoked: unknown; confirmed: 0; refuted: 0;');
+    });
+    it('retains completed B invocation after a later technical exception', async () => {
+        (runIsolatedShadowPilot as jest.Mock).mockImplementationOnce(async (_admission, _detector, _verifier, _ports, _signal,
+            onProgress: (progress: { candidates: number; verified: number; bInvoked: true }) => void) => {
+            onProgress({ candidates: 1, verified: 1, bInvoked: true });
+            throw new Error('Synthetic final freshness failure');
+        });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **technical-failure**. Phase: analysis-workflow.failed.');
+        expect(summary).toContain('Candidates: 1; B invoked: yes; confirmed: 0; refuted: 0;');
+        expect(summary).toContain('B observations: 1.');
+    });
 });
