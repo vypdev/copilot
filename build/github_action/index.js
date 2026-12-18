@@ -114437,9 +114437,10 @@ function resolveRetainedSddMergeQuestion(plan, context) {
     const firstSdd = /\b(?:first|initial|primer[ao]?|inicial)\b/iu.test(question)
         && /\b(?:SDD|specification|especificaci[oó]n)\b/iu.test(question);
     const sameIssue = /\b(?:this issue|this linked branch|this retained branch|de esta incidencia|de esta rama vinculada)\b/iu.test(question);
-    const historicalParent = /\b(?:historical parent|original parent|parent branch|padre hist[oó]rico|rama padre)\b/iu.test(question);
-    const revisionGate = /\b(?:before revising|before drafting the revision|to revise|antes de revisar|antes de redactar la revisi[oó]n)\b/iu.test(question);
-    return merge && firstSdd && sameIssue && historicalParent && revisionGate
+    const historicalParent = /\b(?:historical parent|original parent|parent branch|selected base|padre hist[oó]rico|rama padre|base seleccionada)\b/iu.test(question);
+    const revisionGate = /\b(?:before revising|before drafting the revision|to revise|before branch readiness|antes de revisar|antes de redactar la revisi[oó]n|antes de preparar la rama)\b/iu.test(question);
+    const distinctDependency = /\b(?:another|other|different|separate|otra|otro|diferente|separad[ao])\b/iu.test(question);
+    return merge && firstSdd && sameIssue && historicalParent && revisionGate && !distinctDependency
         ? Object.freeze({ ...plan, questions: Object.freeze([]) }) : plan;
 }
 

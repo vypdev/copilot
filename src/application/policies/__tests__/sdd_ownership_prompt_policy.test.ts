@@ -22,6 +22,9 @@ it('discards only the false first-SDD merge prerequisite after a verified first 
   const falseMerge = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
     text: 'Can this issue’s first verified SDD be merged into its historical parent before revising this linked branch?' }] };
   expect(resolveRetainedSddMergeQuestion(falseMerge, linked).questions).toEqual([]);
+  const selectedBase = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
+    text: 'Should this issue’s first SDD be merged into the selected base before branch readiness?' }] };
+  expect(resolveRetainedSddMergeQuestion(selectedBase, linked).questions).toEqual([]);
   const spanish = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
     text: '¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama?' }] };
   expect(resolveRetainedSddMergeQuestion(spanish, linked).questions).toEqual([]);
@@ -42,6 +45,6 @@ it('retains a merge question about a different issue even if it mentions a first
     text: 'Can the prerequisite merge containing the first Action-verified SDD be completed on the selected base before branch readiness?' }] };
   expect(resolveRetainedSddMergeQuestion(ambiguous, linked).questions).toEqual(ambiguous.questions);
   const dependency = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
-    text: 'Should this issue’s first SDD be merged into its historical parent before the other capability is released?' }] };
+    text: 'Should this issue’s first SDD be merged into its historical parent before branch readiness for the other capability?' }] };
   expect(resolveRetainedSddMergeQuestion(dependency, linked).questions).toEqual(dependency.questions);
 });

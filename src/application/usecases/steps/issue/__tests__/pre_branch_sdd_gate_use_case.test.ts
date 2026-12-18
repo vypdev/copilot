@@ -1593,7 +1593,7 @@ describe('PreBranchSddGateUseCase', () => {
     h.getDescription.mockResolvedValue(revisedContext.issueBody);
     h.validateDraft.mockResolvedValue({ ...prepared, baseSha: commitSha, markdown: writerDraft('# Revised contract') });
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer', kind: 'external-prerequisite',
-      text: 'Can this issue’s first verified SDD be merged into its historical parent before revising this linked branch?',
+      text: 'Should this issue’s first SDD be merged into the selected base before branch readiness?',
       suggestion: null }], newCapability: null });
     h.query.mockResolvedValueOnce({ markdown: writerDraft('# Revised contract') });
 
