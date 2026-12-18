@@ -97922,8 +97922,10 @@ async function runIsolatedBugbotShadowAction() {
     let detector;
     let verifier;
     let outcome;
-    let controller;
-    let abortOnSignal;
+    const controller = new AbortController();
+    const abortOnSignal = () => controller.abort();
+    process.once('SIGTERM', abortOnSignal);
+    process.once('SIGINT', abortOnSignal);
     let phase = 'actor-permission';
     try {
         const octokit = github.getOctokit(token);
@@ -97932,6 +97934,8 @@ async function runIsolatedBugbotShadowAction() {
             octokit.rest.repos.get({ owner, repo: name }),
             octokit.rest.users.getByUsername({ username: actor }),
         ]);
+        if (controller.signal.aborted)
+            throw new Error('Pilot canceled.');
         admission = { ...requested, repositoryId: currentRepository.data.id,
             repositoryPublic: currentRepository.data.visibility === 'public' && currentRepository.data.private === false,
             defaultBranch: currentRepository.data.default_branch, actorPermission: permission.data.permission,
@@ -97942,6 +97946,8 @@ async function runIsolatedBugbotShadowAction() {
         if (!read.context.getSourceBoundPullRequest)
             throw new application_error_1.ApplicationError('configuration.unsupported', 'Source-bound PR reads are unavailable.');
         const pull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
+        if (controller.signal.aborted)
+            throw new Error('Pilot canceled.');
         const decision = (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, pull);
         if (decision === 'rejected')
             throw new application_error_1.ApplicationError('validation.invalid-input', 'The pilot actor, workflow, or input is not admissible.');
@@ -97961,11 +97967,9 @@ async function runIsolatedBugbotShadowAction() {
                 throw new application_error_1.ApplicationError('configuration.unsupported', 'This pilot admits only the current Codex/OpenAI A and B route.');
             }
             phase = 'agent-runtime';
+            if (controller.signal.aborted)
+                throw new Error('Pilot canceled.');
             (0, github_action_runtime_1.prepareGithubAgentRuntime)({ ...tasks, reviewer: detector, findings: verifier }, ['reviewer', 'findings']);
-            controller = new AbortController();
-            abortOnSignal = () => controller?.abort();
-            process.once('SIGTERM', abortOnSignal);
-            process.once('SIGINT', abortOnSignal);
             phase = 'analysis';
             outcome = await (0, run_isolated_shadow_pilot_use_case_1.runIsolatedShadowPilot)(admission, detector, verifier, {
                 context: read.context, source: read.source, detector: (0, agent_capability_composition_root_1.createFindingsQueryPort)(),
@@ -97991,8 +97995,9 @@ async function runIsolatedBugbotShadowAction() {
             ? `${cause.phase}-${cause.reason}`
             : cause instanceof pull_request_review_errors_1.PullRequestReviewOperationError ? `${phase}-provider-${cause.operation}`
                 : `${phase}-${semantic.code}`;
-        outcome = controller?.signal.aborted && outcome
-            ? { ...outcome, state: 'canceled', phase }
+        outcome = controller.signal.aborted
+            ? outcome ? { ...outcome, state: 'canceled', phase }
+                : { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true), phase }
             : outcome ? { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
                 state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
     }
@@ -98007,10 +98012,8 @@ async function runIsolatedBugbotShadowAction() {
             core.setFailed('Isolated Bugbot shadow pilot was canceled.');
     }
     finally {
-        if (abortOnSignal) {
-            process.off('SIGTERM', abortOnSignal);
-            process.off('SIGINT', abortOnSignal);
-        }
+        process.off('SIGTERM', abortOnSignal);
+        process.off('SIGINT', abortOnSignal);
     }
 }
 

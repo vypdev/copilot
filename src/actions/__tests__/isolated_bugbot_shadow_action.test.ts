@@ -69,6 +69,19 @@ afterEach(() => {
 });
 
 describe('isolated shadow Action boundary', () => {
+    it('records cancellation during the first source read before starting A or B', async () => {
+        const getSourceBoundPullRequest = jest.fn().mockImplementationOnce(async () => {
+            (process.listeners('SIGTERM').at(-1) as () => void)();
+            return pull;
+        });
+        (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({ context: { getSourceBoundPullRequest }, source: {} });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **canceled**. Phase: admission.');
+        expect(summary).toContain('Candidates: 0; B invoked: no;');
+        expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
+        expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
+    });
     it('runs one admitted public canary and writes only the bounded Job Summary', async () => {
         await runIsolatedBugbotShadowAction();
         expect(runIsolatedShadowPilot).toHaveBeenCalledTimes(1);
