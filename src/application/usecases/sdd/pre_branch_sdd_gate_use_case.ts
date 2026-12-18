@@ -228,12 +228,15 @@ export class PreBranchSddGateUseCase {
           ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : undefined;
       let cardBody = card?.body;
       if (card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting) {
-        const questions = resolveRetainedSddMergeQuestion({ ...card.record.plan,
-          questions: blockingSddQuestions(card.record.plan.questions) }, linkedOwnership).questions;
+        const classified = { ...card.record.plan, questions: blockingSddQuestions(card.record.plan.questions) };
+        const reconciled = resolveRetainedSddMergeQuestion(classified, linkedOwnership);
+        const questions = reconciled.questions;
         const unchanged = questions.length === card.record.plan.questions.length
           && questions.every((question, index) => question === card.record.plan.questions[index]);
         const pending = unchanged ? card.record : { ...card.record, plan: { ...card.record.plan, questions } };
-        if (pending !== card.record) {
+        // Keep the old card until fresh analysis succeeds; an empty stored card
+        // would otherwise turn a failed retry into publicationRetry.
+        if (pending !== card.record && reconciled === classified) {
           await this.assertFresh(context, snapshot.baseSha, sourceBranch);
           await this.writeCard(context.issueNumber, card.id, pending, context.issueLocale, context.issueUrl);
           cardBody = renderSddGateRecord(pending, context.issueLocale, context.issueUrl);

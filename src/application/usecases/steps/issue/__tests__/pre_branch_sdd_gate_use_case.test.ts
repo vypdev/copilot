@@ -1610,6 +1610,8 @@ describe('PreBranchSddGateUseCase', () => {
       text: 'Should this issue’s first SDD be merged into the selected base before branch readiness?', expected: 'drafted' },
     { name: 'keeps a retained compound card waiting for its independent decision',
       text: 'Should this issue’s first SDD be merged into the selected base before branch readiness, and what public canary should be selected?', expected: 'waiting' },
+    { name: 'keeps a retained circular card when reanalysis fails and retries it',
+      text: 'Should this issue’s first SDD be merged into the selected base before branch readiness?', expected: 'retry' },
   ])('$name', async ({ text, expected }) => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
@@ -1634,12 +1636,17 @@ describe('PreBranchSddGateUseCase', () => {
     card.body = renderSddGateRecord({ ...record, round: 3, plan: { ...record.plan, questions: [
       { id: 'Q1', owner: 'maintainer', kind: 'external-prerequisite', text },
     ] } });
+    if (expected === 'retry') {
+      h.query.mockRejectedValueOnce(new Error('SDD analysis unavailable'));
+      expect((await h.useCase.begin(revisedContext)).status).toBe('blocked');
+      expect(readSddGateRecord(card.body, 42)?.plan.questions[0]?.text).toBe(text);
+    }
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
     h.query.mockResolvedValueOnce({ markdown: writerDraft('# Revised contract') });
 
     const replay = await h.useCase.begin(revisedContext);
-    expect(replay.status).toBe(expected);
-    expect(h.query).toHaveBeenCalledTimes(expected === 'drafted' ? 5 : 3);
+    expect(replay.status).toBe(expected === 'retry' ? 'drafted' : expected);
+    expect(h.query).toHaveBeenCalledTimes(expected === 'waiting' ? 3 : expected === 'retry' ? 6 : 5);
     expect(h.verifyPublication).toHaveBeenCalledWith('feature/42-change', baseSha, commitSha, plan.path);
   });
 

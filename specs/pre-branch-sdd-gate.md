@@ -2892,7 +2892,9 @@ Example blocked content for a genuine prerequisite:
 The pure ownership policy renders trusted branch/source facts and applies the
 narrow question rule after ordinary question classification. The gate use case
 applies that same rule to a matching retained awaiting-answer card after
-first-publication verification and before collecting new answers. The gate owns
+first-publication verification and before collecting new answers. It MUST retain
+the original card until a new analysis or validated publication state exists;
+a failed analysis cannot leave a questionless retry card. The gate owns
 source loading, analysis, and later
 freshness/publication checks; adapters cannot decide that a merge is necessary.
 No new setting, schema, permission, runner location, or migration is introduced.
@@ -2906,9 +2908,10 @@ response, or private case content is added to the public status.
 | External-prerequisite safety | 1 | A merge question for another issue stays blocking even when it mentions a first SDD. |
 | Use-case revision replay | 1 | A verified first commit and changed issue reach a revision draft despite the observed circular question, without changing owner or branch. |
 | Retained-card replay | 2 | A verified, previously stored circular question resumes without a new answer; a stored compound question still waits for its independent decision. |
-| **Total** | **6** | Six distinct cases; existing gate and repository coverage requirements remain. |
+| Failed reanalysis replay | 1 | A provider failure retains the original question card, and a later retry performs analysis rather than skipping it. |
+| **Total** | **7** | Seven distinct cases; existing gate and repository coverage requirements remain. |
 
-The six cases use deterministic snapshots and a fake agent. Requirement
+The seven cases use deterministic snapshots and a fake agent. Requirement
 traceability: source identity and status copy -> ownership prompt test and
 `docs/issues/pre-branch-sdds.mdx`; narrow classification -> policy tests;
 verified revision flow -> gate use-case test. Run typecheck, lint, build,
