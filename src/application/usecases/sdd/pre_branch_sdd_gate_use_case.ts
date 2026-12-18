@@ -42,7 +42,7 @@ import { renderSddAnalysisStatus, sddAnalysisStatusMarker } from '../../policies
 import { ApplicationError, toApplicationError } from '../../errors/application_error';
 import { draftSddMarkdown } from './pre_branch_sdd_draft_workflow';
 import { reservedSddCaseIds, reservedSddRequirements, suppliedSddCaseIds, validateSuppliedSddCaseIds, type SddOwnerDocument } from '../../../domain/sdd_draft_consistency';
-import { renderSddOwnershipInstructions, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
+import { renderSddOwnershipInstructions, resolveRetainedSddMergeQuestion, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
 
 import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_incremental_workflow';
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
@@ -222,13 +222,21 @@ export class PreBranchSddGateUseCase {
       let answers: readonly SddAnswer[] = [];
       let acceptedSelection: SddGateRecord['selection'];
       let clarificationOwnership: SddOwnershipAnalysisContext | undefined;
+      const linkedOwnership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
+        ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
+          sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
+          ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : undefined;
       let cardBody = card?.body;
       if (card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting) {
-        const questions = blockingSddQuestions(card.record.plan.questions);
+        const classified = { ...card.record.plan, questions: blockingSddQuestions(card.record.plan.questions) };
+        const reconciled = resolveRetainedSddMergeQuestion(classified, linkedOwnership);
+        const questions = reconciled.questions;
         const unchanged = questions.length === card.record.plan.questions.length
           && questions.every((question, index) => question === card.record.plan.questions[index]);
         const pending = unchanged ? card.record : { ...card.record, plan: { ...card.record.plan, questions } };
-        if (pending !== card.record) {
+        // Keep the old card until fresh analysis succeeds; an empty stored card
+        // would otherwise turn a failed retry into publicationRetry.
+        if (pending !== card.record && reconciled === classified) {
           await this.assertFresh(context, snapshot.baseSha, sourceBranch);
           await this.writeCard(context.issueNumber, card.id, pending, context.issueLocale, context.issueUrl);
           cardBody = renderSddGateRecord(pending, context.issueLocale, context.issueUrl);
@@ -254,8 +262,7 @@ export class PreBranchSddGateUseCase {
         }
       }
 
-      const ownership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
-        ? { kind: 'linked-owner', plan: card.record.plan } : clarificationOwnership;
+      const ownership = linkedOwnership ?? clarificationOwnership;
       const publicationRetry = card?.record.phase === 'awaiting-answer'
         && card.record.issueDigest === digest && !staleAwaiting
         && Boolean(card.record.branchName) && card.record.plan.questions.length === 0;
@@ -276,6 +283,7 @@ export class PreBranchSddGateUseCase {
       try {
         const parsed = parseSddPlan(analysisValue, owners);
         plan = { ...parsed, questions: blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+        plan = resolveRetainedSddMergeQuestion(plan, ownership);
       } catch (error) {
         if (!(error instanceof SddOwnershipFailure)) throw error;
         await this.writeAnalysisStatus(context, allComments, error.reason);
