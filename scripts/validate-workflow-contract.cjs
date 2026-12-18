@@ -969,6 +969,68 @@ function assertTrustedBugbotProducerWorkflow(file, workflow) {
   }
 }
 
+/** Keep the manual canary on a trusted, read-only workflow revision. */
+function assertIsolatedShadowPilotWorkflow(file, workflow) {
+  const relativeFile = relativeWorkflow(file);
+  if (relativeFile !== '.github/workflows/copilot_bugbot_isolated_shadow.yml') return;
+  const job = workflow.jobs?.['isolated-shadow'];
+  const steps = job?.steps;
+  const dispatch = steps?.[0];
+  const checkout = steps?.[1];
+  const pilot = steps?.[2];
+  const permissions = { actions: 'read', checks: 'read', contents: 'read', issues: 'read', 'pull-requests': 'read' };
+  const expectedRef = 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master';
+  const expectedGuard = [
+    `if [ "$GITHUB_REF" != 'refs/heads/master' ] || [ "$GITHUB_WORKFLOW_REF" != "$EXPECTED_WORKFLOW_REF" ]; then`,
+    `  echo '::error title=Pilot source rejected::Run the installed pilot from master only.'`,
+    '  exit 1',
+    'fi',
+  ].join('\n');
+  const allowedInputs = ['agent-effort', 'agent-model', 'agent-model-provider', 'agent-provider',
+    'bugbot-verifier-effort', 'bugbot-verifier-model', 'bugbot-verifier-model-provider', 'bugbot-verifier-provider',
+    'isolated-shadow-base-ref', 'isolated-shadow-base-sha', 'isolated-shadow-head-sha', 'isolated-shadow-pull-number',
+    'reviewer-effort', 'reviewer-model', 'reviewer-model-provider', 'reviewer-provider', 'token'];
+  const allowedEnv = ['AGENT_ALLOWED_MODEL_PROVIDERS', 'AGENT_ALLOWED_MODELS', 'AGENT_EFFORT', 'AGENT_MODEL',
+    'AGENT_MODEL_PROVIDER', 'AGENT_PROVIDER', 'BUGBOT_SHADOW_PILOT_CANARY_PR', 'CODEX_API_KEY',
+    'COPILOT_ISOLATED_SHADOW_PILOT', 'OPENAI_API_KEY'];
+  const source = JSON.stringify(workflow);
+  if (workflow.name !== 'Copilot - Isolated Bugbot Shadow Pilot'
+    || !isDeepStrictEqual(workflow.on, { repository_dispatch: { types: ['copilot_bugbot_isolated_shadow_v1'] } })
+    || !isDeepStrictEqual(workflow.permissions, permissions)
+    || !isDeepStrictEqual(Object.keys(workflow.jobs ?? {}), ['isolated-shadow'])
+    || !isDeepStrictEqual(job?.['runs-on'], ['self-hosted', 'codex', 'Linux'])
+    || job?.['timeout-minutes'] !== 180 || job?.permissions !== undefined
+    || !isDeepStrictEqual(Object.keys(job ?? {}).sort(), ['name', 'runs-on', 'steps', 'timeout-minutes'])
+    || steps?.length !== 3
+    || !isDeepStrictEqual(Object.keys(dispatch ?? {}).sort(), ['env', 'name', 'run', 'shell'])
+    || dispatch?.shell !== 'bash'
+    || !isDeepStrictEqual(dispatch?.env, { EXPECTED_WORKFLOW_REF: expectedRef })
+    || dispatch?.run?.trim() !== expectedGuard
+    || !isDeepStrictEqual(Object.keys(checkout ?? {}).sort(), ['name', 'uses', 'with'])
+    || checkout?.uses !== CHECKOUT_ACTION
+    || checkout?.with?.ref !== '${{ github.workflow_sha }}'
+    || checkout?.with?.['fetch-depth'] !== 0
+    || checkout?.with?.['persist-credentials'] !== false
+    || !isDeepStrictEqual(Object.keys(checkout?.with ?? {}).sort(), ['fetch-depth', 'persist-credentials', 'ref'])
+    || !isDeepStrictEqual(Object.keys(pilot ?? {}).sort(), ['env', 'name', 'uses', 'with'])
+    || !isDeepStrictEqual(Object.keys(pilot?.with ?? {}).sort(), allowedInputs.sort())
+    || !isDeepStrictEqual(Object.keys(pilot?.env ?? {}).sort(), allowedEnv.sort())
+    || pilot?.uses !== './' || pilot?.with?.token !== '${{ github.token }}'
+    || pilot?.env?.COPILOT_ISOLATED_SHADOW_PILOT !== 'read-v1'
+    || pilot?.env?.BUGBOT_SHADOW_PILOT_CANARY_PR !== '${{ vars.BUGBOT_SHADOW_PILOT_CANARY_PR }}'
+    || pilot?.env?.CODEX_API_KEY !== ''
+    || pilot?.env?.OPENAI_API_KEY !== ''
+    || pilot?.with?.['isolated-shadow-pull-number'] !== '${{ github.event.client_payload.pull_number }}'
+    || pilot?.with?.['isolated-shadow-head-sha'] !== '${{ github.event.client_payload.head_sha }}'
+    || pilot?.with?.['isolated-shadow-base-sha'] !== '${{ github.event.client_payload.base_sha }}'
+    || pilot?.with?.['isolated-shadow-base-ref'] !== '${{ github.event.client_payload.base_ref }}'
+    || pilot?.with?.['trusted-bugbot-producer'] !== undefined
+    || pilot?.with?.['bugbot-verification-mode'] !== undefined
+    || [...source.matchAll(/\bsecrets\s*(?:\.|\[)/gu)].length !== 0) {
+    throw new Error(`${relativeFile} must preserve the default-branch public-canary, trusted-master, read-only pilot boundary.`);
+  }
+}
+
 function assertApprovalObserverWorkflow(file, workflow) {
   const relativeFile = relativeWorkflow(file);
   if (!relativeFile.endsWith('/copilot_pull_request_approval.yml')) return;
@@ -1829,6 +1891,7 @@ function validateWorkflow(file, workflow) {
   assertManualRepoWiseWorkflow(file, workflow);
   assertDirectEventTriggers(file, workflow);
   assertTrustedBugbotProducerWorkflow(file, workflow);
+  assertIsolatedShadowPilotWorkflow(file, workflow);
   assertApprovalObserverWorkflow(file, workflow);
   assertPullRequestMergeQueueWorkflow(file, workflow);
   assertRunner(file, workflow);
@@ -1904,6 +1967,7 @@ module.exports = {
   assertLightweightBranchSyncWorkflow,
   assertDirectEventTriggers,
   assertTrustedBugbotProducerWorkflow,
+  assertIsolatedShadowPilotWorkflow,
   assertMutationWorkflow,
   assertNoConcurrency,
   assertReviewConcurrency,
