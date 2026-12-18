@@ -27,7 +27,7 @@ import { renderApprovalAssessment } from '../../../application/policies/pull_req
 import { hasExplicitClosingReference } from '../../../domain/pull_request_closing_reference';
 import { bugbotVerificationArtifactName, type BugbotVerificationArtifact } from '../../../domain/bugbot/verification_artifact';
 import { readApprovalBugbotArtifact } from './approval_bugbot_artifact';
-import { readApprovalReviewCheckIdentity } from '../../../domain/pull_request_approval';
+import { isApprovalReviewCheckForOtherPull, readApprovalReviewCheckIdentity } from '../../../domain/pull_request_approval';
 import { isBoundApprovalReviewProducer, type ApprovalReviewProducerRun } from './approval_review_check_producer';
 import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from './approval_review_executable_provenance';
 import { isBoundStatusCardReviewReceipt, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
@@ -151,7 +151,10 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
             throw approvalEvidenceError('head-checks', 'invalid-response');
         }
-        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
+        const applicableReviewChecks = reviewChecks.filter(check => !isApprovalReviewCheckForOtherPull(
+            check.external_id, check.app?.slug, check.head_sha, target.pullNumber, headSha,
+        ));
+        const latestReviewCheck = [...applicableReviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);

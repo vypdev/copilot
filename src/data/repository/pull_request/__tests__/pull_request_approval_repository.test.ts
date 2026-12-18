@@ -769,6 +769,45 @@ describe('PullRequestApprovalRepository', () => {
     });
   });
 
+  it('selects this PR Review when another PR has a newer Check for the same head', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:43:${base}:${head}:default:15:1`, status: 'completed', conclusion: 'success' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ id: 90, producerRunVerified: true });
+  });
+
+  it('retains a newer ambiguous or untrusted foreign-looking Check as non-authorizing', async () => {
+    for (const newer of [
+      { app: { slug: 'foreign-app' }, external_id: `bugbot:43:${base}:${head}:default:15:1` },
+      { app: { slug: 'github-actions' }, external_id: `bugbot:43:${base}:${testedMerge}:default:15:1` },
+      { app: { slug: 'github-actions' }, external_id: 'malformed' },
+    ]) {
+      const f = evidenceFixture();
+      const original = f.pat.paginate.iterator.getMockImplementation()!;
+      f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+        if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+          yield { data: { check_runs: [
+            { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+              external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success' },
+            { id: 91, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success', ...newer },
+          ] } };
+        } else yield* original(method, params);
+      });
+      const snapshot = await f.repository.loadEvidence(target);
+      expect(snapshot.reviewCheck).toMatchObject({ id: 91, producerRunVerified: false });
+    }
+  });
+
   it('projects the newest same-head Review Check ahead of an older success and clean card', async () => {
     const f = evidenceFixture();
     const original = f.pat.paginate.iterator.getMockImplementation()!;

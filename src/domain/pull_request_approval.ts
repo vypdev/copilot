@@ -263,6 +263,20 @@ export function readApprovalReviewCheckIdentity(externalId: string): ApprovalRev
     return { pullNumber, baseSha: parts[2], headSha: parts[3], policy: parts[4], runId, attempt };
 }
 
+/** A closed identity from the Actions App can exclude a check for another PR sharing this commit. */
+export function isApprovalReviewCheckForOtherPull(
+    externalId: string | null | undefined,
+    appSlug: string | null | undefined,
+    checkHeadSha: string,
+    targetPullNumber: number,
+    targetHeadSha: string,
+): boolean {
+    const identity = readApprovalReviewCheckIdentity(externalId ?? '');
+    return appSlug === 'github-actions' && identity !== undefined
+        && identity.headSha === checkHeadSha && checkHeadSha === targetHeadSha
+        && identity.pullNumber !== targetPullNumber;
+}
+
 /** Canonical coverage gate shared by approval and read-only status. */
 export function decideApprovalCoverage(policy: PullRequestApprovalPolicy, evidence: ApprovalEvidence): ApprovalDecision | undefined {
     const stop = (status: ApprovalDecisionStatus, code: string, detail: string): ApprovalDecision => ({ status, code, detail });
