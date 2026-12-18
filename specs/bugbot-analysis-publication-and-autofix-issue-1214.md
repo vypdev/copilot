@@ -48,7 +48,7 @@ The five requirements below are the issue's canonical new contract. This compani
 
 Goals: make one manual run reproducible, prove A and B identities and evidence, distinguish every material outcome, and show a useful next action in a bounded summary. Non-goals: detection quality qualification, latency optimization, private historical replay, automatic approval, enforced rollout, and PR mutation.
 
-Safety invariants are not configurable: trusted default-branch workflow source, effective maintainer permission, same-repository open PR, exact head/base binding, eight-candidate maximum, read-only token, no PAT, no protected environment, internally fixed shadow/dry-run/telemetry-off behavior, no automatic retry and no pilot-origin PR writes. Missing evidence cannot imply a clean result.
+Safety invariants are trusted default-branch workflow source, effective maintainer permission, public same-repository open canary PR selected by `BUGBOT_SHADOW_PILOT_CANARY_PR`, exact head/base binding, Codex/OpenAI A and B, eight-candidate maximum, read-only token, no PAT, no protected environment, internally fixed shadow/dry-run/telemetry-off behavior, no automatic retry and no pilot-origin PR writes. The canary number is an installation gate, not a workflow-dispatch override. Missing evidence cannot imply a clean result.
 
 ## 5. Current versus proposed product journey
 
@@ -92,12 +92,13 @@ Duplicate dispatches are independent, bounded runs. A cancellation stops subsequ
 
 | Input | Type | Recommended default | Allowed values/range | Scope/persistence |
 |---|---|---|---|---|
-| PR number | Positive integer | No implicit PR | One open PR in this repository | One dispatch snapshot |
+| PR number | Positive integer | No implicit PR | Must equal `BUGBOT_SHADOW_PILOT_CANARY_PR` in a public repository | One dispatch snapshot |
+| `BUGBOT_SHADOW_PILOT_CANARY_PR` | Repository Variable | Unset (pilot blocked) | Exact public synthetic PR number | Maintainer-owned installation gate |
 | Head SHA, base SHA, base ref | Exact Git identifiers | No implicit revision | Live same-repository PR values | Capture and recheck before/after analysis |
 | A identity | Provider/backend/model/effort tuple | Effective normal reviewer route | Existing supported reviewer configuration | Frozen per run |
 | B identity | Provider/backend/model/effort tuple | Effective verifier route, including documented fallback | Existing supported verifier configuration | Frozen per run |
 
-Recommended example: a maintainer selects the public synthetic canary's exact head/base and uses the configured A/B identities; shared verification remains disabled. Meaningful alternative: a later project configures a different supported B model, still frozen per run and still subject to the same evidence and read-only rules. Missing or unsupported tuples fail before model use. No dispatch input can override shadow, dry-run, telemetry-off, permissions, source ref, candidate ceiling or write prohibition. There is no migration of persisted PR state; old runs remain historical.
+Recommended example: a maintainer sets the canary PR Variable, selects that PR's exact head/base and uses the configured Codex/OpenAI A/B identities; shared verification remains disabled. Meaningful alternative: a later project configures a different allowed OpenAI model for B under the same Codex credential boundary, still frozen per run and subject to the same evidence and read-only rules. Missing or unsupported tuples, including another provider/backend, fail before model use. No dispatch input can override shadow, dry-run, telemetry-off, permissions, source ref, candidate ceiling or write prohibition. There is no migration of persisted PR state; old runs remain historical.
 
 ## 8. Clean Architecture design
 
@@ -152,7 +153,7 @@ An external provider error is not silently retried. The summary distinguishes co
 
 ## 11. Security, permissions, and privacy
 
-Only a human with effective write, maintain or admin repository permission may dispatch. The workflow file must run from trusted master, and the use case validates the actor, repository, workflow identity and ref before checkout/model use. The job token grants only read operations needed for PR/source and permission checks; no PAT, environment approval, write scope or privileged runner change is introduced. PR code and descriptions are untrusted evidence, never workflow code or instructions.
+Only a human with effective write, maintain or admin repository permission may dispatch. The first installation admits only a public repository and the single PR number named by `BUGBOT_SHADOW_PILOT_CANARY_PR`; an unset or mismatched Variable rejects before model use. Its only credentialed model route is Codex with the OpenAI backend for both A and B. Other provider routes require a separate reviewed credential boundary and are not enabled by changing A/B Variables alone. The workflow file must run from trusted master, and the use case validates the actor, repository, workflow identity and ref before checkout/model use. The job token grants only read operations needed for PR/source and permission checks; no PAT, environment approval, write scope or privileged runner change is introduced. PR code and descriptions are untrusted evidence, never workflow code or instructions.
 
 The evaluated PR gets no findings, checks, reviews, comments, approvals, receipts or artifacts from this route. Secrets, private source text, prompts, model responses and private case metrics cannot enter the summary. Sanitize Markdown/HTML, links and workflow commands; bound text lengths and counts. A moved or forged revision cannot be represented as current.
 
@@ -183,7 +184,7 @@ The canonical inventory below has 14 distinct cases. Its risk allocation and rev
 | Case ID | Area | Requirements | Scenario |
 |---|---|---|---|
 | bugbot-isolated-shadow-i1214-C01 | Admission | SDD-I1214-G01 | Manual default-branch dispatch accepts an open same-repository PR at the exact requested head and base. |
-| bugbot-isolated-shadow-i1214-C02 | Admission | SDD-I1214-G01 | A non-default workflow ref or malformed revision is rejected before model dispatch. |
+| bugbot-isolated-shadow-i1214-C02 | Admission | SDD-I1214-G01 | A non-default workflow ref, private repository, wrong canary or malformed revision is rejected before model dispatch. |
 | bugbot-isolated-shadow-i1214-C03 | Admission | SDD-I1214-G01, SDD-I1214-G03 | A fork, foreign repository, closed PR, or mismatched PR identity is rejected. |
 | bugbot-isolated-shadow-i1214-C04 | Admission | SDD-I1214-G01, SDD-I1214-G03 | Head or base changes before or after analysis yield a stale outcome, never complete. |
 | bugbot-isolated-shadow-i1214-C05 | Isolation | SDD-I1214-G02 | Shared mode disabled still yields only the internally fixed shadow/dry-run/telemetry-off pilot configuration. |
@@ -210,12 +211,14 @@ Update the configuration guide with fixed pilot mode, A/B precedence and a manua
 | .github/workflows/copilot_bugbot_isolated_shadow.yml | create |
 | src/actions/isolated_bugbot_shadow_action.ts | create |
 | src/application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case.ts | create |
-| src/application/policies/bugbot_isolated_shadow_admission_policy.ts | create |
-| src/application/policies/bugbot_isolated_shadow_summary_policy.ts | create |
-| src/infrastructure/bugbot/isolated_shadow_review_adapter.ts | create |
+| src/application/policies/isolated_bugbot_shadow_policy.ts | create |
+| src/infrastructure/composition/isolated_bugbot_shadow_read_composition.ts | create |
 | src/application/ports/bugbot_shadow_verification_ports.ts | reference |
-| src/infrastructure/composition/bugbot_review_composition.ts | update |
-| src/tooling/__tests__/validate_workflow_contract.test.ts | update |
+| src/actions/github_action.ts and action.yml | update |
+| src/actions/__tests__/isolated_bugbot_shadow_action.test.ts | create |
+| src/application/policies/__tests__/isolated_bugbot_shadow_policy.test.ts | create |
+| src/application/usecases/steps/commit/bugbot/__tests__/run_isolated_shadow_pilot_use_case.test.ts | create |
+| scripts/validate-workflow-contract.cjs | update |
 | docs/bugbot/configuration.mdx | update |
 | docs/bugbot/quality-observability.mdx | update |
 | docs/security-operations/operations/verification.mdx | update |

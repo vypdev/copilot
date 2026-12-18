@@ -1,0 +1,97 @@
+import * as core from '@actions/core';
+import * as github from '@actions/github';
+import { ApplicationError, toApplicationError } from '../application/errors/application_error';
+import { PullRequestReviewOperationError } from '../application/ports/pull_request_review_errors';
+import { readBugbotVerifierOverrides, resolveBugbotShadowConfiguration } from '../application/policies/bugbot_shadow_configuration_policy';
+import { admitIsolatedShadow, projectIsolatedShadowOutcome, renderIsolatedShadowSummary,
+    type IsolatedShadowAdmission, type IsolatedShadowOutcome } from '../application/policies/isolated_bugbot_shadow_policy';
+import { IsolatedShadowPilotPhaseError, runIsolatedShadowPilot } from '../application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case';
+import { createFindingsQueryPort } from '../infrastructure/composition/agent_capability_composition_root';
+import { createIsolatedBugbotShadowReadComposition } from '../infrastructure/composition/isolated_bugbot_shadow_read_composition';
+import { createInstalledBugbotShadowVerifier } from '../infrastructure/bugbot/installed_bugbot_shadow_adapter';
+import { createGitHubBugbotCiReader } from '../infrastructure/bugbot/github_bugbot_ci_reader';
+import { buildAgentTasksFromInputs } from './agent_input_builder';
+import { getGithubActionInput } from './github_action_input';
+import { prepareGithubAgentRuntime } from './github_action_runtime';
+import { INPUT_KEYS } from '../application/contracts/input_keys';
+
+const input = (name: string): string => core.getInput(name).trim();
+const failed = (phase: string): IsolatedShadowOutcome => ({ ...projectIsolatedShadowOutcome(0, undefined, false),
+    state: 'technical-failure', phase });
+
+/** Manual trusted-default-branch pilot. Its token and ports have read authority only. */
+export async function runIsolatedBugbotShadowAction(): Promise<void> {
+    const context = github.context;
+    const repository = context.payload.repository;
+    const token = getGithubActionInput(INPUT_KEYS.TOKEN, { required: true });
+    const owner = context.repo.owner;
+    const name = context.repo.repo;
+    const actor = process.env.GITHUB_TRIGGERING_ACTOR ?? context.actor;
+    const requested: IsolatedShadowAdmission = {
+        owner, repository: name, repositoryId: repository?.id ?? 0,
+        repositoryPublic: repository?.private === false,
+        canaryPullNumber: Number(process.env.BUGBOT_SHADOW_PILOT_CANARY_PR ?? ''),
+        defaultBranch: repository?.default_branch ?? '', event: context.eventName,
+        ref: context.ref, workflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
+        workflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '', actorPermission: '',
+        pullNumber: Number(input('isolated-shadow-pull-number')),
+        headSha: input('isolated-shadow-head-sha'), baseSha: input('isolated-shadow-base-sha'),
+        baseRef: input('isolated-shadow-base-ref'),
+    };
+    const runUrl = `${context.serverUrl}/${owner}/${name}/actions/runs/${context.runId}`;
+    let admission = requested;
+    let detector;
+    let verifier;
+    let outcome: IsolatedShadowOutcome | undefined;
+    let phase = 'actor-permission';
+    try {
+        const octokit = github.getOctokit(token);
+        const permission = await octokit.rest.repos.getCollaboratorPermissionLevel({ owner, repo: name, username: actor });
+        admission = { ...requested, actorPermission: permission.data.permission };
+        phase = 'admission';
+        const read = createIsolatedBugbotShadowReadComposition({ owner, repository: name, token,
+            workspace: process.env.GITHUB_WORKSPACE ?? process.cwd() });
+        if (!read.context.getSourceBoundPullRequest) throw new ApplicationError('configuration.unsupported', 'Source-bound PR reads are unavailable.');
+        const pull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
+        const decision = admitIsolatedShadow(admission, pull);
+        if (decision === 'rejected') throw new ApplicationError('validation.invalid-input', 'The pilot actor, workflow, or input is not admissible.');
+        if (decision === 'stale') {
+            outcome = { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'admission' };
+        } else {
+            phase = 'configuration';
+            const tasks = buildAgentTasksFromInputs(getGithubActionInput, process.env);
+            detector = tasks.reviewer ?? tasks.findings;
+            if (!detector) throw new ApplicationError('configuration.invalid', 'Detector A is unconfigured.');
+            verifier = resolveBugbotShadowConfiguration(detector, readBugbotVerifierOverrides(getGithubActionInput, process.env));
+            if (detector.provider !== 'codex' || detector.modelProvider !== 'openai'
+                || verifier.provider !== 'codex' || verifier.modelProvider !== 'openai') {
+                throw new ApplicationError('configuration.unsupported', 'This pilot admits only the current Codex/OpenAI A and B route.');
+            }
+            phase = 'agent-runtime';
+            prepareGithubAgentRuntime({ ...tasks, reviewer: detector, findings: verifier }, ['reviewer', 'findings']);
+            const controller = new AbortController();
+            process.once('SIGTERM', () => controller.abort());
+            process.once('SIGINT', () => controller.abort());
+            phase = 'analysis';
+            outcome = await runIsolatedShadowPilot(admission, detector, verifier, {
+                context: read.context, source: read.source, detector: createFindingsQueryPort(),
+                verifier: createInstalledBugbotShadowVerifier({ owner, name },
+                    process.env.GITHUB_WORKSPACE, undefined,
+                    createGitHubBugbotCiReader({ owner, repo: name }, octokit.rest.actions)),
+            }, controller.signal);
+        }
+    } catch (cause) {
+        const semantic = toApplicationError(cause, 'workflow.failed', 'The isolated shadow pilot failed.');
+        // Never render provider prose, model output, source, or raw exception text.
+        outcome = failed(cause instanceof IsolatedShadowPilotPhaseError
+            ? `${cause.phase}-${cause.reason}`
+            : cause instanceof PullRequestReviewOperationError ? `${phase}-provider-${cause.operation}`
+            : `${phase}-${semantic.code}`);
+    }
+    const placeholder = { provider: 'unavailable', modelProvider: 'unavailable', model: 'unavailable' };
+    await core.summary.addRaw(renderIsolatedShadowSummary(admission, outcome ?? failed('workflow.failed'),
+        detector ?? placeholder, verifier ?? placeholder, runUrl)).write();
+    if (outcome?.state === 'technical-failure') core.setFailed(`Isolated Bugbot shadow pilot failed in ${outcome.phase}.`);
+    if (outcome?.state === 'stale') core.setFailed('Isolated Bugbot shadow pilot source became stale.');
+    if (outcome?.state === 'canceled') core.setFailed('Isolated Bugbot shadow pilot was canceled.');
+}
