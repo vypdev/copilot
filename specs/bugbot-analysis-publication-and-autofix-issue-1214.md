@@ -379,13 +379,13 @@ The first publication and linked issue are the immutable baseline. This appendix
 
 ## Isolated shadow pilot: source and outcome fidelity revision
 
-- Status: Draft; Action publication and the manual workflow are pending.
+- Status: Draft; r2 was published by the Action and its implementation is under review in PR #1221. The authorized manual workflow is on that branch; no live canary has run.
 - Date: 2026-12-18.
 - Catalog capability ID: bugbot-analysis-and-autofix.
 - Owners: Bugbot maintainers.
 - Scope: preserve exact live source identity and auditable, privacy-bounded B outcomes.
 - Related issue: https://github.com/vypdev/copilot/issues/1214.
-- Open decisions: the persistent dispatch workflow still requires separate installation approval; no live canary has run.
+- Open readiness gates: final-SHA checks and review, promotion of the authorized workflow to `master`, and a public synthetic canary. Workflow installation was separately authorized; no production rollout is authorized by this pilot.
 
 ### 1. Executive summary
 
@@ -406,7 +406,7 @@ A human maintainer dispatches a selected public synthetic PR. The workflow run's
 | SDD-I1214-G08 | The pilot MUST compare the live PR base-ref object ID with the requested canonical base SHA before any model use; drift is stale. An in-flight abort MUST produce `canceled`, preserving a known candidate count, and MUST NOT be relabeled technical failure or complete. |
 | SDD-I1214-G09 | The bounded Job Summary MUST preserve the ordinal association of at most eight B observations with closed verdict and citation-count labels, while excluding candidate identifiers, source excerpts, responses and private-case metrics. An unpinned B verdict MUST NOT qualify as a complete confirmation or refutation. |
 
-This revision does not change the credential boundary, candidate limit, shared disabled mode, PR write prohibition, historical evaluator, or latency threshold. It does not install or activate the workflow.
+This revision does not change the credential boundary, candidate limit, shared disabled mode, PR write prohibition, historical evaluator, or latency threshold. The separately authorized implementation PR adds the manual workflow; this SDD revision does not activate the shared mode or make the workflow dispatchable before it reaches `master`.
 
 ### 5. Journey and state
 
@@ -433,7 +433,7 @@ A pure admission policy validates canonical live and requested object IDs. The a
 
 ### 9. Security and observability
 
-Only the public synthetic canary may be sent to the authorized provider once workflow installation is separately approved. The summary contains no raw candidate ID, source path, excerpt, prompt, citation text, provider response, credential or private-case metric. Ordinal labels and citation counts are bounded to eight observations and 99 citations per label. A stale source, missing anchor or abort is never interpreted as an approval signal. Keep failed checks and the #975 negative result intact.
+Only the public synthetic canary may be sent to the authorized provider through the approved workflow after it reaches `master`. The summary contains no raw candidate ID, source path, excerpt, prompt, citation text, provider response, credential or private-case metric. Ordinal labels and citation counts are bounded to eight observations and 99 citations per label. A stale source, missing anchor or abort is never interpreted as an approval signal. Keep failed checks and the #975 negative result intact.
 
 ### 14. Testing strategy
 
@@ -465,7 +465,7 @@ Four distinct deterministic cases supplement the published nineteen, with no liv
 | src/application/usecases/steps/commit/bugbot/__tests__/run_isolated_shadow_pilot_use_case.test.ts | update |
 | docs/bugbot/quality-observability.mdx | update |
 
-The catalog continues to register the same companion SDD under the same capability. Configuration and operations documentation retain the disabled shared mode and uninstalled-workflow warning.
+The catalog continues to register the same companion SDD under the same capability. Configuration and operations documentation retain the disabled shared mode and the warning that the manual workflow is unavailable until it reaches `master`.
 
 ### 16. Acceptance scenarios
 
@@ -480,16 +480,16 @@ The four cases in section 14 are executable. A public synthetic canary must demo
 
 ### 18. Implementation sequence
 
-Publish and verify this append-only SDD revision through the Action. Apply the source, cancellation and summary corrections on the retained managed branch; update tests and docs. Run the final-SHA checks. Independently obtain specific workflow-installation approval, install the trusted manual route, then run one public synthetic canary. Do not alter shared verification or production approval policy as a shortcut.
+The Action published and verified this append-only SDD revision. The source, cancellation and summary corrections and the separately authorized manual workflow are in PR #1221; final-SHA checks and review remain gates. After promotion to `master`, run one public synthetic canary. Do not alter shared verification or production approval policy as a shortcut.
 
 ### 19. Definition of Done
 
-- [ ] The appendix is Action-published and verified on the official branch.
+- [x] The appendix is Action-published and verified on the official branch.
 - [ ] The four new cases, focused tests, full coverage, specification validation, CI and Bugbot Review pass on the final SHA.
-- [ ] The installed workflow, once separately authorized, passes structural permission checks.
+- [x] The separately authorized workflow on the PR branch passes structural permission checks; dispatchability on `master` remains pending.
 - [ ] A real public synthetic canary calls A and B, reports bounded evidence and performs zero PR writes.
 - [ ] No unresolved safety or product decision remains before claiming pilot readiness.
 
 ### 20. References and decisions
 
-The first publication and r1 appendix are immutable baselines. This revision repairs source identity and outcome presentation without changing case or threshold definitions elsewhere. The workflow installation remains a separate decision and the historic #975 qualification failure remains negative.
+The first publication and r1 appendix are immutable baselines. This revision repairs source identity and outcome presentation without changing case or threshold definitions elsewhere. The workflow installation was authorized separately for PR #1221; the historic #975 qualification failure remains negative.
