@@ -12,16 +12,25 @@ jest.mock('@actions/core', () => ({ setOutput: jest.fn(), saveState: jest.fn(), 
 
 describe('native Actions phase controller', () => {
     let f: ReturnType<typeof nativeVerificationFixture>; let before: NodeJS.ProcessEnv;
+    let beforeExitCode: typeof process.exitCode;
     const roots: string[] = [];
     const done = (exitCode = 0) => protocol.writeNativeRecord(f.session, 'done.json', { exitCode });
     const request = (edit: Record<string, unknown> = {}) => protocol.writeNativeRecord(f.session, 'request.json', {
         id: f.id, sourceSha: 'a'.repeat(40), digest: 'b'.repeat(64), environment: f.runtime.environment, ...edit,
     });
-    beforeEach(() => { before = { ...process.env }; f = nativeVerificationFixture(); jest.clearAllMocks(); jest.mocked(core.getState).mockReturnValue(''); jest.mocked(core.getInput).mockReturnValue('true'); });
+    beforeEach(() => {
+        before = { ...process.env }; beforeExitCode = process.exitCode; process.exitCode = 0;
+        f = nativeVerificationFixture(); jest.clearAllMocks();
+        jest.mocked(core.getState).mockReturnValue(''); jest.mocked(core.getInput).mockReturnValue('true');
+    });
     afterEach(async () => {
-        jest.restoreAllMocks();
-        for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
-        f.cleanup(); process.env = before;
+        try {
+            jest.restoreAllMocks();
+            for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+            f.cleanup();
+        } finally {
+            process.env = before; process.exitCode = beforeExitCode;
+        }
     });
     it('emits a pending request with only the closed runtime outputs', async () => {
         request(); await awaitNativeBoundary(f.session);
@@ -154,6 +163,11 @@ describe('native Actions phase controller', () => {
     it('executes the worker callback once and retains its final status', async () => {
         const run = jest.fn().mockResolvedValue(undefined); await runNativeVerificationEntry(run);
         expect(run).toHaveBeenCalledTimes(1); expect(protocol.readNativeRecord(f.session, 'done.json')).toEqual({ exitCode: 0 });
+    });
+    it('retains a nonzero worker exit status after a resolved callback', async () => {
+        process.exitCode = 7;
+        const run = jest.fn().mockResolvedValue(undefined); await runNativeVerificationEntry(run);
+        expect(run).toHaveBeenCalledTimes(1); expect(protocol.readNativeRecord(f.session, 'done.json')).toEqual({ exitCode: 7 });
     });
     it('rejects native phases outside GitHub Actions', async () => {
         delete process.env.COPILOT_NATIVE_WORKER_SESSION; process.env.COPILOT_NATIVE_PHASE = 'prepare'; delete process.env.GITHUB_ACTIONS;
