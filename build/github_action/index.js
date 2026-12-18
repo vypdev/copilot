@@ -127126,9 +127126,14 @@ class PreBranchSddGateUseCase {
             let answers = [];
             let acceptedSelection;
             let clarificationOwnership;
+            const linkedOwnership = card?.record.branchName
+                ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
+                    sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
+                    ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : undefined;
             let cardBody = card?.body;
             if (card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting) {
-                const questions = (0, sdd_clarification_1.blockingSddQuestions)(card.record.plan.questions);
+                const questions = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)({ ...card.record.plan,
+                    questions: (0, sdd_clarification_1.blockingSddQuestions)(card.record.plan.questions) }, linkedOwnership).questions;
                 const unchanged = questions.length === card.record.plan.questions.length
                     && questions.every((question, index) => question === card.record.plan.questions[index]);
                 const pending = unchanged ? card.record : { ...card.record, plan: { ...card.record.plan, questions } };
@@ -127157,10 +127162,7 @@ class PreBranchSddGateUseCase {
                     clarificationOwnership = { kind: 'unpublished-proposal', plan: pending.plan, round: pending.round };
                 }
             }
-            const ownership = card?.record.branchName
-                ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
-                    sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
-                    ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : clarificationOwnership;
+            const ownership = linkedOwnership ?? clarificationOwnership;
             const publicationRetry = card?.record.phase === 'awaiting-answer'
                 && card.record.issueDigest === digest && !staleAwaiting
                 && Boolean(card.record.branchName) && card.record.plan.questions.length === 0;

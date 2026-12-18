@@ -222,9 +222,14 @@ export class PreBranchSddGateUseCase {
       let answers: readonly SddAnswer[] = [];
       let acceptedSelection: SddGateRecord['selection'];
       let clarificationOwnership: SddOwnershipAnalysisContext | undefined;
+      const linkedOwnership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
+        ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
+          sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
+          ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : undefined;
       let cardBody = card?.body;
       if (card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting) {
-        const questions = blockingSddQuestions(card.record.plan.questions);
+        const questions = resolveRetainedSddMergeQuestion({ ...card.record.plan,
+          questions: blockingSddQuestions(card.record.plan.questions) }, linkedOwnership).questions;
         const unchanged = questions.length === card.record.plan.questions.length
           && questions.every((question, index) => question === card.record.plan.questions[index]);
         const pending = unchanged ? card.record : { ...card.record, plan: { ...card.record.plan, questions } };
@@ -254,10 +259,7 @@ export class PreBranchSddGateUseCase {
         }
       }
 
-      const ownership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
-        ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
-          sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
-          ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : clarificationOwnership;
+      const ownership = linkedOwnership ?? clarificationOwnership;
       const publicationRetry = card?.record.phase === 'awaiting-answer'
         && card.record.issueDigest === digest && !staleAwaiting
         && Boolean(card.record.branchName) && card.record.plan.questions.length === 0;

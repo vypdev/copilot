@@ -1605,6 +1605,44 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.query).toHaveBeenCalledTimes(4);
   });
 
+  it.each([
+    { name: 'resumes a retained circular merge card without a new maintainer answer',
+      text: 'Should this issue’s first SDD be merged into the selected base before branch readiness?', expected: 'drafted' },
+    { name: 'keeps a retained compound card waiting for its independent decision',
+      text: 'Should this issue’s first SDD be merged into the selected base before branch readiness, and what public canary should be selected?', expected: 'waiting' },
+  ])('$name', async ({ text, expected }) => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    h.query.mockResolvedValueOnce({ markdown: writerDraft('# First contract') });
+    const first = await h.useCase.begin(context());
+    if (first.status !== 'drafted') throw new Error('expected first draft');
+    await h.useCase.publish(context(), first, 'feature/42-change');
+
+    const revisedContext = { ...context(), issueBody: 'The payment flow must also preserve refunds.' };
+    h.loadSnapshot.mockImplementation(async (branch: string) => branch === 'feature/42-change'
+      ? { ...snapshot, baseSha: commitSha } : snapshot);
+    h.getLinkedBranch.mockResolvedValue({ name: 'feature/42-change', headSha: commitSha });
+    h.getDescription.mockResolvedValue(revisedContext.issueBody);
+    h.validateDraft.mockResolvedValue({ ...prepared, baseSha: commitSha, markdown: writerDraft('# Revised contract') });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer', kind: 'product-decision',
+      text: 'Which refund behavior should remain?' }], newCapability: null });
+    expect((await h.useCase.begin(revisedContext)).status).toBe('waiting');
+
+    const card = h.comments.find(comment => readSddGateRecord(comment.body, 42));
+    if (!card) throw new Error('expected retained card');
+    const record = readSddGateRecord(card.body, 42)!;
+    card.body = renderSddGateRecord({ ...record, round: 3, plan: { ...record.plan, questions: [
+      { id: 'Q1', owner: 'maintainer', kind: 'external-prerequisite', text },
+    ] } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    h.query.mockResolvedValueOnce({ markdown: writerDraft('# Revised contract') });
+
+    const replay = await h.useCase.begin(revisedContext);
+    expect(replay.status).toBe(expected);
+    expect(h.query).toHaveBeenCalledTimes(expected === 'drafted' ? 5 : 3);
+    expect(h.verifyPublication).toHaveBeenCalledWith('feature/42-change', baseSha, commitSha, plan.path);
+  });
+
   it('blocks an invalid owner response before asking questions or drafting', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, path: 'src/outside.md', questions: [], newCapability: null });
