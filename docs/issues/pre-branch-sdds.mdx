@@ -471,6 +471,8 @@ If the branch was created but the first SDD commit could not be published, the s
 
 If the issue materially changes after publication, the Action retains the linked branch and its first commit, removes `branched` while the revision is pending, clarifies the changed contract, and publishes a validated SDD revision on that branch. `branched` returns only after the remote revision is verified. Resolve a blocked status on the existing issue and rerun its workflow; a new branch is not needed.
 
+For that revision, the linked branch at its verified current commit is the source. Its original parent, such as `develop`, is historical context; the first SDD does not need to be merged into that parent before the Action can revise it on the linked branch. A separate prerequisite PR for another capability may still require review or merge. If an older status card asks to merge this issue's already verified first SDD before revising the same branch, rerun after upgrading the Action: it verifies the first commit and clears that recognized question before asking for another answer. A question that also contains a separate decision remains pending. If fresh analysis fails, the original question card remains for a safe retry. Do not merge an unfinished PR to clear the circular question.
+
 ## Configuration example
 
 ```yaml

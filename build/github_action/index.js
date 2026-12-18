@@ -114394,6 +114394,7 @@ function buildSddIssueDigest(context, baseSha) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.renderSddOwnershipInstructions = renderSddOwnershipInstructions;
+exports.resolveRetainedSddMergeQuestion = resolveRetainedSddMergeQuestion;
 const untrusted_content_1 = __nccwpck_require__(67057);
 const OWNERSHIP_RULES = [
     'Select the operation from the catalog tuple: registered capability + path registered to that capability -> update; registered capability + new unregistered path -> companion; unregistered capability + new unregistered path -> new. Registration of a path under another capability is an ownership conflict, not an update tuple.',
@@ -114414,7 +114415,11 @@ function renderSddOwnershipInstructions(context) {
     if (!context)
         return OWNERSHIP_RULES;
     if (context.kind === 'linked-owner') {
-        return `${OWNERSHIP_RULES}\nThe Action has retained a linked branch for the validated owning SDD. Return action update with exactly path ${JSON.stringify(context.plan.path)} and capabilityId ${JSON.stringify(context.plan.capabilityId)}. Clarify or revise this owner; do not select a different owner during a retry.`;
+        const source = `The immutable source for this SDD revision is the retained linked branch ${JSON.stringify(context.branchName)} at ${JSON.stringify(context.sourceSha)}. ${JSON.stringify(context.parentBranch)} is its historical parent, not the revision source.`;
+        const publication = context.firstCommitSha
+            ? ` The first SDD commit ${JSON.stringify(context.firstCommitSha)} has already been verified on the linked branch. A merge of that branch or its first SDD into the historical parent is not a prerequisite for drafting or publishing a revision on the linked branch. Do not ask for such a merge as a blocking SDD question; PR merge and implementation readiness are later, separate gates. If another capability has a genuine prerequisite PR, identify that distinct PR or issue explicitly instead of asking about an unspecified first SDD.`
+            : '';
+        return `${OWNERSHIP_RULES}\nThe Action has retained a linked branch for the validated owning SDD. ${source}${publication} Return action update with exactly path ${JSON.stringify(context.plan.path)} and capabilityId ${JSON.stringify(context.plan.capabilityId)}. Clarify or revise this owner; do not select a different owner during a retry.`;
     }
     const text = JSON.stringify(context.plan);
     const proposal = (0, untrusted_content_1.renderUntrustedContentVerbatim)({
@@ -114422,6 +114427,16 @@ function renderSddOwnershipInstructions(context) {
         truncated: false, removedControlCharacters: false,
     });
     return `${OWNERSHIP_RULES}\nUnpublished ownership proposal (round ${context.round})\n${proposal}\nRecorded operation meaning (${context.plan.action}): ${OPERATION_MEANING[context.plan.action]}\nThis describes the prior proposal, not a publication lock or execution authority. Latest authorized answers that change ownership take precedence and require reconciliation with the current immutable catalog. When they confirm the valid proposal, preserve its action, capabilityId and path rather than asking the same resolved choice again. This earlier proposal has no linked branch or publication; keep unresolved ownership blocked for clarification.`;
+}
+/** Discard only the observed false prerequisite after the first SDD is already verified on the retained branch. */
+function resolveRetainedSddMergeQuestion(plan, context) {
+    if (context?.kind !== 'linked-owner' || !context.firstCommitSha || plan.questions.length !== 1)
+        return plan;
+    const question = plan.questions[0].text.trim();
+    const english = /^(?:Should|Can|Could|Must) (?:this issue[’']s first(?: verified)? SDD|the first(?: verified)? SDD (?:for|of) this issue) be merged into (?:(?:the )?selected base|(?:its )?historical parent) before (?:branch readiness|revising this linked branch)\?$/iu;
+    const spanish = /^¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama\?$/iu;
+    return english.test(question) || spanish.test(question)
+        ? Object.freeze({ ...plan, questions: Object.freeze([]) }) : plan;
 }
 
 
@@ -127111,13 +127126,21 @@ class PreBranchSddGateUseCase {
             let answers = [];
             let acceptedSelection;
             let clarificationOwnership;
+            const linkedOwnership = card?.record.branchName
+                ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
+                    sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
+                    ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : undefined;
             let cardBody = card?.body;
             if (card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting) {
-                const questions = (0, sdd_clarification_1.blockingSddQuestions)(card.record.plan.questions);
+                const classified = { ...card.record.plan, questions: (0, sdd_clarification_1.blockingSddQuestions)(card.record.plan.questions) };
+                const reconciled = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(classified, linkedOwnership);
+                const questions = reconciled.questions;
                 const unchanged = questions.length === card.record.plan.questions.length
                     && questions.every((question, index) => question === card.record.plan.questions[index]);
                 const pending = unchanged ? card.record : { ...card.record, plan: { ...card.record.plan, questions } };
-                if (pending !== card.record) {
+                // Keep the old card until fresh analysis succeeds; an empty stored card
+                // would otherwise turn a failed retry into publicationRetry.
+                if (pending !== card.record && reconciled === classified) {
                     await this.assertFresh(context, snapshot.baseSha, sourceBranch);
                     await this.writeCard(context.issueNumber, card.id, pending, context.issueLocale, context.issueUrl);
                     cardBody = (0, pre_branch_sdd_1.renderSddGateRecord)(pending, context.issueLocale, context.issueUrl);
@@ -127142,8 +127165,7 @@ class PreBranchSddGateUseCase {
                     clarificationOwnership = { kind: 'unpublished-proposal', plan: pending.plan, round: pending.round };
                 }
             }
-            const ownership = card?.record.branchName
-                ? { kind: 'linked-owner', plan: card.record.plan } : clarificationOwnership;
+            const ownership = linkedOwnership ?? clarificationOwnership;
             const publicationRetry = card?.record.phase === 'awaiting-answer'
                 && card.record.issueDigest === digest && !staleAwaiting
                 && Boolean(card.record.branchName) && card.record.plan.questions.length === 0;
@@ -127164,6 +127186,7 @@ class PreBranchSddGateUseCase {
             try {
                 const parsed = (0, pre_branch_sdd_1.parseSddPlan)(analysisValue, owners);
                 plan = { ...parsed, questions: (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+                plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
             }
             catch (error) {
                 if (!(error instanceof pre_branch_sdd_1.SddOwnershipFailure))
@@ -159253,6 +159276,7 @@ exports.SDD_QUESTION_KINDS = ['product-decision', 'external-prerequisite', 'acti
 exports.SDD_CLARIFICATION_INSTRUCTIONS = [
     'Separate product decisions and external repository prerequisites from Action-owned publication and readiness.',
     'Ask about a missing prerequisite merge, selected base evidence, or an unresolved product, security, or ownership decision. Keep such questions separate.',
+    'A verified first SDD on this issue’s retained linked branch is not a missing prerequisite merge into the branch’s historical parent. Do not ask for that merge before revising the same linked branch.',
     'The current issue branch is created or verified by the Action after SDD drafting and validation. Source implementation waits for verified SDD publication and the exact linked branch.',
     'Never ask a maintainer to confirm that this issue’s managed branch, first SDD commit, or readiness already exists. Omit those Action-owned postconditions from questions.',
     'Classify each blocking question as product-decision or external-prerequisite. Use action-postcondition only to identify a workflow outcome if it must be represented. It cannot authorize any mutation.',
