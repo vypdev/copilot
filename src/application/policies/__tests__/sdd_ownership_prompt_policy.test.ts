@@ -13,14 +13,17 @@ it('explains that a verified retained SDD branch, not its historical parent, is 
   expect(prompt).toContain('a'.repeat(40));
   expect(prompt).toContain('historical parent');
   expect(prompt).toContain('not a prerequisite for drafting or publishing a revision');
+  const unpublished = renderSddOwnershipInstructions({ ...linked, firstCommitSha: undefined });
+  expect(unpublished).toContain('feature/42-change');
+  expect(unpublished).not.toContain('The first SDD commit');
 });
 
 it('discards only the false first-SDD merge prerequisite after a verified first publication', () => {
   const falseMerge = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
-    text: 'Can the prerequisite merge containing the first Action-verified SDD be completed on the selected base before branch readiness?' }] };
+    text: 'Can this issue’s first verified SDD be merged into its historical parent before revising this linked branch?' }] };
   expect(resolveRetainedSddMergeQuestion(falseMerge, linked).questions).toEqual([]);
   const spanish = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
-    text: '¿Debe fusionarse el primer SDD de esta incidencia en la rama base antes de revisar la rama?' }] };
+    text: '¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama?' }] };
   expect(resolveRetainedSddMergeQuestion(spanish, linked).questions).toEqual([]);
   expect(resolveRetainedSddMergeQuestion(falseMerge, { ...linked, firstCommitSha: undefined }).questions).toHaveLength(1);
   const releaseQuestion = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
@@ -35,4 +38,10 @@ it('retains a merge question about a different issue even if it mentions a first
   const external = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
     text: 'Has the first Action-verified SDD of issue 12 been merged into the selected base before branch readiness?' }] };
   expect(resolveRetainedSddMergeQuestion(external, linked).questions).toEqual(external.questions);
+  const ambiguous = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
+    text: 'Can the prerequisite merge containing the first Action-verified SDD be completed on the selected base before branch readiness?' }] };
+  expect(resolveRetainedSddMergeQuestion(ambiguous, linked).questions).toEqual(ambiguous.questions);
+  const dependency = { ...plan, questions: [{ id: 'Q1', owner: 'maintainer' as const,
+    text: 'Should this issue’s first SDD be merged into its historical parent before the other capability is released?' }] };
+  expect(resolveRetainedSddMergeQuestion(dependency, linked).questions).toEqual(dependency.questions);
 });
