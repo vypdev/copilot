@@ -1,5 +1,5 @@
 import { packReviewConversation } from '../../application/policies/bugbot_conversation_packing_policy';
-import { decidePullRequestApproval, isDocumentationOnlyDiff, readApprovalReviewCheckIdentity, type ApprovalEvidence } from '../pull_request_approval';
+import { decidePullRequestApproval, isApprovalReviewCheckForOtherPull, isDocumentationOnlyDiff, readApprovalReviewCheckIdentity, type ApprovalEvidence } from '../pull_request_approval';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY, parsePullRequestApprovalPolicy, validatePullRequestApprovalPolicy, type PullRequestApprovalPolicy } from '../pull_request_approval_policy';
 
 const head = 'a'.repeat(40);
@@ -32,6 +32,15 @@ const evidence = (): ApprovalEvidence => ({
 });
 
 describe('guarded PR approval policy', () => {
+  it('excludes only a valid Actions Review identity for another PR at the same head', () => {
+    const other = `bugbot:43:${base}:${head}:default:14:1`;
+    expect(isApprovalReviewCheckForOtherPull(other, 'github-actions', head, 42, head)).toBe(true);
+    expect(isApprovalReviewCheckForOtherPull(other, 'foreign-app', head, 42, head)).toBe(false);
+    expect(isApprovalReviewCheckForOtherPull(other, 'github-actions', base, 42, head)).toBe(false);
+    expect(isApprovalReviewCheckForOtherPull(`bugbot:43:${base}:${base}:default:14:1`, 'github-actions', head, 42, head)).toBe(false);
+    expect(isApprovalReviewCheckForOtherPull('malformed', 'github-actions', head, 42, head)).toBe(false);
+    expect(isApprovalReviewCheckForOtherPull(`bugbot:42:${base}:${head}:default:14:1`, 'github-actions', head, 42, head)).toBe(false);
+  });
   it('rejects a non-string or overflowing Review Check identity before trusting its run', () => {
     expect(readApprovalReviewCheckIdentity(undefined as never)).toBeUndefined();
     expect(readApprovalReviewCheckIdentity(`bugbot:42:${base}:${head}:default:${Number.MAX_SAFE_INTEGER + 1}:1`)).toBeUndefined();
