@@ -131,8 +131,9 @@ or marks the result stale.
 The pilot fixes shadow, dry-run and telemetry-off internally while the shared
 `BUGBOT_VERIFICATION_MODE` remains `disabled`. It uses a read-only GitHub token,
 no PAT or protected Environment, and does not create PR findings, checks,
-reviews, comments, approvals, receipts or artifacts. The initial credential
-boundary supports Codex with the OpenAI backend for both A and B; the normal
+reviews, comments, approvals, receipts or artifacts. It uses the controlled
+runner's existing Codex session and maps no Actions API key. The initial
+credential boundary supports Codex with the OpenAI backend for both A and B; the normal
 Bugbot configuration outside this pilot still supports its documented provider
 choices. The pilot allows different allowed OpenAI model IDs and efforts for A
 and B. Other provider routes need a separately reviewed credential boundary.

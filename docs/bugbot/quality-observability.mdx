@@ -956,8 +956,9 @@ fixes shadow/dry-run/telemetry-off and uses only the configured Codex/OpenAI
 A and B routes. The source-repository workflow becomes dispatchable after it
 reaches `master`; setup does not install it in other repositories. It runs on
 the repository's self-hosted runner with a read-only GitHub token, checks out
-the workflow's immutable revision and uses `CODEX_API_KEY` only after public
-canary admission. Its bounded Job Summary separates complete confirmation or
+the workflow's immutable revision and uses the controlled runner's existing
+Codex session; it does not map an Actions API key. Its bounded Job Summary
+separates complete confirmation or
 refutation from inconclusive evidence, technical failure, overflow, stale,
 canceled and no candidates. No candidates means B was not called. A run with
 more than eight accepted candidates remains incomplete even if the first eight

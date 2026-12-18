@@ -36,7 +36,7 @@ export interface IsolatedShadowOutcome {
     readonly inconclusive: number;
     readonly technical: number;
     readonly overflow: number;
-    readonly bInvoked: boolean;
+    readonly bInvoked: boolean | 'unknown';
     readonly observations: readonly { readonly number: number; readonly verdict: 'confirmed' | 'refuted' | 'inconclusive' | 'technical-failure' | 'unbound'; readonly citations: number }[];
 }
 
@@ -122,7 +122,7 @@ export function renderIsolatedShadowSummary(input: IsolatedShadowAdmission, outc
         + `Repository: ${safe(input.owner)}/${safe(input.repository)}. PR: #${input.pullNumber}. `
         + `Head: \`${safe(input.headSha)}\`. Base: \`${safe(input.baseSha)}\` (\`${safe(input.baseRef)}\`). `
         + `Workflow SHA: \`${safe(input.workflowSha)}\`.\n\nA: ${identity(detector)}. B: ${identity(verifier)}.\n\n`
-        + `Candidates: ${outcome.candidates}; B invoked: ${outcome.bInvoked ? 'yes' : 'no'}; `
+        + `Candidates: ${outcome.candidates}; B invoked: ${outcome.bInvoked === 'unknown' ? 'unknown' : outcome.bInvoked ? 'yes' : 'no'}; `
         + `confirmed: ${outcome.confirmed}; refuted: ${outcome.refuted}; inconclusive: ${outcome.inconclusive}; `
         + `technical: ${outcome.technical}; overflow: ${outcome.overflow}.\n\n`
         + (outcome.observations.length ? `Bounded B observations (ordinal within this run; no source or model prose):\n`

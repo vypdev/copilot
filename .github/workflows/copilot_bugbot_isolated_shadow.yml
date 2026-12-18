@@ -82,4 +82,7 @@ jobs:
           AGENT_EFFORT: ${{ vars.AGENT_EFFORT }}
           AGENT_ALLOWED_MODEL_PROVIDERS: ${{ vars.AGENT_ALLOWED_MODEL_PROVIDERS || 'openai' }}
           AGENT_ALLOWED_MODELS: ${{ vars.AGENT_ALLOWED_MODELS || 'openai/gpt-6-luna' }}
-          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          # This pilot uses the controlled runner's existing Codex session.
+          # Never map an Actions secret into a branch-dispatchable workflow.
+          CODEX_API_KEY: ''
+          OPENAI_API_KEY: ''

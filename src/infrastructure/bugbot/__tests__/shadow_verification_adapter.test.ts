@@ -24,6 +24,41 @@ jest.mock('../shadow/session.cjs', () => {
 });
 const session = require('../shadow/session.cjs') as { ask: jest.Mock };
 
+describe('native shadow invocation evidence', () => {
+    const liveAsk = (jest.requireActual('../shadow/session.cjs') as {
+        ask(input: Record<string, unknown>): Promise<{ fact: { failure: string | null } }>;
+    }).ask;
+    it('does not claim a provider invocation when the process cannot start', async () => {
+        const cwd = mkdtempSync(join(tmpdir(), 'shadow-launch-'));
+        const onInvocation = jest.fn();
+        try {
+            const result = await liveAsk({ cwd, configuration, prompt: 'synthetic', schema: { type: 'object' },
+                onInvocation, runtime: { executable: join(cwd, 'missing-executable'), environment: { PATH: process.env.PATH } } });
+            expect(result.fact.failure).toBe('provider-launch');
+            expect(onInvocation).not.toHaveBeenCalled();
+        } finally { rmSync(cwd, { recursive: true, force: true }); }
+    });
+    it('records invocation only after a real turn-start event', async () => {
+        const cwd = mkdtempSync(join(tmpdir(), 'shadow-turn-'));
+        const executable = join(cwd, 'synthetic-provider');
+        const onInvocation = jest.fn();
+        writeFileSync(executable, `#!/usr/bin/env node
+process.stdout.write(JSON.stringify({type:'thread.started',thread_id:'synthetic-thread'})+'\\n');
+process.stdout.write(JSON.stringify({type:'turn.started'})+'\\n');
+process.stdout.write(JSON.stringify({type:'turn.started'})+'\\n');
+process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'{}'}})+'\\n');
+process.stdout.write(JSON.stringify({type:'turn.completed'})+'\\n');
+`, { mode: 0o700 });
+        try {
+            const result = await liveAsk({ cwd, configuration, prompt: 'synthetic', schema: { type: 'object' },
+                onInvocation, runtime: { executable, environment: { PATH: process.env.PATH } } });
+            expect(result.fact.failure).toBeNull();
+            expect(onInvocation).toHaveBeenCalledTimes(1);
+            expect(onInvocation).toHaveBeenCalledWith(expect.objectContaining({ model: configuration.model }));
+        } finally { rmSync(cwd, { recursive: true, force: true }); }
+    });
+});
+
 describe('managed verifier operation termination', () => {
     const request = () => ({ cwd: '/fixture', configuration, candidateId: 'candidate', prompt: 'fixture prompt', schema: { type: 'object' } });
     beforeEach(() => {

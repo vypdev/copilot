@@ -95,6 +95,10 @@ describe('isolated shadow admission and bounded outcome', () => {
     it('distinguishes technical failure and cancellation', () => {
         expect(projectIsolatedShadowOutcome(1, report('technical-failure'), true).state).toBe('technical-failure');
         expect(projectIsolatedShadowOutcome(1, report('confirmed'), true, true).state).toBe('canceled');
+        const interrupted = { ...projectIsolatedShadowOutcome(1, undefined, false, true), bInvoked: 'unknown' as const };
+        const summary = renderIsolatedShadowSummary(admission, interrupted, { provider: 'codex', model: 'A' },
+            { provider: 'codex', model: 'B' }, 'https://github.com/vypdev/copilot/actions/runs/1');
+        expect(summary).toContain('B invoked: unknown');
     });
     it('records a B invocation only when a provider turn reached its invocation boundary', () => {
         const technical = report('technical-failure');

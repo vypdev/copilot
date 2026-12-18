@@ -168,8 +168,8 @@ async function askManagedBrokeredTurn(request: TurnRequest): Promise<TurnResult>
         const plan = planner.prepareBrokeredVerification({
             configuration, capability: 'findings', prompt, timeoutMs: AGENT_EXECUTION_TIMEOUT_MAX_MS,
         }, cwd);
-        request.onInvocation?.({ model: configuration.model });
         output = await runAgentCli(plan, prompt, signal);
+        request.onInvocation?.({ model: configuration.model });
     } catch (error) {
         const category = error instanceof AgentCliError ? error.category : undefined;
         return { fact: { failure: category === 'cancelled' ? 'investigation-canceled'

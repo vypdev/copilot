@@ -97922,6 +97922,8 @@ async function runIsolatedBugbotShadowAction() {
     let detector;
     let verifier;
     let outcome;
+    let controller;
+    let abortOnSignal;
     let phase = 'actor-permission';
     try {
         const octokit = github.getOctokit(token);
@@ -97960,20 +97962,25 @@ async function runIsolatedBugbotShadowAction() {
             }
             phase = 'agent-runtime';
             (0, github_action_runtime_1.prepareGithubAgentRuntime)({ ...tasks, reviewer: detector, findings: verifier }, ['reviewer', 'findings']);
-            const controller = new AbortController();
-            process.once('SIGTERM', () => controller.abort());
-            process.once('SIGINT', () => controller.abort());
+            controller = new AbortController();
+            abortOnSignal = () => controller?.abort();
+            process.once('SIGTERM', abortOnSignal);
+            process.once('SIGINT', abortOnSignal);
             phase = 'analysis';
             outcome = await (0, run_isolated_shadow_pilot_use_case_1.runIsolatedShadowPilot)(admission, detector, verifier, {
                 context: read.context, source: read.source, detector: (0, agent_capability_composition_root_1.createFindingsQueryPort)(),
                 verifier: (0, installed_bugbot_shadow_adapter_1.createInstalledBugbotShadowVerifier)({ owner, name }, process.env.GITHUB_WORKSPACE, undefined, (0, github_bugbot_ci_reader_1.createGitHubBugbotCiReader)({ owner, repo: name }, octokit.rest.actions)),
             }, controller.signal);
             phase = 'summary';
-            const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
-            if ((0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, finalPull) !== 'accepted') {
-                outcome = { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
-                    state: 'stale', phase: 'summary', staleSides: (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, finalPull),
-                    bInvoked: outcome.bInvoked };
+            if (outcome.state !== 'canceled') {
+                const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
+                if (controller.signal.aborted)
+                    outcome = { ...outcome, state: 'canceled', phase: 'summary' };
+                else if ((0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, finalPull) !== 'accepted') {
+                    outcome = { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
+                        state: 'stale', phase: 'summary', staleSides: (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, finalPull),
+                        bInvoked: outcome.bInvoked };
+                }
             }
         }
     }
@@ -97984,17 +97991,27 @@ async function runIsolatedBugbotShadowAction() {
             ? `${cause.phase}-${cause.reason}`
             : cause instanceof pull_request_review_errors_1.PullRequestReviewOperationError ? `${phase}-provider-${cause.operation}`
                 : `${phase}-${semantic.code}`;
-        outcome = outcome ? { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
-            state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
+        outcome = controller?.signal.aborted && outcome
+            ? { ...outcome, state: 'canceled', phase }
+            : outcome ? { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
+                state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
     }
     const placeholder = { provider: 'unavailable', modelProvider: 'unavailable', model: 'unavailable' };
-    await core.summary.addRaw((0, isolated_bugbot_shadow_policy_1.renderIsolatedShadowSummary)(admission, outcome ?? failed('workflow.failed'), detector ?? placeholder, verifier ?? placeholder, runUrl)).write();
-    if (outcome?.state === 'technical-failure')
-        core.setFailed(`Isolated Bugbot shadow pilot failed in ${outcome.phase}.`);
-    if (outcome?.state === 'stale')
-        core.setFailed('Isolated Bugbot shadow pilot source became stale.');
-    if (outcome?.state === 'canceled')
-        core.setFailed('Isolated Bugbot shadow pilot was canceled.');
+    try {
+        await core.summary.addRaw((0, isolated_bugbot_shadow_policy_1.renderIsolatedShadowSummary)(admission, outcome ?? failed('workflow.failed'), detector ?? placeholder, verifier ?? placeholder, runUrl)).write();
+        if (outcome?.state === 'technical-failure')
+            core.setFailed(`Isolated Bugbot shadow pilot failed in ${outcome.phase}.`);
+        if (outcome?.state === 'stale')
+            core.setFailed('Isolated Bugbot shadow pilot source became stale.');
+        if (outcome?.state === 'canceled')
+            core.setFailed('Isolated Bugbot shadow pilot was canceled.');
+    }
+    finally {
+        if (abortOnSignal) {
+            process.off('SIGTERM', abortOnSignal);
+            process.off('SIGINT', abortOnSignal);
+        }
+    }
 }
 
 
@@ -109039,7 +109056,7 @@ function renderIsolatedShadowSummary(input, outcome, detector, verifier, runUrl)
         + `Repository: ${safe(input.owner)}/${safe(input.repository)}. PR: #${input.pullNumber}. `
         + `Head: \`${safe(input.headSha)}\`. Base: \`${safe(input.baseSha)}\` (\`${safe(input.baseRef)}\`). `
         + `Workflow SHA: \`${safe(input.workflowSha)}\`.\n\nA: ${identity(detector)}. B: ${identity(verifier)}.\n\n`
-        + `Candidates: ${outcome.candidates}; B invoked: ${outcome.bInvoked ? 'yes' : 'no'}; `
+        + `Candidates: ${outcome.candidates}; B invoked: ${outcome.bInvoked === 'unknown' ? 'unknown' : outcome.bInvoked ? 'yes' : 'no'}; `
         + `confirmed: ${outcome.confirmed}; refuted: ${outcome.refuted}; inconclusive: ${outcome.inconclusive}; `
         + `technical: ${outcome.technical}; overflow: ${outcome.overflow}.\n\n`
         + (outcome.observations.length ? `Bounded B observations (ordinal within this run; no source or model prose):\n`
@@ -132986,6 +133003,8 @@ async function inPhase(phase, run) {
 /** An A/B review with no mutation or publication capability in its dependency graph. */
 async function runIsolatedShadowPilot(admission, detector, verifier, ports, signal) {
     let candidateCount = 0;
+    let completedReport;
+    let verificationStarted = false;
     try {
         if (signal?.aborted)
             return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
@@ -133051,15 +133070,17 @@ async function runIsolatedShadowPilot(admission, detector, verifier, ports, sign
         if (signal?.aborted)
             return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, undefined, false, true);
         if (sourceMovedAfterDetection) {
-            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
         }
         if (candidateCount === 0)
             return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, context.coverage.status === 'complete');
         const bounded = findings.slice(0, isolated_bugbot_shadow_policy_1.ISOLATED_SHADOW_CANDIDATE_LIMIT);
+        verificationStarted = true;
         const report = await inPhase('verification', () => (0, observe_bugbot_shadow_verification_1.observeBugbotShadowVerification)(operation, context, {
             ...prepared, activeFindings: bounded, toPublish: bounded, overflowCount: 0,
             resolvedFindingIds: new Set(), resolvedFindingResolutions: new Map(),
         }, ports.verifier, trace, Date.now() - started, verifier));
+        completedReport = report;
         if (signal?.aborted)
             return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, false, true);
         if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
@@ -133070,8 +133091,10 @@ async function runIsolatedShadowPilot(admission, detector, verifier, ports, sign
         return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, context.coverage.status === 'complete');
     }
     catch (error) {
-        if (signal?.aborted)
-            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, undefined, false, true);
+        if (signal?.aborted) {
+            const canceled = (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, completedReport, false, true);
+            return verificationStarted && !completedReport ? { ...canceled, bInvoked: 'unknown' } : canceled;
+        }
         throw error;
     }
 }
@@ -164036,8 +164059,8 @@ async function askManagedBrokeredTurn(request) {
         const plan = planner.prepareBrokeredVerification({
             configuration, capability: 'findings', prompt, timeoutMs: agent_execution_plan_1.AGENT_EXECUTION_TIMEOUT_MAX_MS,
         }, cwd);
-        request.onInvocation?.({ model: configuration.model });
         output = await (0, agent_cli_execution_1.runAgentCli)(plan, prompt, signal);
+        request.onInvocation?.({ model: configuration.model });
     }
     catch (error) {
         const category = error instanceof agent_cli_contracts_1.AgentCliError ? error.category : undefined;
@@ -246660,7 +246683,6 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
     const started = performance.now();
     const argv = flags(cwd, schema, threadId, configuration);
     const invocation = codexInvocation(argv);
-    onInvocation?.(invocation);
     const env = runtime?.environment ?? Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL']
         .filter(key => process.env[key]).map(key => [key, process.env[key]]));
     return new Promise(resolve => {
@@ -246680,7 +246702,11 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
             let event;
             try { event = JSON.parse(line); } catch { return; }
             if (event.type === 'thread.started') actualThread = event.thread_id;
-            if (event.type === 'turn.started') turnStarted = true;
+            if (event.type === 'turn.started' && !turnStarted) {
+                turnStarted = true;
+                try { onInvocation?.(invocation); }
+                catch { stop('provider-evidence-unavailable'); }
+            }
             if (event.type === 'turn.failed') {
                 const category = providerFailure(event.error);
                 if (category === 'provider-safety-stop') failure = category;

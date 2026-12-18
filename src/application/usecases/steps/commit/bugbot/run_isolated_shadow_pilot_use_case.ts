@@ -13,7 +13,7 @@ import { BugbotReviewTelemetry } from './bugbot_review_telemetry';
 import { preflightBugbotContext, loadBugbotContext } from './load_bugbot_context_use_case';
 import { analyzeBugbotRevision } from './analyze_bugbot_revision_use_case';
 import { hasNewerBugbotRevision } from './bugbot_review_freshness';
-import { observeBugbotShadowVerification } from './observe_bugbot_shadow_verification';
+import { observeBugbotShadowVerification, type BugbotShadowVerificationReport } from './observe_bugbot_shadow_verification';
 import type { BugbotReviewOperationContext } from './bugbot_review_operation_context';
 
 export class IsolatedShadowPilotPhaseError extends Error {
@@ -49,6 +49,8 @@ export async function runIsolatedShadowPilot(
     signal?: AbortSignal,
 ): Promise<IsolatedShadowOutcome> {
     let candidateCount = 0;
+    let completedReport: BugbotShadowVerificationReport | undefined;
+    let verificationStarted = false;
     try {
         if (signal?.aborted) return projectIsolatedShadowOutcome(0, undefined, false, true);
         if (!ports.context.getSourceBoundPullRequest) throw new ApplicationError('configuration.unsupported', 'Source-bound PR reads are unavailable.');
@@ -105,14 +107,16 @@ export async function runIsolatedShadowPilot(
         const sourceMovedAfterDetection = await hasNewerBugbotRevision(context, ports.context, 'before-publication', true);
         if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, undefined, false, true);
         if (sourceMovedAfterDetection) {
-            return { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
+            return { ...projectIsolatedShadowOutcome(candidateCount, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
         }
         if (candidateCount === 0) return projectIsolatedShadowOutcome(0, undefined, context.coverage.status === 'complete');
         const bounded = findings.slice(0, ISOLATED_SHADOW_CANDIDATE_LIMIT);
+        verificationStarted = true;
         const report = await inPhase('verification', () => observeBugbotShadowVerification(operation, context, {
             ...prepared, activeFindings: bounded, toPublish: bounded, overflowCount: 0,
             resolvedFindingIds: new Set<string>(), resolvedFindingResolutions: new Map(),
         }, ports.verifier, trace, Date.now() - started, verifier));
+        completedReport = report;
         if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, report, false, true);
         if (await hasNewerBugbotRevision(context, ports.context, 'before-publication', true)) {
             return { ...projectIsolatedShadowOutcome(candidateCount, report, false), state: 'stale', phase: 'verification', staleSides: ['source'] };
@@ -120,7 +124,10 @@ export async function runIsolatedShadowPilot(
         if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, report, false, true);
         return projectIsolatedShadowOutcome(candidateCount, report, context.coverage.status === 'complete');
     } catch (error) {
-        if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, undefined, false, true);
+        if (signal?.aborted) {
+            const canceled = projectIsolatedShadowOutcome(candidateCount, completedReport, false, true);
+            return verificationStarted && !completedReport ? { ...canceled, bInvoked: 'unknown' } : canceled;
+        }
         throw error;
     }
 }

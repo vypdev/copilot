@@ -107,7 +107,7 @@ describe('isolated shadow pilot orchestration', () => {
         });
         const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never,
             ports() as never, controller.signal);
-        expect(result).toMatchObject({ state: 'canceled', candidates: 1 });
+        expect(result).toMatchObject({ state: 'canceled', candidates: 1, bInvoked: 'unknown' });
     });
     it('preserves known A candidates when cancellation arrives during the post-detection freshness read', async () => {
         const controller = new AbortController();
@@ -129,6 +129,16 @@ describe('isolated shadow pilot orchestration', () => {
         const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never,
             ports() as never, controller.signal);
         expect(result).toMatchObject({ state: 'canceled', candidates: 1 });
+    });
+    it('retains completed B evidence when the final freshness read fails during cancellation', async () => {
+        const controller = new AbortController();
+        jest.mocked(analyzeBugbotRevision).mockResolvedValueOnce({ activeFindings: [finding(0)],
+            toPublish: [finding(0)], overflowCount: 0, resolvedFindingIds: new Set() } as never);
+        jest.mocked(hasNewerBugbotRevision).mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+            .mockImplementationOnce(async () => { controller.abort(); throw new Error('Synthetic final read failure'); });
+        const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never,
+            ports() as never, controller.signal);
+        expect(result).toMatchObject({ state: 'canceled', candidates: 1, verified: 1, refuted: 1, bInvoked: true });
     });
     it('rejects an unauthorized actor before detector use', async () => {
         await expect(runIsolatedShadowPilot({ ...admission, actorPermission: 'read' }, detector as never,
@@ -178,7 +188,7 @@ describe('isolated shadow pilot orchestration', () => {
             toPublish: [finding(0)], overflowCount: 0, resolvedFindingIds: new Set() } as never);
         jest.mocked(hasNewerBugbotRevision).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never, ports() as never);
-        expect(result).toMatchObject({ state: 'stale', phase: 'detection', staleSides: ['source'] });
+        expect(result).toMatchObject({ state: 'stale', phase: 'detection', staleSides: ['source'], candidates: 1 });
         expect(observeBugbotShadowVerification).not.toHaveBeenCalled();
     });
     it('does not turn a moved source after B into a complete verdict', async () => {

@@ -437,9 +437,10 @@ An unset or mismatched canary, private repository, fork, closed PR, wrong ref,
 invalid SHA or moved source is rejected before a clean result. The first
 installation accepts only Codex/OpenAI for A and B; changing either to another
 provider requires a reviewed credential boundary. The GitHub job grants read
-permissions and supplies only the Codex credential used by those active roles.
-It has no PAT or protected Environment and never checks out PR-head code as
-workflow code.
+permissions and uses the controlled runner's existing Codex session for those
+active roles. It maps no Actions credential into the dispatchable workflow and
+has no PAT or protected Environment. It never checks out PR-head code as
+workflow code. If the runner session is unavailable, the pilot fails closed.
 
 The pilot publishes only a bounded Job Summary. Review its final state and
 phase: `no-candidates` means B was not invoked; `incomplete` includes missing

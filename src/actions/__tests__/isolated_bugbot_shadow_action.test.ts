@@ -101,6 +101,30 @@ describe('isolated shadow Action boundary', () => {
         expect(summary).not.toContain('Candidate 1: refuted');
         expect(summary).not.toContain('PRIVATE FAILURE');
     });
+    it('does not report completion when cancellation arrives during the final source read', async () => {
+        const getSourceBoundPullRequest = jest.fn().mockResolvedValueOnce(pull).mockImplementationOnce(async () => {
+            (process.listeners('SIGTERM').at(-1) as () => void)();
+            return pull;
+        });
+        (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({ context: { getSourceBoundPullRequest }, source: {} });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **canceled**. Phase: summary.');
+        expect(summary).toContain('Candidates: 1; B invoked: yes;');
+        expect(core.setFailed).toHaveBeenCalledWith('Isolated Bugbot shadow pilot was canceled.');
+    });
+    it('preserves completed B evidence when the final source read fails during cancellation', async () => {
+        const getSourceBoundPullRequest = jest.fn().mockResolvedValueOnce(pull).mockImplementationOnce(async () => {
+            (process.listeners('SIGTERM').at(-1) as () => void)();
+            throw new Error('PRIVATE FAILURE');
+        });
+        (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({ context: { getSourceBoundPullRequest }, source: {} });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **canceled**. Phase: summary.');
+        expect(summary).toContain('Candidates: 1; B invoked: yes; confirmed: 0; refuted: 1;');
+        expect(summary).not.toContain('PRIVATE FAILURE');
+    });
     it('rejects a different PR number before agent runtime or A/B calls', async () => {
         process.env.BUGBOT_SHADOW_PILOT_CANARY_PR = '43';
         await runIsolatedBugbotShadowAction();

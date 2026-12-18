@@ -993,7 +993,7 @@ function assertIsolatedShadowPilotWorkflow(file, workflow) {
     'reviewer-effort', 'reviewer-model', 'reviewer-model-provider', 'reviewer-provider', 'token'];
   const allowedEnv = ['AGENT_ALLOWED_MODEL_PROVIDERS', 'AGENT_ALLOWED_MODELS', 'AGENT_EFFORT', 'AGENT_MODEL',
     'AGENT_MODEL_PROVIDER', 'AGENT_PROVIDER', 'BUGBOT_SHADOW_PILOT_CANARY_PR', 'CODEX_API_KEY',
-    'COPILOT_ISOLATED_SHADOW_PILOT'];
+    'COPILOT_ISOLATED_SHADOW_PILOT', 'OPENAI_API_KEY'];
   const source = JSON.stringify(workflow);
   if (workflow.name !== 'Copilot - Isolated Bugbot Shadow Pilot'
     || !isDeepStrictEqual(Object.keys(workflow.on ?? {}), ['workflow_dispatch'])
@@ -1021,14 +1021,15 @@ function assertIsolatedShadowPilotWorkflow(file, workflow) {
     || pilot?.uses !== './' || pilot?.with?.token !== '${{ github.token }}'
     || pilot?.env?.COPILOT_ISOLATED_SHADOW_PILOT !== 'read-v1'
     || pilot?.env?.BUGBOT_SHADOW_PILOT_CANARY_PR !== '${{ vars.BUGBOT_SHADOW_PILOT_CANARY_PR }}'
-    || pilot?.env?.CODEX_API_KEY !== '${{ secrets.CODEX_API_KEY }}'
+    || pilot?.env?.CODEX_API_KEY !== ''
+    || pilot?.env?.OPENAI_API_KEY !== ''
     || pilot?.with?.['isolated-shadow-pull-number'] !== '${{ inputs.pull_number }}'
     || pilot?.with?.['isolated-shadow-head-sha'] !== '${{ inputs.head_sha }}'
     || pilot?.with?.['isolated-shadow-base-sha'] !== '${{ inputs.base_sha }}'
     || pilot?.with?.['isolated-shadow-base-ref'] !== '${{ inputs.base_ref }}'
     || pilot?.with?.['trusted-bugbot-producer'] !== undefined
     || pilot?.with?.['bugbot-verification-mode'] !== undefined
-    || [...source.matchAll(/\bsecrets\s*(?:\.|\[)/gu)].length !== 1) {
+    || [...source.matchAll(/\bsecrets\s*(?:\.|\[)/gu)].length !== 0) {
     throw new Error(`${relativeFile} must preserve the manual public-canary, trusted-master, read-only pilot boundary.`);
   }
 }

@@ -43,6 +43,8 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
     let detector;
     let verifier;
     let outcome: IsolatedShadowOutcome | undefined;
+    let controller: AbortController | undefined;
+    let abortOnSignal: (() => void) | undefined;
     let phase = 'actor-permission';
     try {
         const octokit = github.getOctokit(token);
@@ -77,9 +79,10 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
             }
             phase = 'agent-runtime';
             prepareGithubAgentRuntime({ ...tasks, reviewer: detector, findings: verifier }, ['reviewer', 'findings']);
-            const controller = new AbortController();
-            process.once('SIGTERM', () => controller.abort());
-            process.once('SIGINT', () => controller.abort());
+            controller = new AbortController();
+            abortOnSignal = () => controller?.abort();
+            process.once('SIGTERM', abortOnSignal);
+            process.once('SIGINT', abortOnSignal);
             phase = 'analysis';
             outcome = await runIsolatedShadowPilot(admission, detector, verifier, {
                 context: read.context, source: read.source, detector: createFindingsQueryPort(),
@@ -88,11 +91,14 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
                     createGitHubBugbotCiReader({ owner, repo: name }, octokit.rest.actions)),
             }, controller.signal);
             phase = 'summary';
-            const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
-            if (admitIsolatedShadow(admission, finalPull) !== 'accepted') {
-                outcome = { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
-                    state: 'stale', phase: 'summary', staleSides: identifyIsolatedShadowStaleSides(admission, finalPull),
-                    bInvoked: outcome.bInvoked };
+            if (outcome.state !== 'canceled') {
+                const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
+                if (controller.signal.aborted) outcome = { ...outcome, state: 'canceled', phase: 'summary' };
+                else if (admitIsolatedShadow(admission, finalPull) !== 'accepted') {
+                    outcome = { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
+                        state: 'stale', phase: 'summary', staleSides: identifyIsolatedShadowStaleSides(admission, finalPull),
+                        bInvoked: outcome.bInvoked };
+                }
             }
         }
     } catch (cause) {
@@ -102,13 +108,22 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
             ? `${cause.phase}-${cause.reason}`
             : cause instanceof PullRequestReviewOperationError ? `${phase}-provider-${cause.operation}`
             : `${phase}-${semantic.code}`;
-        outcome = outcome ? { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
-            state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
+        outcome = controller?.signal.aborted && outcome
+            ? { ...outcome, state: 'canceled', phase }
+            : outcome ? { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
+                state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
     }
     const placeholder = { provider: 'unavailable', modelProvider: 'unavailable', model: 'unavailable' };
-    await core.summary.addRaw(renderIsolatedShadowSummary(admission, outcome ?? failed('workflow.failed'),
-        detector ?? placeholder, verifier ?? placeholder, runUrl)).write();
-    if (outcome?.state === 'technical-failure') core.setFailed(`Isolated Bugbot shadow pilot failed in ${outcome.phase}.`);
-    if (outcome?.state === 'stale') core.setFailed('Isolated Bugbot shadow pilot source became stale.');
-    if (outcome?.state === 'canceled') core.setFailed('Isolated Bugbot shadow pilot was canceled.');
+    try {
+        await core.summary.addRaw(renderIsolatedShadowSummary(admission, outcome ?? failed('workflow.failed'),
+            detector ?? placeholder, verifier ?? placeholder, runUrl)).write();
+        if (outcome?.state === 'technical-failure') core.setFailed(`Isolated Bugbot shadow pilot failed in ${outcome.phase}.`);
+        if (outcome?.state === 'stale') core.setFailed('Isolated Bugbot shadow pilot source became stale.');
+        if (outcome?.state === 'canceled') core.setFailed('Isolated Bugbot shadow pilot was canceled.');
+    } finally {
+        if (abortOnSignal) {
+            process.off('SIGTERM', abortOnSignal);
+            process.off('SIGINT', abortOnSignal);
+        }
+    }
 }
