@@ -100,12 +100,13 @@ export async function runIsolatedShadowPilot(
         const prepared = await inPhase('detection', () => analyzeBugbotRevision(operation, context, { agent: ports.detector, telemetry, trace,
             isSourceCurrent: async () => !await hasNewerBugbotRevision(context, ports.context, 'before-publication', true) }));
         if (!prepared) throw new ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
-        if (await hasNewerBugbotRevision(context, ports.context, 'before-publication', true)) {
-            return { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
-        }
-        if (signal?.aborted) return projectIsolatedShadowOutcome(0, undefined, false, true);
         const findings = prepared.activeFindings ?? prepared.toPublish;
         candidateCount = findings.length;
+        const sourceMovedAfterDetection = await hasNewerBugbotRevision(context, ports.context, 'before-publication', true);
+        if (signal?.aborted) return projectIsolatedShadowOutcome(candidateCount, undefined, false, true);
+        if (sourceMovedAfterDetection) {
+            return { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
+        }
         if (candidateCount === 0) return projectIsolatedShadowOutcome(0, undefined, context.coverage.status === 'complete');
         const bounded = findings.slice(0, ISOLATED_SHADOW_CANDIDATE_LIMIT);
         const report = await inPhase('verification', () => observeBugbotShadowVerification(operation, context, {

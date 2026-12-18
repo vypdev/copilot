@@ -97968,15 +97968,24 @@ async function runIsolatedBugbotShadowAction() {
                 context: read.context, source: read.source, detector: (0, agent_capability_composition_root_1.createFindingsQueryPort)(),
                 verifier: (0, installed_bugbot_shadow_adapter_1.createInstalledBugbotShadowVerifier)({ owner, name }, process.env.GITHUB_WORKSPACE, undefined, (0, github_bugbot_ci_reader_1.createGitHubBugbotCiReader)({ owner, repo: name }, octokit.rest.actions)),
             }, controller.signal);
+            phase = 'summary';
+            const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
+            if ((0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, finalPull) !== 'accepted') {
+                outcome = { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
+                    state: 'stale', phase: 'summary', staleSides: (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, finalPull),
+                    bInvoked: outcome.bInvoked };
+            }
         }
     }
     catch (cause) {
         const semantic = (0, application_error_1.toApplicationError)(cause, 'workflow.failed', 'The isolated shadow pilot failed.');
         // Never render provider prose, model output, source, or raw exception text.
-        outcome = failed(cause instanceof run_isolated_shadow_pilot_use_case_1.IsolatedShadowPilotPhaseError
+        const failurePhase = cause instanceof run_isolated_shadow_pilot_use_case_1.IsolatedShadowPilotPhaseError
             ? `${cause.phase}-${cause.reason}`
             : cause instanceof pull_request_review_errors_1.PullRequestReviewOperationError ? `${phase}-provider-${cause.operation}`
-                : `${phase}-${semantic.code}`);
+                : `${phase}-${semantic.code}`;
+        outcome = outcome ? { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(outcome.candidates, undefined, false),
+            state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
     }
     const placeholder = { provider: 'unavailable', modelProvider: 'unavailable', model: 'unavailable' };
     await core.summary.addRaw((0, isolated_bugbot_shadow_policy_1.renderIsolatedShadowSummary)(admission, outcome ?? failed('workflow.failed'), detector ?? placeholder, verifier ?? placeholder, runUrl)).write();
@@ -109016,7 +109025,7 @@ function projectIsolatedShadowOutcome(candidateCount, report, coverageComplete, 
     return { state, phase: canceled ? 'cancellation' : state === 'technical-failure' || state === 'incomplete' ? 'verification' : 'completed',
         candidates: candidateCount, verified: observations.length, confirmed, refuted,
         inconclusive: inconclusive + unbound, technical, overflow, observations: boundedObservations, bInvoked: observations.some(item => item.candidate !== undefined
-            && (item.status === 'verdict' || (item.investigation?.turns.length ?? 0) > 0)) };
+            && (item.status === 'verdict' || item.investigation?.providerInvoked === true)) };
 }
 function renderIsolatedShadowSummary(input, outcome, detector, verifier, runUrl) {
     const safe = (value) => value.replace(/[^A-Za-z0-9._/+:-]/gu, '').slice(0, 100);
@@ -133036,13 +133045,14 @@ async function runIsolatedShadowPilot(admission, detector, verifier, ports, sign
             isSourceCurrent: async () => !await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true) }));
         if (!prepared)
             throw new application_error_1.ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
-        if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
-            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
-        }
-        if (signal?.aborted)
-            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
         const findings = prepared.activeFindings ?? prepared.toPublish;
         candidateCount = findings.length;
+        const sourceMovedAfterDetection = await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true);
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, undefined, false, true);
+        if (sourceMovedAfterDetection) {
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
+        }
         if (candidateCount === 0)
             return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, context.coverage.status === 'complete');
         const bounded = findings.slice(0, isolated_bugbot_shadow_policy_1.ISOLATED_SHADOW_CANDIDATE_LIMIT);
@@ -164026,6 +164036,7 @@ async function askManagedBrokeredTurn(request) {
         const plan = planner.prepareBrokeredVerification({
             configuration, capability: 'findings', prompt, timeoutMs: agent_execution_plan_1.AGENT_EXECUTION_TIMEOUT_MAX_MS,
         }, cwd);
+        request.onInvocation?.({ model: configuration.model });
         output = await (0, agent_cli_execution_1.runAgentCli)(plan, prompt, signal);
     }
     catch (error) {
@@ -164073,11 +164084,16 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
                 reviewCaches.set(review, cache);
             const sharedRead = cache && ((key, read, onHit) => cache(JSON.stringify([candidate.repository.owner, candidate.repository.name, source.repo, key]), read, onHit));
             const cwd = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tmpdir)(), 'bugbot-shadow-'));
+            let providerInvoked = false;
             try {
                 const result = await investigate(source, subject, {
                     id: candidate.id, hypothesis: candidate.hypothesis, detectorLocation: candidate.anchor, allowBase: candidate.allowBase,
                 }, cwd, async (request) => {
-                    const turn = await transport({ ...request, configuration, candidateId: candidate.id });
+                    const turn = await transport({ ...request, configuration, candidateId: candidate.id,
+                        onInvocation(invocation) {
+                            providerInvoked = true;
+                            request.onInvocation?.(invocation);
+                        } });
                     if (turn.fact.reportedModel && turn.fact.reportedModel !== configuration.model) {
                         return { ...turn, fact: { ...turn.fact, failure: 'reported-model-mismatch' } };
                     }
@@ -164088,6 +164104,7 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
                 const reportedModel = reported.find(model => model !== configuration.model) ?? reported[0];
                 const investigation = lifecycle ? {
                     operation: result.operation,
+                    providerInvoked,
                     turnDurationsMs: result.turnDurationsMs ?? [],
                     contextRestarts: result.contextRestarts ?? 0,
                     closureRepairs: result.closures.length,

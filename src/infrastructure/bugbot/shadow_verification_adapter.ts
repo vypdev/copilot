@@ -168,6 +168,7 @@ async function askManagedBrokeredTurn(request: TurnRequest): Promise<TurnResult>
         const plan = planner.prepareBrokeredVerification({
             configuration, capability: 'findings', prompt, timeoutMs: AGENT_EXECUTION_TIMEOUT_MAX_MS,
         }, cwd);
+        request.onInvocation?.({ model: configuration.model });
         output = await runAgentCli(plan, prompt, signal);
     } catch (error) {
         const category = error instanceof AgentCliError ? error.category : undefined;
@@ -210,11 +211,16 @@ export function createPinnedBugbotShadowVerifier({
             const sharedRead: SharedRead | undefined = cache && ((key, read, onHit) =>
                 cache(JSON.stringify([candidate.repository.owner, candidate.repository.name, source.repo, key]), read, onHit));
             const cwd = mkdtempSync(join(tmpdir(), 'bugbot-shadow-'));
+            let providerInvoked = false;
             try {
                 const result = await investigate(source, subject, {
                     id: candidate.id, hypothesis: candidate.hypothesis, detectorLocation: candidate.anchor, allowBase: candidate.allowBase,
                 }, cwd, async request => {
-                    const turn = await transport({ ...request, configuration, candidateId: candidate.id });
+                    const turn = await transport({ ...request, configuration, candidateId: candidate.id,
+                        onInvocation(invocation) {
+                            providerInvoked = true;
+                            request.onInvocation?.(invocation);
+                        } });
                     if (turn.fact.reportedModel && turn.fact.reportedModel !== configuration.model) {
                         return { ...turn, fact: { ...turn.fact, failure: 'reported-model-mismatch' } };
                     }
@@ -225,6 +231,7 @@ export function createPinnedBugbotShadowVerifier({
                 const reportedModel = reported.find(model => model !== configuration.model) ?? reported[0];
                 const investigation: BugbotShadowInvestigationMetrics | undefined = lifecycle ? {
                     operation: result.operation,
+                    providerInvoked,
                     turnDurationsMs: result.turnDurationsMs ?? [],
                     contextRestarts: result.contextRestarts ?? 0,
                     closureRepairs: result.closures.length,

@@ -87,14 +87,23 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
                     process.env.GITHUB_WORKSPACE, undefined,
                     createGitHubBugbotCiReader({ owner, repo: name }, octokit.rest.actions)),
             }, controller.signal);
+            phase = 'summary';
+            const finalPull = await read.context.getSourceBoundPullRequest(admission.pullNumber);
+            if (admitIsolatedShadow(admission, finalPull) !== 'accepted') {
+                outcome = { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
+                    state: 'stale', phase: 'summary', staleSides: identifyIsolatedShadowStaleSides(admission, finalPull),
+                    bInvoked: outcome.bInvoked };
+            }
         }
     } catch (cause) {
         const semantic = toApplicationError(cause, 'workflow.failed', 'The isolated shadow pilot failed.');
         // Never render provider prose, model output, source, or raw exception text.
-        outcome = failed(cause instanceof IsolatedShadowPilotPhaseError
+        const failurePhase = cause instanceof IsolatedShadowPilotPhaseError
             ? `${cause.phase}-${cause.reason}`
             : cause instanceof PullRequestReviewOperationError ? `${phase}-provider-${cause.operation}`
-            : `${phase}-${semantic.code}`);
+            : `${phase}-${semantic.code}`;
+        outcome = outcome ? { ...projectIsolatedShadowOutcome(outcome.candidates, undefined, false),
+            state: 'technical-failure', phase: failurePhase, bInvoked: outcome.bInvoked } : failed(failurePhase);
     }
     const placeholder = { provider: 'unavailable', modelProvider: 'unavailable', model: 'unavailable' };
     await core.summary.addRaw(renderIsolatedShadowSummary(admission, outcome ?? failed('workflow.failed'),

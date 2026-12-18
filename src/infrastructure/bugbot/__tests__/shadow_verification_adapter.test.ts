@@ -190,6 +190,21 @@ describe('pinned Bugbot verifier adapter', () => {
         expect(transport).toHaveBeenCalledTimes(1);
     });
 
+    it('distinguishes a failed turn before provider invocation from a failed invoked turn', async () => {
+        const transport = jest.fn().mockImplementationOnce(async () => ({ fact: { failure: 'provider-runtime-unavailable' } }))
+            .mockImplementationOnce(async (turn: { onInvocation?: (invocation: { model: string }) => void }) => {
+                turn.onInvocation?.({ model: configuration.model });
+                return { fact: { failure: 'provider-turn-failed' } };
+            });
+        const adapter = createPinnedBugbotShadowVerifier({ resolveSource: () => ({ repo }), transport });
+        await expect(adapter.verify({ candidate, configuration })).resolves.toMatchObject({
+            status: 'technical-failure', investigation: { providerInvoked: false, turns: [{ failure: 'provider-runtime-unavailable' }] },
+        });
+        await expect(adapter.verify({ candidate, configuration })).resolves.toMatchObject({
+            status: 'technical-failure', investigation: { providerInvoked: true, turns: [{ failure: 'provider-turn-failed' }] },
+        });
+    });
+
     it('binds the installed Action checkout to the candidate and carries receipts across brokered turns', async () => {
         git('remote', 'add', 'origin', 'https://example.invalid/org/project');
         writeFileSync(join(repo, 'setting.ts'), 'export const enabled = true;\n');

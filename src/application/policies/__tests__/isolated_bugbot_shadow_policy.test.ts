@@ -96,6 +96,17 @@ describe('isolated shadow admission and bounded outcome', () => {
         expect(projectIsolatedShadowOutcome(1, report('technical-failure'), true).state).toBe('technical-failure');
         expect(projectIsolatedShadowOutcome(1, report('confirmed'), true, true).state).toBe('canceled');
     });
+    it('records a B invocation only when a provider turn reached its invocation boundary', () => {
+        const technical = report('technical-failure');
+        const first = technical.candidates[0];
+        const investigation = { operation: 'fixture', providerInvoked: false, turnDurationsMs: [1], closureRepairs: 0,
+            contextRestarts: 0, turns: [{ failure: 'provider-runtime-unavailable' }], evidence: [] };
+        expect(projectIsolatedShadowOutcome(1, { ...technical, candidates: [{ ...first, investigation }] }, true))
+            .toMatchObject({ state: 'technical-failure', bInvoked: false });
+        expect(projectIsolatedShadowOutcome(1, { ...technical, candidates: [{ ...first,
+            investigation: { ...investigation, providerInvoked: true } }] }, true))
+            .toMatchObject({ state: 'technical-failure', bInvoked: true });
+    });
     it('renders only escaped bounded identities and counts', () => {
         const summary = renderIsolatedShadowSummary(admission, projectIsolatedShadowOutcome(1, report('refuted'), true),
             { provider: 'codex', model: 'A<script>' }, { provider: 'codex', model: 'B' }, 'https://github.com/vypdev/copilot/actions/runs/1');

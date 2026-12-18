@@ -109,6 +109,17 @@ describe('isolated shadow pilot orchestration', () => {
             ports() as never, controller.signal);
         expect(result).toMatchObject({ state: 'canceled', candidates: 1 });
     });
+    it('preserves known A candidates when cancellation arrives during the post-detection freshness read', async () => {
+        const controller = new AbortController();
+        jest.mocked(analyzeBugbotRevision).mockResolvedValueOnce({ activeFindings: [finding(0)],
+            toPublish: [finding(0)], overflowCount: 0, resolvedFindingIds: new Set() } as never);
+        jest.mocked(hasNewerBugbotRevision).mockResolvedValueOnce(false)
+            .mockImplementationOnce(async () => { controller.abort(); return false; });
+        const result = await runIsolatedShadowPilot(admission, detector as never, verifier as never,
+            ports() as never, controller.signal);
+        expect(result).toMatchObject({ state: 'canceled', candidates: 1, bInvoked: false });
+        expect(observeBugbotShadowVerification).not.toHaveBeenCalled();
+    });
     it('does not complete when cancellation arrives during the final freshness read', async () => {
         const controller = new AbortController();
         jest.mocked(analyzeBugbotRevision).mockResolvedValueOnce({ activeFindings: [finding(0)],

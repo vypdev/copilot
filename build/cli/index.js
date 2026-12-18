@@ -130341,6 +130341,7 @@ async function askManagedBrokeredTurn(request) {
         const plan = planner.prepareBrokeredVerification({
             configuration, capability: 'findings', prompt, timeoutMs: agent_execution_plan_1.AGENT_EXECUTION_TIMEOUT_MAX_MS,
         }, cwd);
+        request.onInvocation?.({ model: configuration.model });
         output = await (0, agent_cli_execution_1.runAgentCli)(plan, prompt, signal);
     }
     catch (error) {
@@ -130388,11 +130389,16 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
                 reviewCaches.set(review, cache);
             const sharedRead = cache && ((key, read, onHit) => cache(JSON.stringify([candidate.repository.owner, candidate.repository.name, source.repo, key]), read, onHit));
             const cwd = (0, node_fs_1.mkdtempSync)((0, node_path_1.join)((0, node_os_1.tmpdir)(), 'bugbot-shadow-'));
+            let providerInvoked = false;
             try {
                 const result = await investigate(source, subject, {
                     id: candidate.id, hypothesis: candidate.hypothesis, detectorLocation: candidate.anchor, allowBase: candidate.allowBase,
                 }, cwd, async (request) => {
-                    const turn = await transport({ ...request, configuration, candidateId: candidate.id });
+                    const turn = await transport({ ...request, configuration, candidateId: candidate.id,
+                        onInvocation(invocation) {
+                            providerInvoked = true;
+                            request.onInvocation?.(invocation);
+                        } });
                     if (turn.fact.reportedModel && turn.fact.reportedModel !== configuration.model) {
                         return { ...turn, fact: { ...turn.fact, failure: 'reported-model-mismatch' } };
                     }
@@ -130403,6 +130409,7 @@ function createPinnedBugbotShadowVerifier({ resolveSource, log = () => undefined
                 const reportedModel = reported.find(model => model !== configuration.model) ?? reported[0];
                 const investigation = lifecycle ? {
                     operation: result.operation,
+                    providerInvoked,
                     turnDurationsMs: result.turnDurationsMs ?? [],
                     contextRestarts: result.contextRestarts ?? 0,
                     closureRepairs: result.closures.length,

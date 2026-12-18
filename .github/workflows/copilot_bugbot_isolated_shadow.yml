@@ -20,6 +20,9 @@ on:
         required: true
         type: string
 
+# The collaborator permission lookup requires installation-token Metadata: read;
+# GitHub Actions does not expose Metadata or Administration in this permissions map.
+# https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user
 permissions:
   actions: read
   checks: read

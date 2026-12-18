@@ -72,9 +72,34 @@ describe('isolated shadow Action boundary', () => {
     it('runs one admitted public canary and writes only the bounded Job Summary', async () => {
         await runIsolatedBugbotShadowAction();
         expect(runIsolatedShadowPilot).toHaveBeenCalledTimes(1);
+        expect((createIsolatedBugbotShadowReadComposition as jest.Mock).mock.results[0].value.context.getSourceBoundPullRequest)
+            .toHaveBeenCalledTimes(2);
         expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('refuted: 1'));
         expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('Candidate 1: refuted; citations: 1.'));
         expect(core.setFailed).not.toHaveBeenCalled();
+    });
+    it('suppresses completed verdicts when the source moves after B and before the summary', async () => {
+        const liveHead = 'd'.repeat(40);
+        const getSourceBoundPullRequest = jest.fn().mockResolvedValueOnce(pull).mockResolvedValueOnce({ ...pull, headSha: liveHead });
+        (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({ context: { getSourceBoundPullRequest }, source: {} });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **stale**. Phase: summary.');
+        expect(summary).toContain('Candidates: 1; B invoked: yes; confirmed: 0; refuted: 0;');
+        expect(summary).toContain('Stale identity: head.');
+        expect(summary).not.toContain('Candidate 1: refuted');
+        expect(summary).not.toContain(liveHead);
+        expect(core.setFailed).toHaveBeenCalledWith('Isolated Bugbot shadow pilot source became stale.');
+    });
+    it('reports a final source read failure without publishing the completed verdict', async () => {
+        const getSourceBoundPullRequest = jest.fn().mockResolvedValueOnce(pull).mockRejectedValueOnce(new Error('PRIVATE FAILURE'));
+        (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({ context: { getSourceBoundPullRequest }, source: {} });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Status: **technical-failure**. Phase: summary-workflow.failed.');
+        expect(summary).toContain('Candidates: 1; B invoked: yes; confirmed: 0; refuted: 0;');
+        expect(summary).not.toContain('Candidate 1: refuted');
+        expect(summary).not.toContain('PRIVATE FAILURE');
     });
     it('rejects a different PR number before agent runtime or A/B calls', async () => {
         process.env.BUGBOT_SHADOW_PILOT_CANARY_PR = '43';
