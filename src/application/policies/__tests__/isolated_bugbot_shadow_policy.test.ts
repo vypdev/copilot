@@ -81,7 +81,7 @@ describe('isolated shadow admission and bounded outcome', () => {
     });
     it('never promotes uncertainty, missing source, partial context or overflow to complete', () => {
         expect(projectIsolatedShadowOutcome(1, report('inconclusive'), true).state).toBe('incomplete');
-        expect(projectIsolatedShadowOutcome(1, report('unbound'), true)).toMatchObject({ state: 'incomplete', bInvoked: false });
+        expect(projectIsolatedShadowOutcome(1, report('unbound'), true)).toMatchObject({ state: 'incomplete', inconclusive: 0, bInvoked: false });
         expect(projectIsolatedShadowOutcome(1, report('confirmed'), false).state).toBe('incomplete');
         expect(projectIsolatedShadowOutcome(9, report(...Array(8).fill('confirmed')), true)).toMatchObject({ state: 'incomplete', overflow: 1 });
         const duplicate = report('confirmed', 'refuted');
@@ -91,8 +91,17 @@ describe('isolated shadow admission and bounded outcome', () => {
         const unboundVerdict = report('refuted');
         expect(projectIsolatedShadowOutcome(1, { ...unboundVerdict, candidates: [
             { ...unboundVerdict.candidates[0], candidate: undefined },
-        ] }, true)).toMatchObject({ state: 'incomplete', refuted: 0, bInvoked: false,
+        ] }, true)).toMatchObject({ state: 'incomplete', refuted: 0, inconclusive: 0, bInvoked: false,
             observations: [{ number: 1, verdict: 'unbound', citations: 0 }] });
+    });
+    it('does not count missing evidence as a B inconclusive verdict in the summary', () => {
+        const outcome = projectIsolatedShadowOutcome(2, report('inconclusive', 'unbound'), true);
+        expect(outcome).toMatchObject({ state: 'incomplete', inconclusive: 1, verified: 2 });
+        const summary = renderIsolatedShadowSummary(admission, outcome,
+            { provider: 'codex', model: 'A' }, { provider: 'codex', model: 'B' },
+            'https://github.com/vypdev/copilot/actions/runs/1');
+        expect(summary).toContain('inconclusive: 1;');
+        expect(summary).toContain('Candidate 2: unbound; citations: 0.');
     });
     it('distinguishes technical failure and cancellation', () => {
         expect(projectIsolatedShadowOutcome(1, report('technical-failure'), true).state).toBe('technical-failure');

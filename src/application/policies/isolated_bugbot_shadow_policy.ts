@@ -105,7 +105,7 @@ export function projectIsolatedShadowOutcome(candidateCount: number, report: Bug
             ? 'incomplete' : 'complete';
     return { state, phase: canceled ? 'cancellation' : state === 'technical-failure' || state === 'incomplete' ? 'verification' : 'completed',
         candidates: candidateCount, verified: observations.length, confirmed, refuted,
-        inconclusive: inconclusive + unbound, technical, overflow, observations: boundedObservations, bInvoked: observations.some(item => item.candidate !== undefined
+        inconclusive, technical, overflow, observations: boundedObservations, bInvoked: observations.some(item => item.candidate !== undefined
             && (item.status === 'verdict' || item.investigation?.providerInvoked === true)) };
 }
 
