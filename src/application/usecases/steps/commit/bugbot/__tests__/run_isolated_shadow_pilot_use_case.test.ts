@@ -19,7 +19,7 @@ const admission: IsolatedShadowAdmission = {
     owner: 'vypdev', repository: 'copilot', repositoryId: 7, repositoryPublic: true, canaryPullNumber: 42, defaultBranch: 'master',
     event: 'workflow_dispatch', ref: 'refs/heads/master',
     workflowRef: 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master',
-    workflowSha: 'c'.repeat(40), actorPermission: 'write', pullNumber: 42, headSha: head, baseSha: base, baseRef: 'develop',
+    workflowSha: 'c'.repeat(40), actorPermission: 'write', actorType: 'User', pullNumber: 42, headSha: head, baseSha: base, baseRef: 'develop',
 };
 const pull = { number: 42, state: 'open', draft: false, baseRepository: { owner: 'vypdev', name: 'copilot', id: 7 },
     headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', headRef: 'feature/canary', headSha: head,

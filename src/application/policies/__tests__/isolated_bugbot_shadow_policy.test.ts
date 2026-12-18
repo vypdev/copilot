@@ -10,7 +10,7 @@ const admission: IsolatedShadowAdmission = {
     owner: 'vypdev', repository: 'copilot', repositoryId: 7, repositoryPublic: true, canaryPullNumber: 42, defaultBranch: 'master',
     event: 'workflow_dispatch', ref: 'refs/heads/master',
     workflowRef: 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master',
-    workflowSha: workflow, actorPermission: 'write', pullNumber: 42, headSha: head, baseSha: base, baseRef: 'develop',
+    workflowSha: workflow, actorPermission: 'write', actorType: 'User', pullNumber: 42, headSha: head, baseSha: base, baseRef: 'develop',
 };
 const pull: BugbotPullRequestIdentity = {
     number: 42, state: 'open', draft: false, baseRepository: { owner: 'vypdev', name: 'copilot', id: 7 },
@@ -41,6 +41,7 @@ describe('isolated shadow admission and bounded outcome', () => {
         ['wrong ref', { ref: 'refs/heads/develop' }],
         ['wrong workflow', { workflowRef: 'vypdev/copilot/.github/workflows/other.yml@refs/heads/master' }],
         ['read actor', { actorPermission: 'read' }],
+        ['bot actor', { actorType: 'Bot' }],
         ['bad SHA', { headSha: 'oops' }],
         ['wrong event', { event: 'pull_request' }],
         ['private repository', { repositoryPublic: false }],

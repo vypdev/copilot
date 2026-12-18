@@ -29,11 +29,11 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
     const actor = process.env.GITHUB_TRIGGERING_ACTOR ?? context.actor;
     const requested: IsolatedShadowAdmission = {
         owner, repository: name, repositoryId: repository?.id ?? 0,
-        repositoryPublic: repository?.private === false,
+        repositoryPublic: false, // REST visibility is required before admission; the event flag is insufficient.
         canaryPullNumber: Number(process.env.BUGBOT_SHADOW_PILOT_CANARY_PR ?? ''),
         defaultBranch: repository?.default_branch ?? '', event: context.eventName,
         ref: context.ref, workflowRef: process.env.GITHUB_WORKFLOW_REF ?? '',
-        workflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '', actorPermission: '',
+        workflowSha: process.env.GITHUB_WORKFLOW_SHA ?? '', actorPermission: '', actorType: '',
         pullNumber: Number(input('isolated-shadow-pull-number')),
         headSha: input('isolated-shadow-head-sha'), baseSha: input('isolated-shadow-base-sha'),
         baseRef: input('isolated-shadow-base-ref'),
@@ -46,8 +46,15 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
     let phase = 'actor-permission';
     try {
         const octokit = github.getOctokit(token);
-        const permission = await octokit.rest.repos.getCollaboratorPermissionLevel({ owner, repo: name, username: actor });
-        admission = { ...requested, actorPermission: permission.data.permission };
+        const [permission, currentRepository, currentActor] = await Promise.all([
+            octokit.rest.repos.getCollaboratorPermissionLevel({ owner, repo: name, username: actor }),
+            octokit.rest.repos.get({ owner, repo: name }),
+            octokit.rest.users.getByUsername({ username: actor }),
+        ]);
+        admission = { ...requested, repositoryId: currentRepository.data.id,
+            repositoryPublic: currentRepository.data.visibility === 'public' && currentRepository.data.private === false,
+            defaultBranch: currentRepository.data.default_branch, actorPermission: permission.data.permission,
+            actorType: currentActor.data.type };
         phase = 'admission';
         const read = createIsolatedBugbotShadowReadComposition({ owner, repository: name, token,
             workspace: process.env.GITHUB_WORKSPACE ?? process.cwd() });

@@ -45,7 +45,11 @@ beforeEach(() => {
         'isolated-shadow-base-sha': base, 'isolated-shadow-base-ref': 'develop',
     } as Record<string, string>)[key] ?? '');
     (github.getOctokit as jest.Mock).mockReturnValue({ rest: {
-        repos: { getCollaboratorPermissionLevel: jest.fn().mockResolvedValue({ data: { permission: 'write' } }) }, actions: {},
+        repos: {
+            getCollaboratorPermissionLevel: jest.fn().mockResolvedValue({ data: { permission: 'write' } }),
+            get: jest.fn().mockResolvedValue({ data: { id: 7, visibility: 'public', private: false, default_branch: 'master' } }),
+        },
+        users: { getByUsername: jest.fn().mockResolvedValue({ data: { type: 'User' } }) }, actions: {},
     } });
     (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValue({
         context: { getSourceBoundPullRequest: jest.fn().mockResolvedValue(pull) }, source: {},
@@ -72,6 +76,24 @@ describe('isolated shadow Action boundary', () => {
     });
     it('rejects a different PR number before agent runtime or A/B calls', async () => {
         process.env.BUGBOT_SHADOW_PILOT_CANARY_PR = '43';
+        await runIsolatedBugbotShadowAction();
+        expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
+        expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('admission-validation.invalid-input'));
+    });
+    it('rejects an internal repository even when the event private flag is false', async () => {
+        const octokit = github.getOctokit('read-token') as ReturnType<typeof github.getOctokit>;
+        (octokit.rest.repos.get as unknown as jest.Mock).mockResolvedValueOnce({ data: {
+            id: 7, visibility: 'internal', private: false, default_branch: 'master',
+        } });
+        await runIsolatedBugbotShadowAction();
+        expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
+        expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('admission-validation.invalid-input'));
+    });
+    it('rejects a bot account even when it has write permission', async () => {
+        const octokit = github.getOctokit('read-token') as ReturnType<typeof github.getOctokit>;
+        (octokit.rest.users.getByUsername as unknown as jest.Mock).mockResolvedValueOnce({ data: { type: 'Bot' } });
         await runIsolatedBugbotShadowAction();
         expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
         expect(runIsolatedShadowPilot).not.toHaveBeenCalled();

@@ -16,6 +16,7 @@ export interface IsolatedShadowAdmission {
     readonly workflowRef: string;
     readonly workflowSha: string;
     readonly actorPermission: string;
+    readonly actorType: string;
     readonly pullNumber: number;
     readonly headSha: string;
     readonly baseSha: string;
@@ -52,6 +53,7 @@ export function admitIsolatedShadow(input: IsolatedShadowAdmission, pull: Bugbot
         || input.event !== 'workflow_dispatch'
         || input.ref !== `refs/heads/${input.defaultBranch}`
         || input.workflowRef !== `${input.owner}/${input.repository}/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/${input.defaultBranch}`
+        || input.actorType !== 'User'
         || !['write', 'maintain', 'admin'].includes(input.actorPermission)) return 'rejected';
     if (pull.number !== input.pullNumber || pull.state !== 'open'
         || pull.baseRepository.owner !== input.owner || pull.baseRepository.name !== input.repository
