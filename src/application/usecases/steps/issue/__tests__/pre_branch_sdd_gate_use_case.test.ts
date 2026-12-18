@@ -1578,6 +1578,33 @@ describe('PreBranchSddGateUseCase', () => {
     expect((await h.useCase.begin(revisedContext)).status).toBe('blocked');
   });
 
+  it('ignores a false merge prerequisite for a first SDD already verified on its retained branch', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    h.query.mockResolvedValueOnce({ markdown: writerDraft('# First contract') });
+    const first = await h.useCase.begin(context());
+    if (first.status !== 'drafted') throw new Error('expected first draft');
+    await h.useCase.publish(context(), first, 'feature/42-change');
+
+    const revisedContext = { ...context(), issueBody: 'The payment flow must also preserve refunds.' };
+    h.loadSnapshot.mockImplementation(async (branch: string) => branch === 'feature/42-change'
+      ? { ...snapshot, baseSha: commitSha } : snapshot);
+    h.getLinkedBranch.mockResolvedValue({ name: 'feature/42-change', headSha: commitSha });
+    h.getDescription.mockResolvedValue(revisedContext.issueBody);
+    h.validateDraft.mockResolvedValue({ ...prepared, baseSha: commitSha, markdown: writerDraft('# Revised contract') });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer', kind: 'external-prerequisite',
+      text: 'Can the prerequisite merge containing the first Action-verified SDD be completed on the selected base before branch readiness?',
+      suggestion: null }], newCapability: null });
+    h.query.mockResolvedValueOnce({ markdown: writerDraft('# Revised contract') });
+
+    const revision = await h.useCase.begin(revisedContext);
+    expect(revision.status).toBe('drafted');
+    expect(h.query.mock.calls[2][0].prompt).toContain('feature/42-change');
+    expect(h.query.mock.calls[2][0].prompt).toContain(commitSha);
+    expect(h.query.mock.calls[2][0].prompt).toContain('historical parent');
+    expect(h.query).toHaveBeenCalledTimes(4);
+  });
+
   it('blocks an invalid owner response before asking questions or drafting', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, path: 'src/outside.md', questions: [], newCapability: null });

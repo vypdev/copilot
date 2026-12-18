@@ -42,7 +42,7 @@ import { renderSddAnalysisStatus, sddAnalysisStatusMarker } from '../../policies
 import { ApplicationError, toApplicationError } from '../../errors/application_error';
 import { draftSddMarkdown } from './pre_branch_sdd_draft_workflow';
 import { reservedSddCaseIds, reservedSddRequirements, suppliedSddCaseIds, validateSuppliedSddCaseIds, type SddOwnerDocument } from '../../../domain/sdd_draft_consistency';
-import { renderSddOwnershipInstructions, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
+import { renderSddOwnershipInstructions, resolveRetainedSddMergeQuestion, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
 
 import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_incremental_workflow';
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
@@ -255,7 +255,9 @@ export class PreBranchSddGateUseCase {
       }
 
       const ownership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
-        ? { kind: 'linked-owner', plan: card.record.plan } : clarificationOwnership;
+        ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
+          sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
+          ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : clarificationOwnership;
       const publicationRetry = card?.record.phase === 'awaiting-answer'
         && card.record.issueDigest === digest && !staleAwaiting
         && Boolean(card.record.branchName) && card.record.plan.questions.length === 0;
@@ -276,6 +278,7 @@ export class PreBranchSddGateUseCase {
       try {
         const parsed = parseSddPlan(analysisValue, owners);
         plan = { ...parsed, questions: blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+        plan = resolveRetainedSddMergeQuestion(plan, ownership);
       } catch (error) {
         if (!(error instanceof SddOwnershipFailure)) throw error;
         await this.writeAnalysisStatus(context, allComments, error.reason);

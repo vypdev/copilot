@@ -2852,3 +2852,63 @@ local checks prove classification and absence of disclosure, not the cause of
 the historical provider run or successful publication for #1214. Rollback
 removes the classification and phase projection together; it must not alter
 retained answers, SDDs, branches, or the #975 verification baseline.
+
+## Issue #1223 — retained-branch SDD revision without a circular merge (2026-12-18)
+
+An admitted issue can have a verified first SDD commit on its Action-linked
+branch while its parent branch still lacks that commit. In #1214, revision
+analysis asked the maintainer to merge the first SDD into the selected base
+before branch readiness. Repeating that question consumed all three
+clarification rounds. The published branch and negative run history remain
+intact; no successful revision or live pilot is claimed here.
+
+**Required behavior:** after verifying the first commit and loading the linked
+branch snapshot, the Action MUST identify that branch and exact source SHA as
+the revision source. It MUST treat the original parent as historical context,
+not as a publication prerequisite for this issue's already verified first SDD.
+It MAY ask about a distinct external prerequisite PR or an unresolved product
+decision. A sole question explicitly asking to merge this issue's verified
+first SDD into the selected base before branch readiness MUST be discarded;
+ambiguous or mixed questions remain blocking for human review. The same owner,
+path, source freshness, publication verification, and three-round guards remain.
+
+```text
+First SDD verified on linked branch -> issue changes -> analyze that branch SHA
+    -> valid revision draft or genuine blocker -> validate -> publish on same branch
+```
+
+Text equivalent: the Action reads and verifies the retained branch, analyzes
+the changed issue against that snapshot, then either drafts a revision or shows
+a genuine unresolved question. Its status says which branch is retained and
+never directs a maintainer to merge an unfinished PR solely to revise its SDD.
+
+Example blocked content for a genuine prerequisite:
+
+> **Revision waiting:** The first SDD remains verified on the linked branch.
+> **Action required:** Confirm whether the separate prerequisite PR for the
+> dependent capability has merged. No revision was published in this run.
+
+The pure ownership policy renders trusted branch/source facts and applies the
+narrow question rule after ordinary question classification. The gate use case
+owns source loading, first-publication verification, analysis, and later
+freshness/publication checks; adapters cannot decide that a merge is necessary.
+No new setting, schema, permission, runner location, or migration is introduced.
+An older pending card can be retried on the same linked branch after upgrade.
+Issue content and model questions remain untrusted; no source code, raw model
+response, or private case content is added to the public status.
+
+| Area | Minimum distinct cases | Acceptance |
+|---|---:|---|
+| Pure policy and UX context | 2 | Prompt names exact linked source and verified first commit; only a sole explicit same-issue merge question is removed. |
+| External-prerequisite safety | 1 | A merge question for another issue stays blocking even when it mentions a first SDD. |
+| Use-case revision replay | 1 | A verified first commit and changed issue reach a revision draft despite the observed circular question, without changing owner or branch. |
+| **Total** | **4** | Four distinct cases; existing gate and repository coverage requirements remain. |
+
+The four cases use deterministic snapshots and a fake agent. Requirement
+traceability: source identity and status copy -> ownership prompt test and
+`docs/issues/pre-branch-sdds.mdx`; narrow classification -> policy tests;
+verified revision flow -> gate use-case test. Run typecheck, lint, build,
+specification/catalog validation, the complete hook, and exact-head PR CI,
+coverage, and review. A real #1214 retry is required to prove live recovery;
+the tests alone do not claim it. Rollback removes the prompt and narrow filter
+together while retaining every SDD commit, answer, and failed run.

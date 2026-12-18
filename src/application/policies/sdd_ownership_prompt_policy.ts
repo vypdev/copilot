@@ -2,7 +2,8 @@ import type { SddPlan } from '../../domain/pre_branch_sdd';
 import { renderUntrustedContentVerbatim } from '../../domain/security/untrusted_content';
 
 export type SddOwnershipAnalysisContext =
-  | { readonly kind: 'linked-owner'; readonly plan: SddPlan }
+  | { readonly kind: 'linked-owner'; readonly plan: SddPlan; readonly branchName: string;
+      readonly sourceSha: string; readonly parentBranch: string; readonly firstCommitSha?: string }
   | { readonly kind: 'unpublished-proposal'; readonly plan: SddPlan; readonly round: number };
 
 const OWNERSHIP_RULES = [
@@ -25,7 +26,11 @@ const OPERATION_MEANING: Readonly<Record<SddPlan['action'], string>> = {
 export function renderSddOwnershipInstructions(context?: SddOwnershipAnalysisContext): string {
   if (!context) return OWNERSHIP_RULES;
   if (context.kind === 'linked-owner') {
-    return `${OWNERSHIP_RULES}\nThe Action has retained a linked branch for the validated owning SDD. Return action update with exactly path ${JSON.stringify(context.plan.path)} and capabilityId ${JSON.stringify(context.plan.capabilityId)}. Clarify or revise this owner; do not select a different owner during a retry.`;
+    const source = `The immutable source for this SDD revision is the retained linked branch ${JSON.stringify(context.branchName)} at ${JSON.stringify(context.sourceSha)}. ${JSON.stringify(context.parentBranch)} is its historical parent, not the revision source.`;
+    const publication = context.firstCommitSha
+      ? ` The first SDD commit ${JSON.stringify(context.firstCommitSha)} has already been verified on the linked branch. A merge of that branch or its first SDD into the historical parent is not a prerequisite for drafting or publishing a revision on the linked branch. Do not ask for such a merge as a blocking SDD question; PR merge and implementation readiness are later, separate gates.`
+      : '';
+    return `${OWNERSHIP_RULES}\nThe Action has retained a linked branch for the validated owning SDD. ${source}${publication} Return action update with exactly path ${JSON.stringify(context.plan.path)} and capabilityId ${JSON.stringify(context.plan.capabilityId)}. Clarify or revise this owner; do not select a different owner during a retry.`;
   }
   const text = JSON.stringify(context.plan);
   const proposal = renderUntrustedContentVerbatim({
@@ -33,4 +38,17 @@ export function renderSddOwnershipInstructions(context?: SddOwnershipAnalysisCon
     truncated: false, removedControlCharacters: false,
   });
   return `${OWNERSHIP_RULES}\nUnpublished ownership proposal (round ${context.round})\n${proposal}\nRecorded operation meaning (${context.plan.action}): ${OPERATION_MEANING[context.plan.action]}\nThis describes the prior proposal, not a publication lock or execution authority. Latest authorized answers that change ownership take precedence and require reconciliation with the current immutable catalog. When they confirm the valid proposal, preserve its action, capabilityId and path rather than asking the same resolved choice again. This earlier proposal has no linked branch or publication; keep unresolved ownership blocked for clarification.`;
+}
+
+/** Discard only the observed false prerequisite after the first SDD is already verified on the retained branch. */
+export function resolveRetainedSddMergeQuestion(plan: SddPlan, context?: SddOwnershipAnalysisContext): SddPlan {
+  if (context?.kind !== 'linked-owner' || !context.firstCommitSha || plan.questions.length !== 1) return plan;
+  const question = plan.questions[0].text;
+  const merge = /\b(?:merge|merged|merging|fusionar|fusionarse|fusionad[ao]|integrar|integrarse|integrad[ao])\b/iu.test(question);
+  const firstSdd = /\b(?:first|initial|primer[ao]?|inicial)\b/iu.test(question)
+    && /\b(?:SDD|specification|especificaci[oó]n)\b/iu.test(question)
+    && /\b(?:Action-verified|this issue|this linked branch|retained branch|de esta incidencia|de esta rama vinculada)\b/iu.test(question);
+  const branchGate = /\b(?:selected base|base branch|historical parent|branch readiness|rama base|rama principal)\b/iu.test(question);
+  const otherIssue = /\b(?:other|another|different|issue\s*#?\d+|otra incidencia|otro issue)\b/iu.test(question);
+  return merge && firstSdd && branchGate && !otherIssue ? Object.freeze({ ...plan, questions: Object.freeze([]) }) : plan;
 }
