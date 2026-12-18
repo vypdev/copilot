@@ -953,13 +953,22 @@ mode disabled and set the repository Variable `BUGBOT_SHADOW_PILOT_CANARY_PR`
 to the exact public synthetic PR number. Dispatch from the default branch with
 that PR's exact number, head SHA, base SHA and base ref. The pilot internally
 fixes shadow/dry-run/telemetry-off and uses only the configured Codex/OpenAI
-A and B routes. Its bounded Job Summary separates complete confirmation or
+A and B routes. The source-repository workflow becomes dispatchable after it
+reaches `master`; setup does not install it in other repositories. It runs on
+the repository's self-hosted runner with a read-only GitHub token, checks out
+the workflow's immutable revision and uses `CODEX_API_KEY` only after public
+canary admission. Its bounded Job Summary separates complete confirmation or
 refutation from inconclusive evidence, technical failure, overflow, stale,
 canceled and no candidates. No candidates means B was not called. A run with
 more than eight accepted candidates remains incomplete even if the first eight
-were assessed. The summary contains counts and model identities, not candidate
-text, source excerpts, responses or private-case metrics. It is not approval
+were assessed. The summary contains counts, model identities and up to eight
+ordinal candidate verdicts with bounded citation counts. Ordinals identify
+positions within that run; no candidate ID, candidate text, source excerpt,
+model response or private-case metric is included. It is not approval
 evidence and does not revise #975's negative qualification.
+For stale admission, the summary names only the changed identity (`head`,
+`base`, `base-ref` or `target`); later source movement is labeled `source`.
+Live replacement SHAs are not copied into the report.
 
 For a no-write pilot, also set `BUGBOT_DRY_RUN=true` in an isolated
 evaluation workflow. The Action reports counts and profile identities in

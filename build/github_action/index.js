@@ -97944,7 +97944,8 @@ async function runIsolatedBugbotShadowAction() {
         if (decision === 'rejected')
             throw new application_error_1.ApplicationError('validation.invalid-input', 'The pilot actor, workflow, or input is not admissible.');
         if (decision === 'stale') {
-            outcome = { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'admission' };
+            outcome = { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'admission',
+                staleSides: (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, pull) };
         }
         else {
             phase = 'configuration';
@@ -108942,6 +108943,7 @@ function buildInitialLabelProvisioningPlan(labels, existingLabelNames) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.ISOLATED_SHADOW_CANDIDATE_LIMIT = void 0;
 exports.admitIsolatedShadow = admitIsolatedShadow;
+exports.identifyIsolatedShadowStaleSides = identifyIsolatedShadowStaleSides;
 exports.projectIsolatedShadowOutcome = projectIsolatedShadowOutcome;
 exports.renderIsolatedShadowSummary = renderIsolatedShadowSummary;
 const git_object_id_1 = __nccwpck_require__(88623);
@@ -108965,32 +108967,55 @@ function admitIsolatedShadow(input, pull) {
         || input.actorType !== 'User'
         || !['write', 'maintain', 'admin'].includes(input.actorPermission))
         return 'rejected';
+    if (identifyIsolatedShadowStaleSides(input, pull).length > 0)
+        return 'stale';
+    return 'accepted';
+}
+/** Closed labels identify drift without copying live PR values into the public summary. */
+function identifyIsolatedShadowStaleSides(input, pull) {
+    const sides = [];
     if (pull.number !== input.pullNumber || pull.state !== 'open'
         || pull.baseRepository.owner !== input.owner || pull.baseRepository.name !== input.repository
         || pull.baseRepository.id !== input.repositoryId
-        || pull.headRepositoryOwner !== input.owner || pull.headRepositoryName !== input.repository
-        || (0, git_object_id_1.canonicalGitObjectId)(pull.headSha) !== head || (0, git_object_id_1.canonicalGitObjectId)(pull.baseSha) !== base
-        || pull.baseRef !== input.baseRef || !(0, git_object_id_1.canonicalGitObjectId)(pull.baseRefSha))
-        return 'stale';
-    return 'accepted';
+        || pull.headRepositoryOwner !== input.owner || pull.headRepositoryName !== input.repository)
+        sides.push('target');
+    if ((0, git_object_id_1.canonicalGitObjectId)(pull.headSha) !== (0, git_object_id_1.canonicalGitObjectId)(input.headSha))
+        sides.push('head');
+    if ((0, git_object_id_1.canonicalGitObjectId)(pull.baseSha) !== (0, git_object_id_1.canonicalGitObjectId)(input.baseSha))
+        sides.push('base');
+    if (pull.baseRef !== input.baseRef
+        || (0, git_object_id_1.canonicalGitObjectId)(pull.baseRefSha) !== (0, git_object_id_1.canonicalGitObjectId)(input.baseSha))
+        sides.push('base-ref');
+    return sides;
 }
 /** Bounded projection: raw findings, source, citations and provider prose never cross into the Job Summary. */
 function projectIsolatedShadowOutcome(candidateCount, report, coverageComplete, canceled = false) {
     const observations = report?.candidates ?? [];
-    const confirmed = observations.filter(item => item.status === 'verdict' && item.verdict === 'confirmed' && item.citations.length > 0).length;
-    const refuted = observations.filter(item => item.status === 'verdict' && item.verdict === 'refuted' && item.citations.length > 0).length;
-    const inconclusive = observations.filter(item => item.status === 'verdict' && item.verdict === 'inconclusive').length;
+    const confirmed = observations.filter(item => item.candidate && item.status === 'verdict' && item.verdict === 'confirmed' && item.citations.length > 0).length;
+    const refuted = observations.filter(item => item.candidate && item.status === 'verdict' && item.verdict === 'refuted' && item.citations.length > 0).length;
+    const inconclusive = observations.filter(item => item.candidate && item.status === 'verdict' && item.verdict === 'inconclusive').length;
     const technical = observations.filter(item => item.status === 'technical-failure').length;
     const unbound = observations.length - confirmed - refuted - inconclusive - technical;
     const overflow = Math.max(0, candidateCount - exports.ISOLATED_SHADOW_CANDIDATE_LIMIT);
+    const boundedObservations = observations.slice(0, exports.ISOLATED_SHADOW_CANDIDATE_LIMIT).map((item, index) => ({
+        number: index + 1,
+        verdict: item.status === 'technical-failure' ? 'technical-failure'
+            : !item.candidate ? 'unbound'
+                : item.verdict === 'confirmed' || item.verdict === 'refuted'
+                    ? item.citations.length > 0 ? item.verdict : 'inconclusive'
+                    : 'inconclusive',
+        citations: item.candidate && item.status === 'verdict' ? Math.min(item.citations.length, 99) : 0,
+    }));
     const state = canceled ? 'canceled'
         : candidateCount === 0 && coverageComplete ? 'no-candidates'
             : technical > 0 ? 'technical-failure'
-                : !coverageComplete || overflow > 0 || inconclusive > 0 || unbound > 0 || observations.length !== Math.min(candidateCount, exports.ISOLATED_SHADOW_CANDIDATE_LIMIT)
+                : !coverageComplete || overflow > 0 || inconclusive > 0 || unbound > 0
+                    || new Set(observations.map(item => item.id)).size !== observations.length
+                    || observations.length !== Math.min(candidateCount, exports.ISOLATED_SHADOW_CANDIDATE_LIMIT)
                     ? 'incomplete' : 'complete';
     return { state, phase: canceled ? 'cancellation' : state === 'technical-failure' || state === 'incomplete' ? 'verification' : 'completed',
         candidates: candidateCount, verified: observations.length, confirmed, refuted,
-        inconclusive: inconclusive + unbound, technical, overflow, bInvoked: observations.some(item => item.candidate !== undefined
+        inconclusive: inconclusive + unbound, technical, overflow, observations: boundedObservations, bInvoked: observations.some(item => item.candidate !== undefined
             && (item.status === 'verdict' || (item.investigation?.turns.length ?? 0) > 0)) };
 }
 function renderIsolatedShadowSummary(input, outcome, detector, verifier, runUrl) {
@@ -109007,7 +109032,10 @@ function renderIsolatedShadowSummary(input, outcome, detector, verifier, runUrl)
         + `Workflow SHA: \`${safe(input.workflowSha)}\`.\n\nA: ${identity(detector)}. B: ${identity(verifier)}.\n\n`
         + `Candidates: ${outcome.candidates}; B invoked: ${outcome.bInvoked ? 'yes' : 'no'}; `
         + `confirmed: ${outcome.confirmed}; refuted: ${outcome.refuted}; inconclusive: ${outcome.inconclusive}; `
-        + `technical: ${outcome.technical}; overflow: ${outcome.overflow}.\n\n${next}\n\n`
+        + `technical: ${outcome.technical}; overflow: ${outcome.overflow}.\n\n`
+        + (outcome.observations.length ? `Bounded B observations (ordinal within this run; no source or model prose):\n`
+            + outcome.observations.map(item => `- Candidate ${item.number}: ${item.verdict}; citations: ${item.citations}.`).join('\n') + `\n\n` : '')
+        + `${outcome.state === 'stale' ? `Stale identity: ${outcome.staleSides?.join(', ') || 'source'}. ` : ''}${next}\n\n`
         + `[Workflow run](${runUrl.replace(/[^A-Za-z0-9._:/-]/gu, '')})\n\nNo PR finding, check, review, comment, approval, receipt or artifact was published by this pilot.\n`;
 }
 
@@ -132948,75 +132976,94 @@ async function inPhase(phase, run) {
 }
 /** An A/B review with no mutation or publication capability in its dependency graph. */
 async function runIsolatedShadowPilot(admission, detector, verifier, ports, signal) {
-    if (signal?.aborted)
-        return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
-    if (!ports.context.getSourceBoundPullRequest)
-        throw new application_error_1.ApplicationError('configuration.unsupported', 'Source-bound PR reads are unavailable.');
-    const pull = await inPhase('admission', () => ports.context.getSourceBoundPullRequest(admission.pullNumber));
-    const decision = (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, pull);
-    if (decision === 'rejected')
-        throw new application_error_1.ApplicationError('validation.invalid-input', 'Pilot admission rejected the caller, trusted workflow, or requested identity.');
-    if (decision === 'stale')
-        return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'admission' };
-    const operation = {
-        repository: { owner: admission.owner, name: admission.repository, id: admission.repositoryId },
-        target: { issueNumber: admission.pullNumber, isPullRequest: true, pullRequestNumber: admission.pullNumber,
-            headBranch: pull.headRef, commitBranch: pull.headRef, baseBranch: pull.baseRef ?? admission.baseRef,
-            pullRequestAction: 'synchronize', draft: pull.draft },
-        trigger: { kind: 'pull_request', expectedHeadSha: admission.headSha, headOwner: admission.owner },
-        ignorePatterns: ['build/*', 'specs/CATALOG.md', 'quality/bugbot/evidence/issue-*/*.jsonl',
-            'quality/bugbot/evidence/issue-*/*.log.gz'],
-        organizationRules: [],
-        locale: { issue: 'en-US', pullRequest: 'en-US' },
-        ...(signal ? { signal } : {}),
-        analysis: { agentConfiguration: detector, minimumSeverity: 'info', commentLimit: isolated_bugbot_shadow_policy_1.ISOLATED_SHADOW_CANDIDATE_LIMIT,
-            reviewConfiguration: { publicationMode: 'dry-run', effort: 'smart', reviewDrafts: true,
-                traceRules: false, suggestedChanges: false, telemetry: false, failOnUnresolved: false } },
-    };
-    const request = {
-        target: { repository: operation.repository, triggerKind: 'pull_request', issueNumber: admission.pullNumber,
-            headOwner: admission.owner, headRef: pull.headRef, expectedHeadSha: admission.headSha,
-            pullRequestSelection: { kind: 'event', number: admission.pullNumber } },
-        ignorePatterns: operation.ignorePatterns, organizationRules: operation.organizationRules,
-    };
-    const preflight = await inPhase('preflight', () => (0, load_bugbot_context_use_case_1.preflightBugbotContext)(request, ports.context));
-    if (!preflight.canonicalPullRequest || (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, preflight.canonicalPullRequest) !== 'accepted') {
-        return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'preflight' };
+    let candidateCount = 0;
+    try {
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
+        if (!ports.context.getSourceBoundPullRequest)
+            throw new application_error_1.ApplicationError('configuration.unsupported', 'Source-bound PR reads are unavailable.');
+        const pull = await inPhase('admission', () => ports.context.getSourceBoundPullRequest(admission.pullNumber));
+        const decision = (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, pull);
+        if (decision === 'rejected')
+            throw new application_error_1.ApplicationError('validation.invalid-input', 'Pilot admission rejected the caller, trusted workflow, or requested identity.');
+        if (decision === 'stale')
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'admission',
+                staleSides: (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, pull) };
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
+        const operation = {
+            repository: { owner: admission.owner, name: admission.repository, id: admission.repositoryId },
+            target: { issueNumber: admission.pullNumber, isPullRequest: true, pullRequestNumber: admission.pullNumber,
+                headBranch: pull.headRef, commitBranch: pull.headRef, baseBranch: pull.baseRef ?? admission.baseRef,
+                pullRequestAction: 'synchronize', draft: pull.draft },
+            trigger: { kind: 'pull_request', expectedHeadSha: admission.headSha, headOwner: admission.owner },
+            ignorePatterns: ['build/*', 'specs/CATALOG.md', 'quality/bugbot/evidence/issue-*/*.jsonl',
+                'quality/bugbot/evidence/issue-*/*.log.gz'],
+            organizationRules: [],
+            locale: { issue: 'en-US', pullRequest: 'en-US' },
+            ...(signal ? { signal } : {}),
+            analysis: { agentConfiguration: detector, minimumSeverity: 'info', commentLimit: isolated_bugbot_shadow_policy_1.ISOLATED_SHADOW_CANDIDATE_LIMIT,
+                reviewConfiguration: { publicationMode: 'dry-run', effort: 'smart', reviewDrafts: true,
+                    traceRules: false, suggestedChanges: false, telemetry: false, failOnUnresolved: false } },
+        };
+        const request = {
+            target: { repository: operation.repository, triggerKind: 'pull_request', issueNumber: admission.pullNumber,
+                headOwner: admission.owner, headRef: pull.headRef, expectedHeadSha: admission.headSha,
+                pullRequestSelection: { kind: 'event', number: admission.pullNumber } },
+            ignorePatterns: operation.ignorePatterns, organizationRules: operation.organizationRules,
+        };
+        const preflight = await inPhase('preflight', () => (0, load_bugbot_context_use_case_1.preflightBugbotContext)(request, ports.context));
+        if (!preflight.canonicalPullRequest || (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, preflight.canonicalPullRequest) !== 'accepted') {
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'preflight',
+                staleSides: preflight.canonicalPullRequest ? (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, preflight.canonicalPullRequest) : ['source'] };
+        }
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
+        const context = await inPhase('context', () => (0, load_bugbot_context_use_case_1.loadBugbotContext)(request, ports.context, preflight, ports.source, true));
+        if (!context.canonicalPullRequest || (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, context.canonicalPullRequest) !== 'accepted') {
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'context',
+                staleSides: context.canonicalPullRequest ? (0, isolated_bugbot_shadow_policy_1.identifyIsolatedShadowStaleSides)(admission, context.canonicalPullRequest) : ['source'] };
+        }
+        if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'context', staleSides: ['source'] };
+        }
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
+        const trace = new bugbot_candidate_trace_1.BugbotCandidateTrace();
+        const telemetry = new bugbot_review_telemetry_1.BugbotReviewTelemetry(operation);
+        const started = Date.now();
+        const prepared = await inPhase('detection', () => (0, analyze_bugbot_revision_use_case_1.analyzeBugbotRevision)(operation, context, { agent: ports.detector, telemetry, trace,
+            isSourceCurrent: async () => !await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true) }));
+        if (!prepared)
+            throw new application_error_1.ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
+        if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'detection', staleSides: ['source'] };
+        }
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
+        const findings = prepared.activeFindings ?? prepared.toPublish;
+        candidateCount = findings.length;
+        if (candidateCount === 0)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, context.coverage.status === 'complete');
+        const bounded = findings.slice(0, isolated_bugbot_shadow_policy_1.ISOLATED_SHADOW_CANDIDATE_LIMIT);
+        const report = await inPhase('verification', () => (0, observe_bugbot_shadow_verification_1.observeBugbotShadowVerification)(operation, context, {
+            ...prepared, activeFindings: bounded, toPublish: bounded, overflowCount: 0,
+            resolvedFindingIds: new Set(), resolvedFindingResolutions: new Map(),
+        }, ports.verifier, trace, Date.now() - started, verifier));
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, false, true);
+        if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
+            return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, false), state: 'stale', phase: 'verification', staleSides: ['source'] };
+        }
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, false, true);
+        return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, context.coverage.status === 'complete');
     }
-    const context = await inPhase('context', () => (0, load_bugbot_context_use_case_1.loadBugbotContext)(request, ports.context, preflight, ports.source, true));
-    if (!context.canonicalPullRequest || (0, isolated_bugbot_shadow_policy_1.admitIsolatedShadow)(admission, context.canonicalPullRequest) !== 'accepted'
-        || await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
-        return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'context' };
+    catch (error) {
+        if (signal?.aborted)
+            return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, undefined, false, true);
+        throw error;
     }
-    if (signal?.aborted)
-        return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
-    const trace = new bugbot_candidate_trace_1.BugbotCandidateTrace();
-    const telemetry = new bugbot_review_telemetry_1.BugbotReviewTelemetry(operation);
-    const started = Date.now();
-    const prepared = await inPhase('detection', () => (0, analyze_bugbot_revision_use_case_1.analyzeBugbotRevision)(operation, context, { agent: ports.detector, telemetry, trace,
-        isSourceCurrent: async () => !await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true) }));
-    if (!prepared)
-        throw new application_error_1.ApplicationError('agent.failed', 'Detector A did not return a valid analysis.');
-    if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
-        return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false), state: 'stale', phase: 'detection' };
-    }
-    if (signal?.aborted)
-        return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, false, true);
-    const findings = prepared.activeFindings ?? prepared.toPublish;
-    const candidateCount = findings.length;
-    if (candidateCount === 0)
-        return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(0, undefined, context.coverage.status === 'complete');
-    const bounded = findings.slice(0, isolated_bugbot_shadow_policy_1.ISOLATED_SHADOW_CANDIDATE_LIMIT);
-    const report = await inPhase('verification', () => (0, observe_bugbot_shadow_verification_1.observeBugbotShadowVerification)(operation, context, {
-        ...prepared, activeFindings: bounded, toPublish: bounded, overflowCount: 0,
-        resolvedFindingIds: new Set(), resolvedFindingResolutions: new Map(),
-    }, ports.verifier, trace, Date.now() - started, verifier));
-    if (signal?.aborted)
-        return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, false, true);
-    if (await (0, bugbot_review_freshness_1.hasNewerBugbotRevision)(context, ports.context, 'before-publication', true)) {
-        return { ...(0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, false), state: 'stale', phase: 'verification' };
-    }
-    return (0, isolated_bugbot_shadow_policy_1.projectIsolatedShadowOutcome)(candidateCount, report, context.coverage.status === 'complete');
 }
 
 

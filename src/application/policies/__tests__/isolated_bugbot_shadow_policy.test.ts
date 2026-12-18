@@ -1,4 +1,4 @@
-import { admitIsolatedShadow, projectIsolatedShadowOutcome, renderIsolatedShadowSummary,
+import { admitIsolatedShadow, identifyIsolatedShadowStaleSides, projectIsolatedShadowOutcome, renderIsolatedShadowSummary,
     type IsolatedShadowAdmission } from '../isolated_bugbot_shadow_policy';
 import type { BugbotPullRequestIdentity } from '../../../domain/bugbot/context';
 import type { BugbotShadowVerificationReport } from '../../usecases/steps/commit/bugbot/observe_bugbot_shadow_verification';
@@ -50,13 +50,27 @@ describe('isolated shadow admission and bounded outcome', () => {
         expect(admitIsolatedShadow({ ...admission, ...update }, pull)).toBe('rejected');
     });
     it.each([
-        ['moved head', { headSha: base }],
-        ['moved base', { baseSha: head }],
-        ['closed PR', { state: 'closed' as const }],
-        ['foreign fork', { headRepositoryOwner: 'other' }],
-        ['wrong repo', { baseRepository: { owner: 'vypdev', name: 'other', id: 8 } }],
-    ])('marks %s stale', (_name, update) => {
-        expect(admitIsolatedShadow(admission, { ...pull, ...update })).toBe('stale');
+        ['moved head', { headSha: base }, ['head']],
+        ['moved base', { baseSha: head }, ['base']],
+        ['moved base ref', { baseRefSha: head }, ['base-ref']],
+        ['closed PR', { state: 'closed' as const }, ['target']],
+        ['foreign fork', { headRepositoryOwner: 'other' }, ['target']],
+        ['wrong repo', { baseRepository: { owner: 'vypdev', name: 'other', id: 8 } }, ['target']],
+    ])('marks %s stale without copying live values', (_name, update, expected) => {
+        const changed = { ...pull, ...update };
+        expect(admitIsolatedShadow(admission, changed)).toBe('stale');
+        expect(identifyIsolatedShadowStaleSides(admission, changed)).toEqual(expected);
+    });
+    it('reports every changed identity using only closed labels', () => {
+        const changed = { ...pull, headSha: 'd'.repeat(40), baseRefSha: 'e'.repeat(40) };
+        const sides = identifyIsolatedShadowStaleSides(admission, changed);
+        expect(sides).toEqual(['head', 'base-ref']);
+        const summary = renderIsolatedShadowSummary(admission, { ...projectIsolatedShadowOutcome(0, undefined, false),
+            state: 'stale', phase: 'admission', staleSides: sides }, { provider: 'codex', model: 'A' },
+        { provider: 'codex', model: 'B' }, 'https://github.com/vypdev/copilot/actions/runs/1');
+        expect(summary).toContain('Stale identity: head, base-ref.');
+        expect(summary).not.toContain(changed.headSha);
+        expect(summary).not.toContain(changed.baseRefSha);
     });
     it('separates zero candidates, complete confirmation and refutation', () => {
         expect(projectIsolatedShadowOutcome(0, undefined, true)).toMatchObject({ state: 'no-candidates', bInvoked: false });
@@ -68,6 +82,15 @@ describe('isolated shadow admission and bounded outcome', () => {
         expect(projectIsolatedShadowOutcome(1, report('unbound'), true)).toMatchObject({ state: 'incomplete', bInvoked: false });
         expect(projectIsolatedShadowOutcome(1, report('confirmed'), false).state).toBe('incomplete');
         expect(projectIsolatedShadowOutcome(9, report(...Array(8).fill('confirmed')), true)).toMatchObject({ state: 'incomplete', overflow: 1 });
+        const duplicate = report('confirmed', 'refuted');
+        expect(projectIsolatedShadowOutcome(2, { ...duplicate, candidates: [
+            duplicate.candidates[0], { ...duplicate.candidates[1], id: duplicate.candidates[0].id },
+        ] }, true).state).toBe('incomplete');
+        const unboundVerdict = report('refuted');
+        expect(projectIsolatedShadowOutcome(1, { ...unboundVerdict, candidates: [
+            { ...unboundVerdict.candidates[0], candidate: undefined },
+        ] }, true)).toMatchObject({ state: 'incomplete', refuted: 0, bInvoked: false,
+            observations: [{ number: 1, verdict: 'unbound', citations: 0 }] });
     });
     it('distinguishes technical failure and cancellation', () => {
         expect(projectIsolatedShadowOutcome(1, report('technical-failure'), true).state).toBe('technical-failure');
@@ -77,9 +100,22 @@ describe('isolated shadow admission and bounded outcome', () => {
         const summary = renderIsolatedShadowSummary(admission, projectIsolatedShadowOutcome(1, report('refuted'), true),
             { provider: 'codex', model: 'A<script>' }, { provider: 'codex', model: 'B' }, 'https://github.com/vypdev/copilot/actions/runs/1');
         expect(summary).toContain('refuted: 1');
+        expect(summary).toContain('Candidate 1: refuted; citations: 1.');
         expect(summary).toContain('Mode: shadow; publication: dry-run; telemetry: off');
         expect(summary).not.toContain('<script>');
         expect(summary).not.toContain('Synthetic claim');
         expect(summary).not.toContain('example.ts');
+        expect(summary).not.toContain('Synthetic');
+    });
+    it('bounds per-candidate evidence labels without copying candidate identities or model prose', () => {
+        const outcome = projectIsolatedShadowOutcome(9, report(...Array(9).fill('confirmed')), true);
+        expect(outcome.observations).toHaveLength(8);
+        expect(outcome.observations[0]).toEqual({ number: 1, verdict: 'confirmed', citations: 1 });
+        const summary = renderIsolatedShadowSummary(admission, outcome,
+            { provider: 'codex', model: 'A' }, { provider: 'codex', model: 'B' },
+            'https://github.com/vypdev/copilot/actions/runs/1');
+        expect(summary).toContain('Candidate 8: confirmed; citations: 1.');
+        expect(summary).not.toContain('Candidate 9:');
+        expect(summary).not.toContain('Synthetic claim');
     });
 });

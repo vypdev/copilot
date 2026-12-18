@@ -3,7 +3,7 @@ import * as github from '@actions/github';
 import { ApplicationError, toApplicationError } from '../application/errors/application_error';
 import { PullRequestReviewOperationError } from '../application/ports/pull_request_review_errors';
 import { readBugbotVerifierOverrides, resolveBugbotShadowConfiguration } from '../application/policies/bugbot_shadow_configuration_policy';
-import { admitIsolatedShadow, projectIsolatedShadowOutcome, renderIsolatedShadowSummary,
+import { admitIsolatedShadow, identifyIsolatedShadowStaleSides, projectIsolatedShadowOutcome, renderIsolatedShadowSummary,
     type IsolatedShadowAdmission, type IsolatedShadowOutcome } from '../application/policies/isolated_bugbot_shadow_policy';
 import { IsolatedShadowPilotPhaseError, runIsolatedShadowPilot } from '../application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case';
 import { createFindingsQueryPort } from '../infrastructure/composition/agent_capability_composition_root';
@@ -63,7 +63,8 @@ export async function runIsolatedBugbotShadowAction(): Promise<void> {
         const decision = admitIsolatedShadow(admission, pull);
         if (decision === 'rejected') throw new ApplicationError('validation.invalid-input', 'The pilot actor, workflow, or input is not admissible.');
         if (decision === 'stale') {
-            outcome = { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'admission' };
+            outcome = { ...projectIsolatedShadowOutcome(0, undefined, false), state: 'stale', phase: 'admission',
+                staleSides: identifyIsolatedShadowStaleSides(admission, pull) };
         } else {
             phase = 'configuration';
             const tasks = buildAgentTasksFromInputs(getGithubActionInput, process.env);

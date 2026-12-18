@@ -58,7 +58,8 @@ beforeEach(() => {
     jest.requireMock('../agent_input_builder').buildAgentTasksFromInputs.mockReturnValue(tasks);
     (resolveBugbotShadowConfiguration as jest.Mock).mockReturnValue(pair);
     (runIsolatedShadowPilot as jest.Mock).mockResolvedValue({ state: 'complete', phase: 'completed',
-        candidates: 1, verified: 1, confirmed: 0, refuted: 1, inconclusive: 0, technical: 0, overflow: 0, bInvoked: true });
+        candidates: 1, verified: 1, confirmed: 0, refuted: 1, inconclusive: 0, technical: 0, overflow: 0, bInvoked: true,
+        observations: [{ number: 1, verdict: 'refuted', citations: 1 }] });
     (core.summary.addRaw as jest.Mock).mockReturnValue(core.summary);
     (core.summary.write as jest.Mock).mockResolvedValue(undefined);
 });
@@ -72,6 +73,7 @@ describe('isolated shadow Action boundary', () => {
         await runIsolatedBugbotShadowAction();
         expect(runIsolatedShadowPilot).toHaveBeenCalledTimes(1);
         expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('refuted: 1'));
+        expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('Candidate 1: refuted; citations: 1.'));
         expect(core.setFailed).not.toHaveBeenCalled();
     });
     it('rejects a different PR number before agent runtime or A/B calls', async () => {
@@ -80,6 +82,18 @@ describe('isolated shadow Action boundary', () => {
         expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
         expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
         expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('admission-validation.invalid-input'));
+    });
+    it('names a stale head without starting either provider', async () => {
+        const liveHead = 'd'.repeat(40);
+        (createIsolatedBugbotShadowReadComposition as jest.Mock).mockReturnValueOnce({
+            context: { getSourceBoundPullRequest: jest.fn().mockResolvedValue({ ...pull, headSha: liveHead }) }, source: {},
+        });
+        await runIsolatedBugbotShadowAction();
+        const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+        expect(summary).toContain('Stale identity: head.');
+        expect(summary).not.toContain(liveHead);
+        expect(prepareGithubAgentRuntime).not.toHaveBeenCalled();
+        expect(runIsolatedShadowPilot).not.toHaveBeenCalled();
     });
     it('rejects an internal repository even when the event private flag is false', async () => {
         const octokit = github.getOctokit('read-token') as ReturnType<typeof github.getOctokit>;
