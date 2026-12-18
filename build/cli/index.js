@@ -117064,7 +117064,8 @@ class PullRequestApprovalRepository {
             || new Set(reviewChecks.map(check => check.id)).size !== reviewChecks.length) {
             throw (0, approval_evidence_error_1.approvalEvidenceError)('head-checks', 'invalid-response');
         }
-        const latestReviewCheck = [...reviewChecks].sort((left, right) => right.id - left.id)[0];
+        const applicableReviewChecks = reviewChecks.filter(check => !(0, pull_request_approval_1.isApprovalReviewCheckForOtherPull)(check.external_id, check.app?.slug, check.head_sha, target.pullNumber, headSha));
+        const latestReviewCheck = [...applicableReviewChecks].sort((left, right) => right.id - left.id)[0];
         const workflowRuns = [...headRuns, ...mergeRuns];
         const latestRuns = [...new Set(policy.testChecks.map(producer => producer.workflowName))].flatMap(name => {
             const named = workflowRuns.filter(run => run.name === name);
@@ -125351,6 +125352,7 @@ exports.isDocumentationOnlyDiff = isDocumentationOnlyDiff;
 exports.decideApprovalChecks = decideApprovalChecks;
 exports.decideApprovalBugbot = decideApprovalBugbot;
 exports.readApprovalReviewCheckIdentity = readApprovalReviewCheckIdentity;
+exports.isApprovalReviewCheckForOtherPull = isApprovalReviewCheckForOtherPull;
 exports.decideApprovalCoverage = decideApprovalCoverage;
 exports.decideApprovalReviews = decideApprovalReviews;
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
@@ -125514,6 +125516,13 @@ function readApprovalReviewCheckIdentity(externalId) {
     if (![pullNumber, runId, attempt].every(Number.isSafeInteger))
         return undefined;
     return { pullNumber, baseSha: parts[2], headSha: parts[3], policy: parts[4], runId, attempt };
+}
+/** A closed identity from the Actions App can exclude a check for another PR sharing this commit. */
+function isApprovalReviewCheckForOtherPull(externalId, appSlug, checkHeadSha, targetPullNumber, targetHeadSha) {
+    const identity = readApprovalReviewCheckIdentity(externalId ?? '');
+    return appSlug === 'github-actions' && identity !== undefined
+        && identity.headSha === checkHeadSha && checkHeadSha === targetHeadSha
+        && identity.pullNumber !== targetPullNumber;
 }
 /** Canonical coverage gate shared by approval and read-only status. */
 function decideApprovalCoverage(policy, evidence) {
