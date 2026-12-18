@@ -260,3 +260,119 @@ First finalize the immutable dispatch/input and summary contracts. Implement pur
 ## 20. References and decisions
 
 Primary sources: the issue and its maintainer answers; the selected repository's Bugbot workflows, existing shadow ports, owner SDD and catalog; GitHub manual dispatch and collaborator-permission documentation. Decision: one default-branch-only manual run, eight candidate maximum, read-only token, no artifact or PR write, and a public canary before any enforced consideration. Rejected alternative: changing the shared verification variable for one pilot, because it affects unrelated PRs. Follow-up outside this spec: historical #975 correction/qualification, detector quality and latency improvements, and any signed enforced rollout.
+
+## Isolated shadow pilot: first-installation gate revision
+
+- Status: Draft; the Action revision and workflow review are pending.
+- Date: 2026-12-18.
+- Catalog capability ID: bugbot-analysis-and-autofix.
+- Owners: Bugbot maintainers.
+- Scope: narrow the initial manual pilot to one public synthetic canary and one credential boundary.
+- Related issue: https://github.com/vypdev/copilot/issues/1214.
+- Open decisions: the persistent dispatch workflow requires separate installation approval; until then the pilot remains unavailable.
+
+### 1. Executive summary
+
+The existing fourteen pilot cases remain the baseline. This revision adds five installation and admission cases. A maintainer first chooses a public synthetic PR, records its number in the repository Variable `BUGBOT_SHADOW_PILOT_CANARY_PR`, and invokes a trusted default-branch manual workflow with that PR's exact source revisions. The Action rejects an unset or different canary, a non-public repository, a non-human actor, or a model identity outside the Codex/OpenAI credential boundary before any model call. The default remains disabled; no PR write or enforced verification is introduced. Text equivalent: setup canary -> validate actor, repository, PR and identity -> run A then B in read-only shadow -> bounded Job Summary.
+
+### 2. Problem and evidence
+
+The first SDD publication predates the concrete installation gate and provider restriction. The implementation branch now contains the public-canary and REST admission checks, but the verified published document must capture those changes at the exact head. The earlier failed Commit checks are retained as evidence of this mismatch. No canary execution or latency improvement has yet been demonstrated.
+
+### 3. Actors and surfaces
+
+A human maintainer with effective write, maintain or admin permission sets the repository Variable and dispatches the manual workflow. The issue's SDD card and Commit check show whether the revision is verified. The workflow run's Job Summary shows pending, complete, inconclusive, stale or failed without source or response content. The evaluated PR receives no pilot-origin mutation.
+
+### 4. Goals, non-goals, and fixed invariants
+
+| Requirement | Behavior |
+|---|---|
+| SDD-I1214-G06 | The initial installation MUST admit only a live public repository, a GitHub User actor with effective write permission, the exact public synthetic PR in `BUGBOT_SHADOW_PILOT_CANARY_PR`, and Codex/OpenAI A and B identities. Missing, mismatched or unsupported facts fail before model use. |
+| SDD-I1214-G07 | The manual workflow MUST run from trusted master with a read-only GitHub token, no PAT, protected environment, artifact, automatic retry or PR write; it MUST preserve disabled shared verification and publish only a bounded safe Job Summary. |
+
+The pilot is a wiring and evidence experiment. It does not qualify detection quality, revise the negative #975 result, enable automatic approval, or change production rollout. No input can weaken the exact revision, candidate cap, read-only or evidence-completeness constraints. Provider latency is not an acceptance threshold.
+
+### 5. Journey and state
+
+| Stage | Current | Required next state |
+|---|---|---|
+| Installation | Workflow absent; canary Variable unset | Reviewed workflow and explicit public canary Variable |
+| Admission | No runnable pilot | Reject invalid actor, visibility, PR, revision or identity before model use |
+| Run | No canary evidence | Record source-bound A and B identities and complete, partial or technical outcome |
+| Completion | No result | Publish one sanitized Job Summary; keep PR untouched |
+
+A canceled or moved source is stale, never clean. A technical failure remains a failure and may be rerun manually only after the prerequisite is corrected. Duplicate dispatches are independent bounded runs.
+
+### 6. Configuration and compatibility
+
+`BUGBOT_SHADOW_PILOT_CANARY_PR` is a repository Variable with no default number; unset means blocked. Dispatch inputs cannot override it. The recommended setting is the exact number of a dedicated public synthetic PR; another public synthetic PR may be selected only by an explicit maintainer Variable update before a new run. A/B model IDs may vary within the Codex/OpenAI route; a different provider needs a separately reviewed credential boundary. `BUGBOT_VERIFICATION_MODE=disabled` continues to govern the shared route. Existing checks and historical outcomes retain their meaning.
+
+### 7. UI and recovery
+
+The summary's first line states whether the run is waiting, complete, inconclusive, stale, canceled or failed. It next states what completed, the single next action, and links to the run and selected PR revision. For example, an unset canary reads: “Pilot blocked: no public synthetic canary is configured. Set the repository Variable, then dispatch again. No model was called and the PR was unchanged.” Partial B evidence reads “Inconclusive; inspect the run and correct the evidence source before a new dispatch.” English fallback, narrow layouts, escaped source labels, and one summary per run apply.
+
+### 8. Clean Architecture design
+
+The pure admission policy owns the public-canary, actor, identity and revision decisions. The application use case orders source reads, A discovery, bounded B verification and freshness checks through read-only semantic ports. GitHub REST adapters provide repository visibility and actor account type; composition maps the one authorized Codex/OpenAI credential. The entrypoint only parses trusted workflow inputs. The summary presenter escapes and bounds output separately from outcome policy. Dependency and workflow-contract tests reject a write port, an untrusted ref, a privileged token or a second credential route.
+
+### 9. Security and observability
+
+Recheck repository visibility with GitHub REST; the event `private` bit alone is insufficient. Recheck account type and effective collaborator permission. Do not send private PR content to the provider, include prompts or responses in summaries, or persist artifacts. The public synthetic canary is still untrusted code and data: it is read as evidence, never executed by the admission step. Status records exact source identities and typed outcome only. A missing workflow or missing approval remains an explicit installation block, not a passing pilot.
+
+### 14. Testing strategy
+
+Five distinct new cases supplement the original fourteen. Use deterministic fakes; no live provider call is a unit test. The changed admission policy requires every denial branch, and the workflow contract must be checked structurally on the final SHA. Repository coverage thresholds and full PR checks remain in force.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| Admission | 4 | non-public repository, Bot actor, wrong canary, unsupported provider |
+| Workflow | 1 | trusted manual route and read-only permissions |
+| Total | 5 | No double counting |
+
+| Case ID | Area | Requirements | Scenario |
+|---|---|---|---|
+| bugbot-isolated-shadow-i1214-r1-C15 | Admission | SDD-I1214-G06 | A repository reported internal by REST is rejected even when the event says public. |
+| bugbot-isolated-shadow-i1214-r1-C16 | Admission | SDD-I1214-G06 | A Bot account with effective write permission is rejected before model use. |
+| bugbot-isolated-shadow-i1214-r1-C17 | Admission | SDD-I1214-G06 | An unset or nonmatching canary number is rejected before model use. |
+| bugbot-isolated-shadow-i1214-r1-C18 | Admission | SDD-I1214-G06 | A provider or backend outside Codex/OpenAI is rejected before model use. |
+| bugbot-isolated-shadow-i1214-r1-C19 | Workflow | SDD-I1214-G07 | The installed manual workflow admits only trusted master with read-only permissions and produces no PR write or artifact. |
+
+### 15. Documentation and file inventory
+
+Configuration documentation explains the canary Variable, Codex/OpenAI boundary, disabled shared mode and manual dispatch. Operations documentation explains absent workflow, stale source and inconclusive evidence. The quality page explains why a clean pilot result is not qualification. No migration of old PR state is required.
+
+| Path | Change |
+|---|---|
+| specs/bugbot-analysis-publication-and-autofix-issue-1214.md | update |
+| src/application/policies/isolated_bugbot_shadow_policy.ts | reference |
+| src/application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case.ts | reference |
+| .github/workflows/copilot_bugbot_isolated_shadow.yml | create |
+| docs/bugbot/configuration.mdx | reference |
+| docs/security-operations/operations/verification.mdx | reference |
+
+### 16. Acceptance scenarios
+
+The five cases in section 14 are executable. A public synthetic canary must demonstrate an actual B invocation with exact source-bound evidence, a bounded safe summary and zero pilot-origin PR writes before implementation is called ready. Without the separately approved workflow and configured canary, the state remains blocked. An unsuccessful canary is retained, not relabeled clean. A successful canary proves wiring only, not detection quality.
+
+### 17. Requirements traceability
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1214-G06 | bugbot-isolated-shadow-i1214-r1-C15, bugbot-isolated-shadow-i1214-r1-C16, bugbot-isolated-shadow-i1214-r1-C17, bugbot-isolated-shadow-i1214-r1-C18 |
+| SDD-I1214-G07 | bugbot-isolated-shadow-i1214-r1-C19 |
+
+### 18. Implementation sequence
+
+Verify the revision through the Action on the retained branch, rerun the Commit gate and full checks, obtain specific approval for the workflow installation, then install and review the read-only workflow. Configure one public synthetic canary and run one manual test. Keep shared verification disabled until a separately reviewed rollout.
+
+### 19. Definition of Done
+
+- [ ] The revised SDD is published and verified on the linked branch; the final Commit check is green.
+- [ ] All five new cases, original pilot cases, full coverage, PR checks and documentation validation pass.
+- [ ] The workflow has specific installation approval, structural permission checks and a reviewed final SHA.
+- [ ] A real public synthetic canary calls A and B and leaves the PR untouched.
+- [ ] The Job Summary preserves partial and failed outcomes and contains no source, responses or credentials.
+
+### 20. References and decisions
+
+The first publication and linked issue are the immutable baseline. This appendix clarifies the initial credential and canary boundaries. A different provider or enforced rollout is a separate decision and is not authorized by configuration alone.
