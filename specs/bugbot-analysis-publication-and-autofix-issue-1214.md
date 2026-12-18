@@ -376,3 +376,120 @@ Verify the revision through the Action on the retained branch, rerun the Commit 
 ### 20. References and decisions
 
 The first publication and linked issue are the immutable baseline. This appendix clarifies the initial credential and canary boundaries. A different provider or enforced rollout is a separate decision and is not authorized by configuration alone.
+
+## Isolated shadow pilot: source and outcome fidelity revision
+
+- Status: Draft; Action publication and the manual workflow are pending.
+- Date: 2026-12-18.
+- Catalog capability ID: bugbot-analysis-and-autofix.
+- Owners: Bugbot maintainers.
+- Scope: preserve exact live source identity and auditable, privacy-bounded B outcomes.
+- Related issue: https://github.com/vypdev/copilot/issues/1214.
+- Open decisions: the persistent dispatch workflow still requires separate installation approval; no live canary has run.
+
+### 1. Executive summary
+
+The published nineteen cases and seven requirements remain the immutable baseline. This revision adds four cases for two requirements. The pilot compares the PR's live base-ref SHA with the requested base SHA before A or B. Cancellation during a source or model phase produces `canceled` with the known candidate count, rather than a generic technical failure. A bounded Job Summary reports up to eight ordinal candidate verdicts and citation counts, without candidate IDs, text, excerpts or model responses. A verdict without a pinned candidate never qualifies as complete. Text flow: exact head/base admission -> A -> at most eight pinned B assessments -> bounded per-candidate summary; any source drift or abort exits with its own state.
+
+### 2. Problem and evidence
+
+Review of PR #1221 found that the admission policy required a valid live base-ref SHA but did not compare it to the dispatch base SHA. It also found that a rejected in-flight phase after abort was wrapped as `unavailable`, and aggregate-only summary counts lost which B verdict belonged to each bounded candidate. These are prospective corrections; local focused tests are not a live canary. The historical #975 result remains negative and untouched.
+
+### 3. Actors and surfaces
+
+A human maintainer dispatches a selected public synthetic PR. The workflow run's Job Summary is the operator UI: it names the run state, source identity, A/B configuration, aggregate counts and bounded ordinal observations. The evaluated PR remains unmodified. The issue's SDD status and PR checks show publication and review readiness; neither is a verification result.
+
+### 4. Goals, non-goals, and fixed invariants
+
+| Requirement | Behavior |
+|---|---|
+| SDD-I1214-G08 | The pilot MUST compare the live PR base-ref object ID with the requested canonical base SHA before any model use; drift is stale. An in-flight abort MUST produce `canceled`, preserving a known candidate count, and MUST NOT be relabeled technical failure or complete. |
+| SDD-I1214-G09 | The bounded Job Summary MUST preserve the ordinal association of at most eight B observations with closed verdict and citation-count labels, while excluding candidate identifiers, source excerpts, responses and private-case metrics. An unpinned B verdict MUST NOT qualify as a complete confirmation or refutation. |
+
+This revision does not change the credential boundary, candidate limit, shared disabled mode, PR write prohibition, historical evaluator, or latency threshold. It does not install or activate the workflow.
+
+### 5. Journey and state
+
+| Stage | Trigger | Required state and next action |
+|---|---|---|
+| Admission | Live base-ref SHA differs from dispatch | `stale`; dispatch again with current head and base, no model call |
+| Cancellation | Abort during source read, A or B | `canceled`; retain known candidate count; start a fresh run only if needed |
+| Verification | B returns a source-bound verdict | Aggregate and ordinal outcome agree; inspect pinned run |
+| Missing anchor | B-like verdict lacks a pinned candidate | `incomplete`; correct evidence, do not claim clean |
+
+Repeated or concurrent dispatches are separate bounded runs. A source change after B still invalidates completion. A technical provider failure remains separate from cancellation.
+
+### 6. Configuration and compatibility
+
+The repository Variable `BUGBOT_SHADOW_PILOT_CANARY_PR` still selects one public synthetic PR. A/B IDs stay on the reviewed Codex/OpenAI route; `BUGBOT_VERIFICATION_MODE=disabled` continues to govern normal PR review. No new variable, secret, runner privilege or migration is introduced. Existing first-publication and first-revision requirement/case identities remain unchanged.
+
+### 7. UI and recovery
+
+Example safe Job Summary fragment: `Status: incomplete. Candidates: 2; B invoked: yes. Candidate 1: refuted; citations: 2. Candidate 2: inconclusive; citations: 0.` The ordinals are local to that run and do not reveal candidate IDs or code. A canceled run says `Status: canceled` with the known count and a new-run action. A stale base says `Status: stale` and asks for current revisions. Narrow layouts use one line per candidate; English fallback and escaped identity labels apply. No candidate prose or model response appears.
+
+### 8. Clean Architecture design
+
+A pure admission policy validates canonical live and requested object IDs. The application use case owns phase ordering, cancellation and candidate accounting through read-only ports. A pure outcome projection determines completeness and bounded ordinal labels; the summary presenter renders only those closed values. The workflow adapter supplies exact source identities and a cancellation signal but has no evaluated-PR mutation port. Structural dependency tests keep source, provider and publication boundaries separate.
+
+### 9. Security and observability
+
+Only the public synthetic canary may be sent to the authorized provider once workflow installation is separately approved. The summary contains no raw candidate ID, source path, excerpt, prompt, citation text, provider response, credential or private-case metric. Ordinal labels and citation counts are bounded to eight observations and 99 citations per label. A stale source, missing anchor or abort is never interpreted as an approval signal. Keep failed checks and the #975 negative result intact.
+
+### 14. Testing strategy
+
+Four distinct deterministic cases supplement the published nineteen, with no live provider call in unit tests. Validate the final specification, catalog, docs, typecheck, lint, build, coverage and complete hook after code changes. The workflow contract and public canary remain separate gates.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| Admission | 1 | moved live base ref |
+| Cancellation | 1 | abort during phase with known count |
+| Projection | 1 | unbound verdict |
+| Summary | 1 | bounded ordinal privacy |
+| Total | 4 | Distinct scenarios, no double counting |
+
+| Case ID | Area | Requirements | Scenario |
+|---|---|---|---|
+| bugbot-isolated-shadow-i1214-r2-C20 | Admission | SDD-I1214-G08 | A live base-ref SHA differing from the requested base SHA is stale before A. |
+| bugbot-isolated-shadow-i1214-r2-C21 | Cancellation | SDD-I1214-G08 | Abort during a source or B phase returns `canceled` with the known candidate count, not technical failure. |
+| bugbot-isolated-shadow-i1214-r2-C22 | Projection | SDD-I1214-G09 | A verdict with citations but no pinned candidate remains incomplete and cannot count as confirmed or refuted. |
+| bugbot-isolated-shadow-i1214-r2-C23 | Summary | SDD-I1214-G09 | At most eight ordinal verdict/citation labels appear, while candidate IDs, source and model prose do not. |
+
+### 15. Documentation and file inventory
+
+| Path | Change |
+|---|---|
+| specs/bugbot-analysis-publication-and-autofix-issue-1214.md | update |
+| src/application/policies/isolated_bugbot_shadow_policy.ts | update |
+| src/application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case.ts | update |
+| src/application/policies/__tests__/isolated_bugbot_shadow_policy.test.ts | update |
+| src/application/usecases/steps/commit/bugbot/__tests__/run_isolated_shadow_pilot_use_case.test.ts | update |
+| docs/bugbot/quality-observability.mdx | update |
+
+The catalog continues to register the same companion SDD under the same capability. Configuration and operations documentation retain the disabled shared mode and uninstalled-workflow warning.
+
+### 16. Acceptance scenarios
+
+The four cases in section 14 are executable. A public synthetic canary must demonstrate a real B call, exact source binding, a bounded safe summary and zero pilot-origin PR writes before implementation readiness. A missing workflow or failed canary keeps the pilot unavailable. A failed or partial B result remains visible and cannot become an approval.
+
+### 17. Requirements traceability
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1214-G08 | bugbot-isolated-shadow-i1214-r2-C20, bugbot-isolated-shadow-i1214-r2-C21 |
+| SDD-I1214-G09 | bugbot-isolated-shadow-i1214-r2-C22, bugbot-isolated-shadow-i1214-r2-C23 |
+
+### 18. Implementation sequence
+
+Publish and verify this append-only SDD revision through the Action. Apply the source, cancellation and summary corrections on the retained managed branch; update tests and docs. Run the final-SHA checks. Independently obtain specific workflow-installation approval, install the trusted manual route, then run one public synthetic canary. Do not alter shared verification or production approval policy as a shortcut.
+
+### 19. Definition of Done
+
+- [ ] The appendix is Action-published and verified on the official branch.
+- [ ] The four new cases, focused tests, full coverage, specification validation, CI and Bugbot Review pass on the final SHA.
+- [ ] The installed workflow, once separately authorized, passes structural permission checks.
+- [ ] A real public synthetic canary calls A and B, reports bounded evidence and performs zero PR writes.
+- [ ] No unresolved safety or product decision remains before claiming pilot readiness.
+
+### 20. References and decisions
+
+The first publication and r1 appendix are immutable baselines. This revision repairs source identity and outcome presentation without changing case or threshold definitions elsewhere. The workflow installation remains a separate decision and the historic #975 qualification failure remains negative.
