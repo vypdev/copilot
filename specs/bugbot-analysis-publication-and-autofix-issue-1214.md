@@ -493,3 +493,192 @@ Publish and verify this append-only SDD revision through the Action. Apply the s
 ### 20. References and decisions
 
 The first publication and r1 appendix are immutable baselines. This revision repairs source identity and outcome presentation without changing case or threshold definitions elsewhere. The workflow installation remains a separate decision and the historic #975 qualification failure remains negative.
+
+## Isolated shadow pilot: default-branch dispatch security revision
+
+- Status: Draft; the Action must publish this appendix before implementation.
+- Date: 2026-12-18.
+- Catalog capability ID: bugbot-analysis-and-autofix.
+- Owners: Bugbot maintainers.
+- Scope: replace the pilot's branch-selectable entry point with a default-branch-only manual API event.
+- Related issue and PR: https://github.com/vypdev/copilot/issues/1214 and https://github.com/vypdev/copilot/pull/1221.
+- Required review gates: security, architecture, workflow contract, CI, Bugbot Review and public canary.
+- Open decisions blocking readiness: none; the public canary still must demonstrate the installed behavior.
+
+### 1. Executive summary
+
+The first publication and r1/r2 appendices remain intact. A Review finding on PR #1221 showed that the `workflow_dispatch` source guard runs inside a branch-selectable workflow revision. The pilot MUST instead accept only `repository_dispatch` with a dedicated event type. GitHub selects the default-branch workflow and commit for that event. A maintainer supplies one public canary PR and exact head/base identity in `client_payload`. The existing runtime checks and bounded dry-run summary remain in force.
+
+```text
+Maintainer sends one API event -> GitHub selects master workflow -> admission checks actor, canary and revisions -> A -> conditional B -> bounded Job Summary.
+```
+
+### 2. Problem, current behavior and evidence
+
+The proposed workflow in PR #1221 uses `workflow_dispatch`. GitHub allows an API caller to choose a branch revision of that workflow after its first default-branch installation, so an in-workflow `GITHUB_REF` guard can be removed in a modified branch copy before it runs on the self-hosted runner. Bugbot Review recorded this as a high-severity security finding at https://github.com/vypdev/copilot/pull/1221#discussion_r4977641108. GitHub documents that `repository_dispatch` runs at the last default-branch commit and default-branch ref: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#repository_dispatch. The existing runner's ambient session is a broader runner trust boundary; this appendix closes the pilot entry-point bypass, not all possible repository workflows. Retrospective as-built classification is not applicable: this pilot is not installed on master yet.
+
+### 3. Actors, surfaces and terminology
+
+| Actor | Goal | Entry point | Visible surface |
+|---|---|---|---|
+| Maintainer | Inspect one A→B public canary | Authenticated repository dispatch API | Workflow run and bounded Job Summary |
+| Reviewer | Confirm trusted workflow source | PR and contract checks | Review threads and final SHA checks |
+
+`client_payload` is untrusted event data. `master` is the current default branch. The evaluated PR supplies evidence only; it is never executable workflow code.
+
+### 4. Goals, non-goals and fixed invariants
+
+| Requirement | Behavior |
+|---|---|
+| SDD-I1214-G10 | MUST select the installed default-branch workflow revision before the pilot reaches its self-hosted runner. The pilot workflow MUST NOT expose `workflow_dispatch`, `pull_request`, or another branch-selectable trigger. Its only trigger is `repository_dispatch` with event type `copilot_bugbot_isolated_shadow_v1`; runtime admission still verifies the exact workflow path, default ref and workflow SHA. |
+| SDD-I1214-G11 | MUST map exactly four bounded `client_payload` fields (`pull_number`, `head_sha`, `base_sha`, `base_ref`) to existing Action inputs. Malformed, missing or extra payload fields reject before model use. Actor permission, public canary Variable, live PR and source freshness checks remain. The API event MUST not grant PR write permissions, expose an Actions secret, enable shared verification, or publish PR results. |
+
+Non-goals: changing runner access or privileges, adding an Environment, changing A/B algorithms or qualification thresholds, enabling automatic approval, retrying private cases, or changing the negative #975 result.
+
+### 5. Current versus proposed journey
+
+| Stage | Current proposal | Revised behavior | Operator effect |
+|---|---|---|---|
+| Start | Branch-selectable Run workflow | One authenticated API dispatch, no branch selector | Exact payload is prepared and reviewed |
+| Source | In-workflow master guard | GitHub selects default-branch code; runtime also checks identity | Branch copy cannot change this pilot event's executable code |
+| Result | Bounded Job Summary | Same | No PR mutation or private content |
+
+```mermaid
+flowchart LR
+  M[Maintainer API event] --> G[GitHub selects master workflow]
+  G --> I[Admission of canary and exact revisions]
+  I --> A[Model A]
+  A --> B[Conditional model B]
+  B --> S[Bounded Job Summary]
+```
+
+Text equivalent: the maintainer sends one event, GitHub chooses the trusted workflow, admission checks the event and live PR, A finds candidates, B assesses any candidates, and the run displays a bounded summary.
+
+### 6. Functional behavior and state model
+
+The existing no-candidates, complete, incomplete, stale, canceled and technical-failure states retain their definitions. A malformed event or unauthorized actor is rejected before A or B. A duplicate dispatch creates a distinct bounded run; it does not edit an earlier run. A moved head/base becomes stale; cancellation stops further provider work where observable. A missing workflow on master yields no run and is an installation blocker, not a clean result.
+
+### 7. Configuration
+
+| Input | Default | Allowed value and persistence |
+|---|---|---|
+| Event type | No implicit event | Fixed `copilot_bugbot_isolated_shadow_v1` on the default-branch workflow |
+| `client_payload` | None | Exactly one positive canary number, canonical 40-hex head/base SHA and bounded base ref per dispatch |
+| `BUGBOT_SHADOW_PILOT_CANARY_PR` | Unset blocks | One repository Variable selecting the public synthetic PR |
+
+The existing A/B model Variables, read-only permissions and shared `BUGBOT_VERIFICATION_MODE=disabled` remain. No migration of old runs; no `workflow_dispatch` compatibility window. Invalid or unknown payload values reject before model use. The event type, trusted ref and dry-run behavior are not configurable.
+
+### 8. Clean Architecture design
+
+| Boundary | Responsibility | Forbidden dependency |
+|---|---|---|
+| Pure admission policy | Accept only the exact event, workflow identity, actor and source | GitHub SDK or process state |
+| Action entrypoint | Read bounded event payload into admission input | Duplicate admission policy |
+| Application use case | Orchestrate A/B and source rereads | PR write ports |
+| Workflow adapter | Default-branch-only trigger, exact payload mapping, read token | Branch-selectable dispatch or secret mapping |
+| Presentation | Bounded Job Summary | Raw source or model prose |
+
+The workflow contract validator MUST reject changed event names, extra triggers, unbounded payload mapping, write permissions, altered checkout, secret expressions and artifacts. Focused policy and Action tests MUST cover the event boundary. GitHub's default-branch selection is an external boundary verified by the installed public canary run.
+
+### 9. GitHub UI and content
+
+The run Summary remains the primary operator view. Pending: “Pilot queued for public canary; no verdict yet.” Action required: “Workflow absent on master; finish reviewed installation.” Blocked: “Event rejected before model use; check the four payload fields and actor permission.” Partial: “B incomplete; no PR approval.” Complete: “A and B assessed the pinned public revision; inspect bounded counts.” Each state links to the issue and run. The CLI recipe in configuration documentation includes a JSON payload example and a command that does not contain a secret. English remains the fallback; headings and text carry meaning without color, and no untrusted payload field is rendered unescaped. No pilot-origin PR comment is added.
+
+### 10. Failure, recovery and cleanup
+
+| Failure | Retained fact | Retry | Action |
+|---|---|---|---|
+| Workflow absent from master | No run | New event after installation | Merge reviewed workflow first |
+| Wrong event or malformed payload | Rejected run if workflow starts | New event | Correct exact fields |
+| Source drift | Stale run, no PR write | New event | Re-read current PR head/base |
+| B technical failure or cancellation | Bounded partial counts | New event, no automatic retry | Inspect phase and prerequisite |
+
+The operator does not delete the canary during investigation. Closing the disposable canary is a separate final cleanup after a terminal run.
+
+### 11. Security, permissions and privacy
+
+`repository_dispatch` chooses master before runner assignment. The workflow retains read-only `GITHUB_TOKEN` permissions, no PAT, no Environment, no Actions API key mapping and no PR write port. The existing self-hosted runner session is not claimed to be isolated from unrelated workflows; the pilot does not widen its privileges. Admission checks a real GitHub User with effective write, maintain or admin permission, public repository, exact canary number and exact live PR revisions. No private-case content, model response, credential or private-derived metric may appear in an issue, PR, run summary or artifact.
+
+### 12. Observability and operations
+
+The Job Summary keeps safe counts, A/B identities, pinned SHA and phase, with no raw prompts or results. GitHub run ID and workflow SHA correlate the event. There is one summary per run and zero pilot-origin PR notifications. A missing run after dispatch requires checking workflow installation and event type; it is not evidence that B ran.
+
+### 13. Compatibility, rollout and rollback
+
+The current branch-selectable workflow is not installed on master, so replacement needs no in-flight migration. Existing PR reviews and #975 evidence remain unchanged. Roll out only through the reviewed PR, normal merge to develop, protected minor release to master and one public canary. Rollback removes or disables this pilot event in a reviewed change; the shared mode remains disabled throughout.
+
+### 14. Testing strategy and numeric budget
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| Pure admission | 2 | Correct event accepted, old/other event rejected |
+| Action payload | 2 | Exact four fields, malformed/missing field blocked |
+| Workflow contract | 3 | No branch-selectable trigger, exact mapping, read-only/no secret |
+| Installed integration | 1 | GitHub run starts on master and B is invoked for the public canary |
+| **Total** | **8** | No double counting |
+
+| Case ID | Area | Requirements | Scenario |
+|---|---|---|---|
+| bugbot-isolated-shadow-i1214-r3-C24 | Pure admission | SDD-I1214-G10 | Default-branch repository event admits the exact public canary at pinned revisions. |
+| bugbot-isolated-shadow-i1214-r3-C25 | Workflow contract | SDD-I1214-G10 | Branch-selectable trigger and altered event type are rejected. |
+| bugbot-isolated-shadow-i1214-r3-C26 | Action payload | SDD-I1214-G11 | Missing, malformed or extra payload field rejects before a model call. |
+| bugbot-isolated-shadow-i1214-r3-C27 | Workflow contract | SDD-I1214-G11 | Exactly four fields map to Action inputs with read-only permissions and no secret or PR write. |
+| bugbot-isolated-shadow-i1214-r3-C28 | Installed integration | SDD-I1214-G10, SDD-I1214-G11 | A public canary run starts on master, invokes B and leaves the PR unchanged. |
+| bugbot-isolated-shadow-i1214-r3-C29 | Pure admission | SDD-I1214-G10 | Event or workflow ref mismatch rejects before A. |
+| bugbot-isolated-shadow-i1214-r3-C30 | Action payload | SDD-I1214-G11 | A maintainer rerun cannot replace an unauthorized original dispatch actor. |
+| bugbot-isolated-shadow-i1214-r3-C31 | Workflow contract | SDD-I1214-G11 | Stale or invalid source identity does not produce a clean verdict. |
+
+Keep repository coverage thresholds and changed-module coverage gates; use deterministic fixtures for unit tests. Validate the SDD/catalog, workflow contract, typecheck, lint, focused tests and full hook. Human review checks the final Job Summary for readability and zero PR writes. No test calls a provider with private cases.
+
+### 15. Documentation and file inventory
+
+Update `docs/bugbot/configuration.mdx` with the API dispatch recipe and exact fields, and the pilot operations/quality page with missing-run and stale-source recovery. Maintain the existing architecture and release notes. The catalog continues to register this same SDD and its implementation evidence; regenerate only if metadata changes.
+
+| Path | Change |
+|---|---|
+| specs/bugbot-analysis-publication-and-autofix-issue-1214.md | update |
+| .github/workflows/copilot_bugbot_isolated_shadow.yml | update |
+| scripts/validate-workflow-contract.cjs | update |
+| src/application/policies/isolated_bugbot_shadow_policy.ts | update |
+| src/actions/isolated_bugbot_shadow_action.ts | update |
+| src/application/policies/__tests__/isolated_bugbot_shadow_policy.test.ts | update |
+| src/actions/__tests__/isolated_bugbot_shadow_action.test.ts | update |
+| src/tooling/__tests__/validate_workflow_contract.test.ts | update |
+| docs/bugbot/configuration.mdx | update |
+
+### 16. Acceptance scenarios
+
+| Case | Requirement | Executable outcome |
+|---|---|---|
+| bugbot-isolated-shadow-i1214-r3-C24 | G10 | Trusted default-branch repository event admits the exact public canary at pinned revisions. |
+| bugbot-isolated-shadow-i1214-r3-C25 | G10 | Workflow contract rejects `workflow_dispatch`, other extra triggers and a modified event type. |
+| bugbot-isolated-shadow-i1214-r3-C26 | G11 | Missing, malformed or wrong canary payload rejects before any model call. |
+| bugbot-isolated-shadow-i1214-r3-C27 | G11 | Workflow maps exactly the four payload fields with read-only permissions and no Actions secret or PR write. |
+| bugbot-isolated-shadow-i1214-r3-C28 | G10, G11 | A live public canary run starts from master, calls B for an A candidate, publishes only the bounded summary, and leaves the PR unchanged. |
+| bugbot-isolated-shadow-i1214-r3-C29 | G10 | A mismatched event or workflow ref rejects before A. |
+| bugbot-isolated-shadow-i1214-r3-C30 | G11 | The original sender's authority controls a rerun. |
+| bugbot-isolated-shadow-i1214-r3-C31 | G11 | Source drift cannot become a clean verdict. |
+
+### 17. Requirements traceability
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1214-G10 | bugbot-isolated-shadow-i1214-r3-C24, bugbot-isolated-shadow-i1214-r3-C25, bugbot-isolated-shadow-i1214-r3-C28, bugbot-isolated-shadow-i1214-r3-C29 |
+| SDD-I1214-G11 | bugbot-isolated-shadow-i1214-r3-C26, bugbot-isolated-shadow-i1214-r3-C27, bugbot-isolated-shadow-i1214-r3-C28, bugbot-isolated-shadow-i1214-r3-C30, bugbot-isolated-shadow-i1214-r3-C31 |
+
+### 18. Implementation sequence
+
+Action-publish this append-only r3 SDD on the retained branch. Replace the event and payload mapping, then update policy, Action, validator, tests and docs. Run specification validation, graph update and full hook, push normally, resolve final-SHA Review and CI, merge to develop, promote through reviewed release, then dispatch once on the public canary. Do not enable the shared mode to test this route.
+
+### 19. Definition of Done
+
+- [ ] Action-published r3 SDD and catalog evidence verified on the official branch.
+- [ ] The event, policy, Action and workflow contract tests cover G10/G11, with the numeric budget and coverage gates passing.
+- [ ] User, setup and operator documentation show the exact safe dispatch and recovery path; summary states are readable without logs.
+- [ ] Final-SHA CI, full hook and Bugbot Review pass with no unresolved high finding.
+- [ ] Reviewed workflow reaches master and a public canary proves real B invocation, bounded evidence and zero PR writes.
+- [ ] Shared verification remains disabled, #975 historical failure remains negative, and no private data is published.
+
+### 20. References and decisions
+
+Primary source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#repository_dispatch. The rejected branch-selectable route and Review evidence are linked in section 2. This appendix supersedes only the earlier pilot entry-point event and its associated test/CLI instructions; all other case identities, outcomes and thresholds remain unchanged.
