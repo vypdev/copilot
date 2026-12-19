@@ -3,7 +3,7 @@
 - Status: Implemented
 - Date: 2026-09-11
 - Catalog capability ID: `bugbot-review-state-reconciliation`
-- Last verified: 2026-12-17 on the #1195 local regression; trusted-default live confirmation remains pending. The issue #700 campaign and PR #394 retain earlier UX evidence.
+- Last verified: 2026-12-19 for the #1069 local diagnostics; native proof of obsolete progress remains pending. The issue #700 campaign and PR #394 retain earlier UX evidence.
 - Owners: `vypdev/copilot` product and engineering maintainers
 - Scope: make every Bugbot pull-request surface present one coherent, current,
   recoverable finding state without erasing the historical review record.
@@ -4197,3 +4197,79 @@ A clean Check then MAY allow the guarded Approval observer to post native
 `APPROVED` under its independent branch and CI rules. Prior #1192 failures
 remain historical evidence. Update this SDD, catalog and operator guide in the
 same change; no private case or model response is published.
+
+## Optional progress writer outcomes (#1069)
+
+The optional progress writer failed generically in #1066, and the same pattern
+recurred during #1244. In both, a later terminal writer and Review succeeded.
+The old message does not establish which guard rejected either progress wake;
+those failed runs remain negative evidence. A successful terminal write does
+not retroactively make a failed progress run successful.
+
+The product contract separates a **proven obsolete progress wake** from an
+unverified handoff or unavailable observation. This is diagnostic work, not a
+change to the number of dispatched progress jobs, the self-hosted lane, or
+terminal authority. The installed default-branch writer still owns all card
+mutations. The application policy recognizes an older sequence or an exact
+terminal marker on the same authenticated attempt; the GitHub adapter checks
+the live PR comparison, native run order, and completion of the exact source
+review. The Action presents a GitHub
+notice for a proven obsolete wake. All other rejection paths retain a semantic
+failure and no card or receipt write.
+
+```mermaid
+flowchart LR
+  W[Optional progress handoff] --> I{Identity and source verified?}
+  I -->|no| F[Fail with named source guard]
+  I -->|yes| O{Superseded comparison, run, sequence, or terminal card?}
+  O -->|yes| N[Visible obsolete notice; no write]
+  O -->|no| E{Complete native and comment evidence?}
+  E -->|no| D[Fail with named observation guard]
+  E -->|yes| P[Publish current progress under PR lock]
+  P --> T[Independent terminal writer and exact ACK]
+```
+
+The obsolete branch also covers an exact source review that completed
+successfully before its optional progress writer began. In words, only a fully
+identified old optional wake exits successfully without
+writing. Missing or conflicting evidence stops with a specific cause. The
+writer MUST verify the handoff run, attempt, repository, workflow event, and
+source head before treating a changed or closed PR as obsolete. A missing run
+is an observation failure; a mismatched run is a source-verification failure.
+Neither can become a successful no-op. The
+terminal writer and its dependent acknowledgment independently decide whether
+the current Review Check and any approval receipt can complete. A progress
+notice never supplies that receipt or bypasses a failed terminal writer.
+
+| Operator view | Meaning and next action |
+| --- | --- |
+| `The optional Bugbot progress wake is obsolete; no card or receipt was written.` | A newer authorized state owns the card. Inspect the terminal writer and current Review Check; do not retry the old wake. |
+| `workflow.status-card-source-unverified` with a named mismatch | A handoff, actor, workflow, ref, policy, run, attempt, or PR comparison failed. Verify the exact linked source and current PR identity. |
+| `workflow.status-card-observation-unavailable` with a named inventory | GitHub did not supply complete native run, Check, or comment evidence. Inspect those observations and recheck the current SHA when available. |
+| `workflow.status-card-publication-failed` with a named projection/card guard | The verified card could not be safely updated. Reconcile the named card or projection defect before rechecking. |
+
+The Action's failure retains the localized semantic code and next action and
+adds `Status card guard: <fixed reason>` only for a typed error constructed by
+the trusted writer adapter. An unrelated error message is never interpolated
+into that public failure. The UI includes the optional writer job's notice or error, the current status
+card, terminal writer job, and `Copilot / Review` Check. A queued or canceled
+progress job does not block the terminal lane by changing Review authority. A
+changed PR head requires the new source run; a complete terminal publication
+requires its existing exact receipt and ACK. No new public setting or migration
+is needed. The safety checks and default behavior are intentionally not
+configurable. Existing private evidence and earlier failures remain intact.
+
+The incremental test budget is **nine distinct controls**: changed head,
+newer run, completed successful source, older progress sequence,
+same-attempt terminal card, wrong
+run/attempt, wrong workflow/ref/policy or actor, incomplete run/Check/comment
+inventory, and unchanged terminal receipt authority. Tests MUST assert zero
+card and receipt writes on obsolete or rejected inputs and exact error codes
+for failures. Existing publication, Action, deferred ACK, and Approval suites
+remain required. Verify typecheck, lint, specification and documentation
+validators, full hook, final-SHA CI, coverage and Bugbot Review. After the
+protected Action is released, a native optional wake proven obsolete MUST show
+the notice and a successful job while an unauthorized handoff MUST fail closed;
+the same-head terminal writer and Review receipt must still work. If a native
+trial does not produce a stale wake, retain the local proof and mark that live
+condition unobserved rather than claiming it passed.
