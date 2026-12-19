@@ -37,6 +37,18 @@ describe('SDD derived tables', () => {
       'Unrelated hosting capacity review.'))).toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
+    const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
+    const assembled = renderSddDerivedTables(generic, true);
+    expect(assembled).toContain('| Policy | 2 | Reject missing credentials and accept valid credentials. |');
+    expect(() => validateSddRiskBudget(assembled)).toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    const laterGeneric = draft().replace('Valid credentials produce an accepted principal.',
+      'Observable scenarios in the case inventory.');
+    expect(() => validateSddRiskBudget(renderSddDerivedTables(laterGeneric, true)))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(renderSddDerivedTables(draft(), true))).not.toThrow();
+  });
+
   it('sdd-source-grounding-C46: whole-line code wrappers are presentation while hidden or malformed slots remain invalid', () => {
     for (const newline of ['\n', '\r\n']) {
       const source = draft().replace(budgetSlot, '`' + budgetSlot + '`')

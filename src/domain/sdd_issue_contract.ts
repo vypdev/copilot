@@ -85,7 +85,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
     const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-      && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|no se requiere|no son necesarios|no es necesario)\b/iu.test(clause));
+      && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

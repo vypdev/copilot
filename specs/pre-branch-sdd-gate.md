@@ -3152,3 +3152,29 @@ workflow suites remain required. Documentation: update
 requires these controls, specification validation, typecheck, the full hook,
 and exact-head CI, coverage and Bugbot Review. The prior failed Review does not
 qualify a later SHA.
+
+### Second Review refinement — #1253 (2026-12-19)
+
+The next #1256 Review failed on `fc9165fac` despite green CI, coverage and a
+successful writer acknowledgment. Preserve the failed Review and its two
+findings. For a draft without an explicit issue minimum, deriving an area
+rationale by copying its first case scenario creates circular evidence: a
+generic scenario can validate itself. The derived rationale MUST instead come
+from an independently declared linked requirement behavior. Every scenario in
+the area MUST contain specific behavior terms; the budget rationale MUST have
+specific terms that overlap the area's scenarios. This lexical guard rejects
+obvious filler and does not claim semantic adequacy without reviewer judgment.
+The named case IDs and linked requirements remain unchanged by derivation.
+
+A negated four-digit statement such as “do not need at least 1,000 cases” MUST
+not become a binding minimum. Negation remains ambiguous and prompts the
+localized clarification; it cannot silently erase a separate current minimum.
+The parser recognizes common English and Spanish need/required negations.
+
+The incremental budget adds **two** distinct controls to the prior seven: a
+derived-budget test proving generic self-justification fails while a concrete
+scenario passes, and a grouped-number negation test before and after the
+number. Run the domain, use-case and real workspace suites, typecheck,
+specification and documentation validators, graph update, full hook, then
+exact-head CI, Codecov and Bugbot Review. Failure histories are immutable;
+the new SHA alone can qualify for merge.

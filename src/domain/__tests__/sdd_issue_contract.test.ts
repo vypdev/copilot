@@ -202,6 +202,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: negated grouped minima never become binding', () => {
+    expect(assessSddCaseMinimum('We do not need at least 1,000 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 1.000 distinct cases are not needed.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('No se necesitan al menos 1.000 casos.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('asks whether a last-run minimum remains current without losing a separate current minimum', () => {
     expect(assessSddCaseMinimum('The last run minimum was at least 12 distinct new cases.', []))
       .toEqual({ status: 'ambiguous' });

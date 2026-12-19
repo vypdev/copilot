@@ -102,13 +102,21 @@ export function validateSddRiskBudget(markdown: string): void {
   const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
   const terms = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+  const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
+    'observable', 'inventory', 'testing', 'tests', 'cases', 'checks', 'feature', 'system',
+    'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
+    'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
+    'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);
+  const specific = (value: string): Set<string> => new Set([...terms(value)].filter(word => !generic.has(word)));
   for (const [area, count, rationale] of budget) {
     if (area === 'Total') continue;
     const areaCases = cases.filter(row => row[1] === area);
-    const covered = new Set(areaCases.flatMap(row => [...terms(row[3])]));
-    const rationaleTerms = terms(rationale);
+    const scenarioTerms = areaCases.map(row => specific(row[3]));
+    const covered = new Set(scenarioTerms.flatMap(found => [...found]));
+    const rationaleTerms = specific(rationale);
     if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
-      || rationaleTerms.size < 2 || ![...rationaleTerms].some(word => covered.has(word))) {
+      || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
+      || ![...rationaleTerms].some(word => covered.has(word))) {
       fail('case-budget', { detail: 'risk-justification', section: 14 });
     }
   }
@@ -247,7 +255,9 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
     if (placed !== 1) fail(reason, { detail: 'derived-slot-placement', section: number, expected: 1, observed: placed });
     normalized = normalized.replace(wrapped, slot);
   }
-  const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping').map(row => row[0]);
+  const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
+  const requirements = requirementRows.map(row => row[0]);
+  const requirementBehaviors = new Map(requirementRows.map(([id, behavior]) => [id, behavior]));
   uniqueIdentifiers(requirements, SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   requireSddCapacity('assembly', 'rows', SDD_RESOURCES.rows, cases.length + requirements.length);
@@ -261,7 +271,8 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
   const edges = sddRequirementCaseEdges(requirements, cases);
   const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
     ...[...counts].map(([area, count]) => {
-      const rationale = groundRiskBudget ? cases.find(row => row[1] === area)![3].replace(/\|/gu, ' ').slice(0, 160)
+      const rationale = groundRiskBudget ? (requirementBehaviors.get(cases.find(row => row[1] === area)![2].split(',')[0].trim()) ?? '')
+        .replace(/\|/gu, ' ').slice(0, 160)
         : 'Observable scenarios in the case inventory.';
       return `| ${area} | ${count} | ${rationale} |`;
     }),

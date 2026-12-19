@@ -126573,14 +126573,22 @@ function validateSddRiskBudget(markdown) {
     const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
     const terms = (value) => new Set(value.toLowerCase().normalize('NFKD')
         .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+    const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
+        'observable', 'inventory', 'testing', 'tests', 'cases', 'checks', 'feature', 'system',
+        'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
+        'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
+        'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);
+    const specific = (value) => new Set([...terms(value)].filter(word => !generic.has(word)));
     for (const [area, count, rationale] of budget) {
         if (area === 'Total')
             continue;
         const areaCases = cases.filter(row => row[1] === area);
-        const covered = new Set(areaCases.flatMap(row => [...terms(row[3])]));
-        const rationaleTerms = terms(rationale);
+        const scenarioTerms = areaCases.map(row => specific(row[3]));
+        const covered = new Set(scenarioTerms.flatMap(found => [...found]));
+        const rationaleTerms = specific(rationale);
         if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
-            || rationaleTerms.size < 2 || ![...rationaleTerms].some(word => covered.has(word))) {
+            || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
+            || ![...rationaleTerms].some(word => covered.has(word))) {
             fail('case-budget', { detail: 'risk-justification', section: 14 });
         }
     }
@@ -126744,7 +126752,9 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false) {
             fail(reason, { detail: 'derived-slot-placement', section: number, expected: 1, observed: placed });
         normalized = normalized.replace(wrapped, slot);
     }
-    const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping').map(row => row[0]);
+    const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
+    const requirements = requirementRows.map(row => row[0]);
+    const requirementBehaviors = new Map(requirementRows.map(([id, behavior]) => [id, behavior]));
     uniqueIdentifiers(requirements, sdd_requirement_identity_1.SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
@@ -126759,7 +126769,8 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false) {
     const edges = sddRequirementCaseEdges(requirements, cases);
     const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
         ...[...counts].map(([area, count]) => {
-            const rationale = groundRiskBudget ? cases.find(row => row[1] === area)[3].replace(/\|/gu, ' ').slice(0, 160)
+            const rationale = groundRiskBudget ? (requirementBehaviors.get(cases.find(row => row[1] === area)[2].split(',')[0].trim()) ?? '')
+                .replace(/\|/gu, ' ').slice(0, 160)
                 : 'Observable scenarios in the case inventory.';
             return `| ${area} | ${count} | ${rationale} |`;
         }),
@@ -127396,7 +127407,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-            && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|no se requiere|no son necesarios|no es necesario)\b/iu.test(clause));
+            && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
