@@ -96929,7 +96929,7 @@ async function finishGithubAction(execution, results, issueNotificationPort, con
             throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
         await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
         staged = true;
-    } : undefined) : undefined;
+    } : undefined, pendingStatusCard) : undefined;
     if (deferEvidence && !completionError && !staged) {
         throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot Review Check evidence is missing from the deferred handoff.');
     }
@@ -97226,7 +97226,7 @@ async function writeActionSummary(execution, summaryPort, catalogResolver) {
     }
     return { text: summaryText, errorMessage };
 }
-async function publishCopilotEvidence(execution, results, summary, evidencePort, catalogResolver, stage) {
+async function publishCopilotEvidence(execution, results, summary, evidencePort, catalogResolver, stage, pendingStatusCard) {
     if (!evidencePort && !stage)
         return;
     const headSha = execution.inputs?.pull_request?.head?.sha
@@ -97235,7 +97235,9 @@ async function publishCopilotEvidence(execution, results, summary, evidencePort,
     const native = pull && {
         repositoryId: Number(execution.inputs?.repository?.id),
         pullNumber: Number(execution.pullRequest.number),
-        baseSha: String(pull.base?.sha ?? ''),
+        // The authenticated terminal handoff pins the comparison actually
+        // reviewed. A reopened event can retain an older base SHA.
+        baseSha: pendingStatusCard?.baseSha ?? String(pull.base?.sha ?? ''),
         runId: Number(process.env.GITHUB_RUN_ID),
         attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     };
