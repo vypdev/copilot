@@ -1,6 +1,7 @@
 import { readBugbotProgressCheckObservation } from '../../../application/policies/bugbot_progress_check_observation_policy';
 import { githubBugbotReviewProgress } from '../github_bugbot_review_progress_adapter';
 import type { BugbotReviewProgressObservation } from '../../../application/ports/bugbot_review_progress_ports';
+import { configureApplicationLogger, resetApplicationLogger } from '../../../application/ports/logging_ports';
 
 const headSha = 'a'.repeat(40);
 const baseSha = 'b'.repeat(40);
@@ -26,6 +27,34 @@ it('binds initial preparation to the trusted live base before comparison pinning
     expect(check).toHaveBeenCalledTimes(1);
     const { summary, externalId } = check.mock.calls[0][0];
     expect(readBugbotProgressCheckObservation(summary, externalId)).toEqual({ ...preparing, baseRefSha: 'd'.repeat(40) });
+});
+
+it('binds a reopened PR to the authenticated current base when its event base is old', async () => {
+    const publish = jest.fn().mockResolvedValue(undefined);
+    const current = jest.fn().mockResolvedValue({ headSha, baseSha, baseRefSha: baseSha, state: 'open' });
+    const check = jest.fn().mockResolvedValue(undefined);
+    const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
+        pullNumber: 951, expectedHead: headSha, allowSelectedBase: true }, { publish }, current, check);
+    await port.observe({ ...observation, stage: 'preparing' }, false, 'en');
+    expect(check).toHaveBeenCalledTimes(1);
+    await port.observe({ ...observation, sequence: 2, baseSha: 'd'.repeat(40) }, false, 'en');
+    expect(check).toHaveBeenCalledTimes(1);
+});
+
+it('explains a suppressed live Check when an event base no longer matches', async () => {
+    const logInfo = jest.fn();
+    configureApplicationLogger({ logInfo, logWarn: jest.fn(), logWarning: jest.fn(), logError: jest.fn(),
+        logDebugInfo: jest.fn(), logDebugWarning: jest.fn(), logDebugError: jest.fn(), setGlobalLoggerDebug: jest.fn() });
+    try {
+        const publish = jest.fn().mockResolvedValue(undefined);
+        const current = jest.fn().mockResolvedValue({ headSha, baseSha, baseRefSha: baseSha, state: 'open' });
+        const check = jest.fn();
+        const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
+            pullNumber: 951, expectedHead: headSha, expectedBase: 'd'.repeat(40) }, { publish }, current, check);
+        await port.observe({ ...observation, stage: 'preparing' }, false, 'en');
+        expect(check).not.toHaveBeenCalled();
+        expect(logInfo.mock.calls[0]?.[0]).toContain('PR base differs from the event');
+    } finally { resetApplicationLogger(); }
 });
 
 it('does not replace an explicitly pinned preparation ref with a different live ref', async () => {

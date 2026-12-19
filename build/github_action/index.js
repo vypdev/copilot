@@ -96582,11 +96582,16 @@ async function runGitHubAction(verificationAuthority) {
     // earlier authenticated workflow capture remains a recovery identity, not
     // a pin for the live Check on the revision actually reviewed.
     const commentReview = ['issue_comment', 'pull_request_review_comment'].includes(eventInputs.eventName);
+    // A reopened PR can be observed just after its target branch advances.
+    // Select the base from the authenticated current PR, while keeping the
+    // event head pinned to this workflow attempt.
+    const reopenedReview = eventInputs.eventName === 'pull_request' && eventInputs.action === 'reopened';
     const reviewProgress = (0, bugbot_review_progress_composition_root_1.createGithubBugbotReviewProgress)({
         ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
         expectedHead: commentReview ? undefined : execution.inputs?.pull_request?.head?.sha,
-        expectedBase: commentReview ? undefined : execution.inputs?.pull_request?.base?.sha,
+        expectedBase: commentReview || reopenedReview ? undefined : execution.inputs?.pull_request?.base?.sha,
         allowSelectedHead: commentReview,
+        allowSelectedBase: commentReview || reopenedReview,
         policy: verificationAuthority?.policyDigest,
         ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
     }, evidence, summary);
@@ -167906,12 +167911,20 @@ exports.githubBugbotReviewProgress = githubBugbotReviewProgress;
 const bugbot_live_progress_presentation_policy_1 = __nccwpck_require__(93925);
 const bugbot_progress_check_observation_policy_1 = __nccwpck_require__(60202);
 const git_object_id_1 = __nccwpck_require__(88623);
+const logging_ports_1 = __nccwpck_require__(6152);
 /** Reports native progress on the one check owned by this invocation. */
 function githubBugbotReviewProgress(context, summary, current, observeCheck, wakeStatusCard, recordSelectedHead) {
     let checkStarted = false;
     let sequence = 0;
     let selectedHead = context.expectedHead;
     let selectedBase = context.expectedBase;
+    let diagnosed = false;
+    const unavailable = (reason) => {
+        if (diagnosed)
+            return;
+        diagnosed = true;
+        (0, logging_ports_1.logInfo)(`Bugbot live Review Check was not updated for this observation: ${reason}.`);
+    };
     return { async observe(observation, dryRun, locale) {
             if (!Number.isSafeInteger(observation.sequence) || observation.sequence <= sequence)
                 return;
@@ -167919,12 +167932,22 @@ function githubBugbotReviewProgress(context, summary, current, observeCheck, wak
             const view = (0, bugbot_live_progress_presentation_policy_1.renderBugbotLiveProgress)(observation, locale, context.runUrl);
             if (observation.stage === 'finished')
                 await summary.publish(view.summary + '\n\n');
-            if (dryRun || observation.outcome === 'superseded' || observation.pullNumber !== context.pullNumber
-                || (!context.allowSelectedHead && (!selectedHead || !selectedBase))
-                || (selectedHead !== undefined && observation.headSha !== selectedHead)
-                || (selectedBase !== undefined && observation.baseSha !== selectedBase) || !observation.baseSha
-                || (observation.stage === 'finished' && !checkStarted))
+            if (dryRun || observation.outcome === 'superseded')
                 return;
+            if (observation.pullNumber !== context.pullNumber)
+                return unavailable('the PR number differs from the event');
+            if (!context.allowSelectedHead && !selectedHead)
+                return unavailable('the event head is missing');
+            if (!context.allowSelectedHead && !context.allowSelectedBase && !selectedBase)
+                return unavailable('the event base is missing');
+            if (selectedHead !== undefined && observation.headSha !== selectedHead)
+                return unavailable('the PR head differs from the event');
+            if (selectedBase !== undefined && observation.baseSha !== selectedBase)
+                return unavailable('the PR base differs from the event');
+            if (!observation.baseSha)
+                return unavailable('the PR base is invalid');
+            if (observation.stage === 'finished' && !checkStarted)
+                return unavailable('no live Check was established before completion');
             const live = await current(observation.pullNumber);
             // Preparation precedes comparison pinning. Only this trusted read may
             // fill the initially absent live ref; later observations retain theirs.
@@ -167932,9 +167955,14 @@ function githubBugbotReviewProgress(context, summary, current, observeCheck, wak
                 && (0, git_object_id_1.canonicalGitObjectId)(live?.baseRefSha)) {
                 observation = { ...observation, baseRefSha: (0, git_object_id_1.canonicalGitObjectId)(live.baseRefSha) };
             }
-            if (live?.state !== 'open' || (0, git_object_id_1.canonicalGitObjectId)(live.headSha) !== observation.headSha
-                || live.baseSha !== observation.baseSha || live.baseRefSha !== (observation.baseRefSha ?? observation.baseSha))
-                return;
+            if (live?.state !== 'open')
+                return unavailable('the authenticated PR is no longer open');
+            if ((0, git_object_id_1.canonicalGitObjectId)(live.headSha) !== observation.headSha)
+                return unavailable('the authenticated PR head changed');
+            if (live.baseSha !== observation.baseSha)
+                return unavailable('the authenticated PR base changed');
+            if (live.baseRefSha !== (observation.baseRefSha ?? observation.baseSha))
+                return unavailable('the target branch changed');
             selectedHead = observation.headSha;
             selectedBase = observation.baseSha;
             const externalId = `bugbot:${observation.pullNumber}:${observation.baseSha}:${observation.headSha}:${context.policy ?? 'default'}:${context.runId}:${context.attempt}`;

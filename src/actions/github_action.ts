@@ -306,11 +306,16 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
     // earlier authenticated workflow capture remains a recovery identity, not
     // a pin for the live Check on the revision actually reviewed.
     const commentReview = ['issue_comment', 'pull_request_review_comment'].includes(eventInputs.eventName);
+    // A reopened PR can be observed just after its target branch advances.
+    // Select the base from the authenticated current PR, while keeping the
+    // event head pinned to this workflow attempt.
+    const reopenedReview = eventInputs.eventName === 'pull_request' && eventInputs.action === 'reopened';
     const reviewProgress = createGithubBugbotReviewProgress({
         ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
         expectedHead: commentReview ? undefined : execution.inputs?.pull_request?.head?.sha,
-        expectedBase: commentReview ? undefined : execution.inputs?.pull_request?.base?.sha,
+        expectedBase: commentReview || reopenedReview ? undefined : execution.inputs?.pull_request?.base?.sha,
         allowSelectedHead: commentReview,
+        allowSelectedBase: commentReview || reopenedReview,
         policy: verificationAuthority?.policyDigest,
         ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
     }, evidence, summary);
