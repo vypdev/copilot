@@ -164,24 +164,32 @@ describe('finishGithubAction', () => {
         const head = 'd'.repeat(40);
         const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
             pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const authority = { mode: 'enforced' as const, generation: 1, policyDigest: 'e'.repeat(64),
+            workflowId: 42, sourceAppId: 15368 };
         const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
-            pullRequest: { number: 9, action: 'synchronize' },
-            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+            pullRequest: { number: 9, action: 'reopened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: 'f'.repeat(40) } } } });
         const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
             payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
                 outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
-            findingStates: completeFindingStates() } });
+            findingStates: completeFindingStates(),
+            bugbotVerificationPublication: { authority, repositoryId: 7, pullNumber: 9, headSha: head,
+                baseSha: pending.baseSha, coverage: 'complete', verification: 'complete',
+                publication: 'verified', outcome: 'complete', findingStates: {
+                    open: 0, reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0, fixed: 0, obsolete: 0,
+                } } } });
         const retire = jest.fn();
         const deferReview = jest.fn().mockImplementation(async () => {
             expect(core.setOutput).toHaveBeenCalledWith('bugbot-status-card-head', head);
         });
         try {
             await finishGithubAction(action, [result], {} as never, {} as never,
-                { publish: mockEvidencePublish, retireLiveReviews: retire, deferReview }, undefined, undefined, undefined, undefined, pending);
+                { publish: mockEvidencePublish, retireLiveReviews: retire, deferReview }, undefined, undefined, undefined, authority, pending);
             const encoded = (core.setOutput as jest.Mock).mock.calls.find(([key]) => key === 'bugbot-status-card-handoff')?.[1];
             expect(readBugbotDeferredStatusCardHandoff(encoded)).toMatchObject({
                 repositoryId: 7, pullNumber: 9, sourceRunId: 11, writerRunId: 12, headSha: head,
-                evidence: { name: 'Copilot / Review', conclusion: 'success' },
+                evidence: { name: 'Copilot / Review', conclusion: 'success',
+                    verification: { receipt: expect.stringContaining(`"baseSha":"${pending.baseSha}"`) } },
             });
             expect(mockEvidencePublish).not.toHaveBeenCalled();
             expect(deferReview).toHaveBeenCalledWith(head, 'test-owner', 'test-repo', 'product-pat',
