@@ -45,6 +45,19 @@ export class CopilotEvidenceRepository implements CopilotEvidencePort {
         }
     }
 
+    async deferReview(headSha: string, owner: string, repository: string, token: string, writerRunUrl: string): Promise<void> {
+        const existing = this.live.get(this.liveScope(owner, repository, headSha));
+        if (!existing?.progress || !/^https:\/\/[^\s]+\/actions\/runs\/[1-9]\d*$/u.test(writerRunUrl)) {
+            throw new CopilotEvidencePublicationError('provider.contract-invalid');
+        }
+        const checks = this.client.getClient(token).rest.checks;
+        if (!checks.update) throw new CopilotEvidencePublicationError('provider.contract-invalid');
+        await checks.update({ owner, repo: repository, check_run_id: existing.id,
+            output: { title: 'Bugbot status publication pending',
+                summary: `Analysis complete. The [trusted status writer](${writerRunUrl}) is publishing this head. Approval awaits its exact result.`,
+                text: existing.progress } });
+    }
+
     async publish(evidence: CopilotEvidence, owner: string, repository: string, token: string): Promise<void> {
         try {
             const checks = this.client.getClient(token).rest.checks;

@@ -8712,6 +8712,7 @@ const issue_assignment_diagnostic_1 = __nccwpck_require__(2616);
 const copilot_command_validation_1 = __nccwpck_require__(4237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(1565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(8205);
+const issue_description_read_diagnostic_1 = __nccwpck_require__(9824);
 const branch_sync_validation_1 = __nccwpck_require__(981);
 const verification_failure_1 = __nccwpck_require__(177);
 const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(5677);
@@ -8750,6 +8751,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
+    'issue-description-read-failed',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
     'issue-assignment-count-invalid',
@@ -8897,6 +8899,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.deployment-presentation-failed': {
+        kind: 'workflow', retryable: true,
+        impact: 'The deployment status could not be published; the dashboard may show an older revision.',
+        action: 'Read the current operation and revision from the launcher issue configuration, then retry the status update after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
     'workflow.presentation-pending': {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the review, but historical review summaries are not fully synchronized.',
@@ -8913,6 +8921,18 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: true,
         impact: 'Bugbot completed the analysis, but the verified PR status card was not published.',
         action: 'Inspect the status-card publication run and retry the same PR head after the write fault is resolved.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-receipt-unavailable': {
+        kind: 'workflow', retryable: true,
+        impact: 'The protected status-card writer could not attest the exact Review Check ID; automatic approval remains blocked.',
+        action: 'Inspect the protected writer artifact upload and rerun the complete Bugbot review on the current PR head.',
+        retainedState: PRESERVED_STATE,
+    },
+    'workflow.status-card-verification-receipt-stale': {
+        kind: 'workflow', retryable: true,
+        impact: 'An acknowledgment-only rerun cannot qualify the verification receipt from the original Review attempt.',
+        action: 'Rerun the complete Bugbot Review workflow on the current PR head to produce a receipt bound to that attempt.',
         retainedState: PRESERVED_STATE,
     },
     'workflow.status-card-observation-unavailable': {
@@ -9024,6 +9044,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'stored-configuration-invalid': Object.freeze(['issueNumber', 'expectedVersion']),
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
@@ -9175,6 +9196,9 @@ function normalizeApplicationErrorRecovery(recovery) {
             || !approval_evidence_diagnostic_1.APPROVAL_EVIDENCE_REASONS.some(reason => reason === variables.reason)
             || approval_evidence_diagnostic_1.APPROVAL_EVIDENCE_PERMISSIONS[variables.operation] !== variables.permission)) {
         throw new TypeError('Approval evidence diagnostic is invalid.');
+    }
+    if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
+        throw new TypeError('Issue description read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!(0, progress_response_diagnostic_2.isProgressResponseDiagnosticFacts)(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {
@@ -9372,6 +9396,20 @@ exports.APPROVAL_EVIDENCE_PERMISSIONS = Object.freeze({
     'head-checks': 'checks-read',
     'merge-checks': 'checks-read',
     'head-runs': 'actions-read',
+    'review-run': 'actions-read',
+    'review-workflow': 'actions-read',
+    'review-executable-base': 'contents-read',
+    'review-executable-head': 'contents-read',
+    'review-executable-authority': 'contents-read',
+    'review-executable-repository': 'repository-read',
+    'review-executable': 'repository-read',
+    'review-jobs': 'actions-read',
+    'review-artifacts': 'actions-read',
+    'review-writer-run': 'actions-read',
+    'review-writer-workflow': 'actions-read',
+    'review-writer-repository': 'repository-read',
+    'review-download': 'actions-read',
+    'review-parse': 'actions-read',
     'merge-runs': 'actions-read',
     'jobs': 'actions-read',
     'rules': 'metadata-read',
@@ -10471,6 +10509,30 @@ function isIssueAssignmentDiagnostic(value) {
 }
 function validCount(value) {
     return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 10;
+}
+
+
+/***/ }),
+
+/***/ 9824:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isIssueDescriptionReadDiagnostic = isIssueDescriptionReadDiagnostic;
+function isIssueDescriptionReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    if (facts.operation !== 'issues.get' || facts.permission !== 'issues-read')
+        return false;
+    if (typeof facts.reason !== 'string')
+        return false;
+    if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
+        .includes(facts.reason))
+        return true;
+    return /^http-[1-5]\d\d$/u.test(facts.reason);
 }
 
 

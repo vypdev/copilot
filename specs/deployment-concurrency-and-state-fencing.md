@@ -2,14 +2,14 @@
 
 - Status: Implemented — controlled live evidence pending
 - Date: 2026-09-11
-- Last updated: 2026-09-12
+- Last updated: 2026-12-16
 - Catalog capability ID: `release-orchestration`
 - Last verified: 2026-09-12 in the P0-B implementation worktree
 - Owners: Copilot maintainers and release operators
 - Scope: establish one cross-workflow deployment mutex, monotonic durable state,
   idempotent side effects, and focused phase/adaptor ownership for release and
   hotfix orchestration
-- Related issues/PRs: none recorded
+- Related issues/PRs: [#1149](https://github.com/vypdev/copilot/issues/1149), [#1169](https://github.com/vypdev/copilot/issues/1169), [PR #1168](https://github.com/vypdev/copilot/pull/1168)
 - Required review gates: product UX, architecture, testing, documentation,
   security/operations, live workflow evidence
 - Open decisions blocking readiness: none
@@ -349,7 +349,8 @@ queue position authoritative.
 <!-- copilot-deployment-dashboard operation-id="release-01K4..." issue="355" -->
 # 🚀 Release 3.4.0
 
-> **Current status:** Waiting to continue after promotion PR #412 merged.
+> **Dashboard snapshot revision: 8.** This comment can lag behind durable state.
+> **Status in this snapshot:** Waiting to continue after promotion PR #412 merged.
 >
 > **Action required:** No action required. A serialized continuation is queued.
 
@@ -581,3 +582,99 @@ receipt, skips completed cleanup and retries only native closure/metadata/cards.
 The failed result and Job Summary identify pending projection independently of
 functional phase. No new stored field, version, lock or provider permission is
 introduced. The release SDD section24 owns the additional cases.
+
+## Dashboard revision after a failed presentation write (#1107)
+
+The issue configuration is the durable deployment authority. The dashboard is a
+versioned projection: it displays the revision rendered into that comment and
+warns that a failed comment write can leave it behind the configuration. The
+state boundary assigns the next revision on save; presentation reads that saved
+snapshot even when a handler still holds its earlier proposal. Otherwise a
+successful comment update can publish an obsolete revision. The operator reads
+the current operation ID and revision from the launcher issue
+configuration before a revision-bound dispatch. The read-only native preflight
+still rejects stale intent; it never infers a newer revision from a comment.
+
+```mermaid
+sequenceDiagram
+  participant G as GitHub continuation
+  participant S as Durable issue configuration
+  participant D as Dashboard comment
+  G->>S: Save blocked revision n+1
+  S-->>G: Saved
+  G->>D: Update snapshot n+1
+  D--xG: Write fails
+  G-->>G: Return presentation-specific failure
+  Note over S,D: State n+1; comment may still show n
+```
+
+The failure includes `workflow.deployment-presentation-failed`, names the retained
+revision in the result, and preserves the original blocked reason in the durable
+operation. No publication or PR mutation follows a blocked-state presentation failure. A retry rereads
+durable state and attempts a fresh projection; it never rewrites an earlier
+revision. A presentation failure does not create a second blocked transition.
+The neutral [#1146 Review](https://github.com/vypdev/copilot/pull/1146) identified the generic nonretryable variant in [#1149](https://github.com/vypdev/copilot/issues/1149); retain that negative Review result. When a semantic deployment error and a presentation error occur together,
+the result MUST retain the semantic error first and append the presentation
+error. Without a specific semantic error, the result MUST retain `workflow.failed`
+with the saved block's original retryability first, then append the presentation
+error. A presentation failure cannot hide a nonretryable block or authorization denial.
+GitHub Action completion MUST also surface the simultaneous presentation failure
+in its visible failed-run message when it selects the primary semantic error.
+The added text uses the existing localized, safe error catalog: it says that
+the dashboard or milestone could not be updated and directs the operator to the
+saved operation and current revision.
+It MUST NOT echo the secondary provider cause, change error order, infer a new
+durable transition, or claim the dashboard is current. If presentation succeeded,
+the completion MUST NOT invent this warning. The failed-run message remains
+visible even when the dashboard or milestone write itself failed.
+
+An accepted promotion has a different partial-success boundary. Once the
+`publishing` revision is saved, a dashboard or milestone write failure MUST NOT
+prevent dispatch of the publication continuation. The application attempts both
+presentations, dispatches once on the verified production ref, then returns a
+presentation-specific result that states the saved revision and the successful
+dispatch. A duplicate promotion event remains a no-op after dispatch. The
+operator inspects the publication workflow and saved revision before recovery; the
+failure result must not claim that publication itself was blocked. A dispatch
+failure cannot claim that the continuation was accepted.
+
+```mermaid
+sequenceDiagram
+  participant G as Promotion continuation
+  participant S as Durable issue configuration
+  participant D as Dashboard and milestone
+  participant W as Publication workflow
+  G->>S: Save publishing revision n+1
+  G->>D: Attempt both presentations
+  D--xG: One write fails
+  G->>W: Dispatch on verified production ref
+  W-->>G: Accepted
+  G-->>G: Report saved revision and presentation failure
+```
+
+The regression budget is seventeen cases: blocked-save then dashboard write failure,
+initial dashboard failure without a second state save, milestone failure,
+dashboard snapshot wording in English and Spanish, stale preflight guidance,
+successful saved-revision projection, absent/foreign/older cached snapshots,
+accepted-promotion dispatch after dashboard, milestone and combined presentation failures,
+nonretryable semantic and generic blocks combined with dashboard failure, and
+Action completion with simultaneous versus absent presentation failure. The deployment guide
+and localized error catalog carry the same recovery instruction. No workflow
+permissions or persistence schema change.
+
+Acceptance for #1169: given a saved semantic block and failed status write,
+`finishGithubAction` keeps the semantic failure primary and adds the catalog's
+sanitized status-presentation diagnostic to the failed-run message. Given a saved
+semantic block with successful status presentation, that warning is absent.
+The two `github_action_completion` regressions trace this contract to the
+deployment guide; runtime error-order tests remain unchanged.
+
+For a replacement release or hotfix, `prepare-compiled-files` MUST fetch the
+official `master` history before validating the protected full-SHA Bugbot ACK
+Action. A shallow checkout can reject a valid protected pin because the local
+tracking ref is absent. This changes neither the pin nor the remote trust
+rule. Two workflow contract controls, one per deployment kind, require full
+history and reject a shallow checkout. When a semantic deployment error and
+dashboard publication fail together, the returned errors preserve that order;
+the durable failure keeps the semantic retryability. The public deployment
+guide explains both errors and recovery from the saved revision.

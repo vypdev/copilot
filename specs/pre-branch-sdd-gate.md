@@ -2809,3 +2809,113 @@ lines and reports22/22 modified coverable lines fully hit against9d391572,
 with zero misses/partials. All four changed runtime modules reach100% of
 statements, branches, functions and lines. Official exact-head Codecov and
 complete remote gates remain required. Live provider recovery remains separate.
+
+## Issue #1215 — safe preparation failure classification (2026-12-17)
+
+The #1214 companion SDD attempt exposed a `workflow.failed` card before any
+draft or branch existed. A prior attempt had reported a specific, bounded
+requirement-mapping failure. The later generic card did not establish whether
+analysis, inventory, drafting, or validation failed. This correction restores
+the existing blocked-preparation contract without changing branch admission,
+the one-repair budget, or the selected immutable source.
+
+The gate assigns a closed preparation phase before source loading, analysis,
+inventory admission, drafting, validation, and final freshness checks. Its
+presentation policy accepts only those fixed phase names. A typed agent schema
+or unexpected response-length rejection becomes `provider.contract-invalid`;
+the card includes the phase but never the schema path, rejected response, prompt,
+or provider message. A format rejection already carrying a bounded validator
+diagnostic becomes `validation.invalid-input` and shows that diagnostic. A
+pre-draft rejection does not claim that automatic repair occurred. An unknown
+failure retains `workflow.failed` and its correlation reference, but also shows
+the last known phase so the operator can investigate the right step.
+
+Representative blocked view: `Error code: provider.contract-invalid; Phase:
+draft; Specific table facts are unavailable`. The next action is to inspect
+the provider integration and linked run. The card states that this preparation
+attempt published no branch or SDD. An invalid issue inventory instead shows
+its closed requirement/case/path check and section or count coordinates.
+Neither result grants readiness or causes an automatic retry.
+
+| Area | Minimum distinct cases | Acceptance |
+|---|---:|---|
+| Admitted inventory | 1 | Malformed requirement row reports a safe validation diagnostic before drafting and no false repair claim. |
+| Agent response contract | 4 | Schema and length failures in analysis and draft report provider contract failure and the correct closed phase without response text. |
+| Unknown source failure | 1 | An untyped source read retains `workflow.failed` but includes the source phase and no raw error. |
+| Total | 6 | Distinct executable paths; repeated runs add no cases. |
+
+Update `docs/issues/pre-branch-sdds.mdx` with the operator interpretation.
+The gate, presentation policy, and their focused suites own this fix; run
+typecheck, specification validation, generated-catalog validation, build,
+lint, the complete repository hook, and exact-head PR CI and coverage. The
+local checks prove classification and absence of disclosure, not the cause of
+the historical provider run or successful publication for #1214. Rollback
+removes the classification and phase projection together; it must not alter
+retained answers, SDDs, branches, or the #975 verification baseline.
+
+## Issue #1223 — retained-branch SDD revision without a circular merge (2026-12-18)
+
+An admitted issue can have a verified first SDD commit on its Action-linked
+branch while its parent branch still lacks that commit. In #1214, revision
+analysis asked the maintainer to merge the first SDD into the selected base
+before branch readiness. Repeating that question consumed all three
+clarification rounds. The published branch and negative run history remain
+intact; no successful revision or live pilot is claimed here.
+
+**Required behavior:** after verifying the first commit and loading the linked
+branch snapshot, the Action MUST identify that branch and exact source SHA as
+the revision source. It MUST treat the original parent as historical context,
+not as a publication prerequisite for this issue's already verified first SDD.
+It MAY ask about a distinct external prerequisite PR or an unresolved product
+decision. A sole question explicitly asking to merge this issue's verified
+first SDD into the selected base before branch readiness MUST be discarded;
+the recognizer MUST match the complete, single-clause question. Ambiguous or
+mixed questions remain blocking for human review. The same owner,
+path, source freshness, publication verification, and three-round guards remain.
+
+```text
+First SDD verified on linked branch -> issue changes -> analyze that branch SHA
+    -> valid revision draft or genuine blocker -> validate -> publish on same branch
+```
+
+Text equivalent: the Action reads and verifies the retained branch, analyzes
+the changed issue against that snapshot, then either drafts a revision or shows
+a genuine unresolved question. Its status says which branch is retained and
+never directs a maintainer to merge an unfinished PR solely to revise its SDD.
+
+Example blocked content for a genuine prerequisite:
+
+> **Revision waiting:** The first SDD remains verified on the linked branch.
+> **Action required:** Confirm whether the separate prerequisite PR for the
+> dependent capability has merged. No revision was published in this run.
+
+The pure ownership policy renders trusted branch/source facts and applies the
+narrow question rule after ordinary question classification. The gate use case
+applies that same rule to a matching retained awaiting-answer card after
+first-publication verification and before collecting new answers. It MUST retain
+the original card until a new analysis or validated publication state exists;
+a failed analysis cannot leave a questionless retry card. The gate owns
+source loading, analysis, and later
+freshness/publication checks; adapters cannot decide that a merge is necessary.
+No new setting, schema, permission, runner location, or migration is introduced.
+An older pending card can be retried on the same linked branch after upgrade.
+Issue content and model questions remain untrusted; no source code, raw model
+response, or private case content is added to the public status.
+
+| Area | Minimum distinct cases | Acceptance |
+|---|---:|---|
+| Pure policy and UX context | 2 | Prompt names exact linked source and verified first commit; only a sole explicit same-issue merge question is removed. |
+| External-prerequisite safety | 1 | A merge question for another issue stays blocking even when it mentions a first SDD. |
+| Use-case revision replay | 1 | A verified first commit and changed issue reach a revision draft despite the observed circular question, without changing owner or branch. |
+| Retained-card replay | 2 | A verified, previously stored circular question resumes without a new answer; a stored compound question still waits for its independent decision. |
+| Failed reanalysis replay | 1 | A provider failure retains the original question card, and a later retry performs analysis rather than skipping it. |
+| **Total** | **7** | Seven distinct cases; existing gate and repository coverage requirements remain. |
+
+The seven cases use deterministic snapshots and a fake agent. Requirement
+traceability: source identity and status copy -> ownership prompt test and
+`docs/issues/pre-branch-sdds.mdx`; narrow classification -> policy tests;
+verified revision flow -> gate use-case test. Run typecheck, lint, build,
+specification/catalog validation, the complete hook, and exact-head PR CI,
+coverage, and review. A real #1214 retry is required to prove live recovery;
+the tests alone do not claim it. Rollback removes the prompt and narrow filter
+together while retaining every SDD commit, answer, and failed run.

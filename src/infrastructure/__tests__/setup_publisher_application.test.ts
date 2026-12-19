@@ -18,6 +18,15 @@ const filesystem = jest.requireActual<typeof import('node:fs/promises')>('node:f
 // Preserve phase evidence if the unchanged CI test deadline expires.
 jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
 
+// Every case in this composed suite exercises real temporary journal I/O.
+// Published CI logs recorded a durable journal sync exceeding 17 seconds;
+// composed cases can perform several syncs and must retain the real I/O contract.
+jest.setTimeout(60_000);
+
+// C125 performs several durable syncs. Linux coverage observed two completed syncs at 19.7 s
+// and 12.9 s, with another pending when the suite's 60 s allowance expired.
+const lockReleaseRecoveryTimeoutMs = 120_000;
+
 const id = '12345678-1234-4234-8234-123456789abc', commit = 'c'.repeat(40);
 let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'publisher-composed-')); });
@@ -109,7 +118,7 @@ it('publisher977-C125 reports real lock-release failure with the completed PR an
     expect(f.posts()).toEqual(posts); expect(await f.journal.load(id)).toEqual(durable);
     expect(await readdir(root)).toEqual([`${id}.json`]);
   } finally { fault.mockRestore(); }
-});
+}, lockReleaseRecoveryTimeoutMs);
 
 it('publisher977-C96: cancelled preparation intent resumes through the real v2 journal after fresh approval', async () => {
   const f = fixture(), save = f.journal.save.bind(f.journal); let cancelled = false;

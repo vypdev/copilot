@@ -22,7 +22,7 @@ it.each(paths)('runs only the correct fresh/recovery/no-op phases in %s', file =
     expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(mode === 'replace' && preflightMode === 'recover');
     needs[last as keyof typeof needs].result = 'skipped'; expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(mode === 'replace' && preflightMode === 'recover');
     needs[last as 'prepare-version-files'].result = 'success'; needs[last as 'prepare-version-files'].outputs['candidate-sha'] = '';
-    expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(mode === 'prepare' || mode === 'replace' && preflightMode === 'recover');
+    expect(runCondition(workflow.jobs.promote.if, { mode }, needs)).toBe(!compiled && mode === 'prepare' || mode === 'replace' && preflightMode === 'recover');
   }
 });
 it.each(paths)('executes strict replace input validation in %s before credentials', file => {
@@ -38,6 +38,14 @@ it.each(paths)('executes reviewed source guard and final native identity proof i
   const candidate = 'a'.repeat(40); const execFileSync = jest.fn(() => candidate); const setFailed = jest.fn();
   for (const expected of [candidate, 'b'.repeat(40), '', 'short']) {
     setFailed.mockClear(); runInNewContext(guard.with.script, { require: () => ({ execFileSync }), process: { env: { EXPECTED_SHA: expected } }, core: { setFailed } }); expect(setFailed).toHaveBeenCalledTimes(expected === candidate ? 0 : 1);
+  }
+  if (!file.startsWith('setup/')) {
+    const proof = job.steps.find((step: any) => step.id === 'candidate-identity');
+    expect(proof.run).toBe('node scripts/release-preparation/prepare.cjs commit version');
+    expect(proof.env.EXPECTED_SOURCE_SHA).toBe("${{ inputs.mode == 'replace' && inputs.source-sha || github.sha }}");
+    expect(proof.env.SOURCE_BRANCH).toBe('${{ needs.candidate-preflight.outputs.source-branch || github.ref_name }}');
+    expect(job.steps.at(-1)).toMatchObject({ name: 'Summarize preparation evidence', if: '${{ always() }}', run: 'node scripts/release-preparation/prepare.cjs summary' });
+    return;
   }
   const proof = job.steps.at(-1); const setOutput = jest.fn();
   const getRef = jest.fn().mockResolvedValue({ data: { object: { type: 'commit', sha: candidate } } });
@@ -63,6 +71,13 @@ const mutations: [string, (w: any) => void][] = [
 ];
 it.each(paths.flatMap(file => mutations.map(([reason, mutate]) => [file, reason, mutate] as const)))('rejects %s replacement bypass: %s', (file, _reason, mutate) => {
   const workflow = read(file); mutate(workflow); expect(() => validateWorkflow(resolve(file), workflow)).toThrow();
+});
+it.each(['.github/workflows/release_workflow.yml', '.github/workflows/hotfix_workflow.yml'])('requires %s to bind the early failure outcome to the summary', file => {
+  const workflow = read(file);
+  const job = workflow.jobs['prepare-version-files'];
+  const summary = job.steps.at(-1);
+  delete summary.env.PREPARE_INSTALL_OUTCOME;
+  expect(() => validateWorkflow(resolve(file), workflow)).toThrow('pre-commit preparation failure phase');
 });
 it.each(['release_workflow.yml', 'hotfix_workflow.yml'])('keeps %s preflight fixed hosted under every supported runner choice', file => {
   expect(setupRunnerRole(file, 'candidate-preflight')).toBe('isolated');

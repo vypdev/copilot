@@ -117,6 +117,19 @@ describe('synchronizeBugbotReviewPresentation', () => {
     expect(test.updateComment).not.toHaveBeenCalled();
   });
 
+  it('keeps an accepted deferred handoff pending without writing an unqueued card', async () => {
+    const test = harness();
+    const publish = jest.fn().mockResolvedValue('pending');
+    const result = await synchronizeBugbotReviewPresentation({
+      target: target(), snapshot: snapshot(), plan: plan(),
+      ports: { ...test.ports, statusCard: { publish } },
+    });
+    expect(result.statusCardOperation).toBe('pending');
+    expect(result.errors).toEqual([]);
+    expect(test.addComment).not.toHaveBeenCalled();
+    expect(test.updateComment).not.toHaveBeenCalled();
+  });
+
   it('preserves the failure when the shared lane cannot acknowledge the terminal write', async () => {
     const test = harness();
     const publish = jest.fn().mockRejectedValue(new Error('Publication was not acknowledged'));

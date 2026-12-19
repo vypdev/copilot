@@ -11,6 +11,7 @@ import { PullRequestApprovalRepository } from '../pull_request_approval_reposito
 import type { ApprovalEvidence } from '../../../../domain/pull_request_approval';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY, serializePullRequestApprovalPolicy } from '../../../../domain/pull_request_approval_policy';
 import { approvalCoverageZip } from './fixtures/approval_coverage_zip_fixture';
+import { STATUS_CARD_REVIEW_RECEIPT_FILE, statusCardReviewReceiptName } from '../../../../domain/bugbot/status_card_review_receipt';
 import { approvalStaleReviewCases } from '../../../../infrastructure/__tests__/fixtures/approval_stale_review_cases';
 
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn() }));
@@ -21,6 +22,7 @@ const target = { owner: 'owner', repository: 'repo', repositoryId: 17, pullNumbe
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const testedMerge = 'c'.repeat(40);
+const writerHead = 'd'.repeat(40);
 const publicationEvidence = { headSha: head, baseSha: base, baseRef: 'develop', checks: [] } as unknown as ApprovalEvidence;
 const settings = {
   mainBranch: 'main', developmentBranch: 'develop',
@@ -75,6 +77,7 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
   const listForRef = jest.fn();
   const listWorkflowRunsForRepo = jest.fn();
   const listJobsForWorkflowRunAttempt = jest.fn();
+  const listArtifactsForRepo = jest.fn();
   pat.rest.pulls.get.mockResolvedValue({ data: {
     number: 42, state: 'open', draft: false, changed_files: 1,
     head: { sha: head, ref: 'feature/43-improve', repo: { id: 17 } },
@@ -88,13 +91,40 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       ...pat.rest,
       pulls: { ...pat.rest.pulls, listFiles, listReviews },
       checks: { listForRef },
-      actions: { ...pat.rest.actions, listWorkflowRunsForRepo, listJobsForWorkflowRunAttempt,
-        listWorkflowRunArtifacts: jest.fn(), downloadArtifact: jest.fn() },
+      actions: { ...pat.rest.actions, listWorkflowRunsForRepo, listJobsForWorkflowRunAttempt, listArtifactsForRepo,
+        getWorkflowRun: jest.fn().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data: run_id === 80 ? {
+          id: 80, workflow_id: 32, run_attempt: 1, path: '.github/workflows/copilot_bugbot_status_card.yml',
+          event: 'workflow_dispatch', head_sha: writerHead, head_branch: 'main', status: 'completed', conclusion: 'success',
+          repository: { id: 17 }, head_repository: { id: 17 },
+        } : {
+          id: 14, workflow_id: 31, run_attempt: 1, path: '.github/workflows/copilot_pull_request.yml',
+          event: 'pull_request', head_sha: head, status: 'completed', conclusion: 'success',
+          repository: { id: 17 }, head_repository: { id: 17 },
+          pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base } }],
+        } })),
+        getWorkflow: jest.fn().mockImplementation(async ({ workflow_id }: { workflow_id: number }) => ({ data: {
+          id: workflow_id, path: workflow_id === 32 ? '.github/workflows/copilot_bugbot_status_card.yml'
+            : '.github/workflows/copilot_pull_request.yml', state: 'active',
+        } })),
+        listWorkflowRunArtifacts: jest.fn(), downloadArtifact: jest.fn().mockResolvedValue({ data: approvalCoverageZip({
+          version: 1, repositoryId: 17, pullNumber: 42, baseSha: base, headSha: head, policy: 'default',
+          sourceRunId: 14, sourceAttempt: 1, checkRunId: 90, writerRunId: 80, writerAttempt: 1,
+        }, STATUS_CARD_REVIEW_RECEIPT_FILE) }) },
       git: { ...pat.rest.git, getCommit: jest.fn().mockResolvedValue({ data: { parents: mergeParents.map(sha => ({ sha })) } }) },
-      repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }) },
+      repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
+        get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }),
+        getContent: jest.fn().mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+          content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64'),
+        } }),
+      },
     },
-    request: jest.fn().mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }] }),
-    paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string }): AsyncGenerator<{ data: unknown }> {
+    request: jest.fn().mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] }),
+    paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string; run_id?: number }): AsyncGenerator<{ data: unknown }> {
       if (method === listFiles) yield { data: [{ filename: 'src/feature.ts' }] };
       else if (method === listReviews || method === pat.rest.issues.listComments) yield { data: [] };
       else if (method === listForRef) yield { data: { check_runs: params.ref === testedMerge ? [{
@@ -103,13 +133,22 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       }, ...(attempt === 2 ? [{
         id: 71, name: 'CI Check', app: { id: 15368 }, head_sha: testedMerge,
         status: 'completed', conclusion: 'failure', check_suite: { id: 9 },
-      }] : [])] : [] } };
+      }] : [])] : [{
+        id: 90, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+        external_id: `bugbot:42:${base}:${head}:default:14:1`,
+        status: 'completed', conclusion: 'success',
+      }] } };
       else if (method === listWorkflowRunsForRepo) yield { data: { workflow_runs: params.head_sha === testedMerge ? [{
         id: 50, name: 'CI Check', head_sha: testedMerge, check_suite_id: 9, run_attempt: attempt,
         status: 'completed', conclusion: runConclusion ?? (attempt === 2 ? 'failure' : 'success'),
       }] : [] } };
-      else if (method === listJobsForWorkflowRunAttempt) yield { data: { jobs: [{
-        check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${attempt === 2 ? 71 : 70}`,
+      else if (method === listJobsForWorkflowRunAttempt) yield { data: { jobs: params.run_id === 14 ? [{
+        name: 'Copilot - Pull Request', head_sha: head, run_attempt: 1,
+        status: 'completed', conclusion: 'success',
+      }] : [{ check_run_url: `https://api.github.com/repos/owner/repo/check-runs/${attempt === 2 ? 71 : 70}` }] } };
+      else if (method === listArtifactsForRepo) yield { data: { artifacts: [{
+        id: 70, name: statusCardReviewReceiptName(14, 1, 90), expired: false, size_in_bytes: 500,
+        workflow_run: { id: 80, repository_id: 17, head_repository_id: 17, head_sha: writerHead },
       }] } };
     }) },
   };
@@ -132,6 +171,35 @@ function evidenceFixture(verification?: Awaited<ReturnType<VerificationPolicyRea
     ...settings, readBugbotVerificationPolicy: readVerification ?? (verification ? async () => verification : undefined),
     trustedProducerRun,
   }) };
+}
+
+function commentReviewFixture(sourceSha: unknown) {
+  const f = evidenceFixture();
+  f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+  const originalRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+  f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+    const response = await originalRun(params);
+    return params.run_id === 14 ? { data: { ...response.data,
+      path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment', head_sha: sourceSha, head_branch: 'main',
+      pull_requests: [],
+    } } : response;
+  });
+  const originalWorkflow = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+  f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+    const response = await originalWorkflow(params);
+    return params.workflow_id === 31 ? { data: { ...response.data,
+      path: '.github/workflows/copilot_issue_comment.yml',
+    } } : response;
+  });
+  const originalPages = f.pat.paginate.iterator.getMockImplementation()!;
+  f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+    if (method === f.pat.rest.actions.listJobsForWorkflowRunAttempt && params.run_id === 14) yield { data: { jobs: [{
+      name: 'copilot-issues / Acknowledge Bugbot status card', head_sha: sourceSha, run_attempt: 1,
+      status: 'completed', conclusion: 'success',
+    }] } };
+    else yield* originalPages(method, params);
+  });
+  return f;
 }
 
 function nativeCheckFixture() {
@@ -165,8 +233,16 @@ function numericFixture() {
   const attestation = { version: 1, repositoryId: 17, pullNumber: 42, headSha: head, baseSha: base,
     workflowRunId: 50, workflowRunAttempt: 1, coveredChangedLines: 8, totalChangedLines: 10 };
   f.pages.set(f.pat.rest.actions.listWorkflowRunArtifacts, [{ artifacts: [artifact] }]);
-  f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: approvalCoverageZip(attestation) });
-  return { ...f, artifact, attestation };
+  const receiptDownload = f.pat.rest.actions.downloadArtifact.getMockImplementation()!;
+  const setNumericDownload = (result: unknown, reject = false) => {
+    f.pat.rest.actions.downloadArtifact.mockImplementation((params: { artifact_id: number }) => {
+      if (params.artifact_id !== artifact.id) return receiptDownload(params);
+      if (reject) return Promise.reject(result);
+      return Promise.resolve({ data: result });
+    });
+  };
+  setNumericDownload(approvalCoverageZip(attestation));
+  return { ...f, artifact, attestation, setNumericDownload };
 }
 
 function bugbotCard(statusHead = head, pr = 42, evidenceHead = statusHead, digest = 'deadbeef', count = '0') {
@@ -349,6 +425,448 @@ describe('PullRequestApprovalRepository', () => {
     })]);
   });
 
+  it('binds a successful Review to the authenticated installed run and exact acknowledgment', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const valid = await f.repository.loadEvidence(target);
+    expect(valid.reviewCheck?.producerRunVerified).toBe(true);
+    expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), valid).status)
+      .toBe('eligible');
+    const response = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) =>
+      params.run_id === 14 ? { data: { ...response.data, id: 15 } } : original(params));
+    const forged = await f.repository.loadEvidence(target);
+    expect(forged.reviewCheck?.producerRunVerified).toBe(false);
+    expect(forged.diagnostics).toBeUndefined();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), forged).code)
+      .toBe('review-check-source');
+  });
+
+  it('authenticates the Review producer in recommendation mode without reading PR executable bytes', async () => {
+    const f = evidenceFixture();
+    const raw = await f.repository.readPolicy(target);
+    f.pat.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({ ...JSON.parse(raw!), mode: 'recommend' }) } });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const valid = await f.repository.loadEvidence(target);
+    expect(valid.reviewCheck).toMatchObject({ producerRunVerified: true, executableVerified: false });
+    expect(f.pat.rest.repos.getContent).not.toHaveBeenCalled();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), valid).status)
+      .toBe('recommend');
+
+    const response = await f.pat.rest.actions.getWorkflowRun({ run_id: 14 });
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) =>
+      params.run_id === 14 ? { data: { ...response.data, id: 15 } } : original(params));
+    const forged = await f.repository.loadEvidence(target);
+    expect(forged.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+    expect(forged.diagnostics).toBeUndefined();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), forged).code)
+      .toBe('review-check-source');
+  });
+
+  it('rejects a stale protected writer receipt in recommendation mode', async () => {
+    const f = evidenceFixture();
+    const raw = await f.repository.readPolicy(target);
+    f.pat.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({ ...JSON.parse(raw!), mode: 'recommend' }) } });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, run_attempt: 2 } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-parse', reason: 'artifact-mismatch', permission: 'actions-read' });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-check-source');
+  });
+
+  it('rejects a successful Review whose workflow executes the PR checkout as its Action', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    f.pat.rest.repos.getContent.mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+      content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: ./\n').toString('base64'),
+    } });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
+  });
+
+  it('rejects a candidate-edited Review workflow even when both versions name the published Action', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === head
+      ? { data: { type: 'file', encoding: 'base64',
+        content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n# candidate change\n').toString('base64'),
+      } } : original(params));
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.executableVerified).toBe(false);
+    expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: base }));
+    expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
+  });
+
+  it('rejects equal PR-controlled workflows with extra steps absent from the trusted default', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === 'main'
+      ? original(params)
+      : { data: { type: 'file', encoding: 'base64', content: Buffer.from(
+        'jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n      - run: echo untrusted\n',
+      ).toString('base64') } });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
+  });
+
+  it('withholds native Review provenance for an unconfigured target branch', async () => {
+    const f = evidenceFixture();
+    f.pat.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/feature/attacker-base',
+      object: { type: 'commit', sha: base } } });
+    const original = f.pat.rest.pulls.get.getMockImplementation()!;
+    f.pat.rest.pulls.get.mockImplementation(async (params: { pull_number: number }) => {
+      const response = await original(params);
+      return { data: { ...response.data, base: { ...response.data.base, ref: 'feature/attacker-base' } } };
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(f.pat.rest.repos.getContent).not.toHaveBeenCalled();
+  });
+
+  it('names an unavailable authoritative workflow and withholds guarded approval', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => {
+      if (params.ref === 'main') throw { status: 403 };
+      return original(params);
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-executable-authority', reason: 'http-403', permission: 'contents-read' });
+  });
+
+  it('names a denied trusted-base workflow read and withholds approval', async () => {
+    const f = evidenceFixture();
+    f.pat.rest.repos.getContent.mockImplementation(async ({ ref }: { ref: string }) => {
+      if (ref === base) throw { status: 403 };
+      return { data: { type: 'file', encoding: 'base64', content: 'am9iczoge30=' } };
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-executable-base', reason: 'http-403', permission: 'contents-read' });
+  });
+
+  it('names a malformed trusted-base workflow response and withholds approval', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.repos.getContent.getMockImplementation()!;
+    f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === base
+      ? { data: { type: 'dir' } } : original(params));
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-executable-base', reason: 'invalid-response', permission: 'contents-read' });
+  });
+
+  it('rejects a synthetic successful Check even when the source acknowledgment succeeded', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [{
+        id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+        external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* original(method, params);
+    });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.id).toBe(91);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-check-source');
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-artifacts', reason: 'artifact-unavailable', permission: 'actions-read' });
+  });
+
+  it('keeps an absent Review Check non-authorizing without inventing its projection', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [] } };
+      else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toBeUndefined();
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe('review-check-missing');
+  });
+
+  it('retains a Check with missing native app and external identity as untrusted', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) yield { data: { check_runs: [{
+        id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ sourceAppSlug: '', externalId: '', producerRunVerified: false,
+      executableVerified: false });
+  });
+
+  it('rejects a successful Review run without a valid native workflow ID', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 14 ? { data: { ...response.data, workflow_id: 0 } } : response;
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ producerRunVerified: false, executableVerified: false });
+  });
+
+  it.each([
+    ['SHA-1', writerHead, true],
+    ['SHA-256', 'e'.repeat(64), true],
+    ['short', 'e'.repeat(39), false],
+    ['nonhex', 'g'.repeat(64), false],
+    ['zero sentinel', '0'.repeat(64), false],
+    ['padded', ` ${'e'.repeat(64)}`, false],
+    ['missing', undefined, false],
+    ['null', null, false],
+    ['number', 42, false],
+  ] as const)('checks canonical %s comment-run IDs before guarded approval', async (_label, sourceSha, expected) => {
+    const f = commentReviewFixture(sourceSha);
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ executableVerified: expected, producerRunVerified: expected });
+    const decision = decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence);
+    expect(decision.status).toBe(expected ? 'eligible' : 'blocked');
+    if (!expected) expect(decision.code).toBe('review-executable-untrusted');
+  });
+
+  it('accepts a comment recheck only when its own Check ID has a protected writer receipt', async () => {
+    const f = commentReviewFixture(writerHead);
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(true);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).status)
+      .toBe('eligible');
+    const commentRun = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await commentRun(params);
+      return params.run_id === 14 ? { data: { ...response.data, head_branch: 'feature/candidate' } } : response;
+    });
+    const wrongBranch = await f.repository.loadEvidence(target);
+    expect(wrongBranch.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await commentRun(params);
+      return params.run_id === 14 ? { data: { ...response.data,
+        event: 'pull_request_review_comment', path: '.github/workflows/copilot_pull_request_comment.yml',
+        head_sha: testedMerge, head_branch: null,
+      } } : response;
+    });
+    const installedWorkflow = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+      const response = await installedWorkflow(params);
+      return params.workflow_id === 31 ? { data: { ...response.data,
+        path: '.github/workflows/copilot_pull_request_comment.yml',
+      } } : response;
+    });
+    const installedJobs = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.actions.listJobsForWorkflowRunAttempt && params.run_id === 14) yield { data: { jobs: [{
+        name: 'copilot-pull-requests / Acknowledge Bugbot status card', head_sha: testedMerge, run_attempt: 1,
+        status: 'completed', conclusion: 'success',
+      }] } };
+      else yield* installedJobs(method, params);
+    });
+    const reviewComment = await f.repository.loadEvidence(target);
+    expect(reviewComment.reviewCheck).toMatchObject({ executableVerified: false, producerRunVerified: false });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), reviewComment).code)
+      .toBe('review-executable-untrusted');
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(commentRun);
+    f.pat.rest.actions.getWorkflow.mockImplementation(installedWorkflow);
+    f.pat.paginate.iterator.mockImplementation(installedJobs);
+    f.pat.rest.repos.get.mockRejectedValueOnce({ status: 403 });
+    const deniedMetadata = await f.repository.loadEvidence(target);
+    expect(deniedMetadata.reviewCheck?.executableVerified).toBe(false);
+    expect(deniedMetadata.diagnostics).toContainEqual({ operation: 'review-executable', reason: 'http-403', permission: 'repository-read' });
+  });
+
+  it('rejects a receipt artifact from a workflow other than the protected default-branch writer', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, path: '.github/workflows/copilot_pull_request.yml' } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('rejects a protected writer receipt from an older writer attempt', async () => {
+    const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, run_attempt: 2 } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(evidence.diagnostics).toContainEqual({ operation: 'review-parse', reason: 'artifact-mismatch', permission: 'actions-read' });
+  });
+
+  it('rejects a protected writer run without a native attempt', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflowRun.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflowRun.mockImplementation(async (params: { run_id: number }) => {
+      const response = await original(params);
+      return params.run_id === 80 ? { data: { ...response.data, run_attempt: undefined } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('rejects a writer whose installed workflow no longer matches its run', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.rest.actions.getWorkflow.getMockImplementation()!;
+    f.pat.rest.actions.getWorkflow.mockImplementation(async (params: { workflow_id: number }) => {
+      const response = await original(params);
+      return params.workflow_id === 32 ? { data: { ...response.data, state: 'disabled_manually' } } : response;
+    });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ArrayBuffer', (zip: Buffer) => Uint8Array.from(zip).buffer, true],
+    ['binary string', (zip: Buffer) => zip.toString('binary'), true],
+    ['missing bytes', (_zip: Buffer) => null, false],
+  ])('binds the writer receipt when its download is %s', async (_name, convert, expected) => {
+    const f = evidenceFixture();
+    const original = await f.pat.rest.actions.downloadArtifact();
+    f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: convert(Buffer.from(original.data)) });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(expected);
+    if (!expected) expect(evidence.diagnostics).toContainEqual({
+      operation: 'review-parse', reason: 'artifact-mismatch', permission: 'actions-read',
+    });
+  });
+
+  it('names an artifact download failure and refuses approval', async () => {
+    const f = evidenceFixture();
+    f.pat.rest.actions.downloadArtifact.mockRejectedValueOnce({ status: 403 });
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck?.producerRunVerified).toBe(false);
+    expect(evidence.diagnostics).toContainEqual({
+      operation: 'review-download', reason: 'http-403', permission: 'actions-read',
+    });
+  });
+
+  it('selects this PR Review when another PR has a newer Check for the same head', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:43:${base}:${head}:default:15:1`, status: 'completed', conclusion: 'success' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ id: 90, producerRunVerified: true });
+  });
+
+  it('retains a newer ambiguous or untrusted foreign-looking Check as non-authorizing', async () => {
+    for (const newer of [
+      { app: { slug: 'foreign-app' }, external_id: `bugbot:43:${base}:${head}:default:15:1` },
+      { app: { slug: 'github-actions' }, external_id: `bugbot:43:${base}:${testedMerge}:default:15:1` },
+      { app: { slug: 'github-actions' }, external_id: 'malformed' },
+    ]) {
+      const f = evidenceFixture();
+      const original = f.pat.paginate.iterator.getMockImplementation()!;
+      f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+        if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+          yield { data: { check_runs: [
+            { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+              external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success' },
+            { id: 91, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success', ...newer },
+          ] } };
+        } else yield* original(method, params);
+      });
+      const snapshot = await f.repository.loadEvidence(target);
+      expect(snapshot.reviewCheck).toMatchObject({ id: 91, producerRunVerified: false });
+    }
+  });
+
+  it('projects the newest same-head Review Check ahead of an older success and clean card', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:1`,
+            status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:2`,
+            status: 'completed', conclusion: 'failure' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
+    const snapshot = await f.repository.loadEvidence(target);
+    expect(snapshot.reviewCheck).toMatchObject({ id: 91, headSha: head, conclusion: 'failure' });
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot).code)
+      .toBe('review-check-failed');
+  });
+
+  it('keeps a new in-progress or foreign Review Check non-authorizing', async () => {
+    for (const newer of [
+      { status: 'in_progress', conclusion: null, app: { slug: 'github-actions' } },
+      { status: 'completed', conclusion: 'success', app: { slug: 'foreign-app' } },
+    ]) {
+      const f = evidenceFixture();
+      const original = f.pat.paginate.iterator.getMockImplementation()!;
+      f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+        if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+          yield { data: { check_runs: [{ id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' },
+            head_sha: head, external_id: `bugbot:42:${base}:${head}:default:14:1`, status: 'completed', conclusion: 'success' },
+          { id: 91, name: 'Copilot / Review', head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:2`, ...newer }] } };
+        } else yield* original(method, params);
+      });
+      const snapshot = await f.repository.loadEvidence(target);
+      const decision = decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), snapshot);
+      expect(decision.code).toBe(newer.status === 'in_progress' ? 'review-check-pending' : 'review-check-source');
+    }
+  });
+
+  it('rejects duplicate Review Check identity instead of choosing a convenient conclusion', async () => {
+    const f = evidenceFixture();
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'success' },
+          { id: 90, name: 'Copilot / Review', head_sha: head, status: 'completed', conclusion: 'failure' },
+        ] } };
+      } else yield* original(method, params);
+    });
+    await expect(f.repository.loadEvidence(target)).rejects.toMatchObject({
+      recovery: { variables: { operation: 'head-checks', reason: 'invalid-response' } },
+    });
+  });
+
   it('does not treat a successful job in a failed workflow run as passing CI', async () => {
     const pat = evidenceOctokit([base, head], 1, 'failure');
     (github.getOctokit as jest.Mock).mockReturnValue(pat);
@@ -368,6 +886,17 @@ describe('PullRequestApprovalRepository', () => {
       .toEqual({ id: 33, commitId: head, userId: 20, state: 'APPROVED' });
     expect(pat.rest.pulls.createReview).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 42,
       event: 'APPROVE', commit_id: head, body: 'Verified current evidence' });
+  });
+  it('submits a compensating change request on the exact approved commit', async () => {
+    const pat = patOctokit();
+    pat.rest.pulls.createReview.mockResolvedValue({ data: {
+      id: 34, commit_id: head, user: { id: 20 }, state: 'CHANGES_REQUESTED',
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(pat);
+    expect(await new PullRequestApprovalRepository('pat', settings).requestChanges(target, head, 'Approval became ineligible'))
+      .toEqual({ id: 34, commitId: head, userId: 20, state: 'CHANGES_REQUESTED' });
+    expect(pat.rest.pulls.createReview).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 42,
+      event: 'REQUEST_CHANGES', commit_id: head, body: 'Approval became ineligible' });
   });
   it('keeps missing review acknowledgement identity non-authorizing', async () => {
     const pat = patOctokit(); pat.rest.pulls.createReview.mockResolvedValue({ data: { id: 33, state: 'PENDING' } });
@@ -431,12 +960,45 @@ describe('PullRequestApprovalRepository', () => {
   it('retains classic and ruleset required checks without duplicate names', async () => {
     const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [
       { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
-      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'CI Check' }, { context: 'Security' }] } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'CI Check' }, { context: 'Security' }, { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
     ] });
     f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: { required_pull_request_reviews: { dismiss_stale_reviews: true },
-      required_status_checks: { contexts: ['Legacy', 'CI Check'], checks: [{ context: 'CI Check' }] } } });
+      required_status_checks: { contexts: ['Legacy', 'CI Check'], checks: [
+        { context: 'CI Check' }, { context: 'Copilot / Review', app_id: 15368 },
+      ] } } });
     expect(await f.repository.loadEvidence(target)).toMatchObject({ rulesReadable: true, dismissesStaleReviews: true,
-      requiredChecks: ['Legacy', 'CI Check', 'Security'] });
+      requiredChecks: ['Legacy', 'CI Check', 'Copilot / Review', 'Security'], reviewCheckPinnedToActions: true });
+  });
+  it('does not trust an unpinned Review rule even when another rule pins the same context', async () => {
+    const f = evidenceFixture();
+    f.pat.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] });
+    f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_pull_request_reviews: { dismiss_stale_reviews: true },
+      required_status_checks: { checks: [{ context: 'Copilot / Review', app_id: -1 }] },
+    } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      requiredChecks: ['Copilot / Review'], reviewCheckPinnedToActions: false,
+    });
+  });
+  it('does not trust a classic Review context without an app source even when a ruleset pins it', async () => {
+    const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] });
+    f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_status_checks: { contexts: ['Copilot / Review'] },
+    } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      requiredChecks: ['Copilot / Review'], reviewCheckPinnedToActions: false,
+    });
   });
   it('does not let a classic stale-review rule hide a disabled ruleset rule', async () => {
     const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false } }] });
@@ -472,42 +1034,45 @@ describe('PullRequestApprovalRepository', () => {
   it.each(['ArrayBuffer', 'Uint8Array', 'binary string'])('binds decoded numeric coverage from SDK %s to the exact run, attempt and PR revision', async encoding => {
     const f = numericFixture(); const zip = approvalCoverageZip(f.attestation);
     const data = encoding === 'ArrayBuffer' ? Uint8Array.from(zip).buffer : encoding === 'Uint8Array' ? Uint8Array.from(zip) : zip.toString('binary');
-    f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data });
+    f.setNumericDownload(data);
     expect(await f.repository.loadEvidence(target)).toMatchObject({ numericCoverage: { headSha: head, baseSha: base, coveredChangedLines: 8, totalChangedLines: 10 } });
     expect(f.pat.rest.actions.downloadArtifact).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', artifact_id: 60, archive_format: 'zip' });
   });
   it.each(['repositoryId', 'pullNumber', 'headSha', 'baseSha', 'workflowRunId', 'workflowRunAttempt'] as const)('rejects numeric attestation substitution of %s', async field => {
     const f = numericFixture(); const replacement = typeof f.attestation[field] === 'string' ? 'd'.repeat(40) : 99;
-    f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: approvalCoverageZip({ ...f.attestation, [field]: replacement }) });
+    f.setNumericDownload(approvalCoverageZip({ ...f.attestation, [field]: replacement }));
     expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
   });
   it.each(['absent', 'duplicate', 'expired', 'oversized'])('does not download a numeric artifact that is %s', async scenario => {
     const f = numericFixture(); const artifacts = scenario === 'absent' ? [] : scenario === 'duplicate' ? [f.artifact, { ...f.artifact, id: 61 }]
       : [{ ...f.artifact, ...(scenario === 'expired' ? { expired: true } : { size_in_bytes: 65537 }) }];
     f.pages.set(f.pat.rest.actions.listWorkflowRunArtifacts, [{ artifacts }]);
-    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined(); expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
   });
   it('keeps numeric evidence unavailable without a matching producer run', async () => {
     const f = numericFixture(); f.pages.set(f.pat.rest.actions.listWorkflowRunsForRepo, [{ workflow_runs: [] }]);
-    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined(); expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
   });
   it('never consumes artifacts from an unfinished producer attempt', async () => {
     const f = numericFixture(); f.pages.set(f.pat.rest.actions.listWorkflowRunsForRepo, [{ workflow_runs: [{ id: 50,
       name: 'CI Check', head_sha: testedMerge, run_attempt: 1, status: 'in_progress', conclusion: null }] }]);
-    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined(); expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalled();
+    expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
+    expect(f.pat.rest.actions.downloadArtifact).not.toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
   });
   it('contains denied artifact download without losing independent native evidence', async () => {
-    const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockRejectedValue({ status: 403, message: 'PRIVATE-CREDENTIAL' });
+    const f = numericFixture(); f.setNumericDownload({ status: 403, message: 'PRIVATE-CREDENTIAL' }, true);
     const evidence = await f.repository.loadEvidence(target);
     expect(evidence.numericCoverage).toBeUndefined(); expect(evidence.mergeCommitVerified).toBe(true);
     expect(JSON.stringify(evidence)).not.toContain('PRIVATE-');
   });
   it('rejects an unsupported SDK download payload', async () => {
-    const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: { zip: 'PRIVATE-CREDENTIAL' } });
+    const f = numericFixture(); f.setNumericDownload({ zip: 'PRIVATE-CREDENTIAL' });
     expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
   });
   it('rejects malformed ZIP bytes from an otherwise matching native artifact', async () => {
-    const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: Buffer.from('not a ZIP') });
+    const f = numericFixture(); f.setNumericDownload(Buffer.from('not a ZIP'));
     expect((await f.repository.loadEvidence(target)).numericCoverage).toBeUndefined();
   });
   it('collects complete owned Bugbot evidence for exactly the current PR and head', async () => {
@@ -578,7 +1143,7 @@ describe('live native base ref instead of cached PR base metadata', () => {
       id: 50, name: 'CI Check', head_sha: head, run_attempt: 1, status: 'completed', conclusion: 'success',
     }] }]);
     const evidence = await f.repository.loadEvidence(target);
-    expect(f.pat.rest.actions.downloadArtifact).toHaveBeenCalled();
+    expect(f.pat.rest.actions.downloadArtifact).toHaveBeenCalledWith(expect.objectContaining({ artifact_id: 60 }));
     expect(evidence.baseSha).toBe(advanced);
     expect(evidence.numericCoverage).toBeUndefined();
   });
@@ -711,13 +1276,13 @@ describe('causal evidence collection diagnostics (#619)', () => {
     expect((await f.repository.loadEvidence(target)).diagnostics).toBeUndefined();
   });
   it('identifies the coverage artifact download denial', async () => {
-    const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockRejectedValue({ status: 403, message: 'SECRET' });
+    const f = numericFixture(); f.setNumericDownload({ status: 403, message: 'SECRET' }, true);
     expect(await f.repository.loadEvidence(target)).toMatchObject({ diagnostics: [
       { operation: 'coverage-download', reason: 'http-403', permission: 'actions-read' },
     ] });
   });
   it('identifies invalid coverage ZIP/schema separately from a download failure', async () => {
-    const f = numericFixture(); f.pat.rest.actions.downloadArtifact.mockResolvedValue({ data: Buffer.from('SECRET') });
+    const f = numericFixture(); f.setNumericDownload(Buffer.from('SECRET'));
     expect(await f.repository.loadEvidence(target)).toMatchObject({ diagnostics: [
       { operation: 'coverage-parse', reason: 'artifact-invalid', permission: 'actions-read' },
     ] });
@@ -843,7 +1408,8 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
     run_attempt: 1, status: 'completed', conclusion, pull_requests: association,
   });
   const check = (id: number, override: Record<string, unknown> = {}) => ({
-    id: id + 400, name: 'Copilot / Review', app: { id: 15368 }, head_sha: head,
+    id: id + 400, name: 'Copilot / Review', app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+    external_id: `bugbot:42:${base}:${head}:${enforced.policyDigest}:${id}:1`,
     status: 'completed', conclusion: 'success', check_suite: { id: id + 1000 },
     output: { summary: `<!-- copilot-bugbot-verification:v1 ${JSON.stringify({
       version: 1, repositoryId: 17, pullNumber: 42, headSha: head, baseSha: base,
@@ -881,7 +1447,10 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
         yield* original(method, params);
         yield { data: { workflow_runs: nativeRuns.filter(item => item.head_sha === testedMerge) } };
       } else if (method === f.pat.rest.checks.listForRef && params.ref === head) {
-        yield { data: { check_runs: checks } };
+        yield { data: { check_runs: [{ id: 90, name: 'Copilot / Review',
+          app: { id: 15368, slug: 'github-actions' }, head_sha: head,
+          external_id: `bugbot:42:${base}:${head}:default:14:1`,
+          status: 'completed', conclusion: 'success' }, ...checks] } };
       } else yield* original(method, params);
     });
     return f.repository.loadEvidence(target);
@@ -941,7 +1510,7 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
       expect(decidePullRequestApproval(await approvalPolicy(), fact).status).toBe('eligible');
     } else {
       expect(fact.bugbot).toBeUndefined();
-      expect(decidePullRequestApproval(await approvalPolicy(), fact).code).toBe('bugbot-missing');
+      expect(decidePullRequestApproval(await approvalPolicy(), fact).code).toBe('review-check-source');
     }
   });
 
@@ -986,7 +1555,8 @@ describe('issue #950 current-policy Bugbot evidence at the approval consumer', (
       headSha: head, baseSha: base, coverage: 'complete', verification: 'complete',
       publication: 'verified', outcome: 'complete', findingStates: states }, native, head);
     expect(summary).toBeDefined();
-    const current = { ...check(81), output: { summary: summary! } };
+    const current = { ...check(81), external_id: `bugbot:42:${base}:${head}:${rollback.policyDigest}:81:1`,
+      output: { summary: summary! } };
     const fresh = await evidence(rollback, [run(80), run(81)], [check(80), current]);
     expect(fresh.bugbot?.verificationReceipt).toMatchObject({ generation: 3, runId: 81 });
     expect(decidePullRequestApproval(await approvalPolicy(), fresh).status).toBe('eligible');

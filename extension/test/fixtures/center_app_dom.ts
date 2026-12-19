@@ -14,8 +14,8 @@ const currentCopy = () => centerCopy('auto', document.documentElement.lang);
 const routeContentReady = () => ![...document.querySelectorAll('main > p[role=status]')].some(node => node.textContent === currentCopy().messages.loading);
 afterEach(async () => { for (const stop of stops.splice(0)) stop(); await tick(); document.body.replaceChildren();
     window.history.replaceState(null, '', 'https://extension.test/runtime.html'); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-export async function ready(predicate: () => boolean, message?: string): Promise<void> { await vi.waitFor(() => { flushSync(); expect(predicate(), message).toBe(true); }, { timeout: 5000 }); }
-export async function render(route = 'overview', observer = false, initial?: unknown, hasSettings = true, native = centerClientFixture(), language = 'es-ES', configure: (browser: ReturnType<typeof browserFixture>) => void = () => undefined) {
+export async function ready(predicate: () => boolean, message?: string, timeout = 5000): Promise<void> { await vi.waitFor(() => { flushSync(); expect(predicate(), message).toBe(true); }, { timeout }); }
+export async function render(route = 'overview', observer = false, initial?: unknown, hasSettings = true, native = centerClientFixture(), language = 'es-ES', configure: (browser: ReturnType<typeof browserFixture>) => void = () => undefined, readinessTimeout = 5000) {
     window.history.replaceState(null, '', `https://extension.test/runtime.html#/${route}`);
     const browser = browserFixture();
     if (initial !== undefined) native.native.values.set(SETTINGS_KEY, structuredClone(initial));
@@ -27,7 +27,7 @@ export async function render(route = 'overview', observer = false, initial?: unk
     semanticCenterChannel(browser.api, message => browser.api.runtime.sendMessage(message), native.port.sourceTree);
     configure(browser);
     const stop = startCenter(browser.api, document, language); stops.push(stop);
-    await ready(() => document.querySelector('h1') !== null && document.querySelector('main')?.getAttribute('aria-busy') === 'false' && (!hasSettings || !!document.querySelector('main .revision')) && routeContentReady());
+    await ready(() => document.querySelector('h1') !== null && document.querySelector('main')?.getAttribute('aria-busy') === 'false' && (!hasSettings || !!document.querySelector('main .revision')) && routeContentReady(), 'center route ready', readinessTimeout);
     return { ...native, browser, stop };
 }
 export function button(label: string): HTMLButtonElement {

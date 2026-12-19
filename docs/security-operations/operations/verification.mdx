@@ -426,6 +426,41 @@ Stale, missing or rotated evidence remains pending; a trusted failed check block
 that binding. PAT authentication alone never certifies runtime Write grants.
 A created setup PR is Waiting for merge, not an installed/verified result.
 
+## Manual read-only Bugbot A/B pilot
+
+The optional `Copilot - Isolated Bugbot Shadow Pilot` workflow is an operator
+check, not the signed rollout producer. Configure the repository Variable
+`BUGBOT_SHADOW_PILOT_CANARY_PR` with one open public synthetic PR number. A
+maintainer with write, maintain or admin permission submits the dedicated
+`repository_dispatch` event with that PR's exact head SHA, base SHA and base
+ref in its four-field `client_payload`. GitHub selects the installed default
+branch before assigning the job. See the [configuration recipe](/bugbot/configuration#manual-isolated-shadow-pilot).
+An unset or mismatched canary, private repository, fork, closed PR, wrong ref,
+invalid SHA or moved source is rejected before a clean result. The first
+installation accepts only Codex/OpenAI for A and B; changing either to another
+provider requires a reviewed credential boundary. The GitHub job grants read
+permissions and uses the controlled runner's existing Codex session for those
+active roles. It maps no Actions credential into the pilot workflow and
+has no PAT or protected Environment. It never checks out PR-head code as
+workflow code. If the runner session is unavailable, the pilot fails closed.
+The runner's ambient session remains a separate trust boundary for other
+workflows with access to that runner; this event prevents selecting a modified
+branch copy of this pilot. If a dispatch creates no run, check that the
+workflow is installed on `master` and that the event type matches exactly.
+
+The pilot publishes only a bounded Job Summary. Review its final state and
+phase: `no-candidates` means B was not invoked; `incomplete` includes missing
+evidence or more than eight candidates; `technical-failure` names the failed
+phase; `stale` requires a new exact dispatch; `canceled` requires a new run if
+still needed. A technical failure retains known A candidate and completed B
+observation counts plus invocation state. `B invoked: unknown` means the
+provider may have started before the failure. A complete run is scoped to the
+pinned source. No pilot-origin PR
+finding, check, review, comment, approval, receipt or artifact is expected.
+Check the evaluated PR after the public canary for zero pilot mutations. Keep
+`BUGBOT_VERIFICATION_MODE=disabled`; the canary proves wiring only and leaves
+the negative #975 result intact.
+
 ## Bugbot two-model rollout authority
 
 The signed-policy admission path is implemented separately from production
@@ -457,8 +492,9 @@ all of these together:
    observer workflow ref/SHA, producer workflow ID, source App ID, digest,
    generation, mode, and exact effective A/B profiles.
 3. The trusted default-branch producer workflow and its source-bound complete
-   B receipt. The source repository's PR workflow deliberately tests `uses: ./`
-   from PR code; its artifact cannot become approval authority. External
+   B receipt. The source repository's PR workflow uses the published Action;
+   an ordinary PR artifact still cannot substitute for the signed B receipt
+   required by an enforced rollout. External
    repositories also require a reviewed release and installation of the
    distributed producer and observer workflows. The setup package includes
    their dormant templates, but this source-only change does not install them.

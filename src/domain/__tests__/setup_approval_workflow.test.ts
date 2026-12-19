@@ -47,7 +47,7 @@ describe('setup approval observer workflow', () => {
     const reviewPath = join(__dirname, '..', '..', '..', '.github', 'workflows', 'copilot_pull_request.yml');
     const review = yaml.load(readFileSync(reviewPath, 'utf8')) as Record<string, any>;
     const reviewIgnores = review.jobs['copilot-pull-requests'].steps.find(
-      (step: { uses?: string }) => step.uses === './',
+      (step: { id?: string }) => step.id === 'copilot',
     ).with['ai-ignore-files'];
     expect(typeof reviewIgnores).toBe('string');
     expect(sourceWorkflow).toBe(sourceTemplate.split(

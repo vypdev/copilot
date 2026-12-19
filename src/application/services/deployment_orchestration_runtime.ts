@@ -69,18 +69,29 @@ export class DeploymentOrchestrationRuntime {
     const sanitizedMessage = sanitizeDeploymentMessage(message);
     const blocked = blockDeploymentOperation(operation, category, sanitizedMessage, retryable);
     await this.persist(context, blocked);
-    await this.publishDashboard(context, blocked);
-    await this.publishMilestone(
-      context,
-      blocked,
-      { kind: "reconciliation-blocked", reason: sanitizedMessage },
-    );
+    const persisted = context.currentConfiguration.deploymentOrchestration!;
+    let presentationFailure: ApplicationError | undefined;
+    try {
+      await this.publishDashboard(context, persisted);
+    } catch (error) {
+      presentationFailure = toApplicationError(error, 'workflow.deployment-presentation-failed',
+        'The deployment dashboard could not be updated.', { retryable: true });
+    }
+    try {
+      await this.publishMilestone(context, persisted,
+        { kind: "reconciliation-blocked", reason: sanitizedMessage });
+    } catch (error) {
+      presentationFailure ??= new ApplicationError('workflow.deployment-presentation-failed',
+        'The deployment milestone could not be published.', { cause: error, retryable: true });
+    }
     return new Result({
       id: DEPLOYMENT_ORCHESTRATION_TASK_ID,
       success: false,
       executed: true,
-      steps: [sanitizedMessage],
-      errors: [semanticError ?? new ApplicationError("workflow.failed", sanitizedMessage, { retryable })],
+      steps: [sanitizedMessage, ...(presentationFailure
+        ? [`Durable deployment revision ${persisted.revision} was saved, but its status presentation failed.`] : [])],
+      errors: [semanticError ?? new ApplicationError("workflow.failed", sanitizedMessage, { retryable }),
+        ...(presentationFailure ? [presentationFailure] : [])],
     });
   }
 
@@ -88,25 +99,36 @@ export class DeploymentOrchestrationRuntime {
     context: DeploymentOrchestrationContext,
     operation: DeploymentOperationSnapshot,
   ): Promise<void> {
-    const marker = deploymentDashboardMarker(operation.operationId, context.singleAction.issue);
-    const catalog = await this.presentationCatalog("issue", context, operation);
-    const body = renderDeploymentDashboard(operation, presentationContext(context, operation), catalog);
-    const current = await this.dependencies.presentation.findDashboard(
-      context.singleAction.issue,
-      marker,
-    );
-    if (current) {
-      await this.dependencies.presentation.updateDashboard(
+    // StateBoundary replaces the proposed snapshot with the fenced revision on save.
+    // Callers may still hold the proposal; a dashboard must describe the saved state.
+    const saved = context.currentConfiguration.deploymentOrchestration;
+    const snapshot = saved?.operationId === operation.operationId && saved.revision >= operation.revision
+      ? saved : operation;
+    try {
+      const marker = deploymentDashboardMarker(snapshot.operationId, context.singleAction.issue);
+      const catalog = await this.presentationCatalog("issue", context, snapshot);
+      const body = renderDeploymentDashboard(snapshot, presentationContext(context, snapshot), catalog);
+      const current = await this.dependencies.presentation.findDashboard(
         context.singleAction.issue,
-        current.id,
+        marker,
+      );
+      if (current) {
+        await this.dependencies.presentation.updateDashboard(
+          context.singleAction.issue,
+          current.id,
+          body,
+        );
+        return;
+      }
+      await this.dependencies.presentation.createDashboard(
+        context.singleAction.issue,
         body,
       );
-      return;
+    } catch (cause) {
+      throw new ApplicationError('workflow.deployment-presentation-failed',
+        `Deployment dashboard for issue #${context.singleAction.issue} could not present revision ${snapshot.revision}.`,
+        { cause, retryable: true });
     }
-    await this.dependencies.presentation.createDashboard(
-      context.singleAction.issue,
-      body,
-    );
   }
 
   async publishSupersededCandidate(
@@ -420,7 +442,8 @@ export function blockedDeploymentResult(
 
 export function shouldRecordUnexpectedFailure(error: unknown): boolean {
   return !(error instanceof ApplicationError
-    && ["workflow.stale", "workflow.invalid-event", "validation.invalid-input", "authorization.denied"]
+    && ["workflow.stale", "workflow.invalid-event", "workflow.deployment-presentation-failed",
+      "validation.invalid-input", "authorization.denied"]
       .includes(error.code));
 }
 

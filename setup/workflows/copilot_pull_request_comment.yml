@@ -8,6 +8,10 @@ name: Copilot - Pull Request Comment
     types:
       - created
       - edited
+concurrency:
+  group: ${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.event.issue.number || github.run_id) }}
+  cancel-in-progress: false
+  queue: max
 jobs:
   copilot-pull-requests:
     if: ${{ (vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && github.event.pull_request.head.repo.full_name == github.repository }}
@@ -16,6 +20,7 @@ jobs:
       actions: read
       checks: write
       contents: read
+      pull-requests: read
     with:
       runs-on: '"ubuntu-latest"'
     secrets:

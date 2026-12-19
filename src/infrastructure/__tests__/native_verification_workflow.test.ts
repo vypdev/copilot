@@ -25,7 +25,10 @@ describe('encapsulated native verification workflow contract', () => {
         'keeps %s/%s as one compact call without phase or credential environment leakage', (directory, name) => {
             const { file, workflow } = read(directory, name);
             expect(() => assertNativeVerificationWorkflow(file, workflow)).not.toThrow();
-            expect(fs.readFileSync(file, 'utf8').split('\n').length).toBeLessThanOrEqual(35);
+            // The installed callers need four extra lines for the shared PR
+            // callback queue; the distributed callers retain the old bound.
+            const maximumLines = directory === '.github/workflows' ? 39 : 35;
+            expect(fs.readFileSync(file, 'utf8').split('\n').length).toBeLessThanOrEqual(maximumLines);
             const job = Object.values(workflow.jobs)[0] as any;
             expect(job.steps).toBeUndefined(); expect(job.env).toBeUndefined();
             expect(job.secrets.PAT).toBe('${{ secrets.PAT }}');
@@ -44,6 +47,19 @@ describe('encapsulated native verification workflow contract', () => {
         const { file, workflow } = read('.github/workflows', RUNTIME);
         expect(workflow).toEqual(runtimeWorkflow());
         expect(() => assertNativeVerificationWorkflow(file, workflow)).not.toThrow();
+    });
+    it('uses the final verified handoff head before the captured recovery head and accepts both Git object ID sizes', () => {
+        const job = runtimeWorkflow().jobs.copilot;
+        const head = job.outputs['bugbot-status-card-head'];
+        expect(head.indexOf('steps.verification_complete.outputs.bugbot-status-card-head'))
+            .toBeLessThan(head.indexOf('steps.source_head.outputs.result'));
+        const capture = job.steps.find((step: any) => step.id === 'source_head');
+        expect(capture.with.script).toContain('[a-f\\d]{64}');
+        expect(capture.with.script).toContain("core.setOutput('base', pull.base.sha)");
+        for (const step of job.steps.filter((step: any) => step.uses === SELF_ACTION)) {
+            expect(step.env.COPILOT_BUGBOT_SOURCE_HEAD).toBe('${{ steps.source_head.outputs.result }}');
+            expect(step.env.COPILOT_BUGBOT_SOURCE_BASE).toBe('${{ steps.source_head.outputs.base }}');
+        }
     });
     it.each(['JDK_JAVA_OPTIONS', 'GRADLE_USER_HOME'].flatMap(key => ['missing', 'foreign'].map(kind => [key, kind])))(
         'rejects %s %s native profile binding', (key, kind) => {

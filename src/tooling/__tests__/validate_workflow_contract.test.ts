@@ -10,10 +10,15 @@ import { selectedSetupRunsOn } from '../../application/policies/setup_runner_pol
 const CRLF_WHITESPACE = 'core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol';
 
 interface ContractModule {
+  isProtectedBugbotAckAction(action: string, root?: string): boolean;
+  assertDeferredBugbotAcknowledgmentWorkflow(
+    file: string, workflow: Record<string, unknown>, isProtectedAction?: (action: string) => boolean,
+  ): void;
   issueAdmissionConfigurationExpression(workflow: Record<string, unknown>): string;
   assertQueueWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertDirectEventTriggers(file: string, workflow: Record<string, unknown>): void;
   assertTrustedBugbotProducerWorkflow(file: string, workflow: Record<string, unknown>): void;
+  assertIsolatedShadowPilotWorkflow(file: string, workflow: Record<string, unknown>): void;
   assertRunner(file: string, workflow: Record<string, unknown>): void;
   assertPortableRunShell(file: string, workflow: Record<string, unknown>): void;
   assertMajorActionReferences(file: string, workflow: Record<string, unknown>): void;
@@ -39,10 +44,13 @@ interface ContractModule {
 }
 
 const {
+  isProtectedBugbotAckAction,
+  assertDeferredBugbotAcknowledgmentWorkflow,
   issueAdmissionConfigurationExpression,
   assertQueueWorkflow,
   assertDirectEventTriggers,
   assertTrustedBugbotProducerWorkflow,
+  assertIsolatedShadowPilotWorkflow,
   assertRunner,
   assertPortableRunShell,
   assertMajorActionReferences,
@@ -84,6 +92,15 @@ function loadMutationWorkflow(directory: string, fileName: string): { file: stri
   };
 }
 
+function deferredSetupWorkflow(): { file: string; workflow: MutationWorkflow } {
+  return loadMutationWorkflow('setup/workflows', 'copilot_pull_request.yml');
+}
+
+// Pin ancestry is tested in an isolated Git fixture below. These mutations
+// exercise the installed deferred workflow shape.
+const assertDeferredFixture = (file: string, workflow: MutationWorkflow) =>
+  assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, () => true);
+
 function expectMutationRejected(
   directory: string,
   fileName: string,
@@ -98,6 +115,29 @@ function expectMutationRejected(
 const validWorkflow = yaml.load(readFileSync(queueFile, 'utf8')) as MutationWorkflow;
 
 describe('workflow contract validator', () => {
+  it('pins the isolated shadow pilot to a default-branch event for a public canary', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_bugbot_isolated_shadow.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    const mutations: Array<(copy: MutationWorkflow) => void> = [
+      copy => { copy.on.pull_request = {}; },
+      copy => { copy.on.workflow_dispatch = {}; },
+      copy => { copy.on.repository_dispatch.types = ['other']; },
+      copy => { copy.permissions.checks = 'write'; },
+      copy => { copy.jobs['isolated-shadow']['runs-on'] = 'ubuntu-latest'; },
+      copy => { copy.jobs['isolated-shadow'].steps[0].run += '\necho untrusted'; },
+      copy => { copy.jobs['isolated-shadow'].steps[1].with.ref = '${{ github.event.client_payload.head_sha }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps[1].with['persist-credentials'] = true; },
+      copy => { copy.jobs['isolated-shadow'].steps[2].with['trusted-bugbot-producer'] = 'true'; },
+      copy => { copy.jobs['isolated-shadow'].steps[2].env.CODEX_API_KEY = '${{ secrets.PAT }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps[2].with['reviewer-model'] = '${{ secrets["OTHER"] }}'; },
+      copy => { copy.jobs['isolated-shadow'].steps.push({ uses: 'actions/upload-artifact@v4' }); },
+    ];
+    for (const mutate of mutations) {
+      const copy = JSON.parse(JSON.stringify(workflow)) as MutationWorkflow;
+      mutate(copy);
+      expect(() => assertIsolatedShadowPilotWorkflow(file, copy)).toThrow('default-branch public-canary, trusted-master, read-only pilot boundary');
+    }
+  });
   it.each(['.github/workflows', 'setup/workflows'])(
     'pins the trusted Bugbot producer to the protected default-branch workflow and signed inputs in %s', directory => {
     const file = path.join(process.cwd(), directory, 'copilot_bugbot_verification_producer.yml');
@@ -145,6 +185,17 @@ describe('workflow contract validator', () => {
       expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {
         workflow.jobs['observe-approval-enforced'].steps[0].with.ref = '${{ github.event.workflow_run.head_sha }}';
       }, 'default-branch Environment and signed policy');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'].flatMap(directory =>
+    ['observe-approval', 'observe-approval-enforced'].flatMap(job =>
+      ['missing', 'single'].map(queue => [directory, job, queue]))))(
+    'retains pending Approval wakeups in %s/%s when queue is %s', (directory, job, queue) => {
+      expectMutationRejected(directory, 'copilot_pull_request_approval.yml', workflow => {
+        if (queue === 'missing') delete workflow.jobs[job].concurrency.queue;
+        else workflow.jobs[job].concurrency.queue = queue;
+      }, 'must retain the repository-wide Approval queue');
     },
   );
 
@@ -237,6 +288,14 @@ describe('workflow contract validator', () => {
     }
   });
 
+  it('rejects a source PR Review that executes the candidate checkout as its Action', () => {
+    const file = path.join(process.cwd(), '.github/workflows/copilot_pull_request.yml');
+    const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+    const producer = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
+    producer.uses = './';
+    expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
   it.each(['.github/workflows', 'setup/workflows'])(
     'keeps the Codex model fallback and exact allowlist synchronized in %s',
     directory => {
@@ -299,6 +358,11 @@ describe('workflow contract validator', () => {
         };
         if (manifest.file === 'copilot_issue.yml') {
           expect(workflow.concurrency).toEqual({ group: 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}', 'cancel-in-progress': false, queue: 'max' });
+        } else if (['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'].includes(manifest.file)) {
+          expect(workflow.concurrency).toEqual({
+            group: "${{ format('copilot-pr-comment-{0}-{1}', github.repository, (github.event.issue.pull_request && github.event.issue.number) || github.event.pull_request.number || github.event.issue.number || github.run_id) }}",
+            'cancel-in-progress': false, queue: 'max',
+          });
         } else expect(workflow.concurrency).toBeUndefined();
         if (['copilot_commit.yml', 'copilot_pull_request.yml', 'copilot_pull_request_review_state.yml'].includes(manifest.file)) {
           const expectedGroup = manifest.file === 'copilot_commit.yml'
@@ -514,6 +578,24 @@ describe('workflow contract validator', () => {
     expect(() => assertPortableRunShell(file, workflow)).toThrow('must select shell: bash');
   });
 
+  it.each([
+    ['release_workflow.yml', 'prepare-version-files'],
+    ['release_workflow.yml', 'prepare-compiled-files'],
+    ['hotfix_workflow.yml', 'prepare-version-files'],
+    ['hotfix_workflow.yml', 'prepare-compiled-files'],
+  ])(
+    'fetches protected master history before replacement validation in %s/%s', (fileName, jobId) => {
+      const { file, workflow } = loadMutationWorkflow('.github/workflows', fileName);
+      const checkout = workflow.jobs[jobId].steps.find(
+        (step: { id?: string; uses?: string }) => step.id === 'checkout-source' && step.uses === 'actions/checkout@v5',
+      );
+      expect(checkout.with['fetch-depth']).toBe(0);
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      checkout.with['fetch-depth'] = 1;
+      expect(() => validateWorkflow(file, workflow)).toThrow('must fetch full official master history');
+    },
+  );
+
   it.each(['.github/workflows', 'setup/workflows'])('requires a full checkout for push review ranges in %s', (directory) => {
     const file = path.join(process.cwd(), directory, 'copilot_commit.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
@@ -605,12 +687,20 @@ describe('workflow contract validator', () => {
       }
 
       const commitSteps = preparationJobIds.flatMap(jobId => workflow.jobs[jobId].steps)
-        .filter((step: { uses?: string }) => step.uses?.startsWith('EndBug/add-and-commit@'));
+        .filter((step: { uses?: string; run?: string }) => directory === '.github/workflows'
+          ? step.run?.startsWith('node scripts/release-preparation/prepare.cjs commit ')
+          : step.uses?.startsWith('EndBug/add-and-commit@'));
       expect(commitSteps).toHaveLength(preparationJobIds.length);
       for (const step of commitSteps) {
-        expect(step.with.committer_name).toBe('GitHub Actions');
-        expect(step.with.committer_email).toBe('actions@github.com');
-        expect(step.with.default_author).toBe('user_info');
+        if (directory === '.github/workflows') {
+          expect(step.id).toBe('candidate-identity');
+          expect(step.env.SOURCE_BRANCH).toBe('${{ needs.candidate-preflight.outputs.source-branch || github.ref_name }}');
+          expect(step.env.EXPECTED_SOURCE_SHA).toBeDefined();
+        } else {
+          expect(step.with.committer_name).toBe('GitHub Actions');
+          expect(step.with.committer_email).toBe('actions@github.com');
+          expect(step.with.default_author).toBe('user_info');
+        }
       }
     },
   );
@@ -1312,6 +1402,19 @@ describe('workflow contract validator', () => {
     expect(() => assertRunner(file, workflow)).toThrow('must retain the manually dispatched platform fixture jobs');
   });
 
+  it.each([
+    ['setup-platform-smoke', 'Local setup fixtures only'],
+    ['setup-platform-smoke', 'Isolated agent runtime fixtures'],
+    ['setup-self-hosted-codex-smoke', 'Local setup fixtures only'],
+    ['setup-self-hosted-codex-smoke', 'Isolated agent runtime fixtures'],
+  ])('keeps %s / %s on the macOS-safe Jest launcher', (jobName, stepName) => {
+    const file = path.join(process.cwd(), '.github', 'workflows', 'setup_platform_smoke.yml');
+    const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+    const step = workflow.jobs[jobName].steps.find((entry: { name?: string }) => entry.name === stepName);
+    step.run = step.run.replace('node scripts/run-jest.cjs', 'pnpm exec jest');
+    expect(() => assertRunner(file, workflow)).toThrow('macOS-safe Jest launcher');
+  });
+
   it('requires full platform coverage and an explicitly opted-in Windows Codecov upload', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'setup_platform_smoke.yml');
     const original = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
@@ -1762,14 +1865,14 @@ describe('workflow contract validator', () => {
     );
   });
 
-  it('executes the pull request workflow against the current checkout', () => {
+  it('executes the source pull request Review through the published Action', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
     const action = workflow.jobs['copilot-pull-requests'].steps.find(
-      (step: { uses?: string }) => step.uses === './',
+      (step: { id?: string }) => step.id === 'copilot',
     );
 
-    expect(action).toBeDefined();
+    expect(action.uses).toBe('vypdev/copilot@v3');
     expect(() => assertMajorActionReferences(file, workflow)).not.toThrow();
   });
 
@@ -1781,10 +1884,231 @@ describe('workflow contract validator', () => {
     expect(job.concurrency['cancel-in-progress']).toBe(true);
   });
 
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'requires an exact deferred PR handoff and credential-free acknowledger in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      expect(Object.keys(workflow.jobs).sort()).toEqual([
+        'acknowledge-bugbot-status-card', 'copilot-pull-requests',
+      ]);
+      const source = workflow.jobs['copilot-pull-requests'];
+      expect(source.steps.find((step: { id?: string }) => step.id === 'copilot')
+        .env.COPILOT_BUGBOT_STATUS_CARD_ACK).toBe('deferred-v1');
+      expect(source.outputs['bugbot-status-card-handoff'])
+        .toBe('${{ steps.copilot.outputs.bugbot-status-card-handoff }}');
+      expect(source.outputs['bugbot-status-card-head'])
+        .toBe('${{ steps.copilot.outputs.bugbot-status-card-head }}');
+      const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+      expect(ack.needs).toBe('copilot-pull-requests');
+      expect(ack['runs-on']).toBe('ubuntu-latest');
+      expect(JSON.stringify(ack)).not.toMatch(/\bsecrets\s*(?:\.|\[)/u);
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects a missing deferred handoff or dependent job in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      const source = workflow.jobs['copilot-pull-requests'];
+      delete source.outputs['bugbot-status-card-handoff'];
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      source.outputs['bugbot-status-card-handoff'] = '${{ steps.copilot.outputs.bugbot-status-card-handoff }}';
+      delete workflow.jobs['acknowledge-bugbot-status-card'];
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects a PR-level acknowledgment override and extra executable callbacks in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      workflow.env = { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      delete workflow.env;
+      workflow.jobs['copilot-pull-requests'].steps.push({ uses: 'actions/github-script@v9' });
+      expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects workflow environment inherited by the credential-free acknowledger in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      for (const inheritedEnvironment of [
+        { PUBLIC_FLAG: 'true' },
+        { PAT: "${{ secrets['PAT'] }}" },
+      ]) {
+        workflow.env = inheritedEnvironment;
+        expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+      }
+    },
+  );
+
+  it('enforces the active deferred writer contract without PAT', () => {
+    const { file, workflow } = deferredSetupWorkflow();
+    expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
+    expect(() => assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, () => false))
+      .toThrow('must pin the acknowledger to a full SHA');
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    ack.steps[0].with.token = '${{ secrets.PAT }}';
+    expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('accepts an inherited producer acknowledgment setting but rejects a conflicting step override', () => {
+    const { file, workflow } = deferredSetupWorkflow();
+    const source = workflow.jobs['copilot-pull-requests'];
+    const producer = source.steps.find((step: { id?: string }) => step.id === 'copilot');
+    delete producer.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
+    source.env = { ...source.env, COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };
+    expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
+    producer.env.COPILOT_BUGBOT_STATUS_CARD_ACK = 'disabled';
+    expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('rejects nonexistent and mutable acknowledger revisions', () => {
+    expect(isProtectedBugbotAckAction(`vypdev/copilot@${'f'.repeat(40)}`)).toBe(false);
+    expect(isProtectedBugbotAckAction('vypdev/copilot@v3')).toBe(false);
+  });
+
+  it('accepts a pinned protected ACK from an official upstream in a fork checkout', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'copilot-ack-upstream-'));
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', args, { cwd: directory, encoding: 'utf8', input: '' });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      return result.stdout.trim();
+    };
+    try {
+      git('init', '-q');
+      git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '--allow-empty', '-qm', 'protected master');
+      const protectedCommit = git('rev-parse', 'HEAD');
+      const action = `vypdev/copilot@${protectedCommit}`;
+      git('remote', 'add', 'origin', 'https://github.com/contributor/copilot.git');
+      git('remote', 'add', 'upstream', 'https://github.com/vypdev/copilot.git');
+      git('update-ref', 'refs/remotes/upstream/master', protectedCommit);
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(true);
+      git('remote', 'rename', 'upstream', 'official/review');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(true);
+      git('remote', 'rename', 'official/review', 'upstream');
+
+      git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '--allow-empty', '-qm', 'unprotected candidate');
+      expect(isProtectedBugbotAckAction(`vypdev/copilot@${git('rev-parse', 'HEAD')}`, directory)).toBe(false);
+      expect(isProtectedBugbotAckAction('vypdev/copilot@master', directory)).toBe(false);
+      git('tag', 'protected-ack', protectedCommit);
+      expect(isProtectedBugbotAckAction('vypdev/copilot@protected-ack', directory)).toBe(false);
+
+      git('remote', 'set-url', 'upstream', 'https://github.com/other/copilot.git');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(false);
+      git('remote', 'set-url', 'upstream', 'git@github.com:vypdev/copilot.git');
+      git('update-ref', '-d', 'refs/remotes/upstream/master');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(false);
+      git('remote', 'remove', 'upstream');
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(false);
+
+      git('remote', 'set-url', 'origin', 'ssh://git@github.com/vypdev/copilot.git');
+      git('update-ref', 'refs/remotes/origin/master', protectedCommit);
+      expect(isProtectedBugbotAckAction(action, directory)).toBe(true);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects indexed secrets and extra fields in the setup deferred acknowledgment', () => {
+    const { file, workflow } = deferredSetupWorkflow();
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    ack.env = { PAT: "${{ secrets['PAT'] }}" };
+    expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    delete ack.env;
+    ack.steps[0].if = '${{ always() }}';
+    expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('rejects a PR-controlled or mutable setup acknowledger', () => {
+    const { file, workflow } = deferredSetupWorkflow();
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    for (const action of ['./', 'vypdev/copilot@v3']) {
+      ack.steps[0].uses = action;
+      expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    }
+  });
+
+  it('requires the dependent observer to run on a separate hosted lane', () => {
+    const { file, workflow } = deferredSetupWorkflow();
+    workflow.jobs['acknowledge-bugbot-status-card']['runs-on'] = ['self-hosted', 'codex', 'Linux'];
+    expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('captures an issue-comment PR head before the model step and uses it for missing-handoff recovery', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_comment_runtime.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    const source = workflow.jobs.copilot;
+    const capture = source.steps.findIndex((step: { id?: string }) => step.id === 'source_head');
+    const analysis = source.steps.findIndex((step: { id?: string }) => step.id === 'copilot');
+    expect(capture).toBeGreaterThanOrEqual(0);
+    expect(capture).toBeLessThan(analysis);
+    expect(source.outputs['bugbot-status-card-head']).toContain('steps.source_head.outputs.result');
+    const copilotHead = source.outputs['bugbot-status-card-head'].indexOf('steps.copilot.outputs.bugbot-status-card-head');
+    const sourceHead = source.outputs['bugbot-status-card-head'].indexOf('steps.source_head.outputs.result');
+    expect(copilotHead).toBeGreaterThanOrEqual(0);
+    expect(copilotHead).toBeLessThan(sourceHead);
+    source.steps.splice(capture, 1);
+    expect(() => validateWorkflow(file, workflow)).toThrow('canonical native comment runtime');
+  });
+
+  it('defers review-comment publication and acknowledges it after the source runner exits', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_comment_runtime.yml');
+    expect(() => validateWorkflow(file, workflow)).not.toThrow();
+    expect(workflow.jobs.copilot.env.COPILOT_BUGBOT_STATUS_CARD_ACK).toContain("github.event_name == 'pull_request_review_comment'");
+    expect(workflow.jobs['acknowledge-bugbot-status-card'].if).toContain("github.event_name == 'pull_request_review_comment'");
+    expect(workflow.jobs['acknowledge-bugbot-status-card'].if)
+      .toContain("github.event_name == 'issue_comment' && github.event.issue.pull_request");
+    expect(workflow.jobs['acknowledge-bugbot-status-card'].if)
+      .toContain("needs.copilot.outputs.bugbot-review-started == 'true'");
+    expect(workflow.jobs.copilot.outputs['bugbot-review-started'])
+      .toContain('steps.copilot.outputs.bugbot-review-started');
+    expect(workflow.jobs.copilot.steps.find((step: { id?: string }) => step.id === 'source_head').if)
+      .toContain("github.event_name == 'pull_request_review_comment'");
+  });
+
+  it.each(['.github/workflows', 'setup/workflows'])('queues PR comment callbacks without canceling earlier work in %s', directory => {
+    const issue = loadMutationWorkflow(directory, 'copilot_issue_comment.yml');
+    const review = loadMutationWorkflow(directory, 'copilot_pull_request_comment.yml');
+    for (const { file, workflow } of [issue, review]) {
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      expect(workflow.concurrency).toMatchObject({ 'cancel-in-progress': false, queue: 'max' });
+      expect(workflow.concurrency.group).toContain('github.run_id');
+    }
+    expect(issue.workflow.concurrency.group).toBe(review.workflow.concurrency.group);
+    review.workflow.concurrency.queue = 'single';
+    expect(() => validateWorkflow(review.file, review.workflow)).toThrow('native comment coordinator');
+  });
+
+  it('accepts reordered acknowledgment permissions but rejects an extra grant', () => {
+    const { file, workflow } = deferredSetupWorkflow();
+    const ack = workflow.jobs['acknowledge-bugbot-status-card'];
+    ack.permissions = { 'pull-requests': 'read', contents: 'read', checks: 'write', actions: 'read' };
+    expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
+    ack.steps[0].env = Object.fromEntries(Object.entries(ack.steps[0].env).reverse());
+    expect(() => assertDeferredFixture(file, workflow)).not.toThrow();
+    ack.permissions.deployments = 'write';
+    expect(() => assertDeferredFixture(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+  });
+
+  it('does not exempt an unmanifested acknowledger in a commit workflow', () => {
+    const { file, workflow } = loadMutationWorkflow('.github/workflows', 'copilot_commit.yml');
+    workflow.jobs['acknowledge-bugbot-status-card'] = {
+      'runs-on': ['self-hosted', 'codex', 'Linux'],
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
+      steps: [{ uses: './', with: { 'unknown-input': 'true' } }],
+    };
+    expect(() => assertQueueWorkflow(file, workflow)).toThrow('unmanifested job acknowledge-bugbot-status-card');
+    expect(() => assertCopilotActionInputs(file, workflow)).toThrow('unknown-input');
+    expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('job acknowledge-bugbot-status-card');
+  });
+
   it('requires every specialized role reachable from a workflow', () => {
     const file = path.join(process.cwd(), '.github', 'workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
-    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { uses?: string }) => step.uses === './');
+    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
     delete action.with['planner-provider'];
 
     expect(() => validateWorkflow(file, workflow)).toThrow('missing agent inputs: planner-provider');
@@ -1838,7 +2162,7 @@ describe('workflow contract validator', () => {
     const file = path.join(process.cwd(), '.github/workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
     const action = workflow.jobs['copilot-pull-requests'].steps.find(
-      (step: { uses?: string }) => step.uses === './',
+      (step: { id?: string }) => step.id === 'copilot',
     );
     action.with['ai-ignore-files'] = 'build/*';
 
@@ -1850,7 +2174,7 @@ describe('workflow contract validator', () => {
   it('rejects a source review that includes generated pilot logs in its diff context', () => {
     const file = path.join(process.cwd(), '.github/workflows', 'copilot_pull_request.yml');
     const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
-    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { uses?: string }) => step.uses === './');
+    const action = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
     action.with['ai-ignore-files'] = 'build/*,specs/CATALOG.md';
     expect(() => validateWorkflow(file, workflow)).toThrow('recorded Bugbot pilot logs');
   });
@@ -1881,6 +2205,14 @@ describe('workflow contract validator', () => {
       jobs: {
         review: {
           env: { CODEX_API_KEY: '${{ secrets.CODEX_API_KEY }}' },
+          steps: [],
+        },
+      },
+    })).toThrow('must scope Secrets to the exact step');
+    expect(() => assertNoJobLevelSecrets(queueFile, {
+      jobs: {
+        review: {
+          env: { CODEX_API_KEY: '${{ secrets["CODEX_API_KEY"] }}' },
           steps: [],
         },
       },

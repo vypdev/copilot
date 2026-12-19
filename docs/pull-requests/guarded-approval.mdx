@@ -56,7 +56,7 @@ For non-interactive setup, supply the producer explicitly:
 copilot setup --non-interactive --config approval-setup.yml --yes
 ```
 
-`approval-setup.yml` is a local non-secret file. Example IDs and names must be replaced with values inspected in **your** repository. Every branch-required status check must also appear among the trusted `testChecks` tuples; an undeclared producer blocks approval:
+`approval-setup.yml` is a local non-secret file. Example IDs and names must be replaced with values inspected in **your** repository. Every branch-required CI status check must also appear among the trusted `testChecks` tuples; an undeclared producer blocks approval. For native `guarded` approval, every selected target branch must also require `Copilot / Review` pinned to the GitHub Actions App in its branch rules. Setup blocks `guarded` when that required gate is missing or unpinned and names the rule to fix. This lets GitHub block merge if Review fails after an approval on the same head. An unpinned or foreign source blocks native approval. `Copilot / Review` is checked separately against its current-head native Check and is not added as a CI producer:
 
 ```yaml
 ai:
@@ -85,6 +85,36 @@ pullRequestApproval:
 This example is recommendation-only: it evaluates the same evidence but cannot submit a native approval. After controlled tests, change `mode` to `guarded` explicitly; setup will reject it unless the producer and coverage attestations are complete.
 
 For quick CLI configuration, `--pr-approval-mode`, repeatable `--pr-approval-check 'name|App-ID|workflow-name'`, `--pr-approval-coverage-check`, and `--pr-approval-attest-producer` set the common check mode. Only attest after inspecting the exact workflow job, App ID, and coverage-enforcing step. `--non-interactive --yes` cannot invent a missing producer. `--dry-run` reports unverified remote facts without writing files or GitHub resources.
+
+## First guarded canary
+
+After the reviewed Action and approval observer reach the trusted default
+branch, run `copilot doctor` and confirm that the effective policy is `guarded`.
+Check the installed observer version before each run. Do not change the
+model-verification mode, branch rules, runner placement, or approval thresholds
+just to make the canary pass.
+
+1. Open a human-authored, same-repository, non-draft documentation PR linked to
+   its issue and targeting `develop`. Change only ordinary documentation; avoid
+   the protected paths listed in this policy and any extra configured exclusions.
+   Record the exact base and head SHAs. Do not submit a human approval first if
+   `skipWhenHumanApproved` is enabled.
+2. On that same head, wait for the configured `CI Check`, a terminal successful
+   `Copilot / Review`, complete Bugbot evidence without actionable findings, and
+   the protected writer's receipt bound to that Review Check ID. In this
+   repository, also confirm Codecov completed and passed for the exact commit.
+   A green Review Check or status card alone does not establish receipt
+   provenance. Inspect the observer's technical evidence and source/writer runs.
+3. Wait for the approval observer to settle. Count the canary as proven only
+   when GitHub shows a native `APPROVED` review by the approval bot on that exact
+   head, with the corresponding current assessment. A neutral `Copilot / Approval`
+   recommendation is expected for a PR that touches protected files; it is not
+   an approval. A Check without that native review does not prove the canary.
+4. If any gate is pending, neutral, failed, or stale, keep the PR open and retain
+   its run identities and diagnostic. Correct the named cause before a deliberate
+   same-head recheck; do not loop on ambiguous review writes. A new push requires
+   fresh evidence for its new head. Preserve failed attempts alongside later
+   successes; never copy or rename a receipt to make an attempt pass.
 
 ## Policy contract
 
@@ -150,13 +180,91 @@ or incompatible artifact keeps approval waiting. The artifact contains only
 the closed receipt and its native identities. The Actions artifact service
 must be available to the producer.
 
+For an ordinary review without that signed model-verification receipt, the
+protected status-card writer publishes a separate immutable receipt for the
+exact `Copilot / Review` Check ID it observed. Guarded approval reads that
+receipt from the writer's successful default-branch run and compares its PR,
+base, head, policy, source attempt, Check ID, and writer attempt. A successful
+terminal source job by itself cannot make a different or synthetic Check
+eligible. For a comment recheck, GitHub may omit the PR association from the source run; the protected writer's exact receipt supplies that association only when the API gives no conflicting PR. If the receipt is missing or stale, the assessment stays blocked;
+rerun the complete Bugbot review on the current PR head after checking the
+protected writer artifact upload. No model content is stored in this receipt.
+
+During the 3.15.0 one-job PR staging, the protected writer can publish the
+terminal card and exact receipt after the native run ends only when its sole
+`Copilot - Pull Request` job completed successfully for the same attempt and
+reviewed head. It also checks that the PR targets the default or configured
+development branch and that the workflow bytes at PR base and head match the
+authoritative workflow on the repository default branch. A changed workflow
+or local `./` Action cannot supply the card or receipt. Admitted default-branch issue-comment
+rechecks still require their separate active acknowledgment job. A missing
+writer receipt keeps Approval blocked. The active two-job PR workflow also
+requires its dependent acknowledgment job to finish successfully before the
+native run can be successful; Approval still checks the exact source job,
+current Review Check and protected writer receipt.
+
+Guarded approval also verifies where the Review executable came from. For a
+`pull_request` run, it reads the workflow at the current base, PR head and
+trusted default branch. It requires all three copies to be identical and
+checks that the `copilot` step uses the published `vypdev/copilot@v3` Action
+or an exact commit reference. The local
+`./` Action in a PR checkout cannot authorize approval. An `issue_comment`
+recheck must run on the repository's default branch with a canonical 40- or
+64-character Git object ID. A missing, non-string, malformed, zero, padded,
+or foreign run ID keeps approval blocked even if the Review Check is green. A
+`pull_request_review_comment` run uses the PR merge ref, so its Review cannot
+authorize approval with this proof; use `/copilot recheck` as an issue comment
+or let a trusted PR workflow run. Its reusable runtime checks out that merge
+ref and calls the local Action. The protected writer also rejects that source
+for canonical card and receipt publication; a green Check does not establish
+independence from PR-controlled code. It likewise rejects PR review-state
+callbacks and branch-push sources that execute local PR code. The separately signed verification
+workflow retains its signed policy and exact Check binding. A successful
+Review Check or writer receipt does not bypass this gate. If the card says
+`review-executable-untrusted`, install the published Action in the Review
+workflow, align the target's workflow with trusted default, and rerun Bugbot
+on the current head. An author-controlled target branch cannot qualify native
+Review evidence. If development temporarily has different workflow bytes,
+request `/copilot recheck` from the PR conversation after checking the
+trusted default workflow. If the diagnostic names `review-executable-base`,
+`review-executable-head`, or `review-executable-authority`, verify the runtime
+token's Contents read access; `review-executable-repository` needs repository
+read access. Existing reviews remain visible, and no approval is posted while
+the evidence is blocked.
+For `review-executable` on an `issue_comment` recheck, inspect repository
+metadata read access and the authenticated source run's branch and Git object
+ID before retrying. The Review Check and writer receipt remain separate gates.
+
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.
 Run that review on the current PR comparison. Its receipt attests the observed
 publication and finding state. An older receipt, even at the same SHA, leaves
 approval pending. Shadow observations and dry runs do not furnish this evidence.
 
-If the card says “waiting”, let the named CI or Bugbot producer finish. If it says “blocked”, fix the named check, coverage source, Bugbot finding, PAT permission, or branch rule, then rerun the observer. Bot-authored PRs require a human reviewer. A dismissed bot approval on the same revision is not automatically reposted. After an ambiguous API timeout, a recheck reads GitHub's existing reviews before attempting any new submission.
+If the card says “waiting”, let the named CI or Bugbot producer finish. If it says “blocked”, fix the named check, coverage source, Bugbot finding, PAT permission, or branch rule, then rerun the observer. Bot-authored PRs require a human reviewer. A dismissed bot approval on the same revision is not automatically reposted. After an ambiguous API timeout, a recheck reads GitHub's existing reviews before attempting any new submission. If a previously accepted bot approval becomes ineligible on the same head, the observer rereads the unchanged `guarded` policy and confirms readable branch rules, stale-review dismissal, and a required `Copilot / Review` pinned to GitHub Actions before submitting `REQUEST_CHANGES` as that bot. It then rereads native reviews. `approval-compensated` means the change request is confirmed; `compensation-unknown` means the earlier approval may still be active, so inspect native reviews and rerun the observer. The bot does not blindly repeat either review POST.
+
+If native readback shows an older bot approval followed by a newer `DISMISSED` review on the same head, the assessment reports `approval-dismissed` and does not post another approval or change request. A confirmed `CHANGES_REQUESTED` review likewise keeps the current blocked decision. `compensation-unknown` is reserved for an approval whose current effect cannot be established from the review history.
+
+If the assessment card cannot be published, the observer's Job Summary still
+explains `compensation-unknown`: an earlier approval may remain active. Inspect
+native reviews, wait until the evidence is stable, and rerun the observer on the
+current head. Do not rely on the earlier approval while its effect is unknown.
+
+If the policy changed to `recommend` or `off` before the compensating review, the observer reports `compensation-policy-changed`; if the policy cannot be reread, it reports `compensation-policy-unavailable`. In either case it posts neither a change request nor a PR assessment, fails the Action run, and names the recovery in the Job Summary. Inspect the earlier native approval under the current policy. Restore `PR_APPROVAL_POLICY` read access before rerunning an unavailable-policy observation.
+
+The observer checks the policy once more after rereading the PR evidence and immediately before a compensating change request. It also checks for a newly visible same-head bot approval if the Review becomes terminally ineligible during the pre-submit reread. A pending Review or superseded revision still causes no compensating review. This keeps policy rollback and concurrent observers from producing a misleading settled assessment.
+
+If that pre-submit reread first reveals an approval after the required Review rule disappears, the observer reports `compensation-superseded` and writes neither a change request nor an assessment card. Inspect the native approval and restore the protected rule before rechecking.
+
+If the native review history is incomplete after an approval attempt, even when the accepted approval is visible, the observer reports `compensation-evidence-unavailable` with a `reviews/page-limit` diagnostic and publishes no assessment. Inspect the reviews and restore complete evidence before rechecking; it does not guess whether compensation is safe.
+
+A pending `Copilot / Review` keeps the approval assessment pending, even if an earlier bot approval exists; it does not cause a `REQUEST_CHANGES` review. Before a change request for an established blocker, the observer rereads the PR and its Review branch rule as well as the policy. If the repository, PR, revision, or required Review producer changed, `compensation-superseded` stops the request. If that evidence cannot be read, `compensation-evidence-unavailable` stops it. Both leave the earlier native approval for inspection, publish no new assessment, and fail the observer run with a specific recovery in the Job Summary. Inspect the current PR head and native reviews, then rerun the observer after the evidence is stable. GitHub's review history remains authoritative.
+
+If the evidence read after an approval reports a diagnostic, the observer does not publish an assessment from that incomplete snapshot. A same-head bot approval with unavailable branch-rule facts reports `compensation-evidence-unavailable`; when the approval itself cannot be confirmed, it reports `publication-unknown`. Neither result submits a compensating review. Read the causal Job Summary, inspect native reviews, restore the named evidence access, then rerun on the current head.
+
+The observer reads the newest applicable `Copilot / Review` Check on the exact PR head before submitting, after submitting, and on later observations. When two PRs share a head SHA, it excludes a Check only if its closed GitHub Actions identity names the other PR and agrees with that head. A malformed identity, an untrusted App, or a newer pending, failed, or neutral Check for this PR remains in the selection and cannot be bypassed by an older success. A successful Check must have the current PR/base/head/run identity, a matching authenticated Actions run of an active installed Review workflow, an exact PR association for native PR runs (or a protected writer receipt when a comment run omits it), one Check for that identity, and a successful terminal source job. For a native PR run that job is `Copilot - Pull Request`; comment workflows use their `Acknowledge Bugbot status card` job. It also needs an exact protected-writer receipt for that Check ID, or the signed verification receipt when that mode requires one. A Check's own `external_id` is only a claim; its syntax alone is never approval authority. If GitHub omits the run's PR association, the observer blocks approval with `review-check-source` until a bound review is available. Older one-shot Checks without the identity need a fresh review. A pending, failed, neutral, absent, foreign, or wrongly bound Check cannot authorize approval from an older clean card. The assessment names `review-check-pending`, `review-check-failed`, `review-check-missing`, or `review-check-source`; when a reread changes the decision, the card and supplemental `Copilot / Approval` Check display that same reread's Review state. A previously submitted native `APPROVED` review remains in GitHub history. In `vypdev/copilot`, `develop` now requires `CI Check` and `Copilot / Review` from GitHub Actions with the strict up-to-date rule preserved. GitHub treats a `neutral` required Check as passing, so maintainers must assess neutral findings and any older approval before merging. [GitHub's protected-branch rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) define this distinction.
+
+If the assessment says `review-check-not-required` or `review-check-source-not-required`, no new native approval was posted. Ask a repository administrator to add `Copilot / Review` to the required status checks of the PR's target branch and pin its source to the GitHub Actions App, then run `copilot doctor` and rerun the approval observer. The `recommend` mode can still present its assessment without that branch requirement because it never posts `APPROVE`. A review accepted before a branch-rule change may remain in GitHub history. Without readable rules, stale-review dismissal, and the App-pinned required Review, the observer does not post a change request whose merge-blocking effect cannot be established. If one of those prerequisites disappears after an accepted approve, it reports `compensation-superseded` and leaves the earlier review for operator assessment. Restore the rule or have an authorized maintainer dismiss the older approval before merging. The runtime never calls the review-dismissal API or requires an admin token.
 
 ## Diagnose and recover
 
@@ -217,6 +325,7 @@ check alone does not prove access to that endpoint.
 | `http-429`, supported 5xx or `transport-unavailable` | Wait for provider recovery or rate-limit reset, then make a bounded new observation. |
 | `invalid-response`, `invalid-page` or `page-limit` | Inspect the integration or bounded inventory; repeating the same invalid evidence does not authorize approval. |
 | `bugbot-artifacts`, `bugbot-download`, `bugbot-parse` | Inspect the attempt-scoped Bugbot receipt artifact, its native source and custom check identity. An ordinary check summary alone cannot replace it. |
+| `review-artifacts`, `review-writer-*`, `review-download`, `review-parse` | Inspect the protected status-card writer run and its exact Check-ID receipt, then rerun the complete review on the current head. A successful source acknowledgment alone cannot replace it. |
 | `coverage-artifacts`, `coverage-download`, `coverage-parse` | Inspect the fixed `copilot-diff-coverage-v1` producer artifact, download access, ZIP/schema and current PR/run provenance. Ordinary JUnit or coverage XML does not replace this attestation. |
 
 The error code, retryability and correlation ID survive the Action error boundary.
@@ -231,6 +340,17 @@ branch and head even when the PR's cached base SHA is historical. Existing PRs,
 reviews and completed effects remain retained. Correct the named problem before
 rerunning **Copilot - Pull Request Approval** with the PR number; do not broaden
 all token permissions or repeatedly retry an unchanged permanent failure.
+
+Approval wakeups share one repository-wide lane so overlapping CI, Review, and
+manual rechecks cannot submit reviews concurrently. Their shared group keeps
+up to 100 pending jobs instead of replacing an earlier pending recheck. A run
+canceled before the observer starts is **not** an approval result: inspect its
+Actions annotation and let the queue clear. In guarded mode, dispatch one
+current PR recheck if the PR still needs observation. In enforced mode, wait
+for a new trusted verification-producer completion; manual dispatch cannot
+enter the protected observer. The observer rereads the current revision and
+existing native reviews, so this recovery does not reuse a stale decision.
+GitHub documents the [bounded concurrency queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
 
 The same diagnostic applies when the policy is reread immediately before
@@ -251,11 +371,29 @@ GitHub documents the fine-grained PAT limitation in
 
 ## Receipt producer trust
 
+Both `recommend` and `guarded` authenticate the current Review Check against
+its native run, installed workflow, successful terminal source job and protected
+writer receipt. A mismatched run or stale receipt yields `review-check-source`
+or a named evidence diagnostic, even for a recommendation; inspect the
+observer Job Summary and the source/writer runs before rechecking the same
+head. `recommend` asks a human to decide and never submits a native `APPROVE`.
+Only `guarded` additionally verifies the PR workflow executable bytes before
+considering native approval.
+
 The receipt consumer authenticates the run, repository, attempt, SHA, App,
-artifact and recorded custom check ID. A matching artifact is data provenance;
+artifact, recorded custom check ID and signed policy digest. The current Review
+Check must carry that same policy digest in its progress identity. A matching artifact is data provenance;
 it does not independently establish which executable producer ran or whether a
 fabricated clean result is truthful. The existing operator producer declaration
 is a trust assumption, not an independent code attestation.
+
+Guarded approval of ordinary Review evidence additionally checks the native
+source run's executable provenance as described above. This prevents a PR
+checkout using `./` from becoming approval authority. The published `v3` ref is
+controlled by this repository's release process and can move only through that
+process; operators who require an immutable ref may use an exact Action commit.
+The model's assessment of code remains fallible, so independent CI, coverage,
+finding state and human governance gates continue to apply.
 
 The [#980 packaged audit](https://github.com/vypdev/copilot/issues/980) keeps the
 head current and fabricates clean current receipts. Fixed exclusions still
@@ -267,5 +405,6 @@ local fake-provider observations, not live approvals or profile qualification.
 Before any future enforced profile, the operator must establish the exact
 reviewed workflow/executable revision and acceptable producer trust outside
 candidate-controlled artifact assertions. That prerequisite is not supplied by
-this audit. A stronger attestation design would need its own SDD review; none is
-automatically introduced or enabled. Production verification remains disabled.
+this audit or by the ordinary Review executable check above. A cryptographic
+attestation of the verifier executable or model finding truth remains outside
+this change and needs its own SDD review. Production verification remains disabled.

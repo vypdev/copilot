@@ -7,6 +7,10 @@ module.exports = {
   collectCoverageFrom: [
     'src/**/*.ts',
     'scripts/git-hooks/verification-environment.cjs',
+    'scripts/git-hooks/pre-commit.cjs',
+    'scripts/git-hooks/release-stage-receipt.cjs',
+    'scripts/release-preparation/policy.cjs',
+    'scripts/release-preparation/prepare.cjs',
     ...(process.platform === 'win32' ? [] : ['scripts/diagnose-linux-sandbox-prerequisites.cjs']),
     'scripts/lib/linux-sandbox-diagnostic-policy.cjs',
     'issue-admission/index.cjs',
@@ -27,6 +31,7 @@ module.exports = {
       functions: 88,
       branches: 82
     },
+    './scripts/git-hooks/pre-commit.cjs': { lines: 100, statements: 100, branches: 100, functions: 100 },
     './scripts/lib/linux-sandbox-diagnostic-policy.cjs': { lines: 95, statements: 95, branches: 90, functions: 90 },
     ...(process.platform === 'win32' ? {} : {
       './scripts/diagnose-linux-sandbox-prerequisites.cjs': { lines: 90, statements: 90, branches: 82, functions: 88 }

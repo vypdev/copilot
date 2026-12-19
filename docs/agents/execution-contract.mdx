@@ -53,6 +53,10 @@ of packed objects. Portable UTF-8 paths have 1,024-byte full and 255-byte segmen
 limits. Symlinks, gitlinks, reserved names and case/Unicode aliases are rejected.
 Preparation has at most 60 seconds **within** the original operation timeout;
 final admission also consumes that timeout. No source is truncated to fit.
+If preparation times out, the diagnostic names the fixed Git phase and elapsed
+milliseconds, or the phase pending when the deadline expired. It omits command
+arguments, paths, object IDs, stderr and source bytes. The diagnostic does not
+extend the deadline or imply that the model started.
 
 The owned view/profile/manifest are removed on success, failure, cancellation and
 timeout. A source-context failure uses the existing SDD preparation card with

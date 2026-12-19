@@ -3,18 +3,29 @@ import { encodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } 
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
+import { readFileSync } from 'node:fs';
+import { JSON_SCHEMA, load } from 'js-yaml';
 
 const mockApi = { rest: {
-    repos: { get: jest.fn() },
+    repos: { get: jest.fn(), getContent: jest.fn() },
     users: { getAuthenticated: jest.fn() },
-    actions: { getWorkflowRun: jest.fn(), listWorkflowRuns: jest.fn() },
+    actions: { getWorkflowRun: jest.fn(), listWorkflowRuns: jest.fn(), listJobsForWorkflowRun: jest.fn() },
     checks: { listForRef: jest.fn() },
 } };
 const mockCurrent = jest.fn();
 const mockIssueComments = jest.fn();
 const mockAdd = jest.fn();
 const mockUpdate = jest.fn();
+const mockPublishReceipt = jest.fn().mockResolvedValue(undefined);
+const mockReadNativeReview = jest.fn();
 jest.mock('@actions/github', () => ({ getOctokit: () => mockApi }));
+jest.mock('../github_bugbot_status_card_observation', () => {
+    const actual = jest.requireActual('../github_bugbot_status_card_observation');
+    return { ...actual, readNativeBugbotStatusCardReview: (...args: unknown[]) => mockReadNativeReview(...args) };
+});
+jest.mock('../github_bugbot_status_card_review_receipt', () => ({
+    publishGithubBugbotStatusCardReviewReceipt: (...args: unknown[]) => mockPublishReceipt(...args),
+}));
 jest.mock('../../../data/repository/pull_request/pull_request_lifecycle_repository', () => ({
     PullRequestLifecycleRepository: class { getBugbotSourceBoundPullRequestIdentity = mockCurrent; },
 }));
@@ -28,7 +39,10 @@ jest.mock('../../composition/bugbot_composition_root', () => ({
 
 const source = { repositoryId: 19, pullNumber: 11, base: 'a'.repeat(40), baseRef: 'b'.repeat(40),
     head: 'c'.repeat(40), policy: 'default' };
-const identity = { number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: source.head,
+const trustedWorkflow = 'jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n';
+const workflowFile = (content: string) => ({ type: 'file', encoding: 'base64',
+    content: Buffer.from(content).toString('base64') });
+const identity = { number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: source.head,
     baseRepository: { id: 19, owner: 'vypdev', name: 'copilot' },
     headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open' };
 const url = 'https://github.com/vypdev/copilot';
@@ -36,28 +50,50 @@ const runUrl = url + '/actions/runs/23/attempts/2';
 const runRef = 'vypdev/copilot/.github/workflows/copilot_bugbot_status_card.yml@refs/heads/develop';
 const run = {
     id: 23, run_attempt: 2, path: '.github/workflows/copilot_pull_request.yml', event: 'pull_request',
+    head_sha: source.head,
     status: 'in_progress', created_at: '2026-11-18T04:20:00Z', repository: { id: 19 }, head_repository: { id: 19 },
     pull_requests: [{ number: 11, head: { sha: source.head, repo: { id: 19 } }, base: { sha: source.base, repo: { id: 19 } } }],
 };
+const nativeJobs = [
+    { id: 41, name: 'Copilot - Pull Request', head_sha: source.head, run_attempt: 2,
+        status: 'completed', conclusion: 'success' },
+    { id: 42, name: 'Acknowledge Bugbot status card', head_sha: source.head, run_attempt: 2,
+        status: 'in_progress', conclusion: null },
+];
 const externalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 23, 2].join(':');
 const summary = buildBugbotProgressCheckMarker({
     stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
     pullNumber: source.pullNumber, elapsedMs: 250000, observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
     partitions: { completed: 18, total: 50 },
 }, externalId);
+const nativeReviewCheck = { id: 38, name: 'Copilot / Review', head_sha: source.head,
+    external_id: externalId, details_url: runUrl, status: 'in_progress',
+    app: { slug: 'github-actions' }, output: { summary } };
 const oldBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.base, verifiedHeadSha: source.base,
     findings: [], coverage: { status: 'complete', sources: [] },
 }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.base });
 const base = { owner: 'vypdev', repository: 'copilot', event: 'workflow_dispatch', ref: 'refs/heads/develop',
     workflowRef: runRef, actor: 'vypbot', token: 'test-writer', evidenceToken: 'test-reader', server: 'https://github.com',
-    locale: 'en-US', policy: 'default' };
+    locale: 'en-US', policy: 'default', developmentBranch: 'develop' };
 const progress = { source, runId: 23, attempt: 2, kind: 'progress' as const };
 const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
     findings: [], coverage: { status: 'complete', sources: [] },
 }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
 const terminal = { source, runId: 23, attempt: 2, kind: 'analysis-result' as const, verifiedBody };
+const commentRun = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
+    event: 'issue_comment', head_branch: 'develop', head_sha: 'f'.repeat(40),
+    status: 'completed', conclusion: 'success', pull_requests: [] };
+const commentExternalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 24, 1].join(':');
+const commentSummary = buildBugbotProgressCheckMarker({
+    stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
+    pullNumber: source.pullNumber, elapsedMs: 250000, observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+    partitions: { completed: 18, total: 50 },
+}, commentExternalId);
+const commentCheck = { id: 39, name: 'Copilot / Review', head_sha: source.head,
+    external_id: commentExternalId, details_url: url + '/actions/runs/24/attempts/1', status: 'in_progress',
+    app: { slug: 'github-actions' }, output: { summary: commentSummary } };
 
 function invoke(request: Parameters<typeof encodeGithubBugbotStatusCardHandoff>[0] = progress,
     overrides: Partial<typeof base> = {}) {
@@ -65,25 +101,112 @@ function invoke(request: Parameters<typeof encodeGithubBugbotStatusCardHandoff>[
     return runGithubBugbotStatusCardWorkflow({ ...base, ...overrides, inputs: { pullNumber: wire.pull_number, work: wire.work, operation: githubBugbotStatusCardOperation(wire.work, request.kind === 'progress' ? 0 : undefined) } }, async () => {});
 }
 
+function configureCommentReview(checks: readonly unknown[], workflowRuns: readonly unknown[] = []) {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: commentRun });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: {
+        total_count: workflowRuns.length, workflow_runs: workflowRuns,
+    } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
+            head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: checks.length, check_runs: checks } });
+}
+
+it('passes the configured development branch through the trusted publisher workflow', () => {
+    const parsed = load(readFileSync('.github/workflows/copilot_bugbot_status_card.yml', 'utf8'),
+        { schema: JSON_SCHEMA }) as { jobs: { publish: { steps: { name?: string; with?: Record<string, string> }[] } } };
+    const writer = parsed.jobs.publish.steps.find(step => step.name === 'Publish canonical comment');
+    expect(writer?.with?.['development-branch']).toBe("${{ vars.DEVELOPMENT_BRANCH || 'develop' }}");
+});
+
 beforeEach(() => {
     jest.resetAllMocks();
+    mockReadNativeReview.mockImplementation((...args: unknown[]) =>
+        jest.requireActual('../github_bugbot_status_card_observation').readNativeBugbotStatusCardReview(...args));
     mockApi.rest.repos.get.mockResolvedValue({ data: { id: 19, default_branch: 'develop' } });
+    mockApi.rest.repos.getContent.mockResolvedValue({ data: workflowFile(trustedWorkflow) });
     mockApi.rest.users.getAuthenticated.mockResolvedValue({ data: { login: 'vypbot' } });
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [run] } });
-    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
-        { id: 38, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
-            details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } },
-    ] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [nativeReviewCheck] } });
     mockCurrent.mockResolvedValue(identity);
     mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' }, value: [{ id: 55, body: oldBody, user: { login: 'vypbot' } }] });
 });
 
 it('reads the authenticated native observation after admission and updates the canonical card', async () => {
     await expect(invoke()).resolves.toBe('updated');
+    expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+        path: '.github/workflows/copilot_pull_request.yml', ref: source.base });
+    expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+        path: '.github/workflows/copilot_pull_request.yml', ref: source.head });
+    expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+        path: '.github/workflows/copilot_pull_request.yml', ref: 'develop' });
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining('18/50 partitions validated'), { commitSha: source.head });
     expect(mockUpdate.mock.calls[0][2].endsWith(oldBody)).toBe(true);
     expect(mockAdd).not.toHaveBeenCalled();
+});
+
+it('accepts a configured development target only when its workflow matches trusted default', async () => {
+    mockApi.rest.repos.get.mockResolvedValue({ data: { id: 19, default_branch: 'master' } });
+    await expect(invoke(progress, { ref: 'refs/heads/master',
+        workflowRef: 'vypdev/copilot/.github/workflows/copilot_bugbot_status_card.yml@refs/heads/master' }))
+        .resolves.toBe('updated');
+    expect(mockApi.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+        path: '.github/workflows/copilot_pull_request.yml', ref: 'master' });
+});
+
+it.each([
+    ['changed workflow', trustedWorkflow + '# PR-controlled change\n'],
+    ['local Action', trustedWorkflow.replace('vypdev/copilot@v3', './')],
+] as const)('rejects a native PR status-card source with %s', async (_label, headWorkflow) => {
+    mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
+        data: workflowFile(ref === source.base ? trustedWorkflow : headWorkflow),
+    }));
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a native review targeting an author-controlled same-repository base', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, baseRef: 'feature/attacker-base' });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockApi.rest.repos.getContent).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects equal PR-controlled workflows that differ from the authoritative default', async () => {
+    const attackerWorkflow = trustedWorkflow + '      - run: echo untrusted\n';
+    mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
+        data: workflowFile(ref === 'develop' ? trustedWorkflow : attackerWorkflow),
+    }));
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('fails closed when the authoritative default workflow cannot be read', async () => {
+    const original = mockApi.rest.repos.getContent.getMockImplementation()!;
+    mockApi.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => {
+        if (params.ref === 'develop') throw new Error('fixture authority unavailable');
+        return original(params);
+    });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('keeps the native card unchanged when workflow content cannot be independently read', async () => {
+    mockApi.rest.repos.getContent.mockRejectedValue(new Error('fixture API unavailable'));
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The native PR workflow content is unavailable for executable verification.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('uses the exact run endpoint when the run inventory still reports a queued state', async () => {
@@ -98,6 +221,199 @@ it('retries a terminal run temporarily absent from the complete native inventory
     await expect(invoke(terminal)).resolves.toBe('updated');
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(4);
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('keeps the protected terminal writer failed when its exact Check receipt cannot be uploaded', async () => {
+    mockPublishReceipt.mockRejectedValueOnce(new Error('upload unavailable'));
+    await expect(invoke(terminal)).rejects.toThrow('upload unavailable');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('fails a published terminal handoff when the observed Review Check has no receipt ID', async () => {
+    mockReadNativeReview.mockReturnValue({ state: 'active', runId: 23, attempt: 2,
+        runUrl, checkDetails: summary });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-receipt-unavailable',
+    });
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('attests the exact comment recheck Check when no native PR run is active', async () => {
+    configureCommentReview([commentCheck]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('rejects an issue-comment source that did not run on the trusted default branch', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, head_branch: 'feature/pr' } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects an issue-comment source without a canonical workflow revision before reading Checks', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, head_sha: undefined } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The issue-comment source did not run from the trusted default branch.',
+    });
+    expect(mockApi.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('explains unavailable native review evidence for optional comment progress', async () => {
+    configureCommentReview([]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable', message: 'The native review run is not yet visible.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('refreshes a completed native review card without inventing a missing receipt ID', async () => {
+    configureCommentReview([], [{ ...run, status: 'completed', conclusion: 'success' }]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
+] as const)('preserves the card when a %s recheck has no matching PR run or exact Check', async (path, event, prefix) => {
+    configureCommentReview([{ ...commentCheck, external_id: commentExternalId + ':other' }]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, path, event } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: `${prefix} / Copilot`, head_sha: commentRun.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card`,
+            head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The exact source Review Check is unavailable while no native PR run matches this head.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('binds the comment Check while preserving active native PR progress', async () => {
+    configureCommentReview([nativeReviewCheck, commentCheck], [run]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockUpdate.mock.calls[0][2]).toContain('18/50 partitions validated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('binds the comment Check after a managed PR workflow is skipped', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [skipped]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('waits for the recheck Check instead of borrowing a failed native Check receipt', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('binds a delayed recheck Check after a failed native Check on the same head', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockApi.rest.checks.listForRef.mockResolvedValueOnce({ data: {
+        total_count: 1, check_runs: [nativeReviewCheck],
+    } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockApi.rest.checks.listForRef.mock.calls.length).toBeGreaterThan(1);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('publishes the exact recheck after a failed native ACK left a finished clean analysis marker', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    const terminalSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'no-findings', headSha: source.head, baseSha: source.base,
+        baseRefSha: source.baseRef, pullNumber: source.pullNumber, elapsedMs: 250000,
+        observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+    }, externalId);
+    const failedNativeCheck = { ...nativeReviewCheck, status: 'completed',
+        output: { summary: terminalSummary } };
+    configureCommentReview([failedNativeCheck, commentCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, verifiedBody, { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('does not publish a finished-native recheck without its own exact live Check', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    const terminalSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'no-findings', headSha: source.head, baseSha: source.base,
+        baseRefSha: source.baseRef, pullNumber: source.pullNumber, elapsedMs: 250000,
+        observedAt: '2026-11-18T04:25:00.000Z', sequence: 8,
+    }, externalId);
+    const failedNativeCheck = { ...nativeReviewCheck, status: 'completed',
+        output: { summary: terminalSummary } };
+    configureCommentReview([failedNativeCheck], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a forged recheck Check after a failed native publication', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck,
+        { ...commentCheck, external_id: commentExternalId + ':forged' }], [failed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['failed', 'failure'],
+    ['successful', 'success'],
+    ['active', null],
+])('rejects a recheck superseded by a newer %s native review', async (_state, conclusion) => {
+    const newer = { ...run, status: conclusion === null ? 'in_progress' : 'completed', conclusion,
+        created_at: '2026-11-18T04:21:00Z' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [newer]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+            message: 'A newer native review superseded this comment recheck.' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('refreshes a successful native card without assigning its Check to a comment source', async () => {
+    const completed = { ...run, status: 'completed', conclusion: 'success' };
+    configureCommentReview([nativeReviewCheck], [completed]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('does not assign an active native Check to a comment-only card refresh', async () => {
+    configureCommentReview([nativeReviewCheck], [run]);
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('waits for the exact run when only an older matching run is visible', async () => {
@@ -184,14 +500,186 @@ it('rejects a mismatched native source identity before inspecting comments', asy
     expect(mockIssueComments).not.toHaveBeenCalled();
 });
 
-it('rejects a completed source run without a visibility retry', async () => {
+it('keeps terminal publication when the run projection completes but its exact acknowledgment is active', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({
+        run_id: 23, filter: 'latest', page: 1,
+    }));
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+});
+
+it('keeps terminal publication when the run projection is queued but its exact acknowledgment is active', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'queued', conclusion: null } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
+] as const)('bridges a completed %s run only with its exact active dependent acknowledgment', async (path, event, prefix) => {
+    const workflowHead = 'f'.repeat(40);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, path, event,
+        head_branch: 'develop', head_sha: workflowHead, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: `${prefix} / Copilot`, head_sha: workflowHead },
+        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card`, head_sha: workflowHead },
+    ] } });
+
+    await expect(invoke({ ...terminal, kind: 'state-refresh' })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+});
+
+it('rejects comment jobs whose SHA does not match their source workflow revision', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',
+        head_branch: 'develop', head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot' },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card' },
+    ] } });
+
+    await expect(invoke({ ...terminal, kind: 'state-refresh' })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('rejects a completed comment workflow with a foreign producer job', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',
+        head_branch: 'develop', head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    await expect(invoke({ ...terminal, kind: 'state-refresh' })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('rejects a completed failed source without accepting an active-job projection', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'failure' } });
     await expect(invoke(terminal)).rejects.toMatchObject({
         code: 'workflow.status-card-source-unverified',
         message: 'The source workflow run is no longer active for this status card handoff.',
     });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(1);
     expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('rejects a source whose run status is absent before reading job evidence', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: null } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run is no longer active for this status card handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('waits for the dependent acknowledgment to enter its active state', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], status: 'queued' },
+    ] } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+});
+
+it('waits when the producer appears before its dependent acknowledgment job', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('fails closed when the dependent acknowledgment already failed', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], status: 'completed', conclusion: 'failure' },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native acknowledgment job has already ended before this status card publication.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('rejects a contradictory queued acknowledgment with a failure conclusion', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], status: 'queued', conclusion: 'failure' },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native acknowledgment job is not yet active for this status card publication.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('fails closed when the projected dependent job belongs to another SHA or attempt', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        nativeJobs[0], { ...nativeJobs[1], head_sha: 'd'.repeat(40), run_attempt: 3 },
+    ] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native producer or acknowledgment job does not match this successful source attempt.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('publishes the terminal card and exact receipt for the staged completed one-job PR workflow', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('keeps waiting when a completed comment workflow has only its producer job', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha, run_attempt: 1 },
+    ] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The successful native producer has no visible dependent acknowledgment job for this handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['wrong name', { ...nativeJobs[0], name: 'Acknowledge Bugbot status card' }],
+    ['wrong head', { ...nativeJobs[0], head_sha: 'd'.repeat(40) }],
+    ['wrong attempt', { ...nativeJobs[0], run_attempt: 3 }],
+    ['failed producer', { ...nativeJobs[0], conclusion: 'failure' }],
+] as const)('rejects a completed one-job PR run with %s', async (_label, job) => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [job] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('reports an incomplete job listing as observation unavailable without publishing', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The native producer and acknowledgment jobs are not yet visible together.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 it('does not publish a terminal card without the exact live Review Check', async () => {
@@ -219,7 +707,8 @@ it('explains an incomplete native Review Check inventory after the bounded termi
 
 it('rejects a terminal analysis result from a non-native source workflow', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
-        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment' } });
+        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',
+        head_branch: 'develop', head_sha: 'f'.repeat(40) } });
     await expect(invoke(terminal)).rejects.toMatchObject({
         code: 'workflow.status-card-source-unverified',
         message: 'A terminal analysis result requires the native pull-request workflow.',
@@ -231,11 +720,11 @@ it('rejects a terminal analysis result from a non-native source workflow', async
 it('stops a terminal visibility retry when the PR head changes', async () => {
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
     mockCurrent.mockResolvedValueOnce({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: source.head,
+        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: source.head,
         baseRepository: { id: 19 }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open',
     });
     mockCurrent.mockResolvedValue({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: 'd'.repeat(40),
+        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: 'd'.repeat(40),
         baseRepository: { id: 19 }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open',
     });
     await expect(invoke(terminal)).rejects.toMatchObject({
@@ -245,9 +734,19 @@ it('stops a terminal visibility retry when the PR head changes', async () => {
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it('stops a terminal visibility retry when the PR is retargeted with unchanged SHAs', async () => {
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 0, workflow_runs: [] } });
+    mockCurrent.mockResolvedValueOnce(identity).mockResolvedValue({ ...identity, baseRef: 'other-target' });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The pull request base or head changed while awaiting the native review observation.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('names a changed PR source before reading native run or comment inventories', async () => {
     mockCurrent.mockResolvedValue({
-        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, headSha: 'd'.repeat(40),
+        number: source.pullNumber, baseSha: source.base, baseRefSha: source.baseRef, baseRef: 'develop', headSha: 'd'.repeat(40),
         baseRepository: { id: 19 }, headRepositoryOwner: 'vypdev', headRepositoryName: 'copilot', state: 'open',
     });
     await expect(invoke(terminal)).rejects.toMatchObject({
@@ -255,6 +754,80 @@ it('names a changed PR source before reading native run or comment inventories',
         message: 'The PR source is no longer open with the authorized base, target, and head.',
     });
     expect(mockApi.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('marks a changed-head optional progress wake obsolete without reading or writing review evidence', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, headSha: 'd'.repeat(40) });
+    await expect(invoke()).resolves.toBe('obsolete');
+    expect(mockApi.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('marks a closed PR optional progress wake obsolete without reading or writing review evidence', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, state: 'closed' });
+    await expect(invoke()).resolves.toBe('obsolete');
+    expect(mockApi.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['wrong run', { ...run, id: run.id + 1 }],
+    ['wrong attempt', { ...run, run_attempt: run.run_attempt + 1 }],
+    ['wrong workflow', { ...run, path: '.github/workflows/copilot_commit.yml', event: 'push' }],
+])('rejects a stale optional progress wake with a %s source', async (_label, origin) => {
+    mockCurrent.mockResolvedValue({ ...identity, state: 'closed' });
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: origin });
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run identity does not match the authorized status card handoff.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('fails closed when the source run cannot be read before classifying stale progress', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, state: 'closed' });
+    mockApi.rest.actions.getWorkflowRun.mockRejectedValue(new Error('untrusted upstream response'));
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable',
+        message: 'The source workflow run could not be read before classifying optional progress as obsolete.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('marks a progress wake obsolete when the PR head changes after admission but before the card read', async () => {
+    mockCurrent.mockResolvedValueOnce(identity).mockResolvedValue({ ...identity, headSha: 'd'.repeat(40) });
+    await expect(invoke()).resolves.toBe('obsolete');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('fails closed for a foreign PR owner even when optional progress would otherwise be stale', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, headRepositoryOwner: 'foreign' });
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'The PR repository, number, or head ownership does not match the authorized status card handoff.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('explains an incomplete PR comparison instead of calling optional progress obsolete', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, baseRefSha: null });
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable',
+        message: 'The current PR comparison identity is incomplete.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('rejects a wrong native run or attempt in optional progress with a specific source diagnostic', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, run_attempt: 3 } });
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run identity does not match the authorized status card handoff.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+it('rejects an untrusted workflow ref before observing private PR evidence', async () => {
+    await expect(invoke(progress, { workflowRef: runRef.replace('@refs/heads/develop', '@refs/heads/other') }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+            message: 'The status card dispatch event, workflow identity, or encoded handoff is invalid.' });
+    expect(mockApi.rest.repos.get).not.toHaveBeenCalled();
     expect(mockIssueComments).not.toHaveBeenCalled();
 });
 
@@ -333,7 +906,18 @@ it('refuses inconsistent or overlapping native pages before publishing', async (
     mockApi.rest.actions.listWorkflowRuns.mockImplementation(async ({ page }) => ({
         data: { total_count: 101, workflow_runs: page === 1 ? runs : [runs[0]] },
     }));
-    await expect(invoke()).resolves.toBe('skipped');
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable',
+        message: 'The native review run inventory is incomplete.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('explains an incomplete native Review Check inventory for optional progress', async () => {
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: {
+        total_count: 2, check_runs: [nativeReviewCheck],
+    } });
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable',
+        message: 'The native Review Check inventory is incomplete.' });
     expect(mockIssueComments).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
 });
@@ -341,13 +925,27 @@ it('refuses inconsistent or overlapping native pages before publishing', async (
 it('declines a prior run when a native attempt for the same comparison was queued later', async () => {
     const later = { ...run, id: 24, run_attempt: 1, created_at: '2026-11-18T04:22:00Z' };
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 2, workflow_runs: [run, later] } });
-    await expect(invoke()).resolves.toBe('skipped');
+    await expect(invoke()).resolves.toBe('obsolete');
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it('treats a completed successful native review as obsolete optional progress without a card or receipt', async () => {
+    const completed = { ...run, status: 'completed', conclusion: 'success' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: completed });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [completed] } });
+    await expect(invoke()).resolves.toBe('obsolete');
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('declines a non-bot dispatch and a different policy before touching the conversation', async () => {
-    await expect(invoke(progress, { actor: 'maintainer' })).resolves.toBe('skipped');
-    await expect(invoke(progress, { policy: 'f'.repeat(64) })).resolves.toBe('skipped');
+    await expect(invoke(progress, { actor: 'maintainer' })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified', message: expect.stringContaining('trusted writer actor'),
+    });
+    await expect(invoke(progress, { policy: 'f'.repeat(64) })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified', message: expect.stringContaining('policy'),
+    });
     expect(mockIssueComments).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
 });
@@ -355,13 +953,15 @@ it('declines a non-bot dispatch and a different policy before touching the conve
 it('never creates a status card when the provider cannot attest complete conversation coverage', async () => {
     mockIssueComments.mockResolvedValue({ coverage: { status: 'partial' }, value: [] });
 
-    await expect(invoke()).resolves.toBe('skipped');
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable',
+        message: 'The complete PR comment inventory is unavailable.' });
     expect(mockAdd).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 it('preserves active native progress when an independent authorized recheck refreshes the verified card', async () => {
-    const recheck = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment' };
+    const recheck = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', head_branch: 'develop', head_sha: 'f'.repeat(40) };
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
     const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
         pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
@@ -372,12 +972,78 @@ it('preserves active native progress when an independent authorized recheck refr
     expect(mockUpdate.mock.calls[0][2].endsWith(verifiedBody)).toBe(true);
 });
 
-it('accepts a current issue-comment recheck after a managed branch sync skips the PR workflow', async () => {
+it('rejects a review-comment recheck even with an exact-looking Check after the native PR workflow skips', async () => {
     const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
-    const recheck = { ...run, id: 24, run_attempt: 1,
-        path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment' };
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment' };
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-pull-requests / Copilot', head_sha: recheck.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-pull-requests / Acknowledge Bugbot status card',
+            head_sha: recheck.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [commentCheck] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects an active review-comment status refresh before reading a forged Check', async () => {
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment', status: 'in_progress', conclusion: null };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockApi.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects review-comment progress without reading a forged Check or writing the card', async () => {
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment', status: 'in_progress', conclusion: null };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow cannot attest a trusted status card producer executable.',
+    });
+    expect(mockApi.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(mockAdd).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['.github/workflows/copilot_pull_request_review_state.yml', 'pull_request_review'],
+    ['.github/workflows/copilot_commit.yml', 'push'],
+] as const)('rejects a PR-controlled %s status-card refresh', async (path, event) => {
+    const untrusted = { ...run, id: 24, run_attempt: 1, path, event, head_sha: 'f'.repeat(40) };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: untrusted });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['.github/workflows/copilot_issue_comment.yml', 'issue_comment', 'copilot-issues'],
+] as const)('accepts a current %s recheck after a managed branch sync skips the PR workflow', async (path, event, prefix) => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    const recheck = { ...run, id: 24, run_attempt: 1,
+        path, event, head_branch: 'develop', head_sha: 'f'.repeat(40), pull_requests: [],
+        status: 'completed', conclusion: 'success' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: `${prefix} / Copilot`, head_sha: recheck.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: `${prefix} / Acknowledge Bugbot status card`, head_sha: recheck.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [commentCheck] } });
     const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
         pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
         findings: [], coverage: { status: 'complete', sources: [] },
@@ -385,6 +1051,53 @@ it('accepts a current issue-comment recheck after a managed branch sync skips th
 
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('rejects a review-comment recheck whose native event does not match its workflow', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml', event: 'issue_comment' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run identity does not match the authorized status card handoff.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a review-comment recheck when the PR head changed before the status card write', async () => {
+    const recheck = { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+        event: 'pull_request_review_comment' };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    mockCurrent.mockResolvedValue({ ...identity, headSha: 'd'.repeat(40) });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The PR source is no longer open with the authorized base, target, and head.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('keeps a skipped-PR recheck pending without its exact live Review Check', async () => {
+    const skipped = { ...run, status: 'completed', conclusion: 'skipped' };
+    const recheck = commentRun;
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [skipped] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: recheck.head_sha, run_attempt: 1 },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
+            head_sha: recheck.head_sha, run_attempt: 1 },
+    ] } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1,
+        check_runs: [{ ...commentCheck, external_id: commentExternalId + ':other' }] } });
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The exact current recheck Review Check is unavailable after the skipped native PR run.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('does not treat a skipped PR workflow as a recheck from another source workflow', async () => {
@@ -399,8 +1112,8 @@ it('does not treat a skipped PR workflow as a recheck from another source workfl
     }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
 
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
-        code: 'workflow.status-card-observation-unavailable',
-        message: 'The exact live Review Check or its progress marker is unavailable.',
+        code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow cannot attest a trusted status card producer executable.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
 });
@@ -408,7 +1121,8 @@ it('does not treat a skipped PR workflow as a recheck from another source workfl
 it.each([undefined, 'f'.repeat(64)])('refuses a missing or forged operation correlation before provider reads (%s)', async operation => {
     const wire = encodeGithubBugbotStatusCardHandoff(progress)!;
     await expect(runGithubBugbotStatusCardWorkflow({ ...base, inputs: { pullNumber: wire.pull_number, work: wire.work, operation } }))
-        .resolves.toBe('skipped');
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+            message: 'The status card dispatch event, workflow identity, or encoded handoff is invalid.' });
     expect(mockApi.rest.repos.get).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockAdd).not.toHaveBeenCalled();

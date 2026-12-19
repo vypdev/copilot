@@ -3,7 +3,7 @@
 - Status: Implemented
 - Date: 2026-09-11
 - Catalog capability ID: `bugbot-review-state-reconciliation`
-- Last verified: 2026-10-26 on `develop` plus issue #700 regression campaign; PR #394 retains the earlier live UX evidence
+- Last verified: 2026-12-19 for the #1069 local diagnostics; native proof of obsolete progress remains pending. The issue #700 campaign and PR #394 retain earlier UX evidence.
 - Owners: `vypdev/copilot` product and engineering maintainers
 - Scope: make every Bugbot pull-request surface present one coherent, current,
   recoverable finding state without erasing the historical review record.
@@ -3289,3 +3289,987 @@ negative controls. Update this SDD, the catalog, and
 specification validation, and the complete repository hook. Acceptance also
 requires a native PR review with different stored and live target SHAs to
 publish the terminal card and pass on its final head before #1064 can close.
+
+## Bug #1065: release the review runner before terminal acknowledgment
+
+- Status — Implemented on the issue branch; final-head CI and native proof pending.
+- Date — 2026-12-13.
+- Owner — Bugbot maintainers.
+- Scope — review publication for native PR and authenticated comment rechecks.
+- Gates — publication authority, Checks/approval, runner placement, workflow generation, tests, documentation, and native replay.
+- Open decisions — none in the branch design; trusted-default installation and native proof remain acceptance gates.
+
+### Observed problem and intended result
+
+The first native [PR #1062](https://github.com/vypdev/copilot/pull/1062)
+Review at `100a689b7db9f761b69dc962dc1396c3eff5feb4` analyzed the PR but
+failed `workflow.status-card-writer-queued`. Its source job ran from 00:11:44
+to 00:22:56 UTC; the progress writer, dispatched at 00:13:35, started at
+00:22:55, and the terminal writer, dispatched at 00:15:46, started at
+00:23:24. The terminal writer then rejected its already ended source. All
+times and outcomes are public in runs 49043922267, 49044460569, and
+49044664135. The same head passed on attempt 2 when runner capacity was
+available; the failed attempt remains failed. The existing seven-minute bound
+does not guarantee progress while the source job holds the final available
+runner. `queue: max` serializes card writes in FIFO order and cannot combine
+with `cancel-in-progress: true` under GitHub's documented concurrency rules.
+
+The maintainer must see **Review pending publication** after analysis, then
+either a confirmed current-head result or an actionable publication failure.
+No pending state may supply guarded approval or A→B authority. Optional
+progress keeps the last verified card readable and cannot change the terminal
+decision. The publisher stays on self-hosted runners and keeps its default
+branch trust boundary, exact run/attempt/correlation, and writer job/step fence.
+Model prompts, private case content, raw responses, and credentials never enter
+the handoff between jobs or public diagnostics.
+
+```mermaid
+sequenceDiagram
+  participant R as Self-hosted Review
+  participant W as Trusted self-hosted writer
+  participant A as Scoped Check acknowledger
+  participant C as Review Check
+  R->>W: Dispatch exact terminal handoff
+  R->>C: Leave same-attempt Check pending
+  R-->>A: Finish analysis job; release runner
+  W->>W: Authenticate source and write current card
+  A->>W: Observe exact run, job and step
+  A->>C: Conclude original Check from verified outcome
+```
+
+Text equivalent: analysis dispatches one terminal operation and releases its
+runner; the trusted writer publishes the current card; a separate observer
+checks the exact completed writer before concluding the same Review Check.
+The acknowledger has no PAT, model credentials, or comment-writing capability.
+Its GitHub-hosted placement is limited to this read-and-Check operation; it
+does not move the writer or the analysis. If the writer cannot run by the
+observer's finite bound, the Check fails and the last verified card remains.
+
+### State and user-facing contract
+
+| State | Visible PR result | Next action |
+|---|---|---|
+| Analysis running | Review in progress; prior verified card labelled historical | None |
+| Terminal queued | Review pending publication; link exact writer run; no approval | None while within bound |
+| Writer confirmed | Current-head card and Review conclusion from exact receipt | Observer may evaluate guarded approval |
+| Writer rejected, missing, or expired | Review failed; prior card retained; no approval | Inspect linked runs, then retry same head after fixing the cause |
+| New head, canceled or superseded | Old attempt cannot conclude new-head Check | Review current head |
+
+Representative compact card/Check text: **Pending:** “Analysis complete; the
+trusted status writer is publishing this head. No action required yet.”
+**Failed:** “Review incomplete: publication was not confirmed. Inspect the
+linked writer run and recheck this head. The last verified result remains.”
+**Complete:** “Current head reviewed; trusted status publication confirmed.”
+The pending and failed states do not display a clean-result claim. Existing
+English and Spanish catalogs, semantic error codes, one-card notification
+budget, sanitized Markdown, descriptive links, narrow-screen readability, and
+textual fallbacks remain required. No extra issue or PR comment is created.
+
+The normal source workflow and the authenticated recheck route MUST use the
+same semantic pending/confirmed/failure protocol. The analysis job MUST end
+after a single accepted terminal dispatch without concluding a success Check.
+The workflow MUST remain active through its dependent observer job so the
+trusted writer can authenticate the source workflow while its analysis job has
+released the runner. The writer MUST retain the existing current PR, source and
+handoff guards; a completed foreign source or stale comparison remains rejected.
+The acknowledger MUST require the pending same-attempt Review Check and confirm the exact writer workflow,
+repository, branch, run, attempt, correlation title, job, and successful
+publication step before concluding the original Check. Approval and the A→B
+verification artifact MUST remain unavailable until that confirmation.
+The PR acknowledger MUST execute a reviewed immutable full-SHA action, with
+no PR checkout or local Action execution under its Checks write token. The
+workflow recognizer and validator MUST reject mutable or PR-local action
+references for that job. Source workflow validation MUST establish that the
+pin is already an ancestor of the locally fetched protected `master` tracking
+ref of the official `vypdev/copilot` remote, regardless of that remote's local
+name, using a full-history checkout independent of the PR manifest. An
+unavailable or foreign remote, missing history, and a PR-only commit MUST fail with an
+actionable pin diagnostic before the acknowledger can be accepted. Exact
+permission and environment mappings MUST ignore YAML key order while
+rejecting extra fields and both dot and indexed secret-context access. The
+comment runtime MUST capture the source PR head
+and base in a separate authenticated step before analysis and pass them through
+every native continuation. A valid final handoff head MUST take precedence in
+the acknowledgment job. After authenticating the selected PR comparison and
+before attempting the first live Check write, the selected head MUST be
+recorded as a source-step recovery output. GitHub may accept Check creation
+and lose its response; the earlier captured head
+is the fallback only when no selected head output or handoff exists. This
+preserves the original Check identity after a missing handoff even if a
+comment review selected a later PR revision.
+For comment-triggered analysis, the live Review Check MUST instead bind to the
+head and base actually selected for review. The progress adapter MUST verify
+that selection against the current authenticated PR identity before its first
+Check write and retain the selected comparison for later observations in the
+same attempt. A later push, different base, or closed PR MUST stop progress
+publication; the earlier workflow capture cannot override the selected head.
+Both IDs MUST accept the supported 40- and 64-character Git object formats.
+The bot-authored same-repository PR route MUST also attach live progress and
+the exact deferred terminal handoff to its Review Check, while suppressing any
+approval receipt or generic result/configuration publication. Its Review Check
+title, summary, and Job Summary MUST use the effective PR locale and the same
+catalog resolution policy as other PR evidence, including explicit fallback
+when a translation is unavailable.
+
+A failed-job-only rerun of the acknowledger MUST distinguish its current
+workflow attempt from the successful producer's attempt in the immutable
+handoff. It MUST verify the current native run, the original Check identity,
+and the original producer-bound receipt before settling that Check or uploading
+its artifact. A receipt-bearing acknowledgment-only rerun cannot qualify the
+original receipt for the newer native attempt required by guarded approval;
+it MUST fail and settle the original Check with a specific full-Review rerun
+action and `workflow.status-card-verification-receipt-stale`, without uploading
+an unreadable artifact or claiming success. A
+receipt-free acknowledgment retry may settle the original Check after all
+writer guards pass. The retry MUST NOT dispatch a new writer. If the handoff is
+missing after a PR head change, recovery MUST use the source event head or the
+producer's recorded head and select at most one live Check from the original
+run and an attempt no later than the current workflow attempt; the current PR
+head cannot substitute for that source identity. Matching MUST accept both
+supported 40- and 64-character Git object IDs for the base and head. Ambiguous
+Checks fail closed.
+
+The pending handoff is an immutable operation identity and a bounded public
+evidence projection, not a second publisher or a source of independent review
+authority. A repeated observer may read the same operation but MUST NOT
+dispatch another writer, write a second card, or turn a failed/superseded
+attempt into success. An absent, invalid, ambiguous, failed, or timed-out
+writer MUST conclude the original Review Check as failure with a semantic
+diagnostic. If source analysis fails before dispatch, its existing failure
+path remains authoritative and no observer can manufacture success. A later
+writer completion after failure cannot retroactively qualify that attempt.
+
+The native [PR #1066](https://github.com/vypdev/copilot/pull/1066) run
+`49105640156` exposed a second transition: its analysis job succeeded, its
+dependent acknowledgment began, and the trusted writer read a non-active
+workflow-run projection and rejected the terminal card. The failed run and
+Review Check remain failed. For a terminal native handoff with an otherwise
+valid run identity, the writer MAY treat a completed-success or pre-active
+run projection as active only when the complete current job inventory contains
+exactly the successful producer and an in-progress dependent acknowledgment,
+both bound to the same head and attempt. It MUST still verify the latest native
+run, current PR comparison, exact live Review Check, progress marker, and
+canonical card before the sole write. Missing or queued job evidence uses the
+same bounded read-only observation window; a failed source, ended
+acknowledgment, wrong SHA or attempt, duplicate job, or foreign workflow MUST
+fail closed. Comment rechecks do not gain this native-only exception. No
+configuration, permission, runner placement, model behavior, or private-data
+flow changes. The public failure keeps the prior verified card and directs
+the operator to the producer and acknowledgment jobs of the linked run.
+
+Eight additional adapter controls cover completed-success and queued run
+projections with an active exact acknowledgment, a completed failed source,
+acknowledgment visibility delay, ended or contradictory acknowledgment,
+foreign job identity, and incomplete job inventory. The same-head native Review must publish a
+current terminal card and complete its Check before this race correction is
+accepted; local fakes alone are insufficient. Documentation and catalog
+evidence must include this transition, and the full repository gates remain
+required.
+
+### Architecture, configuration, migration, and security
+
+The domain owns a pure transition policy for pending, exact success, failure,
+supersession, and retry. The application owns the terminal handoff and a
+semantic acknowledgment port; neither depends on GitHub DTOs or runners.
+GitHub adapters dispatch and inspect workflow runs and Checks; composition
+wires a source job and a separate observer. The presentation policy renders
+status and localized action without raw provider errors. Workflow contract
+tests enforce the dependency direction and prevent a Check or receipt from
+completing before the writer. No new project variable, secret, persistent
+database, or model setting is introduced. The finite writer and observer
+bounds are safety limits, not review-model latency budgets or project knobs.
+
+Generated workflows and their setup templates MUST be updated together. An
+installation with only one side of the protocol MUST fail closed, leave the
+last verified card and Check non-successful, and direct the operator to install
+the matching reviewed workflow/runtime pair. Rollback restores the prior
+synchronous path; in-flight pending attempts require explicit reconciliation
+and cannot be silently promoted. A native same-head PR Review and an
+authenticated post-sync recheck are required after installation on trusted
+`master`; local fakes and a source PR alone are insufficient. Production A→B
+remains `disabled` until its independent qualification and rollout gates pass.
+
+### Test budget and acceptance
+
+At least **42 new distinct deterministic cases**: four pure transitions;
+six queue/replay/cancellation/head races; six identity and exact-job negative
+controls; four Check/receipt/approval controls; four workflow/setup/partial
+installation controls; three localized pending/failure/complete presentation
+controls; two end-to-end route controls for PR and recheck; six retry,
+source-head recovery, and producer-bound artifact controls; and four additional
+route and workflow controls covering authenticated comment
+head/base continuity, final-handoff head precedence and 64-character IDs,
+bot-authored live Review progress, and a bot-authored deferred Check without
+an approval receipt or generic result publication; plus three comment-head race
+controls for an advanced PR, an authenticated comparison mismatch, and
+selected-head recovery output only after a live Check write. Keep the
+existing global coverage thresholds and require changed-module branch
+coverage, the full repository hook, typecheck, lint, build/bundle, workflow,
+documentation and specification validation, final-head CI, Codecov, and
+native trust-chain evidence. Use fake clocks and API adapters for race tests;
+do not make real provider calls or use private fixtures in public tests.
+Within this budget, require separate regression cases for a protected-master
+acknowledger pin, an untrusted pin, reordered acknowledgment environment
+fields, indexed job-level secrets, and localized bot-authored Review evidence.
+An unavailable optional translation runtime MUST retain the review and use the
+documented bundled fallback; it cannot turn a completed analysis into a generic
+failure.
+
+Acceptance includes: (1) with only one available self-hosted runner, the
+analysis job releases it and the exact trusted writer can start; (2) no
+success Check or approval exists while the writer is queued; (3) the exact
+writer can conclude the original Check and make an eligible PR approvable;
+(4) source/writer mismatch, missing job/step, timeout, cancellation, stale
+head/base, and duplicate/out-of-order operations fail closed; (5) a failed
+writer preserves the last verified card and a later attempt is distinct; and
+(6) both native PR and issue-comment recheck work after trusted installation;
+and (7) an acknowledgment-only rerun and a head change during missing-handoff
+recovery settle only the original Check and retain the original receipt.
+Also require (8) comment recheck progress to use the head and base selected by
+analysis after an authenticated PR read, recording the selected head after a
+live Check write for missing-handoff recovery, retaining the earlier capture
+as a fallback, and accepting 64-character IDs, and (9) bot-authored
+same-repository PR analysis to stage its own Review Check without an approval
+receipt or unrelated lifecycle publication.
+Map these requirements to the domain transition tests, application use-case
+tests, adapter identity tests, workflow contract tests, presentation fixtures,
+and the native runs. Update `docs/bugbot/failure-scenarios.mdx` and the
+setup/operations guidance, catalog evidence, and generated catalog view.
+
+Primary external references: [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency),
+[job outputs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs), and
+[workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
+
+## Hotfix #1079: prove native acknowledgment continuity in the trusted writer
+
+- Status — Installed on `master` at `eb83f307a89afb24ba7f33d244d54c7fb457c91f`;
+  the #1066 same-head rerun confirmed a successful trusted writer and dependent
+  acknowledgment. The #1066 final-head review and independent CI remain gates.
+- Date — 2026-12-13.
+- Owner — Bugbot maintainers.
+- Scope — trusted-default status-card observation during native PR handoff.
+- Configuration — none; the existing eight-read, two-second bound remains a
+  fixed safety limit, not a model execution budget.
+- Open decisions — none in the adapter contract.
+
+On [PR #1066](https://github.com/vypdev/copilot/pull/1066), the analysis job
+succeeded and the dependent acknowledgment started, but trusted writer run
+`49112579179` rejected the terminal handoff as inactive and the Review Check
+failed. The same transition failed previously in run `49107304870`. Both
+failures remain historical evidence. The writer executes the reviewed Action
+from `master`, so a correction only in the PR branch cannot affect it. A
+successful analysis is not a successful publication or approval.
+
+```mermaid
+sequenceDiagram
+  participant P as Native producer
+  participant A as Dependent acknowledgment
+  participant W as Trusted writer on master
+  participant C as Current Review Check
+  P->>A: Complete analysis and release runner
+  W->>W: Read exact run and complete job inventory
+  W->>A: Confirm same-head, same-attempt active job
+  W->>C: Confirm live marker and publish current card
+  A->>C: Settle Review from exact writer receipt
+```
+
+Text equivalent: the native producer finishes; the writer confirms the exact
+successful producer and active dependent acknowledgment jobs; it rechecks the
+current PR comparison, latest run, live Review Check, marker, and canonical
+card before one publication; the acknowledgment then settles Review from the
+writer receipt. The writer MAY bridge a transient completed-success or
+pre-active run projection only with that complete, matching job evidence. It
+MUST reject failed producers, ended or contradictory acknowledgments, missing
+or duplicate jobs, wrong head or attempt, foreign workflows, changed PRs,
+superseding runs, and absent live Checks. Missing or queued job evidence gets
+only the existing bounded read-only observation window. Comment rechecks do
+not acquire this native-only exception. No second writer or comment is created.
+The current `master` native PR workflow has only the producer job. That legacy
+flow still requires an in-progress source run; a completed one-job run cannot
+claim an active acknowledgment. The writer waits at most the existing bounded
+window for a dependent job, then reports its absence with the specific
+source-unverified diagnostic and performs no write. This is a staged
+trusted-default prerequisite for the two-job workflow under review in #1066,
+not a claim that the old workflow already has an acknowledgment job.
+
+The operator sees **Review pending publication** during the transition,
+**Review incomplete** with the existing source or observation error after a
+failed guard, or the current-head card and completed Review after an exact
+receipt. The failed state keeps the last verified card and links the native
+producer, acknowledgment, and writer jobs for inspection before retrying the
+same SHA. English and Spanish presentation, sanitization, accessible text,
+notification budget, and existing Check semantics remain. The only adapter
+change maps GitHub run/job projections into a proven active native observation;
+application reconciliation, domain publication policy, semantic ports,
+workflow placement, permissions, model configuration, and durable schemas do
+not change. Existing workflow and dependency contract checks enforce that
+boundary. Rollback restores the prior conservative writer; in-flight attempts
+remain failed and require a new current-head Review.
+
+Numeric test budget: **ten new deterministic adapter cases** — two active
+acknowledgment projections (completed-success and queued run), one failed
+source, one acknowledgment visibility delay, two ended or contradictory
+acknowledgments, one wrong head/attempt, one incomplete inventory, one
+temporarily single-job inventory that recovers, and one legacy single-job
+inventory that exhausts the bound with a specific no-write failure. Each
+retains the exact Review Check and no-write negative controls. Run focused
+tests, typecheck, lint, build/bundle, specification validation, the complete
+repository hook, CI, and Codecov on the final hotfix SHA. A native PR run must
+show successful producer, trusted writer, current-head card, and terminal
+Review before promotion. The #1066 rerun `49110509998` attempt 2 confirmed
+the trusted writer `49126346847` and the dependent acknowledgment succeeded;
+the previous failed attempts remain recorded. Local fakes alone do not prove
+the race resolved.
+Traceability: the bounded job proof lives in
+`github_bugbot_status_card_workflow.ts`, its ten controls in the matching
+adapter test, operator recovery in `docs/bugbot/failure-scenarios.mdx`, and
+the reviewed bundle in `build/github_action/index.js`. Production A→B remains
+`disabled`; no private case, model response, credential, or corpus metric enters
+the hotfix or public Check.
+
+## #1066 review-comment and validator follow-up
+
+The deferred handoff MUST cover both supported PR comment events:
+`issue_comment` and `pull_request_review_comment`. The dependent, token-only
+acknowledger MUST validate the exact source event and matching workflow path,
+then settle only the live Check for the same PR and head. A missing handoff
+MUST fail a matching live Check on either route. The source runner MUST be
+released before writer observation. The workflow validator MUST exempt the
+acknowledgment job only in the two workflows with an exact acknowledger
+contract; an extra job with that ID in another queue workflow MUST be rejected
+as an unmanifested Copilot invocation and receive ordinary input and permission
+validation.
+
+Numeric test budget: five focused controls: review-comment source identity,
+review-comment deferred workflow wiring, review-comment missing-handoff
+reconciliation, unmanifested commit-job rejection, and ordinary input and
+permission rejection for that job. Run workflow validation, focused tests,
+typecheck, lint, specification and documentation validation, and the complete
+repository hook. The final SHA still requires independent CI, coverage and a
+terminal Bugbot Review. No configuration or model policy changes are involved.
+
+The subsequent Review found two more source issues. Missing-handoff recovery
+MUST prefer the head selected by the live Check over a stale review-comment
+webhook head; an old event snapshot cannot leave the selected Check pending.
+For bot-authored PRs, `bugbot-fail-on-unresolved: true` MUST fail the Action as
+well as the Review Check when actionable findings remain. The failed Check
+is published before the Action reports failure, and no approval receipt or
+deferred success handoff is emitted. The route throws the semantic failure to
+the existing Action error boundary, keeping one locale-aware failure exit.
+Two bot-route controls (ordinary and
+pending-writer shapes) and one selected-head recovery control extend the
+numeric budget. The coverage follow-up adds three negative controls: a failed
+Review Check write must attempt retirement, a failed retirement must retain
+the semantic Action failure, and a missing head must fail without claiming a
+Review Check. The existing 95% statement coverage budget remains unchanged.
+The separate protected-code provenance finding was addressed
+by [#1085](https://github.com/vypdev/copilot/issues/1085) and
+[#1086](https://github.com/vypdev/copilot/pull/1086): the token-only
+acknowledger MUST invoke an immutable revision already installed on protected
+`master`. #1066 pins `ade819ebd780e49226faa7b1b63aa145ab89b104` and
+requires final-SHA CI, coverage, a terminal native Review, and a successful
+exact writer acknowledgment before merge. The workflow validator binds the
+pin to the reviewed JSON contract; merge ancestry of that SHA was verified
+against `origin/master` before this update. Historical neutral and failed
+attempts remain unchanged.
+
+## #1066 final Review and coverage follow-up
+
+The final-head Review on `3cf98b2a53bee6109585267e5b497f508a4037c7`
+confirmed that the trusted writer and dependent acknowledgment completed, but
+left four actionable findings. Its neutral Check and the CI coverage failure
+remain historical evidence. The CI run passed all 987 Jest suites and 21,612
+tests; the existing `github_action_completion.ts` statement budget failed at
+94.31% against 95%. Three targeted failure-path controls raised local
+coverage to 95.93% without changing that budget. The later source corrections
+below require another final-head coverage run.
+
+For a failed bot-authored review, the Action MUST settle any live Review Check
+as failed before reporting the semantic failure. If a valid terminal Check can
+be projected, publish its failure conclusion; otherwise retire the exact live
+progress Check. Neither route may emit a success handoff or approval receipt.
+The Action entry owns the one public error boundary.
+
+For both PR comment events, the trusted writer MAY bridge a temporarily
+completed or queued source-run projection only when GitHub shows that caller's
+exact successful producer and active dependent acknowledgment jobs on the
+same run, attempt and head. The observed caller job prefixes are
+`copilot-issues` and `copilot-pull-requests`; a foreign, failed or ended job
+MUST fail closed. Native PR analysis keeps its separate exact job names.
+The queue-coordination policy compares the four required acknowledgment
+permissions by key and value, independent of YAML mapping order, while
+rejecting extras or changed grants. The generated comment runtime starts the
+hosted, token-only acknowledgment for PR comments only; ordinary issue
+comments skip that job. The self-hosted trusted writer is unchanged.
+
+Numeric test budget: at least seven additional controls: failed analysis with
+and without terminal Check evidence, both comment caller transitions, foreign
+comment job rejection, reordered-but-exact permissions plus extra-grant
+rejection, and ordinary-issue acknowledgment exclusion. Execute focused
+tests, architecture boundary tests, workflow/specification/documentation
+validation, typecheck, the complete hook, full coverage budgets, and native
+CI, Codecov and Bugbot Review at the final SHA. The operator path is the PR
+Review Check, linked producer and writer runs, and the specific failure
+diagnostic. No new configuration is introduced; `BUGBOT_VERIFICATION_MODE`
+stays `disabled` until its independent qualification gates pass.
+
+## #1066 comment queue and acknowledgment follow-up
+
+The native Review of `8cb154906ed01b2f0352b4cc45806a5ea08b12e2`
+confirmed that the trusted writer and dependent acknowledgment succeeded and
+that the prior four findings were fixed. CI Check, build, static validation and
+coverage passed. Review remained neutral with three new actionable findings:
+later PR comment callbacks could occupy a self-hosted runner while waiting for
+the previous callback's writer, the installed workflow validator compared
+permissions by YAML mapping order, and passive inline comments started an
+acknowledgment job. This neutral verdict remains historical evidence.
+
+Both PR comment callers MUST use the same repository-and-PR-scoped workflow
+concurrency group with `cancel-in-progress: false` and `queue: max`. The queue
+holds later callbacks before runner acquisition until the previous caller's
+dependent acknowledgment ends. Ordinary issue comments fall back to their
+unique run ID and do not serialize unrelated issues. GitHub's 100-pending-run
+bound is retained; overflow is a canceled workflow, never a successful review.
+The self-hosted trusted writer uses a separate workflow and remains free to
+run. The source job emits `bugbot-review-started` after authenticating the
+selected comparison and immediately before attempting the first live Review
+Check write. GitHub may accept creation and lose its response. The dependent comment
+acknowledger requires that output in addition to the existing PR event and
+source-job gates. Passive comments skip it; a failed write with no live Check
+leads to a no-op recovery, while a created Check with a lost response is found
+and settled. The installed PR acknowledgment validator
+MUST accept any mapping order of the four exact permissions and reject extra,
+missing or changed grants.
+
+Numeric test budget: at least five focused controls covering both generated
+caller families, shared FIFO queue and ordinary-issue fallback, the live
+Review Check marker, passive-comment acknowledgment exclusion, and reordered
+versus extra permissions. Regenerate installed and setup callers from their
+canonical source; run workflow, specification and documentation validators,
+typecheck, lint, complete hook and coverage budgets, then require CI, Codecov
+and Bugbot Review at the final SHA. No model selection, verification mode,
+private-case evidence, or approval authority changes in this follow-up.
+
+The final-SHA Review of `869bbf7a8ce1e5943fefc53c736effeb995daf12`
+confirmed the producer, writer, and acknowledgment but remained neutral with
+two actionable findings. For a comment-origin run, the producer and
+acknowledgment job SHAs MUST match the authenticated workflow run's `head_sha`,
+which can differ from the analyzed PR head. GitHub documents the different
+[`issue_comment` and `pull_request_review_comment` event SHAs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
+The PR comparison remains bound by
+the current PR identity and the exact Review Check. An absent, malformed, or
+contradictory run/job SHA MUST fail closed. For an eligible comment review, the
+recovery output MUST precede the Check creation request so an accepted write
+with a lost response cannot strand a live Check when the source job ends.
+This changes neither the approval authority nor the `disabled` A→B mode.
+The operator sees the existing pending Check, then a completed Review or an
+explicit missing-handoff failure with the source run link; no new comment or
+configuration input is introduced. Numeric follow-up budget: at least five
+distinct controls for both comment event SHA identities, a contradictory job
+SHA, pre-write recovery output under a lost response, and passive comment
+exclusion; retain existing same-head, writer, and acknowledgment controls.
+Run the specification, documentation, type, lint, complete hook, coverage, CI
+and final-SHA Review gates. The two neutral findings remain historical evidence.
+
+The next Review, on `7b9d410feb3dcc2c05cff97b7a808a51379c7f7e`,
+confirmed the writer and acknowledgment and fixed both findings above, but
+remained neutral with three new findings. The workflow validator MUST accept
+the exact `deferred-v1` setting either on the producer step or inherited from
+its job, while rejecting conflicting values. The installed and setup
+templates presently use the step scope; their successful workflow validation
+does not erase the neutral finding. A bot-authored analysis with no deferred
+handoff MUST keep a successful result if optional Check publication is
+unconfirmed, append a sanitized diagnostic to its Job Summary, and attempt to
+retire an exact live progress Check. A required analysis failure remains a
+failure. A bot-authored dry-run MUST perform no Check write even when analysis
+fails; the original failure remains visible. The operator sees the existing
+Review Check outcome or the optional-publication diagnostic, never a generic
+success claim for an unconfirmed Check. No approval receipt, credential,
+workflow permission, model setting, or production verification mode changes.
+Numeric follow-up budget: at least four distinct controls for inherited
+acknowledgment settings, conflicting settings, optional Check failure with
+retained successful analysis and Job Summary, and failed dry-run without Check
+writes. Retain all earlier security and recovery controls, run the full hook
+and coverage budgets, and require final-SHA CI, Codecov, and Review with no
+open actionable findings before merge. The three neutral findings remain
+historical evidence.
+
+## Bugfix #1098: review-comment recheck after a skipped PR workflow
+
+> Security supersession (2026-12-16): #1164 disables status-card publication from this review-comment source because its executable runs from the PR merge revision. The observations and six-case budget below remain historical; the current contract is specified in the #1164 section.
+
+Observed failure: the closed #1096 promotion retained a neutral Bugbot Review
+finding. A current `pull_request_review_comment` recheck can finish after a
+managed branch sync skips the ordinary PR workflow, while the trusted status
+card writer waits for a live PR Review and rejects that recheck. The earlier
+issue-comment exception from #1061 does not cover this source. The failed
+Review and writer attempts remain historical evidence.
+
+The operator journey is: managed sync -> skipped native PR run -> addressed
+review comment -> current Review Check -> trusted writer -> one updated PR
+status card and exact writer receipt -> completed Review. In text, the writer
+must first authenticate the source workflow, run, attempt, successful producer
+and active acknowledgment jobs, then re-read the current PR head/base and
+Review Check before publishing. The PR conversation recheck follows the same
+journey. The PR card and Review Check remain the primary visible surfaces; a
+pending writer stays pending, an invalid source names its failed guard, and a
+completed refresh updates the existing card instead of posting another one.
+No new workflow, comment type, configuration or locale text is introduced.
+
+| Source after skipped PR run | Result | Operator action |
+|---|---|---|
+| Current issue or review comment with exact source and current comparison | Refresh the existing card and bind the exact Check receipt | Inspect the completed Review |
+| Source and comparison match, but the exact live Review Check is absent | Keep the prior card; retry bounded native observation, then name the missing Check | Inspect the source Check and retry on the same head |
+| Wrong workflow event, foreign job, stale head/base, or incomplete inventory | Reject the handoff; preserve prior card and failed Check | Correct the named source or recheck the current revision |
+| Push or unrelated event | Reject the skipped-run exception | Use a supported recheck or a new ordinary PR run |
+
+The exception MUST admit only the two named comment workflows, and only for
+`state-refresh` when the newest matching PR run is completed and skipped.
+Source event/path, repository, run/attempt, producer and acknowledgment job
+SHA, current PR comparison, complete native inventory, and the exact Review
+Check remain separate mandatory evidence. GitHub documents that
+[`pull_request_review_comment` runs on a PR merge ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows),
+so the source run and its jobs use that authenticated SHA while the Check and
+card stay bound to the reviewed PR head. A refreshed card by itself MUST NOT
+create an approval receipt; the guarded approval observer retains its separate
+executable and Check provenance gates. This is a fixed safety boundary, not a
+configurable setting. The infrastructure observation adapter owns the native
+run and job mapping; the existing application publication policy owns card
+currentness and idempotent upsert. No dependency direction or durable schema
+changes. Rollback restores the previous admission rule but leaves failed runs,
+Checks and historical card content intact.
+
+Live review of #1100 exposed a second path: a complete native PR-run inventory
+can have no matching run, and the writer previously returned a completed
+`state-refresh` before checking whether the comment source had an exact Review
+Check. In that case the writer MUST retain the prior card, wait within the
+existing native observation budget, and report that the source Check is absent.
+This applies equally to issue-comment and review-comment rechecks. A completed
+comment-source run and an unrelated Check do not attest the refresh.
+
+The risk-derived addition is **six distinct cases**: a completed
+review-comment source with exact jobs and Check receipt after a skipped PR run;
+a path/event mismatch; a head change before publication; and an unrelated
+Check that must leave the prior card untouched after bounded observation; plus
+issue-comment and review-comment sources with no matching PR run and no exact
+Check, each leaving the prior card untouched. The
+existing issue-comment, foreign push, partial inventory, stale run, and idempotent card
+cases remain in force. Focused tests MUST prove the former rejection before
+the fix and all six passing afterward. Run typecheck, lint, build and bundle
+validation, specification and documentation validators, the full local hook,
+coverage budgets, and CI/Codecov/Bugbot Review on the final SHA. Update the
+operator failure guide and catalog evidence with this contract. Acceptance is
+one current card with an exact writer receipt for the valid case and zero
+card or receipt writes for the five invalid cases; no approval follows from a
+card refresh alone.
+
+## Bugfix #1125: protected ACK validation in fork checkouts
+
+Observed failure: the closed #1124 release candidate passed CI and coverage,
+but its Bugbot Review remained neutral. The workflow validator required the
+official repository to be named `origin`. A contributor with a fork at `origin`
+and the fetched official repository at `upstream` could not run
+`pnpm run validate:workflows` despite using the same protected ACK pin. The
+candidate remains unmerged; its successful and neutral checks remain visible.
+
+The operator journey is: configure the official Git remote under any local
+name -> fetch its `master` with complete history -> validate the immutable ACK
+pin -> inspect either a successful workflow check or a specific recovery
+message. In a fork checkout the common names are `origin` for the fork and
+`upstream` for the official repository. A missing, foreign, or unfetched
+official remote leaves validation blocked and instructs the contributor to
+add the official remote and fetch `master` with full history. No network fetch
+occurs in the validator; the contributor controls when the checkout changes.
+
+The validator MUST enumerate local remote names, match the exact official
+`vypdev/copilot` GitHub URL, and require the full 40-character pinned ACK
+commit to be an ancestor of that remote's locally fetched `master` tracking
+ref. It MUST reject mutable action refs, foreign remote URLs, absent tracking
+refs, and commits present only on a candidate branch. This is a fixed trust
+rule, not a configurable remote name or relaxed ancestry check. The tooling
+adapter owns Git inspection; the existing workflow contract owns the decision.
+No product schema, credential, PR approval rule, or A→B mode changes.
+
+Risk-derived addition: **six distinct controls** covering an official
+`upstream` with fork `origin`, an official `origin`, a foreign remote, a
+missing/unfetched official tracking ref, a PR-only commit, and a mutable tag
+or branch reference. Retain the existing protected-pin and workflow mutation
+tests. Acceptance requires these controls, `pnpm run validate:workflows`,
+typecheck, lint, build and bundle validation, specification and documentation
+validators, full local hook and coverage budgets, and final-SHA CI, Codecov,
+and successful Bugbot Review before the release replacement is promoted.
+Update the contributor and operator recovery text with the remote-neutral
+contract. Rollback restores the earlier fork limitation without altering
+historical PR checks or protected production state.
+
+## Hotfix #1085: protected-code acknowledgment
+
+The dependent acknowledgment route is installed as immutable Action code on
+protected `master` before any PR workflow invokes it. The PR workflow may use
+only that reviewed full SHA, with `GITHUB_TOKEN` scoped to read actions and
+pull requests and write Checks. It MUST NOT checkout or execute PR code in
+the acknowledgment job. The trusted status-card writer keeps its existing
+self-hosted runner and credential boundary. This hotfix installs the Action
+route; #1066 will pin its workflow to the resulting protected `master` SHA.
+
+```text
+PR analysis -> one terminal writer dispatch -> release analysis runner
+protected master writer -> publish canonical card
+protected master acknowledger -> verify exact writer and Review Check -> settle Check
+```
+
+For the maintainer, the PR shows **Bugbot status publication pending** until
+the exact writer and acknowledgment complete. A queued, missing, foreign, or
+failed writer produces a named failed Review Check and retains the last
+verified card. A missing handoff settles only a matching live Check as failed.
+An acknowledgment-only retry of an A→B receipt from an earlier native attempt
+fails with `workflow.status-card-verification-receipt-stale` and directs a
+complete review rerun on the same head. Superseded heads cannot be approved.
+The acknowledgment consumes no model credential and has no new operator
+configuration. The public diagnostic names the next action without exposing
+model responses, private cases, or credentials.
+
+Clean Architecture boundaries: the two pure policies validate the bounded
+handoff and classify writer transitions; the GitHub adapter reads native runs,
+jobs, Checks, and current PR identity, then settles one exact Check. The Action
+entry only selects the route. No lower layer imports GitHub DTOs. The
+acknowledger performs no status-card comment write and never redispatches a
+writer. Its read loop has a finite 90-minute safety window.
+
+Numeric test budget: at least 14 deterministic controls, including complete
+handoff routing, four source-event/missing-handoff cases, two invalid-runtime
+cases, exact writer success, queued/failed/foreign writer, stale head,
+receipt-attempt mismatch, and no duplicate dispatch. Run focused Jest,
+typecheck, lint, workflow/specification/doc validators, bundle build, and the
+complete repository hook. CI, coverage, and Bugbot Review must pass on the
+final hotfix SHA before normal merge. Acceptance also requires #1066 to pin
+the installed SHA and show a successful native two-job review and trusted
+writer; this hotfix alone does not activate double verification.
+
+## Release #1145: staged PR acknowledgment during 3.15.0 promotion
+
+Observed behavior: the installed PR workflow invokes the previously published
+`v3` Action, which does not produce the new deferred writer handoff. Its
+dependent ACK job therefore reports `workflow.status-card-writer-queued` after
+the source job exits. The failed Review is retained as historical evidence.
+The first final-SHA Review of #1146 found the installed workflow defect fixed,
+but exposed the same premature handoff in the setup template. That neutral
+Review and its single open finding remain historical evidence.
+
+During this promotion both the installed PR workflow and setup template MUST
+use one analysis job and MUST NOT request `deferred-v1` or expose handoff outputs. The Action remains
+the published `v3`; the trusted status-card publisher stays on its own
+self-hosted runner. The workflow validator MUST enforce this exact staged
+shape in both files. The dormant deferred contract and its security mutation
+tests remain available for the later activation, including the protected
+full-SHA ACK, credential-free dependency and separate hosted observer.
+After publication, a separate
+reviewed change may install the deferred topology only after observing that
+the new `v3` produces the handoff. The final PR Review and writer outcome,
+not an empty handoff or a green analysis step, establish success.
+
+The operator sees a named pending or failed Review Check and follows the
+linked writer run; the staged workflow never claims an ACK occurred. There is
+no new configuration, model choice, credential, PR approval grant, or change
+to the disabled A→B mode. Rollback restores the prior workflow code but may
+reintroduce the known queued-writer failure; it cannot erase earlier Checks.
+The sixth neutral #1146 Review on `8557daf36` also found [#1153](https://github.com/vypdev/copilot/issues/1153): a workflow-level `COPILOT_BUGBOT_STATUS_CARD_ACK` is inherited by the staged producer even when its job and step declare no ACK. The validator MUST reject that setting at workflow, job and producer-step levels in both installed and setup files. The two workflow-level mutation cases failed before correction and passed after it; the expanded six-case location matrix adds four job/workflow variants to the prior step controls. Keep the dormant deferred two-job validator unchanged until separately reviewed activation. No runner, credential or rollout change follows from this correction.
+
+Risk-derived regression budget: at least ten distinct controls for the
+installed and setup single-job shapes, rejection of a premature deferred
+setting in each, isolated protected ACK provenance, and rejection of an
+untrusted ACK token or Action in the dormant two-job contract. Update the operator troubleshooting and feature overview,
+run workflow/specification/doc validators and the full local hook, then require
+final-SHA CI, coverage and Review without open findings before promotion.
+
+### Completed one-job terminal publication — #1163 (2026-12-16)
+
+The [#1146 Review](https://github.com/vypdev/copilot/pull/1146) on `ada6ad2b` remained neutral with one valid finding: the staged native PR workflow has one job, but the protected writer's completed-run observer still required a dependent acknowledgment. A writer that starts after the source run completes could therefore exhaust its visibility window without publishing the exact terminal card or Review Check receipt. Preserve this negative Review, the unrelated failed static packaged fixture and first-attempt coverage timeouts separately. [#1163](https://github.com/vypdev/copilot/issues/1163) tracks this writer correction.
+
+```mermaid
+flowchart LR
+  H[Exact terminal handoff] --> R[Authenticate installed run and current PR]
+  R --> J{Source event and jobs}
+  J -->|staged PR: one completed successful job| C[Read exact Review Check]
+  J -->|comment: successful producer plus active ACK| C
+  J -->|missing, foreign, failed or ambiguous| B[No card or receipt; named failure]
+  C --> F[Recheck current PR and canonical card]
+  F --> W[Publish terminal card and exact Check receipt]
+```
+
+Only the staged native PR path MAY bridge a completed successful source run with exactly one completed successful `Copilot - Pull Request` job matching the authenticated run attempt and reviewed head. Its repository, PR, base, run, attempt, current Review Check and final currentness gates remain mandatory. Comment workflows still require their separately named producer and active acknowledgment jobs; a foreign or incomplete job inventory cannot publish. The two-job PR activation MUST make the one-job compatibility branch unreachable for newly installed workflows and retain the dependent ACK checks. Legacy one-job observations MAY use that branch only while their immutable base, head and trusted default workflow bytes still match; after the trusted default changes to the two-job workflow, a stale one-job run cannot authorize a new terminal write. No model invocation, evaluated-PR write, runner move, new permission, Variable or A→B activation is introduced.
+
+Incremental budget: **at least seven distinct controls**: completed one-job PR success, wrong job name, wrong head, wrong attempt, failed producer, missing comment acknowledgment and retained active two-job transition. Keep the existing foreign run, failed run, duplicate/incomplete jobs, Review Check, receipt and currentness controls. Acceptance: the completed one-job positive case fails under the old writer and passes after correction; each invalid identity and missing comment ACK produces no card or receipt; the original two-job controls continue to pass. The operator sees a named source or observation failure if evidence is unavailable and may recheck the same head only after the actual source and writer state is known. Update the Approval SDD, capability catalog and operator guide; run focused tests, full hook, specification/documentation/workflow validators, final-SHA CI, Codecov and Bugbot Review before promotion.
+
+### Trusted status-card producer provenance — #1164 (2026-12-16)
+
+The [#1146 Review](https://github.com/vypdev/copilot/pull/1146) on `892b4799` remained neutral with a distinct valid security finding. A `pull_request_review_comment` run checks out the PR merge revision and invokes the local Action with Check-write access. The protected writer previously treated its exact-looking run and Review Check as sufficient for a status-card refresh after a bot-authored native PR run was skipped. Those identities prove which run wrote the Check, not that its executable was trusted. The guarded Approval observer already refuses this source, but the canonical card could still be changed. Local red tests then demonstrated the analogous writer gap for PR review-state and branch-push workflows that invoke `./`, and for a native PR workflow changed only at head. [#1164](https://github.com/vypdev/copilot/issues/1164) tracks this one trust-boundary correction. The earlier #1098 review-comment admission is superseded prospectively; its historical observations and tests are not reclassified.
+
+```mermaid
+flowchart LR
+  H[Status-card handoff] --> R[Authenticate source run and current PR]
+  R --> E{Source event}
+  E -->|native PR| N[Read workflow at immutable base and head]
+  N -->|identical bytes and published Action| C[Verify exact Review Check and current card]
+  N -->|changed, local or unavailable| B[No card or receipt; named failure]
+  E -->|issue comment| I[Require default branch and canonical run SHA]
+  I -->|valid| C
+  I -->|foreign or missing| B
+  E -->|review comment, review-state or push| B
+  C --> W[Publish card and exact receipt when all guards pass]
+```
+
+The protected writer MUST reject progress and terminal handoffs from `pull_request_review_comment`, `pull_request_review` and branch `push` before trusting a Review Check or writing a canonical comment or receipt. Those workflows execute PR-controlled local code. A native `pull_request` run MUST have the same valid workflow bytes at the current base and PR head and exactly one `copilot` producer step using the published `vypdev/copilot@v3` Action or an exact reviewed commit, reusing the guarded Approval executable predicate. Missing content or API evidence fails closed; changed or local executable bytes cannot publish. An `issue_comment` recheck MUST run on the repository default branch with a canonical nonempty workflow SHA; it retains its producer, active acknowledgment, exact Check, PR comparison and currentness gates. The native PR path retains its exact one-job staging gate after executable verification. A PR that changes its review workflow requires trusted-default promotion before its own status-card publication can satisfy this rule.
+
+Representative writer result: `workflow.status-card-source-unverified` with “The source workflow cannot attest a trusted status card producer executable.” The prior canonical card remains visible and no receipt is emitted. For a blocked inline review comment the operator uses `/copilot recheck` in the PR conversation on the same head, or waits for a trusted native PR run. No workflow permission, runner, Variable, A→B mode or historical oracle changes.
+
+Incremental budget: **at least twelve distinct controls**: completed review-comment source with an exact-looking Check after a skipped native PR run, active review-comment terminal refresh, review-comment progress, wrong review-comment path/event identity, review-state source, branch-push source, changed native workflow bytes, a local native Action, foreign issue-comment branch, missing issue-comment workflow SHA, trusted native PR terminal publication, and trusted issue-comment recheck after a skipped PR run. The first, fifth through ninth cases MUST fail under the old writer and pass after correction; each untrusted source MUST make zero card and receipt writes; both trusted positive paths MUST continue to pass. Retain the old #1098 evidence as historical context, update the operator failure guide, Approval guide and catalog, and run focused tests, full coverage, normal hook, specification/documentation/workflow validators, and final-SHA CI, Codecov and Bugbot Review before promotion.
+
+### Authoritative native Review workflow — #1175 (2026-12-16)
+
+The published 3.16.0 reconciliation [#1174](https://github.com/vypdev/copilot/pull/1174) received a neutral Review with an open high-severity finding: equal workflow bytes at a PR-selected base and head do not make that base trusted. This is separate from #1170's version mismatch. Preserve #1174's finding and its canceled static CI attempt as negative evidence; this change does not revise either result.
+
+```mermaid
+flowchart LR
+  P[Native PR handoff] --> T{Target is default or configured development branch?}
+  T -->|no| B[Keep prior card; fail Review source check]
+  T -->|yes| A[Read workflow from trusted default, PR base and PR head]
+  A --> E{All bytes identical and published Action step valid?}
+  E -->|no or unavailable| B
+  E -->|yes| C[Verify exact run, Check, PR and card currentness]
+  C --> W[Publish card and receipt]
+```
+
+Text equivalent: a native PR handoff first verifies its live target branch, then compares both candidate workflow files with the authoritative workflow on the repository default branch. Only an exact match and the existing run, Check and currentness gates permit publication. An unreadable authority or a retargeted PR fails closed; the prior card remains historical and Approval receives no qualifying receipt.
+
+The writer MUST admit a native PR target only when its provider-owned base ref equals the repository default branch or the existing trusted `DEVELOPMENT_BRANCH` setting passed by the default-branch writer workflow. It MUST pin that target name during all source rereads, in addition to the existing base/head SHA and live target-tip checks. Its pure executable predicate MUST require identical bounded workflow bytes at PR base, PR head and the authenticated default-branch source, then verify the single published `copilot` Action step. Other steps cannot be supplied by a PR-controlled base because the whole file must match the default source. The existing default-branch `issue_comment` recheck retains its distinct authentication path and can recover a native review blocked while development's workflow lags default. There is no new organization variable, permission, runner, model setting, signed policy, artifact schema, or historical-oracle change.
+
+The pure policy belongs in `approval_review_executable_provenance`; the GitHub writer adapter owns three bounded content reads and live PR identity, and the Approval adapter applies the same authority rule. Neither adapter may infer trust from a branch name alone. The protected writer remains the sole card/receipt mutator. A denied or malformed authority read yields an observation diagnostic; a valid but different or untrusted workflow yields `workflow.status-card-source-unverified`. A queued progress handoff may be superseded, but a terminal attempt must leave an explicit Check result. The public card and Check show current status, the retained last verified result, and a link to the writer run; they never claim clean evidence from a rejected source. The operator checks the branch/workflow alignment and requests `/copilot recheck` on the same head after fixing the source. Normal successful cards and the existing blocked wording remain readable on mobile and in both supported locales; no new text-only status is introduced.
+
+| Additional risk area | Minimum distinct cases | Observable result |
+|---|---:|---|
+| Pure executable policy | 2 | Equal candidate files with extra steps fail against default; exact default bytes pass |
+| Writer admission and currentness | 4 | Untrusted target, changed authority, denied authority and retargeted PR produce no card or receipt |
+| Guarded Approval adapter | 3 | Equal malicious candidate, unconfigured target and denied authority withhold approval with bounded diagnostics |
+| Workflow and integration | 1 | Trusted writer receives existing development setting; current default and development targets remain supported |
+| **Total** | **10** | Distinct cases augment, rather than replace, the #1164 budget |
+
+Acceptance: the adversarial equal-base/head case MUST fail before the correction and produce zero writer mutations after it; a valid default or configured development target with exact authoritative workflow MUST still publish; missing authority and target drift MUST fail closed; an admitted comment recheck MUST remain usable. Run focused tests, workflow/specification/documentation validators, typecheck, full local hook, and final-SHA CI, Codecov and Bugbot Review. Promote only after the reviewed code reaches trusted default; a branch-only test cannot prove installed behavior. Rollback restores the prior trust gap and must not be used to reinterpret #1174's finding.
+
+The first #1176 Review exposed another staged-workflow gap: the setup validator checked only the first matching Copilot step, allowing a later callback to carry deferred acknowledgment while the one-job rollout was still active. The staged validator MUST require exactly one Copilot Action callback, require that sole callback to use the published Action with ID `copilot`, and reject any additional local or published callback before the deferred contract is activated. Four additional adversarial controls cover later published/local callbacks in both installed and setup workflows; preserve the failed Review and first failed build attempt as negative evidence. This validation does not replace the writer's authenticated source check.
+
+### Exact comment recheck receipt after a failed native Review — #1177 (2026-12-16)
+
+On [#1176](https://github.com/vypdev/copilot/pull/1176), a successful same-head issue-comment recheck produced a current green Review Check, but guarded Approval could not find its protected-writer receipt. The writer had uploaded a receipt named for the prior failed native Check while using the comment run as its source. Preserve that mismatched artifact, failed Approval observer and earlier native failure as negative evidence. A green Review Check by itself is insufficient for Approval.
+
+```mermaid
+flowchart LR
+  C[Comment source run and attempt] --> E{Exact source Review Check visible?}
+  E -->|yes| R[Bind source Check ID to writer receipt]
+  E -->|no, failed native run| W[Retry bounded observation; then fail closed]
+  E -->|no, card-only refresh| N[Refresh card without receipt]
+  R --> A[Approval may verify exact writer and Check identities]
+```
+
+Text equivalent: the protected writer authenticates the comment source, current PR and jobs; it reads the Review Check for that exact source run and attempt. A failed native PR Check on the same head cannot stand in for it. If the native attempt failed and the comment Check is not yet visible, the writer waits within its existing observation budget and leaves the prior card and receipt unchanged on exhaustion. A card-only refresh after a successful or active native run may remain visible, but emits no Approval receipt without an exact comment Check. When the comment Check appears later in the bounded window, the writer publishes only its ID. No new variable, runner, model call, artifact schema, permission, threshold or historical-oracle change is needed.
+
+The GitHub writer adapter owns this source-to-Check binding; the existing Approval observer continues to demand a matching protected-writer receipt. The operator sees `workflow.status-card-observation-unavailable` for a missing source Check, or `review-artifacts (artifact-unavailable)` if an older installed writer emitted the wrong receipt. Inspect the source run, both Check IDs and the writer artifact name; after a reviewed fix reaches trusted default, perform one same-head recheck. Do not copy, rename or forge a receipt. Keep the prior card and all failed runs inspectable.
+
+| Additional case | Expected result |
+|---|---|
+| Failed native Check, no exact comment Check | Bounded wait, then no card or receipt write |
+| Failed native Check, delayed exact comment Check | Receipt binds the delayed source Check ID only |
+| Active native Check, no exact comment Check | Card-only refresh may proceed without a receipt |
+| Successful native run, no exact comment Check | Card-only refresh retains no borrowed receipt |
+
+Acceptance: the first three adversarial cases fail before the fix and all four pass afterward; the successful-native card-only case and existing exact-source positives continue to pass. Run focused tests, typecheck, workflow/specification/documentation validators, the full local hook, and final-SHA CI, Codecov and Bugbot Review. Promotion to trusted default is required before a live recheck can prove Approval recovers; a branch-only test cannot qualify the installed writer.
+
+### Staged PR Action-step inventory — #1182 (2026-12-16)
+
+The unpublished 3.16.1 promotion [#1181](https://github.com/vypdev/copilot/pull/1181) received a neutral Review with an inline finding at the staged validator. Its four previously added callback cases passed, but `isCopilotAction` ignored an additional local composite Action path. A read-only local mutation of each installed and setup PR workflow was accepted with `uses: ./.github/actions/extra`. Preserve #1181's neutral Review and failed coverage attempt as negative evidence; do not promote that source SHA.
+
+```mermaid
+flowchart LR
+  Y[Staged PR workflow] --> U[Enumerate every uses step]
+  U --> E{Exactly checkout v5, then one published Copilot callback?}
+  E -->|yes| P[Validate the remaining one-job contract]
+  E -->|no or unknown| B[Reject workflow before release]
+```
+
+Text equivalent: the staged workflow validator inventories every executable Action step, regardless of whether a Copilot-specific path classifier recognizes it. Only the reviewed checkout and the sole published Copilot callback with ID `copilot` are permitted in that order. Additional local wrappers or external Actions fail validation even without an acknowledgment setting. This constraint applies to the shipped installed and setup PR workflows while the published Action remains in the one-job stage; activating the separately reviewed two-job contract requires a later explicit change. The protected writer's authoritative default workflow comparison, source run/Check binding and self-hosted credential boundary remain separate mandatory gates.
+
+The visible failure remains the existing `single-job published-v3 Bugbot review` workflow-contract diagnostic. For an unpublished release candidate, retain the old PR, Check and run evidence; close that PR unmerged and use the documented complete replacement protocol on the same managed release branch. No new setting, permission, runner placement, model call, threshold, receipt format or historical oracle is introduced.
+
+Incremental budget: **eight distinct cases**: unchanged installed and setup workflows (two), extra local Action with ACK (two), extra local Action without ACK (two), and extra external Action with ACK (two). The original four adversarial cases fail before the fix; all eight pass after it. Acceptance requires a zero-extra-Action staged inventory, passing existing workflow-contract tests and validators, full local hook, and final-SHA CI, Codecov and Bugbot Review on the corrected candidate before promotion. Update the operator failure guide and capability catalog without changing the existing #1175 or #1177 evidence.
+
+
+On [#1194](https://github.com/vypdev/copilot/pull/1194), the native analysis completed with a finished, no-findings progress marker, but its protected publication failed. A later trusted `/copilot recheck` produced its own exact Review Check and completed analysis. The writer nevertheless projected the earlier failed native Check as an interrupted review and rejected the terminal card as invalid. Preserve both failed acknowledgments and the prior card; neither is evidence of a qualifying Approval receipt. [#1195](https://github.com/vypdev/copilot/issues/1195) corrects the writer's selection of the comment source Check.
+
+```mermaid
+flowchart LR
+  C[Trusted comment recheck] --> S{Exact source Review Check visible?}
+  S -->|no| B[Keep prior card; bounded observation failure]
+  S -->|yes| N{Newer native review supersedes recheck?}
+  N -->|yes| B
+  N -->|no| P[Project completed recheck and bind its Check ID]
+  P --> W[Publish current card and exact receipt after existing gates]
+```
+
+Text equivalent: the protected writer first authenticates the comment run, its producer and acknowledgment jobs, current PR head and base, and the exact live Review Check for that run and attempt. A newer native run MUST supersede an older comment recheck regardless of whether that native run is active, successful or failed. When the latest same-head native attempt is completed with failure, cancellation or timeout, a present exact comment Check MUST supply the recheck's completed projection and receipt identity. The earlier native Check's finished analysis marker does not describe the comment recheck. An absent, forged or stale comment Check MUST NOT publish a card or receipt. The existing final PR and canonical-card currentness checks still run before writing.
+
+The infrastructure GitHub adapter owns run and Check identity reads; the existing presentation projection and Approval observer retain their contracts. The operator sees `workflow.status-card-observation-unavailable` if the exact Check is absent, `workflow.status-card-source-unverified` if superseded, or the current card and Check-linked receipt after a valid recheck. The old failed run remains visible. No new configuration, model invocation, workflow permission, runner move, artifact schema, A→B activation or retrospective oracle change is introduced. Recovery requires the reviewed writer on trusted default, then one same-head PR-conversation recheck; a branch-only test cannot establish installed behavior.
+
+Incremental budget: **six distinct controls**: completed failed native run with a finished clean marker and valid exact comment Check (card plus exact receipt); missing comment Check (zero writes); forged comment Check identity (zero writes); and newer failed, successful and active native runs (zero writes in each case). The positive case and newer successful and active negatives MUST fail before the correction and pass afterward. Existing delayed-Check, card-only refresh and source/job/currentness tests MUST continue to pass. Update the operator guide and catalog, run focused tests, typecheck, lint, specification and documentation validators, then require final-SHA CI, Codecov and Bugbot Review before promotion. Live acceptance additionally requires the trusted-default writer to publish a receipt for the exact recheck Check without reclassifying the prior failed attempts.
+
+## Bugfix #1142: activate deferred native PR acknowledgment (2026-12-17)
+
+- Status: implementation delta to the retained review-state contract.
+- Owners: Copilot maintainers. Scope: installed and setup `pull_request` workflows and their structural validator.
+- Review gates: trust boundary, workflow contracts, deterministic tests, documentation, final-SHA CI/coverage/Review, trusted-default publication and live same-head canary.
+- Open decisions: none. This change does not enable A→B verification or alter finding policy.
+
+Since 3.16.1, the published Action has produced the deferred handoff. On
+[#1192](https://github.com/vypdev/copilot/pull/1192), the ordinary PR workflow
+still used the staged one-job path: its terminal writer waited in the source
+job, remained queued beyond that job's acknowledgment window, then failed
+source verification after the source ended. The failed Review and Approval
+remain negative evidence. A separate coverage job on the same canary also
+failed; this workflow correction does not reclassify that failure.
+
+```mermaid
+flowchart LR
+  P[Native PR source job] --> H[Exact handoff and reviewed head]
+  H --> A[Credential-free dependent acknowledgment]
+  P --> W[Protected self-hosted writer]
+  W --> A
+  A --> R[Exact current Review Check and guarded Approval evidence]
+```
+
+Text equivalent: the native PR producer dispatches one terminal writer and
+releases its self-hosted runner. A dependent hosted job reads the handoff and
+waits up to its fixed bound for the exact trusted writer run, job and publish
+step. Only after matching the source attempt, current PR and live Review Check
+may it complete that Check. A missing, failed, foreign or stale writer keeps
+the Review failed; an older card and failed runs remain inspectable.
+
+Both installed and setup workflows MUST expose the exact handoff and head from
+the sole published Copilot Action and MUST run the dependent ACK job for every
+non-skipped source. Its only executable step MUST use the protected full-SHA
+`vypdev/copilot` Action with `GITHUB_TOKEN`, no PR checkout, PAT or model
+credential. The validator MUST reject any workflow-level `env`: GitHub would
+inherit it into the ACK job, even when that job's own `env` is empty. Secret
+bindings remain scoped to the source Action step; the ACK receives only its
+four explicitly reviewed step environment fields. The source retains its
+current runner, analysis concurrency and PAT scope; the protected writer retains its
+self-hosted runner. No new public variable, persistent schema or permission is
+introduced. The ACK's four scoped token permissions and 120-minute job bound
+are fixed. The workflow
+validator MUST enforce the two-job shape and continue to reject extra source
+Action wrappers. The publisher independently verifies the installed workflow
+bytes and source identity, so an unmerged PR carrying this workflow cannot
+authorize its own terminal card. Publish the exact reviewed workflow to
+`master` before interpreting a live PR canary as proof.
+
+The operator sees a pending Review Check while the writer is queued. A failed
+ACK names the source or writer run to inspect, retains the last verified card,
+and blocks guarded Approval. A successful ACK permits Approval to assess the
+exact Check and receipt; it never grants an approval by itself. Existing
+English/Spanish Check and card content, semantic links, sanitization and
+one-card notification budget remain in force. Rollback restores the staged
+workflow but may restore the known queue timeout; it cannot erase failures.
+
+| Additional area | Minimum distinct cases | Acceptance |
+| --- | ---: | --- |
+| Installed and setup positive structure | 2 | Both use the exact two-job handoff and reviewed Action. |
+| Missing handoff or ACK | 4 | Each file rejects both omissions. |
+| Workflow-level override and extra callback | 4 | Each file rejects both authority changes. |
+| Inherited workflow environment | 4 | Each file rejects both a benign value and a secret binding before the ACK can inherit them. |
+| Credential and pin mutation | 2 | PAT and untrusted Action are rejected. |
+| **Total** | **16** | Distinct structural cases, plus existing dispatcher and ACK runtime suites. |
+
+Acceptance requires these cases, existing exact-run/attempt, missing-handoff,
+queued/failed writer, stale-head and no-duplicate-dispatch tests; typecheck,
+lint, workflow, documentation and specification validators, full local hook,
+final-SHA CI, coverage and Bugbot Review. After trusted-default installation,
+a live ordinary PR MUST show a source job that releases its runner, a successful
+separate ACK, an exact terminal writer receipt and a current-head Review Check.
+A clean Check then MAY allow the guarded Approval observer to post native
+`APPROVED` under its independent branch and CI rules. Prior #1192 failures
+remain historical evidence. Update this SDD, catalog and operator guide in the
+same change; no private case or model response is published.
+
+## Optional progress writer outcomes (#1069)
+
+The optional progress writer failed generically in #1066, and the same pattern
+recurred during #1244. In both, a later terminal writer and Review succeeded.
+The old message does not establish which guard rejected either progress wake;
+those failed runs remain negative evidence. A successful terminal write does
+not retroactively make a failed progress run successful.
+
+The product contract separates a **proven obsolete progress wake** from an
+unverified handoff or unavailable observation. This is diagnostic work, not a
+change to the number of dispatched progress jobs, the self-hosted lane, or
+terminal authority. The installed default-branch writer still owns all card
+mutations. The application policy recognizes an older sequence or an exact
+terminal marker on the same authenticated attempt; the GitHub adapter checks
+the live PR comparison, native run order, and completion of the exact source
+review. The Action presents a GitHub
+notice for a proven obsolete wake. All other rejection paths retain a semantic
+failure and no card or receipt write.
+
+```mermaid
+flowchart LR
+  W[Optional progress handoff] --> I{Identity and source verified?}
+  I -->|no| F[Fail with named source guard]
+  I -->|yes| O{Superseded comparison, run, sequence, or terminal card?}
+  O -->|yes| N[Visible obsolete notice; no write]
+  O -->|no| E{Complete native and comment evidence?}
+  E -->|no| D[Fail with named observation guard]
+  E -->|yes| P[Publish current progress under PR lock]
+  P --> T[Independent terminal writer and exact ACK]
+```
+
+The obsolete branch also covers an exact source review that completed
+successfully before its optional progress writer began. In words, only a fully
+identified old optional wake exits successfully without
+writing. Missing or conflicting evidence stops with a specific cause. The
+writer MUST verify the handoff run, attempt, repository, workflow event, and
+source head before treating a changed or closed PR as obsolete. A missing run
+is an observation failure; a mismatched run is a source-verification failure.
+Neither can become a successful no-op. The
+terminal writer and its dependent acknowledgment independently decide whether
+the current Review Check and any approval receipt can complete. A progress
+notice never supplies that receipt or bypasses a failed terminal writer.
+
+| Operator view | Meaning and next action |
+| --- | --- |
+| `The optional Bugbot progress wake is obsolete; no card or receipt was written.` | A newer authorized state owns the card. Inspect the terminal writer and current Review Check; do not retry the old wake. |
+| `workflow.status-card-source-unverified` with a named mismatch | A handoff, actor, workflow, ref, policy, run, attempt, or PR comparison failed. Verify the exact linked source and current PR identity. |
+| `workflow.status-card-observation-unavailable` with a named inventory | GitHub did not supply complete native run, Check, or comment evidence. Inspect those observations and recheck the current SHA when available. |
+| `workflow.status-card-publication-failed` with a named projection/card guard | The verified card could not be safely updated. Reconcile the named card or projection defect before rechecking. |
+
+The Action's failure retains the localized semantic code and next action and
+adds `Status card guard: <fixed reason>` only for a typed error constructed by
+the trusted writer adapter. An unrelated error message is never interpolated
+into that public failure. The UI includes the optional writer job's notice or error, the current status
+card, terminal writer job, and `Copilot / Review` Check. A queued or canceled
+progress job does not block the terminal lane by changing Review authority. A
+changed PR head requires the new source run; a complete terminal publication
+requires its existing exact receipt and ACK. No new public setting or migration
+is needed. The safety checks and default behavior are intentionally not
+configurable. Existing private evidence and earlier failures remain intact.
+
+The incremental test budget is **nine distinct controls**: changed head,
+newer run, completed successful source, older progress sequence,
+same-attempt terminal card, wrong
+run/attempt, wrong workflow/ref/policy or actor, incomplete run/Check/comment
+inventory, and unchanged terminal receipt authority. Tests MUST assert zero
+card and receipt writes on obsolete or rejected inputs and exact error codes
+for failures. Existing publication, Action, deferred ACK, and Approval suites
+remain required. Verify typecheck, lint, specification and documentation
+validators, full hook, final-SHA CI, coverage and Bugbot Review. After the
+protected Action is released, a native optional wake proven obsolete MUST show
+the notice and a successful job while an unauthorized handoff MUST fail closed;
+the same-head terminal writer and Review receipt must still work. If a native
+trial does not produce a stale wake, retain the local proof and mark that live
+condition unobserved rather than claiming it passed.
