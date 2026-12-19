@@ -854,3 +854,68 @@ The table is the operator's textual decision flow. The [guarded approval guide](
 The incremental floor is **three distinct cases**: one pure policy case covering foreign, malformed, wrong-head and same-PR identities; one repository case with A and B sharing a SHA; one repository case retaining ambiguous or untrusted newer Checks. Existing newest-failure, pending, foreign-App and duplicate-ID tests remain mandatory. Focused tests, typecheck, lint, repository-wide coverage, specification/catalog validation, final-SHA CI, Codecov and Bugbot Review must pass before merge. The implementation changes only the pure predicate and GitHub read adapter; the policy remains independent of provider DTOs.
 
 Acceptance: for a common head, PR A's Review evidence selects its own latest applicable Check despite B's newer valid Check; any newer ambiguous or same-PR non-success still blocks; every later approval gate and reread uses that selected fact. The final public PR and its checks provide reviewable evidence; no live approval POST is required to prove this selection bug fix.
+
+### Keep the guarded merge gate closed after a later inconclusive Review — #1140 (2026-12-19)
+
+**Status:** Draft. The GitHub ordering claim in R1 remains **unproven** until the controlled live sequences C14 and C15 pass. This section belongs to the guarded approval capability, not to the pre-branch SDD gate. It preserves the earlier Review and approval history, including any neutral or failed attempt. The current `develop` rule requires `Copilot / Review` but has an approval minimum of zero; it cannot demonstrate what happens to an earlier native approval under a one-approval rule.
+
+#### Problem and boundary
+
+GitHub permits a required Check with `neutral` or `skipped` conclusion to satisfy a required-status rule ([protected branch behavior](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A guarded native `APPROVED` review from an older successful attempt can remain on the same head when a newer Review is inconclusive. The approval observer already selects newer evidence and can post `REQUEST_CHANGES` as compensation, but it runs after the Check and cannot guarantee that no merge window existed before its wake. This is a conditional risk in #1140, not an observed exploitation or a completed live reproduction. A green Verification Check in disabled or shadow mode does not prove model B ran.
+
+| ID | Requirement and invariant |
+| --- | --- |
+| R1 | In `guarded`, the actual required GitHub gate is pending from the start of each new same-head Review, and fails closed if that Review is neutral, skipped, incomplete or timed out. A skipped Review has a trusted always-running terminal path. Setup and doctor reject a target rule that does not require the exact gate and trusted producer. If this ordering cannot be established, R1 stays blocked and the rollout makes no merge-safety claim. |
+| R2 | A later trusted, complete Review for the same PR, current base/head and effective policy is the only Review outcome that may restore gate success. A stale, foreign or duplicate event cannot restore an older success. |
+| R3 | Keep the prior native `APPROVED` in history. The observer may add `REQUEST_CHANGES`, but the merge block does not depend on observer latency or dismissal privilege. Never claim compensation without confirmed native readback. |
+| R4 | Preserve `off` and `recommend` behavior, existing policy scope, A→B model selection, coverage/CI gates, findings thresholds and source trust boundaries. No new automatic merge, permission escalation or weakening of `develop`/`master` protections. |
+| R5 | Checks, Job Summaries and cards explain pending, blocked, compensated and restored outcomes with a specific cause and recovery action. Provider, branch-rule and readback uncertainty remains visibly unresolved, with no raw model content. |
+
+#### Operator flow and state ownership
+
+```mermaid
+stateDiagram-v2
+  [*] --> Pending: new trusted Review attempt on current PR and head
+  Pending --> Blocked: neutral, skipped, incomplete or timeout
+  Pending --> Clean: trusted complete Review and all retained gates pass
+  Blocked --> Pending: later trusted attempt starts
+  Clean --> Pending: later same-head attempt starts
+  Blocked --> Unresolved: gate or native readback unavailable
+  Unresolved --> Pending: operator repairs evidence and reruns
+```
+
+Text equivalent: a new Review must remove the prior success from the **actual required merge gate before work begins**. Its trusted terminal writer reports failure for every outcome other than a complete clean Review. A later trusted clean attempt may reopen the gate. If GitHub cannot order or expose these transitions, `guarded` is not ready for activation on that target. The observer's native review is supplemental evidence, not the clock that closes the gate.
+
+Pure domain policy decides whether a particular Review outcome is clean and current. The application use case serializes attempt identity and policy/base/head transitions and requests gate publication. Semantic ports express gate create/update/readback, native review readback and effective rule inspection. GitHub adapters authenticate producer, workflow, exact PR, base/head and protected-writer receipt and translate provider responses without treating candidate-controlled workflow bytes as authority. An always-running terminal workflow path handles skipped or failed Review jobs; it must itself be from trusted code and must not accept a forged candidate result. Composition wires the existing guarded policy and check publisher. Presentation maps typed states to safe Check, card and Job Summary content. No PR-controlled result, event timing or older Check may reauthorize a gate after a newer attempt begins.
+
+#### Configuration, UX and recovery
+
+Use the existing project `PR_APPROVAL_POLICY` and `BUGBOT_VERIFICATION_MODE`; do not add a model or threshold setting. `guarded` setup and doctor must verify that the effective target rule requires the exact gate and pins its producer. Missing, unreadable or ambiguous rules block native approval and report one repair action; absence of the required gate is a configuration failure, not a warning. Existing `off` and `recommend` defaults and precedence stay intact. The policy is stored in the existing repository or organization Variable; no migration is needed. The gate transition rule is non-configurable. Recovery consists of repairing the named Review or rule failure and rerunning a trusted Review on the current head; a new head must still satisfy existing stale-approval protections.
+
+Representative English Check/card copy: “Review pending on this revision. An earlier bot approval remains in history; this merge gate is waiting for the current Review. Open the current Review run.” “Review inconclusive: required gate failed after a neutral result. Rerun Bugbot Review on this revision.” “Compensation could not be confirmed. Inspect native reviews and rerun after the provider recovers.” “Later trusted Review passed; the current gate is restored. Check CI and coverage before merging.” Spanish equivalents: “Revisión pendiente en esta revisión; la aprobación anterior sigue en el historial y el bloqueo de merge espera la revisión actual.” “Revisión inconclusa: el bloqueo obligatorio falló tras un resultado neutral. Reejecuta Bugbot Review en esta revisión.” “No se pudo confirmar la compensación; revisa las aprobaciones nativas y reejecuta tras recuperar el proveedor.” “La revisión confiable posterior pasó y restauró el bloqueo actual; comprueba CI y cobertura antes del merge.” Each rendered state links to its current trusted run or assessment, names the PR/head when space permits, uses text rather than color alone and excludes raw prompts, responses and credentials.
+
+#### Evidence and test budget
+
+**Fifteen distinct new or strengthened cases minimum**, with these named cases as the budget and reciprocal requirement map. Unit and packaged tests cannot replace the two controlled GitHub sequences. For C14/C15, use an isolated protected PR with an approval minimum of at least one, an actual required trusted gate, and the same head across success → native approval → neutral/skipped; record public PR, base/head, check/run IDs, attempt, mergeability and UTC times immediately after the inconclusive result and before any observer wake. Do not weaken `develop` or `master` to manufacture evidence. If a race cannot be observed independently of the observer, retain R1 as blocked.
+
+| Case | Layer and scenario | Requirements |
+| --- | --- | --- |
+| C01 | Pure policy: newer pending attempt supersedes older clean same-head Review. | R1, R2 |
+| C02 | GitHub adapter: trusted start publishes and reads back pending on the required gate before work. | R1, R2 |
+| C03 | Terminal writer: neutral attempt publishes failure, never neutral success on the required gate. | R1, R5 |
+| C04 | Workflow integration: skipped Review job still reaches trusted terminal failure path. | R1 |
+| C05 | Workflow integration: timeout or incomplete Review remains failed or pending, never clean. | R1, R5 |
+| C06 | Use case: later trusted complete Review alone restores success with exact PR/base/head/policy. | R2 |
+| C07 | Use case: duplicate and out-of-order start/finish events cannot resurrect old success. | R1, R2 |
+| C08 | Adapter: changed base/head or policy blocks stale restoration and native approval. | R2, R4 |
+| C09 | Adapter: foreign PR, forged App, malformed Check or wrong attempt cannot write/release gate. | R1, R2, R4 |
+| C10 | Observer: earlier `APPROVED` remains; confirmed `REQUEST_CHANGES` is supplemental and not needed for immediate gate block. | R3 |
+| C11 | Failure/recovery: provider, effective-rule or native-readback failure is unresolved; no unconfirmed compensation claim. | R3, R5 |
+| C12 | Setup/doctor: missing, unpinned or unreadable required gate fails guarded readiness. | R1, R4, R5 |
+| C13 | Presentation: English/Spanish pending, blocked, compensated and restored examples identify cause, action and safe link. | R5 |
+| C14 | Controlled GitHub: neutral same-head sequence blocks merge before observer wake despite prior approval. | R1, R2, R3 |
+| C15 | Controlled GitHub: skipped same-head sequence blocks merge before observer wake despite prior approval. | R1, R2, R3 |
+
+Traceability in the other direction: R1 → C01–C05, C07, C09, C12, C14–C15; R2 → C01–C02, C06–C09, C14–C15; R3 → C10–C11, C14–C15; R4 → C08–C09, C12; R5 → C03, C05, C11–C13. Existing guarded approval, producer identity, coverage, recovery and B-mode tests remain mandatory. Focused policy/use-case/adapter tests, workflow contract tests, full hook and coverage, specification/catalog and documentation validators, then final-SHA CI, Codecov and Bugbot Review must pass. C14 and C15 are live acceptance gates before issue closure or guarded rollout of this changed contract.
+
+Update [guarded approval setup](guarded-pull-request-approval-setup-and-doctor.md), [operator documentation](../docs/pull-requests/guarded-approval.mdx), workflow setup and the capability catalog evidence alongside any implementation. Start by proving the ordering of the actual GitHub gate in a controlled environment; implement pure decision, use case, trusted publisher and doctor checks; then exercise the fifteen cases and publish only public evidence. If the ordering guarantee is unavailable, leave R1 unresolved and report the exact missing provider or workflow capability. Definition of Done: R1–R5 hold, C01–C15 have recorded results, all specified validators and exact-head checks pass, and the negative historical #975 qualification is preserved.
