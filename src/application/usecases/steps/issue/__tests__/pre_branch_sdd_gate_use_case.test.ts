@@ -119,6 +119,46 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.labels()).not.toContain('branched');
   });
 
+  it('1253: excludes inherited owner cases from the current minimum', async () => {
+    const h = harness();
+    const oldOwner = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update');
+    h.readSdd.mockResolvedValue(oldOwner);
+    const draft = oldOwner.replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(draft) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253: admits a changed scenario as a strengthened-case candidate', async () => {
+    const h = harness();
+    const oldOwner = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update');
+    h.readSdd.mockResolvedValue(oldOwner);
+    const draft = oldOwner.replace('Missing credentials return 401.', 'Missing credentials return 401 without leaking the principal.')
+      .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(draft) });
+    const issueBody = 'At least 1 distinct strengthened case.';
+    h.getDescription.mockResolvedValue(issueBody);
+    const outcome = await h.useCase.begin({ ...context(), issueBody });
+    expect(outcome.status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
+  it('1253: asks a blocking question when the active case minimum conflicts', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text).toContain('minimum number');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('860: keeps the external merge and strips a separate circular clause in the same question', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, newCapability: null, questions: [{
@@ -1680,6 +1720,54 @@ describe('PreBranchSddGateUseCase', () => {
 
 
 describe('safe ownership diagnostics (#636)', () => {
+  it('1253: blocks the #1140 wrong owner before any SDD draft or branch write', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      { ...snapshot.capabilities[0], id: 'issue-start-and-sdd-readiness',
+        title: 'Uniform issue start and pre-branch SDD readiness', specs: ['specs/pre-branch-sdd-gate.md'] },
+      { ...snapshot.capabilities[0], id: 'guarded-pull-request-approval',
+        title: 'Guarded pull-request approval and setup readiness', specs: ['specs/guarded-pull-request-approval.md'] },
+    ] });
+    h.query.mockResolvedValueOnce({ ...plan, path: 'specs/pre-branch-sdd-gate.md',
+      capabilityId: 'issue-start-and-sdd-readiness', newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(),
+      issueTitle: 'Guarded approval may remain mergeable after a neutral Review Check',
+      issueBody: 'The guarded approval behavior needs a new SDD.' });
+    expect(outcome.status).toBe('blocked');
+    expect(h.readSdd).not.toHaveBeenCalled();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.comments[0].body).toContain('behavior-owner-mismatch');
+    expect(h.comments[0].body).toContain('guarded-pull-request-approval');
+    expect(h.comments[0].body).toContain('specs/guarded-pull-request-approval.md');
+  });
+
+  it('1253: retains an explicit distinct-case minimum as typed plan data before drafting', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253: rejects an undersized generated inventory before publication', async () => {
+    const h = harness();
+    const threeCases = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update')
+      .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(threeCases) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(h.validateDraft).toHaveBeenCalled();
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('case-budget');
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.labels()).not.toContain('branched');
+  });
+
   const invalid = [
     ['update-owner-mismatch', { ...plan, path: 'specs/private-update.md' }],
     ['companion-owner-unknown', { ...plan, action: 'companion', capabilityId: 'private-owner', path: 'specs/private-companion.md' }],

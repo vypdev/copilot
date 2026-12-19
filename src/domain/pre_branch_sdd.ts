@@ -21,6 +21,7 @@ export interface SddPlan {
   readonly capabilityId: string;
   readonly reason: string;
   readonly questions: readonly SddQuestion[];
+  readonly minimumDistinctCases?: number;
 }
 
 export interface SddAnswer {
@@ -89,12 +90,16 @@ export function isSafeSddPath(path: string): boolean {
 }
 
 export type SddOwnershipFailureReason = 'update-owner-mismatch' | 'companion-owner-unknown'
-  | 'companion-path-registered' | 'new-owner-registered' | 'new-path-registered';
+  | 'companion-path-registered' | 'new-owner-registered' | 'new-path-registered'
+  | 'behavior-owner-mismatch' | 'behavior-owner-ambiguous';
 
 /** Closed diagnostics contain no model-selected identifiers or provider text. */
 export class SddOwnershipFailure extends Error {
-  constructor(readonly reason: SddOwnershipFailureReason) {
+  constructor(readonly reason: SddOwnershipFailureReason,
+    readonly candidates: readonly { readonly id: string; readonly path: string }[] = []) {
     super(`SDD ownership analysis rejected (${reason}).`);
+    if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
+      || !isSafeSddPath(candidate.path))) throw new TypeError('Invalid trusted SDD owner candidates.');
     this.name = 'SddOwnershipFailure';
   }
 }
@@ -116,10 +121,13 @@ export function parseSddPlan(value: unknown, catalog: ReadonlyMap<string, readon
   const path = value.path;
   const capabilityId = value.capabilityId;
   const reason = value.reason;
+  const minimumDistinctCases = value.minimumDistinctCases;
   if (!['update', 'companion', 'new'].includes(String(action))
     || typeof path !== 'string' || !isSafeSddPath(path)
     || typeof capabilityId !== 'string' || !CAPABILITY_ID.test(capabilityId)
-    || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200) {
+    || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200
+    || (minimumDistinctCases !== undefined && (!Number.isSafeInteger(minimumDistinctCases)
+      || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > 999))) {
     throw new Error('The SDD analysis has an invalid owner, path, or reason.');
   }
   const ownerPaths = catalog.get(capabilityId);
@@ -154,7 +162,8 @@ export function parseSddPlan(value: unknown, catalog: ReadonlyMap<string, readon
       ...(typeof question.suggestion === 'string' ? { suggestion: question.suggestion } : {}),
     });
   });
-  return Object.freeze({ action: action as SddOwnerAction, path, capabilityId, reason, questions: Object.freeze(questions) });
+  return Object.freeze({ action: action as SddOwnerAction, path, capabilityId, reason, questions: Object.freeze(questions),
+    ...(minimumDistinctCases !== undefined ? { minimumDistinctCases: minimumDistinctCases as number } : {}) });
 }
 
 export function readSddGateRecord(body: string | null | undefined, issueNumber: number): SddGateRecord | undefined {

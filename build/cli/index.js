@@ -68171,18 +68171,21 @@ const reasons = {
     'companion-path-registered': ['The companion path is already registered in the catalog.', 'La ruta del SDD complementario ya está registrada en el catálogo.'],
     'new-owner-registered': ['The proposed new capability already exists in the catalog.', 'La capacidad propuesta como nueva ya existe en el catálogo.'],
     'new-path-registered': ['The proposed new SDD path is already registered in the catalog.', 'La ruta propuesta como nueva ya está registrada en el catálogo.'],
+    'behavior-owner-mismatch': ['The selected catalog owner does not match the issue’s primary requested behavior.', 'El propietario seleccionado no coincide con el comportamiento principal solicitado.'],
+    'behavior-owner-ambiguous': ['More than one catalog owner remains credible for the requested behavior.', 'Más de un propietario del catálogo sigue siendo plausible para el comportamiento solicitado.'],
 };
 /** Stateless diagnostic, deliberately separate from the validated readiness record. */
-function renderSddAnalysisStatus(issueNumber, locale, reason) {
+function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
     const spanish = /^es(?:-|$)/i.test(locale ?? '');
     const marker = sddAnalysisStatusMarker(issueNumber);
     if (!reason)
         return spanish
             ? `## Estado del análisis del SDD\n\nEl análisis posterior ha validado la propiedad. La publicación y la preparación de la rama siguen pendientes de sus comprobaciones.\n\n${marker}`
             : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
+    const choices = candidates.length ? '\n\n' + candidates.map(candidate => `- \`${candidate.id}\` → \`${candidate.path}\``).join('\n') : '';
     return spanish
-        ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; una capacidad nueva necesita ID y ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
-        : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; a new capability needs an unregistered ID and path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
+        ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; una capacidad nueva necesita ID y ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
+        : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; a new capability needs an unregistered ID and path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
 }
 
 
@@ -68506,6 +68509,8 @@ const UI = Object.freeze({
     "noPublication": ["No new specification or branch was published by this preparation attempt.", "Este intento de preparación no publicó ninguna especificación ni rama nueva."],
     "publicationRetained": ["An existing linked branch or commit may already exist. Publication is not confirmed; inspect the workflow before retrying on the same branch.", "Puede existir una rama enlazada o un commit. La publicación no está confirmada; revisa el workflow antes de reintentar en la misma rama."],
     "action": ["Review the safe validation diagnostics below. Clarify requirements or decisions in this issue if needed, then retry this same issue workflow.", "Revisa los diagnósticos seguros de validación que aparecen debajo. Aclara los requisitos o las decisiones en esta incidencia si es necesario y reintenta su mismo workflow."],
+    "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct new or strengthened case scenarios than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos nuevos o reforzados de los que contiene este borrador."],
+    "minimumCaseAction": ["Add distinct new scenarios or strengthen existing scenario assertions until the stated minimum is met, then retry this issue workflow. Review each revision semantically.", "Añade escenarios nuevos distintos o refuerza las aserciones de escenarios existentes hasta alcanzar el mínimo indicado; después reintenta el workflow de esta issue. Revisa semánticamente cada cambio."],
     "retained": ["Existing answers and published specifications are retained. Publication validation does not establish implementation acceptance.", "Se conservan las respuestas y las especificaciones publicadas. La validación de publicación no demuestra la aceptación de la implementación."],
     "diagnostics": ["Validation diagnostics", "Diagnósticos de validación"],
     "noEvidence": ["Specific table facts are unavailable for this failure. Inspect the sanitized workflow result; no candidate content is retained in this card.", "Este fallo no dispone de datos concretos de tablas. Revisa el resultado saneado del workflow; esta tarjeta no conserva contenido del candidato."],
@@ -68558,6 +68563,7 @@ const FACTS = Object.freeze({
     "budget-integer": ["A budget allocation is not a positive safe integer.", "Una asignación de presupuesto no es un entero positivo seguro."],
     "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."],
     "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."],
+    "minimum-distinct-cases": ["New or revised distinct scenarios fall below the current issue's explicit minimum; semantic review must confirm that revisions strengthen a case.", "Los escenarios distintos nuevos o revisados no alcanzan el mínimo explícito de la issue actual; la revisión semántica debe confirmar que los cambios refuerzan cada caso."],
     "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."],
     "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."],
     "requirement-coverage": ["The requirement inventory and covered requirement set are incomplete.", "El inventario de requisitos y el conjunto de requisitos cubiertos están incompletos."],
@@ -68682,13 +68688,14 @@ function renderSddPreparationFailure(options, catalog = (0, sdd_preparation_mess
             && (recovery.id.startsWith('sdd-draft-') || recovery.id.startsWith('sdd-catalog-'))
             && recovery.variables && Object.keys(recovery.variables).length === 0)) ? { recovery } : {}) };
     const view = (0, application_error_presentation_policy_1.buildApplicationErrorPresentation)(source, errorMessage ?? (0, application_error_message_catalog_1.resolveStaticApplicationErrorCatalog)(catalog.locale).message);
+    const minimumCaseGap = diagnostic?.facts.some(fact => fact.detail === 'minimum-distinct-cases') ?? false;
     const runUrl = sddWorkflowRunUrl(options.run);
     const lines = [
         `## ${message(options.publicationPending ? 'sddPreparation.publicationHeading' : 'sddPreparation.heading')}`,
         '',
         options.publicationPending ? message('sddPreparation.publicationRetained') : message('sddPreparation.noPublication'),
-        '', `**${message('sddPreparation.impact')}:** ${view.impact}`,
-        '', `**${message('sddPreparation.actionLabel')}:** ${diagnostic && !minimum ? message('sddPreparation.action') + ' ' : ''}${view.action}`,
+        '', `**${message('sddPreparation.impact')}:** ${minimumCaseGap ? message('sddPreparation.minimumCaseImpact') : view.impact}`,
+        '', `**${message('sddPreparation.actionLabel')}:** ${minimumCaseGap ? message('sddPreparation.minimumCaseAction') : `${diagnostic && !minimum ? message('sddPreparation.action') + ' ' : ''}${view.action}`}`,
         '', `**${message('sddPreparation.retainedLabel')}:** ${sourceRecovery || minimum ? view.retainedState : message('sddPreparation.retained')}`,
         '', runUrl ? `[${message('sddPreparation.workflow')}](${runUrl})` : message('sddPreparation.runUnavailable'),
         '', '<details>', `<summary>${message('sddPreparation.diagnostics')}</summary>`, '',
@@ -85727,6 +85734,7 @@ const pre_branch_sdd_incremental_workflow_1 = __nccwpck_require__(29983);
 const sdd_incremental_plan_1 = __nccwpck_require__(41495);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const sdd_selection_policy_1 = __nccwpck_require__(87851);
+const sdd_issue_contract_1 = __nccwpck_require__(20993);
 const MAX_PENDING_PUBLICATIONS = 8;
 const ANALYSIS_SCHEMA = {
     type: 'object',
@@ -85930,13 +85938,25 @@ class PreBranchSddGateUseCase {
             let plan;
             try {
                 const parsed = (0, pre_branch_sdd_1.parseSddPlan)(analysisValue, owners);
-                plan = { ...parsed, questions: (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+                const activeAnswers = answers.map(answer => answer.text);
+                const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(seedInput.scope, activeAnswers);
+                const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
+                if (caseMinimum.status === 'ambiguous' && questions.length === 0)
+                    questions.push({ id: 'Q1', owner: 'maintainer',
+                        text: 'What is the current minimum number of distinct new or strengthened SDD cases? State a number or explicitly say no minimum applies.' });
+                plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
+                    questions };
                 plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
+                if (plan.questions.length === 0) {
+                    const owner = (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, plan, snapshot.capabilities, activeAnswers);
+                    if (owner.status !== 'aligned')
+                        throw new pre_branch_sdd_1.SddOwnershipFailure(owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
+                }
             }
             catch (error) {
                 if (!(error instanceof pre_branch_sdd_1.SddOwnershipFailure))
                     throw error;
-                await this.writeAnalysisStatus(context, allComments, error.reason);
+                await this.writeAnalysisStatus(context, allComments, error.reason, error.candidates);
                 ownershipStatusWritten = true;
                 throw new application_error_1.ApplicationError('provider.contract-invalid', `${error.message} Clarify the catalog owner/path in the same issue and rerun the original workflow. No automatic retry was attempted.`);
             }
@@ -86016,6 +86036,11 @@ class PreBranchSddGateUseCase {
                 failurePhase = 'validation';
                 (0, sdd_draft_consistency_1.validateSuppliedSddCaseIds)(markdown, suppliedCases);
                 prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
+                const observed = (0, sdd_issue_contract_1.countNewOrRevisedSddCases)(markdown, ownerDocuments, reservedCaseIds);
+                if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
+                    throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
+                                expected: plan.minimumDistinctCases, observed }] });
+                }
                 failurePhase = previousPhase;
             };
             const incremental = async (repairAvailable = true) => (0, pre_branch_sdd_incremental_workflow_1.draftIncrementalSdd)({
@@ -86318,13 +86343,13 @@ class PreBranchSddGateUseCase {
         else
             await this.comments.updateComment(issueNumber, cardId, body);
     }
-    async writeAnalysisStatus(context, comments, reason) {
+    async writeAnalysisStatus(context, comments, reason, candidates = []) {
         const marker = (0, sdd_analysis_status_policy_1.sddAnalysisStatusMarker)(context.issueNumber);
         const prior = comments.filter(comment => comment.user?.login?.toLowerCase() === context.tokenUser.toLowerCase()
             && comment.body?.includes(marker)).sort((a, b) => b.id - a.id)[0];
         if (!reason && !prior)
             return;
-        const body = (0, sdd_analysis_status_policy_1.renderSddAnalysisStatus)(context.issueNumber, context.issueLocale, reason);
+        const body = (0, sdd_analysis_status_policy_1.renderSddAnalysisStatus)(context.issueNumber, context.issueLocale, reason, candidates);
         await this.upsertPreparationStatus(context, comments, body, Boolean(reason));
     }
     async writePreparationFailure(context, error, cause, publicationPending, source, technicalPhase) {
@@ -124285,9 +124310,13 @@ function isSafeSddPath(path) {
 }
 /** Closed diagnostics contain no model-selected identifiers or provider text. */
 class SddOwnershipFailure extends Error {
-    constructor(reason) {
+    constructor(reason, candidates = []) {
         super(`SDD ownership analysis rejected (${reason}).`);
         this.reason = reason;
+        this.candidates = candidates;
+        if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
+            || !isSafeSddPath(candidate.path)))
+            throw new TypeError('Invalid trusted SDD owner candidates.');
         this.name = 'SddOwnershipFailure';
     }
 }
@@ -124311,10 +124340,13 @@ function parseSddPlan(value, catalog, retainedQuestionIds = false) {
     const path = value.path;
     const capabilityId = value.capabilityId;
     const reason = value.reason;
+    const minimumDistinctCases = value.minimumDistinctCases;
     if (!['update', 'companion', 'new'].includes(String(action))
         || typeof path !== 'string' || !isSafeSddPath(path)
         || typeof capabilityId !== 'string' || !CAPABILITY_ID.test(capabilityId)
-        || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200) {
+        || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200
+        || (minimumDistinctCases !== undefined && (!Number.isSafeInteger(minimumDistinctCases)
+            || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > 999))) {
         throw new Error('The SDD analysis has an invalid owner, path, or reason.');
     }
     const ownerPaths = catalog.get(capabilityId);
@@ -124353,7 +124385,8 @@ function parseSddPlan(value, catalog, retainedQuestionIds = false) {
             ...(typeof question.suggestion === 'string' ? { suggestion: question.suggestion } : {}),
         });
     });
-    return Object.freeze({ action: action, path, capabilityId, reason, questions: Object.freeze(questions) });
+    return Object.freeze({ action: action, path, capabilityId, reason, questions: Object.freeze(questions),
+        ...(minimumDistinctCases !== undefined ? { minimumDistinctCases: minimumDistinctCases } : {}) });
 }
 function readSddGateRecord(body, issueNumber) {
     if (!body || body.length > 100000)
@@ -127232,6 +127265,74 @@ function assertSddObligations(markdown, explicit) {
 
 /***/ }),
 
+/***/ 20993:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.assessSddOwner = assessSddOwner;
+exports.assessSddCaseMinimum = assessSddCaseMinimum;
+exports.countNewOrRevisedSddCases = countNewOrRevisedSddCases;
+const sdd_incremental_plan_1 = __nccwpck_require__(41495);
+const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'branch', 'bug', 'case', 'cases', 'change',
+    'check', 'checks', 'contract', 'from', 'issue', 'model', 'neutral', 'owner', 'request', 'review', 'sdd',
+    'selects', 'the', 'with']);
+const words = (value) => new Set(value.toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 4 && !STOP.has(word)));
+function candidate(capability) {
+    return { id: capability.id, path: capability.specs[0] ?? '' };
+}
+/** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
+function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers = []) {
+    const declared = [issueText, ...authorizedAnswers].join('\n').match(/^[ \t]*(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[a-z0-9-]+\.md)`?[ \t]*$/gimu) ?? [];
+    const named = new Set(declared.map(line => line.split(':').slice(1).join(':').trim().replace(/`/gu, '').toLowerCase()));
+    if (named.size > 0) {
+        const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
+        if (matches.length !== 1 || named.size !== 1)
+            return { status: 'ambiguous', candidates: matches.slice(0, 4).map(candidate) };
+        return matches[0].id === plan.capabilityId && matches[0].specs.includes(plan.path)
+            ? { status: 'aligned' } : { status: 'mismatch', candidates: [candidate(matches[0])] };
+    }
+    const titleWords = words(title);
+    const scores = capabilities.map(capability => ({ capability,
+        score: [...words(`${capability.id} ${capability.title}`)].filter(word => titleWords.has(word)).length }));
+    const strongest = Math.max(0, ...scores.map(entry => entry.score));
+    const selected = scores.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
+    if (strongest < 2 || selected > 0 || strongest - selected < 2)
+        return { status: 'aligned' };
+    const candidates = scores.filter(entry => entry.score === strongest).slice(0, 4).map(entry => candidate(entry.capability));
+    return { status: candidates.length === 1 ? 'mismatch' : 'ambiguous', candidates };
+}
+/** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
+function assessSddCaseMinimum(issueText, authorizedAnswers) {
+    const minimum = (input) => {
+        const explicitlyNone = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(input);
+        const active = input.split(/(?<=[.!?])\s+/u).filter(sentence => !/\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu.test(sentence));
+        const values = active.flatMap(sentence => [...sentence.matchAll(/(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu)]
+            .map(match => Number(match[1])));
+        const unique = [...new Set(values)];
+        return unique.length === 1 && !explicitlyNone ? { status: 'minimum', value: unique[0] }
+            : { status: unique.length > 1 || (explicitlyNone && unique.length > 0) ? 'ambiguous' : 'none' };
+    };
+    const resolution = [...authorizedAnswers].reverse().map(answer => ({ result: minimum(answer), answer }))
+        .find(({ result, answer }) => result.status !== 'none'
+        || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
+    return resolution?.result ?? minimum(issueText);
+}
+/** Count new identities and changed scenarios; unchanged inherited cases cannot satisfy a new minimum. */
+function countNewOrRevisedSddCases(markdown, ownerDocuments, reservedCaseIds) {
+    const reserved = new Set(reservedCaseIds);
+    const baseline = new Map((0, sdd_incremental_plan_1.explicitSddObligations)(ownerDocuments.map(owner => owner.markdown)).cases
+        .map(row => [row[0], row[3]]));
+    return new Set((0, sdd_incremental_plan_1.explicitSddObligations)([markdown]).cases
+        .filter(row => !reserved.has(row[0]) || (baseline.has(row[0]) && baseline.get(row[0]) !== row[3]))
+        .map(row => row[0])).size;
+}
+
+
+/***/ }),
+
 /***/ 17791:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -127475,7 +127576,7 @@ exports.SDD_VALIDATION_DETAILS = Object.freeze([
     'section-count', 'table-count', 'table-separator', 'table-columns', 'table-empty-cell', 'table-empty',
     'derived-slot-count', 'derived-slot-placement',
     'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'case-reference', 'case-shorthand',
-    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution',
+    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases',
     'requirement-reference', 'requirement-coverage', 'traceability-links', 'traceability-membership', 'traceability-requirement',
     'owner-path', 'path-identity', 'create-existing-path', 'create-path-overlap', 'create-path-parent',
     'path-operation', 'path-reference', 'path-link',

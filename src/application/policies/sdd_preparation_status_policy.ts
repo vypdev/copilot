@@ -82,13 +82,14 @@ export function renderSddPreparationFailure(options: Readonly<{
       && (recovery.id.startsWith('sdd-draft-') || recovery.id.startsWith('sdd-catalog-'))
       && recovery.variables && Object.keys(recovery.variables).length === 0)) ? { recovery } : {}) };
   const view = buildApplicationErrorPresentation(source, errorMessage ?? resolveStaticApplicationErrorCatalog(catalog.locale).message);
+  const minimumCaseGap = diagnostic?.facts.some(fact => fact.detail === 'minimum-distinct-cases') ?? false;
   const runUrl = sddWorkflowRunUrl(options.run);
   const lines = [
     `## ${message(options.publicationPending ? 'sddPreparation.publicationHeading' : 'sddPreparation.heading')}`,
     '',
     options.publicationPending ? message('sddPreparation.publicationRetained') : message('sddPreparation.noPublication'),
-    '', `**${message('sddPreparation.impact')}:** ${view.impact}`,
-    '', `**${message('sddPreparation.actionLabel')}:** ${diagnostic && !minimum ? message('sddPreparation.action') + ' ' : ''}${view.action}`,
+    '', `**${message('sddPreparation.impact')}:** ${minimumCaseGap ? message('sddPreparation.minimumCaseImpact') : view.impact}`,
+    '', `**${message('sddPreparation.actionLabel')}:** ${minimumCaseGap ? message('sddPreparation.minimumCaseAction') : `${diagnostic && !minimum ? message('sddPreparation.action') + ' ' : ''}${view.action}`}`,
     '', `**${message('sddPreparation.retainedLabel')}:** ${sourceRecovery || minimum ? view.retainedState : message('sddPreparation.retained')}`,
     '', runUrl ? `[${message('sddPreparation.workflow')}](${runUrl})` : message('sddPreparation.runUnavailable'),
     '', '<details>', `<summary>${message('sddPreparation.diagnostics')}</summary>`, '',

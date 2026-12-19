@@ -19,6 +19,18 @@ const diagnostic = (): SddValidationDiagnostic => ({ reason: 'requirement-mappin
 const failure = () => new SddDraftPreparationFailure(diagnostic(), 2);
 
 describe('safe SDD blocked/recovered presentation', () => {
+  it.each(['en-US', 'es-ES'])('reports the explicit distinct-case shortfall in %s without draft text', locale => {
+    const evidence = { reason: 'case-budget' as const, phase: 'validation' as const,
+      facts: [{ detail: 'minimum-distinct-cases' as const, section: 14 as const, expected: 12, observed: 3 }] };
+    const body = renderSddPreparationFailure({ issueNumber: 42, locale,
+      error: new SddDraftPreparationFailure(evidence, 2), diagnostic: evidence, attempts: 2 });
+    expect(body).toContain(locale === 'es-ES' ? 'Los escenarios distintos nuevos o revisados' : 'New or revised distinct scenarios');
+    expect(body).toContain(locale === 'es-ES' ? 'Cantidad esperada: 12' : 'Expected count: 12');
+    expect(body).toContain(locale === 'es-ES' ? 'Cantidad observada: 3' : 'Observed count: 3');
+    expect(body).not.toContain(locale === 'es-ES' ? 'asignaciones por área no coinciden' : 'per-area allocations disagree');
+    expect(body).not.toContain('PRIVATE_DRAFT');
+  });
+
   it.each(['en-US', 'es-ES'].flatMap(locale => [
     { locale, notation: '`frontend/PRIVATE.ts`', detail: 'path-inline-reference' },
     { locale, notation: '[Private](../frontend/PRIVATE.ts)', detail: 'path-link-reference' },

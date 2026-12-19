@@ -2948,8 +2948,11 @@ These are publication invariants for the existing gate, not new product goals. P
 
 | Requirement | Behavior |
 | --- | --- |
-| SDD-I1253-U4-R1 | If current issue requirements or an authorized clarification set an explicit numeric minimum for distinct cases, preserve it as a typed plan value and reject publication when the generated inventory contains fewer distinct cases; do not count repeated executions or inherited cases as new. |
+| SDD-I1253-U4-R1 | If current issue requirements or an authorized clarification set an explicit numeric minimum for distinct new or strengthened cases, preserve it as a typed plan value and reject publication when the generated inventory contains fewer distinct candidates; do not count repeated executions or unchanged inherited cases. A changed scenario is a candidate for strengthening, subject to semantic review. |
 | SDD-I1253-U4-R2 | When no explicit minimum exists, require a positive numeric case budget justified by risk under specs/README.md, without imposing a universal threshold. Treat a historical or ambiguous figure as a question rather than a silent constraint. |
+| SDD-I1253-U4-R3 | Resolve the primary requested product behavior to a unique catalog capability and owning SDD. If more than one credible owner remains, block before drafting or publication and ask a maintainer to choose among named candidates. Incidental references to the SDD process do not make that process the owner. |
+| SDD-I1253-U4-R4 | If an authorized current requirement explicitly names a capability or SDD owner, a different model plan must fail with a specific conflict diagnostic. Catalog tuple validity alone is insufficient. Preserve the selected owner across answer, draft, validation and publication stages. |
+| SDD-I1253-U4-R5 | Owner and budget failures identify the conflicting candidates, paths, expected and observed case counts, and one recovery action without exposing model responses. Preserve the incorrect #1140 first draft and run as negative historical evidence. |
 
 ### 5. Current versus proposed product journey
 
@@ -2971,11 +2974,13 @@ When owner resolution is ambiguous, present the candidate capability IDs and SDD
 
 Extend the existing gate plan and pre-publication validation in `specs/pre-branch-sdd-gate.md` to retain owner evidence and a typed case-budget value. Owner validation must establish alignment between the requested primary behavior, catalog ownership, and selected SDD; unresolved or conflicting ownership blocks publication and yields actionable candidate evidence. Budget validation must count distinct new inventory cases against an explicit minimum, or require a positive risk-justified budget when no minimum is stated. Keep the existing contract and cases as the owner’s retained content; this delta does not redefine them.
 
-The repository standard’s relevant risk guidance is in `specs/README.md`. No concrete validation invocation is established here. Acceptance requires the specification to satisfy the required format, internal and cross-document consistency to be checked, and reciprocal catalog ownership, paths, and evidence to agree with the generated view. The focused regression outcomes are owner selection or a specific pre-publication block for the ambiguous fixture, and rejection of an explicit twelve-case minimum when only five distinct cases are generated. Preserve the failed first SDD draft and run as historical evidence; the corrected #1140 SDD alone does not demonstrate that the generator is fixed.
+Put catalog/issue affinity and numeric-minimum parsing in pure domain policy; the gate use case applies them before drafting and again before publication. Keep the GitHub issue/comment reader and immutable catalog snapshot behind existing ports; the workspace adapter owns source-tree and publication I/O. Presentation renders only typed candidate IDs, paths and counts from trusted catalog and validated issue text, never raw model output. A retained human selection is bound to the issue digest and current source revision. The catalog's path-to-capability tuple remains a separate structural guard. The repository standard’s risk guidance is in `specs/README.md`. Run `pnpm run validate:specifications` and `pnpm run validate:documentation`, focused domain/use-case tests, the complete hook and final-SHA CI/coverage/Review. The corrected #1140 SDD alone does not demonstrate that the generator is fixed.
 
 ### 9. UI/UX and content contract
 
 When the selected behavior has multiple plausible catalog owners, show the candidate capability IDs and full SDD paths in an accessible diagnostic. State why the evidence does not establish one owner, and request a human selection. If authorized issue text explicitly names an owner that conflicts with the plan, identify that mismatch and block publication. A weak wording match or the fact that a path appears in some catalog entry is insufficient. The behavior requested in #1140 belongs to `guarded-pull-request-approval` and `specs/guarded-pull-request-approval.md`; an SDD request alone does not make `issue-start-and-sdd-readiness` its owner. Retain the immutable owner contract and existing cases in `specs/pre-branch-sdd-gate.md`, adding only this delta.
+
+Representative issue card: “SDD owner unresolved. Requested guarded approval; proposed `issue-start-and-sdd-readiness` → `specs/pre-branch-sdd-gate.md`; candidate `guarded-pull-request-approval` → `specs/guarded-pull-request-approval.md`. Choose the owner before drafting.” Budget card: “SDD case budget unmet: 5 distinct new or revised scenarios; 12 required by the current issue. Add seven distinct scenarios or clarify the requirement. No branch was published.” Spanish equivalents must name the same owner IDs, paths and numbers and provide one actionable reply. The card remains readable without color or emoji and links to the issue and owning SDD, not to private model text.
 
 ### 10. Failure, recovery, and cleanup
 
@@ -2991,21 +2996,33 @@ Diagnostics must identify whether publication stopped for unresolved ownership, 
 
 ### 13. Compatibility, migration, rollout, and rollback
 
-This update applies to the `issue-start-and-sdd-readiness` capability and `specs/pre-branch-sdd-gate.md`. When no explicit minimum is present, require a positive numeric case budget justified by risk under `specs/README.md`, without imposing a universal threshold. If a number is historical or ambiguous, ask for clarification instead of applying it silently. Publication requires the correct unique owner or an explicit human resolution, and a generated inventory meeting the applicable budget. The focused regression must show that the #1140-like catalog ambiguity selects the approval owner or blocks with a specific diagnostic before publication, and that an explicit twelve-case minimum cannot pass with five generated cases. The concrete repository verification invocation and its prerequisites remain unverified.
+This update applies to the `issue-start-and-sdd-readiness` capability and `specs/pre-branch-sdd-gate.md`. No repository Variable, secret, runner permission or public default changes. Existing version-one gate records without a typed minimum remain readable; a fresh current-issue read establishes the minimum before any new publication. When no explicit minimum is present, require a positive numeric case budget justified by risk under `specs/README.md`, without imposing a universal threshold. If a number is historical or ambiguous, ask for clarification instead of applying it silently. Publication requires the correct unique owner or an explicit human resolution, and a generated inventory meeting the applicable budget. The focused regression must show that the #1140-like catalog ambiguity selects the approval owner or blocks with a specific diagnostic before publication, and that an explicit twelve-case minimum cannot pass with five generated cases. Rollback restores the prior gate behavior but retains the failed #1140 draft and every branch commit as history.
 
 ### 14. Testing strategy and numeric budget
 
-Para este cambio se mantienen la estrategia, los casos y las evidencias del contrato propietario en la revisión inmutable `dac46b4d083065121984c6d4b107939bbd6a7584`; el delta añade controles de selección del propietario y presupuesto de casos. No se prescribe una invocación de verificación: la invocación concreta y sus prerrequisitos no están verificados en esta revisión. La validación debe comprobar que un mínimo explícito se conserva como valor numérico tipado y bloquea la publicación si faltan casos distintos; las ejecuciones repetidas y los casos heredados no cuentan como nuevos. Sin mínimo explícito, debe exigir un presupuesto numérico positivo justificado por riesgo según `specs/README.md`, sin umbral universal; las cifras históricas o ambiguas requieren una pregunta y no se imponen en silencio.
+Para este cambio se mantienen la estrategia, los casos y las evidencias del contrato propietario en la revisión inmutable `dac46b4d083065121984c6d4b107939bbd6a7584`; el delta añade controles de selección del propietario y presupuesto de casos. Ejecutar los tests focalizados, `pnpm run validate:specifications`, `pnpm run validate:documentation`, el hook completo y los checks de la PR en el SHA final. La validación debe comprobar que un mínimo explícito se conserva como valor numérico tipado y bloquea la publicación si faltan casos distintos; las ejecuciones repetidas y los casos heredados no cuentan como nuevos. Sin mínimo explícito, debe exigir un presupuesto numérico positivo justificado por riesgo según `specs/README.md`, sin umbral universal; las cifras históricas o ambiguas requieren una pregunta y no se imponen en silencio.
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 2 | Observable scenarios in the case inventory. |
-| Total | 2 | Distinct inventory cases; repeated executions do not add cases. |
+| case-budget | 5 | Explicit and absent minima, inherited/repeated cases, historical figures. |
+| ownership | 6 | Unique owner, explicit conflict, ambiguous candidates, incidental SDD wording and catalog tuple. |
+| integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
+| Total | 12 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
 | inventory4-C01 | case-budget | SDD-I1253-U4-R1 | Given an explicit minimum of 12 distinct cases and a generated inventory of 5, publication is rejected; repeated executions and inherited cases do not increase the new distinct-case count. |
 | inventory4-C02 | case-budget | SDD-I1253-U4-R2 | Given no explicit minimum, the plan requires a positive numeric risk-justified budget; a historical or ambiguous figure triggers a question and is not silently imposed. |
+| inventory4-C03 | ownership | SDD-I1253-U4-R3 | A primary guarded-approval request selects the registered approval capability and its owning SDD when the catalog evidence is unambiguous. |
+| inventory4-C04 | ownership | SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An authorized explicit approval owner conflicts with a pre-branch owner plan; publication blocks with both IDs and paths and one correction action. |
+| inventory4-C05 | ownership | SDD-I1253-U4-R3 | A request actually changing SDD admission retains the pre-branch owner, so the guard does not divert legitimate work. |
+| inventory4-C06 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | Two credible capabilities remain: the gate asks for a human selection and creates no SDD commit or managed branch. |
+| inventory4-C07 | ownership | SDD-I1253-U4-R3 | An incidental request to document a feature in an SDD does not select the SDD-admission capability over the feature owner. |
+| inventory4-C08 | ownership | SDD-I1253-U4-R4 | A catalog-valid but behavior-incompatible tuple is rejected; after an authorized selection, later drafting cannot silently change the owner. |
+| inventory4-C09 | integration | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | Replay a bounded #1140-like issue through analysis and publication: select approval owner or stop with named candidates before any branch write. |
+| inventory4-C10 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated draft with five new or revised scenarios cannot publish against an authorized minimum of twelve; show both counts and keep the first failed attempt. Unchanged inherited cases do not fill the gap. |
+| inventory4-C11 | case-budget | SDD-I1253-U4-R2 | Historical numbers in issue evidence do not become an active minimum; ambiguous current wording asks a question. |
+| inventory4-C12 | case-budget | SDD-I1253-U4-R2 | With no explicit minimum, a positive risk-justified numeric budget passes, while zero or an unjustified budget fails. |
 
 ### 15. Documentation and discoverability
 
@@ -3024,12 +3041,15 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 ### 17. Requirements traceability
 
-`SDD-I1253-U4-R1` se demuestra con el escenario de mínimo explícito: el plan conserva el valor 12 y la publicación falla con 5 casos distintos, sin contar ejecuciones repetidas ni casos heredados. `SDD-I1253-U4-R2` se demuestra cuando no hay mínimo: se exige un presupuesto numérico positivo justificado por riesgo según `specs/README.md`, sin umbral universal, y una cifra histórica o ambigua requiere aclaración. El inventario de casos y sus mapeos deben corresponder a estos comportamientos observables; el recuento estructural por sí solo no demuestra integridad semántica ni aceptación ejecutada.
+`SDD-I1253-U4-R1` exige conservar y aplicar el mínimo explícito antes de publicar; `SDD-I1253-U4-R2` cubre el presupuesto positivo justificado cuando no lo hay. `SDD-I1253-U4-R3` exige que el comportamiento principal coincida con un único propietario catalogado y pregunta si hay ambigüedad. `SDD-I1253-U4-R4` bloquea una selección que contradiga una decisión explícita y conserva el propietario en todas las fases. `SDD-I1253-U4-R5` da un diagnóstico específico y preserva el resultado negativo anterior. El inventario y los mapeos siguientes son recíprocos; su validez estructural no demuestra por sí sola el comportamiento ejecutado.
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01 |
-| SDD-I1253-U4-R2 | inventory4-C02 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12 |
+| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09 |
+| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10 |
 
 ### 18. Implementation sequence
 
