@@ -20,6 +20,17 @@ export interface SourceSnapshotInventory {
     readonly bytes: number;
 }
 const SHA = /^[a-f0-9]{40}$/u;
+const gitPhases: Readonly<Record<string, string>> = Object.freeze({
+    '--version': 'Git capability check',
+    'cat-file': 'Git object read',
+    'rev-parse': 'Git tree resolution',
+    'ls-tree': 'Git tree inventory',
+    init: 'Git private repository initialization',
+    'pack-objects': 'Git object packing',
+    'index-pack': 'Git strict object import',
+    'read-tree': 'Git private index creation',
+    config: 'Git private configuration',
+});
 
 /** Decodes native object metadata, never a working checkout or model-selected path list. */
 export function readSourceSnapshotInventory(raw: Buffer, treeSha: string, source: AgentSourceSnapshot): SourceSnapshotInventory {
@@ -52,6 +63,7 @@ export function readSourceSnapshotInventory(raw: Buffer, treeSha: string, source
 /** Credential-free local object operations; no fetch, checkout, shared worktree, hooks or filters. */
 export class SourceSnapshotGit {
     private readonly environment: NodeJS.ProcessEnv;
+    private readonly startedAt = performance.now();
     readonly emptyTemplate: string;
     constructor(private readonly source: AgentSourceSnapshot, runtimeDirectory: string, private readonly deadline: number,
         private readonly signal?: AbortSignal) {
@@ -69,22 +81,28 @@ export class SourceSnapshotGit {
         // An unsupported Git must fail closed before reading any consumer objects.
         this.run(runtimeDirectory, ['--version'], undefined, 1024, 'git-unavailable');
     }
-    remaining(): number {
+    remaining(phase = 'workspace materialization'): number {
         if (this.signal?.aborted) throw new AgentCliError('The read-only source preparation was cancelled.', 'cancelled');
         const remaining = Math.ceil(this.deadline - performance.now());
-        if (remaining <= 0) throw new AgentCliError('The read-only source preparation exhausted its operation deadline.', 'timeout', true);
+        if (remaining <= 0) throw new AgentCliError(
+            `The read-only source preparation exhausted its operation deadline before ${phase} after ${Math.max(0, Math.ceil(performance.now() - this.startedAt))} ms of preparation.`,
+            'timeout', true);
         return remaining;
     }
     run(root: string, args: readonly string[], input?: Buffer, maximum = LIMIT.inventoryBytes,
         failureReason: SddSourceContextReason = 'object-unavailable'): Buffer {
-        const timeout = this.remaining();
+        // Use only fixed labels: Git arguments can include source identities or private paths.
+        const phase = Object.prototype.hasOwnProperty.call(gitPhases, args[0]) ? gitPhases[args[0]] : 'Git operation';
+        const timeout = this.remaining(phase), startedAt = performance.now();
         try {
             return execFileSync('git', ['--no-lazy-fetch', '--no-replace-objects', '-c', `core.hooksPath=${this.emptyTemplate}`,
                 '-c', 'core.fsmonitor=false', ...args], { cwd: root, env: this.environment, input,
                 timeout, maxBuffer: maximum, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
         } catch (error) {
             if ((error as NodeJS.ErrnoException)?.code === 'ETIMEDOUT') {
-                throw new AgentCliError('The read-only source preparation exhausted its operation deadline.', 'timeout', true);
+                throw new AgentCliError(
+                    `The read-only source preparation exhausted its operation deadline during ${phase} after ${Math.max(0, Math.ceil(performance.now() - startedAt))} ms.`,
+                    'timeout', true);
             }
             if ((error as NodeJS.ErrnoException)?.code === 'ENOBUFS') throw new SddSourceContextFailure('metadata-limit', this.source);
             throw new SddSourceContextFailure(failureReason, this.source);

@@ -128774,6 +128774,17 @@ const agent_cli_contracts_1 = __nccwpck_require__(48254);
 const agent_source_snapshot_1 = __nccwpck_require__(59205);
 const agent_source_snapshot_policy_1 = __nccwpck_require__(1667);
 const SHA = /^[a-f0-9]{40}$/u;
+const gitPhases = Object.freeze({
+    '--version': 'Git capability check',
+    'cat-file': 'Git object read',
+    'rev-parse': 'Git tree resolution',
+    'ls-tree': 'Git tree inventory',
+    init: 'Git private repository initialization',
+    'pack-objects': 'Git object packing',
+    'index-pack': 'Git strict object import',
+    'read-tree': 'Git private index creation',
+    config: 'Git private configuration',
+});
 /** Decodes native object metadata, never a working checkout or model-selected path list. */
 function readSourceSnapshotInventory(raw, treeSha, source) {
     const reject = (reason) => { throw new agent_source_snapshot_1.SddSourceContextFailure(reason, source); };
@@ -128821,6 +128832,7 @@ class SourceSnapshotGit {
         this.source = source;
         this.deadline = deadline;
         this.signal = signal;
+        this.startedAt = performance.now();
         const profile = (0, node_path_1.join)(runtimeDirectory, 'source-git-profile');
         this.emptyTemplate = (0, node_path_1.join)(profile, 'template');
         (0, node_fs_1.mkdirSync)(this.emptyTemplate, { recursive: true, mode: 0o700 });
@@ -128836,16 +128848,18 @@ class SourceSnapshotGit {
         // An unsupported Git must fail closed before reading any consumer objects.
         this.run(runtimeDirectory, ['--version'], undefined, 1024, 'git-unavailable');
     }
-    remaining() {
+    remaining(phase = 'workspace materialization') {
         if (this.signal?.aborted)
             throw new agent_cli_contracts_1.AgentCliError('The read-only source preparation was cancelled.', 'cancelled');
         const remaining = Math.ceil(this.deadline - performance.now());
         if (remaining <= 0)
-            throw new agent_cli_contracts_1.AgentCliError('The read-only source preparation exhausted its operation deadline.', 'timeout', true);
+            throw new agent_cli_contracts_1.AgentCliError(`The read-only source preparation exhausted its operation deadline before ${phase} after ${Math.max(0, Math.ceil(performance.now() - this.startedAt))} ms of preparation.`, 'timeout', true);
         return remaining;
     }
     run(root, args, input, maximum = agent_source_snapshot_policy_1.SOURCE_SNAPSHOT_LIMITS.inventoryBytes, failureReason = 'object-unavailable') {
-        const timeout = this.remaining();
+        // Use only fixed labels: Git arguments can include source identities or private paths.
+        const phase = Object.prototype.hasOwnProperty.call(gitPhases, args[0]) ? gitPhases[args[0]] : 'Git operation';
+        const timeout = this.remaining(phase), startedAt = performance.now();
         try {
             return (0, node_child_process_1.execFileSync)('git', ['--no-lazy-fetch', '--no-replace-objects', '-c', `core.hooksPath=${this.emptyTemplate}`,
                 '-c', 'core.fsmonitor=false', ...args], { cwd: root, env: this.environment, input,
@@ -128853,7 +128867,7 @@ class SourceSnapshotGit {
         }
         catch (error) {
             if (error?.code === 'ETIMEDOUT') {
-                throw new agent_cli_contracts_1.AgentCliError('The read-only source preparation exhausted its operation deadline.', 'timeout', true);
+                throw new agent_cli_contracts_1.AgentCliError(`The read-only source preparation exhausted its operation deadline during ${phase} after ${Math.max(0, Math.ceil(performance.now() - startedAt))} ms.`, 'timeout', true);
             }
             if (error?.code === 'ENOBUFS')
                 throw new agent_source_snapshot_1.SddSourceContextFailure('metadata-limit', this.source);
