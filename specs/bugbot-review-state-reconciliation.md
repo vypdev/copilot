@@ -4345,3 +4345,130 @@ success under the same exact identities; a local test alone does not close
 this incident. Update [the operator failure guide](../docs/bugbot/failure-scenarios.mdx)
 and the capability catalog alongside this SDD. The earlier failed run and
 the #975 negative qualification remain historical evidence.
+
+## Proposed change: Terminal Bugbot writer rejects a complete Review with actionable findings
+
+- Status: Draft
+- Catalog capability: bugbot-review-state-reconciliation
+
+### 1. Executive summary
+
+This update to `specs/bugbot-review-state-reconciliation.md` defines how the terminal writer handles a failed native producer whose Review completed with actionable findings. The writer may publish that failed outcome only after independently verifying the exact producer, its causally linked failed Review Check, and the active ACK for the same repository, pull request, base, head, run, and attempt. The Review Check remains failed; publication never implies approval or merge eligibility.
+
+### 2. Problem, current behavior, and evidence
+
+Issue #1262 reports that the protected terminal writer rejected PR #1256’s complete actionable Review. The reported native `Copilot / Review` Check failed with the title “Copilot found actionable findings”; the producer job also failed under `BUGBOT_FAIL_ON_UNRESOLVED=true`, while the dependent ACK succeeded. The protected writer then failed at `Publish canonical comment` with `workflow.status-card-source-unverified` and did not publish the terminal result. The issue identifies this as distinct from the earlier observation-budget failure and from a successful producer whose ACK was not visible.
+
+The intended result is an accurate terminal status card and receipt that retain the failed Review Check and run results. Admission requires independent evidence tying the failed producer to a complete Review with actionable findings, its failed Check, and the active ACK. A technical or runtime failure, incomplete or untrusted evidence, unrelated source, or ambiguous identity remains blocked. Preserve the canonical card’s last verified history; report a specific unresolved state and recovery action when verification cannot be completed. The issue provides public run and Check identifiers as reproduction evidence; they do not establish implementation behavior in the selected source revision.
+
+### 3. Actors, surfaces, and terminology
+
+The affected surface is the protected terminal writer for pull requests and its handoff from the native Review producer and dependent ACK. “Complete actionable Review” means the Review reached completion and reports actionable findings; it does not mean the Check succeeded. “Exact producer” means independently verified repository, pull request, base, head, workflow executable identity, run, and attempt. “Active ACK” means the matching dependent acknowledgment is verified as active for that same source attempt. The terminal card and receipt communicate the verified outcome; neither changes the Review Check conclusion or grants guarded approval or merge.
+
+### 4. Goals, non-goals, and fixed invariants
+
+**Goals.** Admit and publish a complete actionable Review despite the expected failed producer outcome only when the exact native producer, its causally documented failed `Copilot / Review` Check, and the active ACK are independently verified. Retain the Check as failed, preserve the card’s last verified history, and publish an accurate terminal card and receipt. Keep later recovery by a trusted clean Review on the current head subject to the existing CI, coverage, Review, and guarded-approval conditions. When admission is uncertain, fail closed with a specific unresolved state and recovery action.
+
+**Non-goals.** This change does not convert a failed Review into success, infer approval or merge eligibility, admit provider or runtime failures as finding results, or change the protected default-branch executable identity, self-hosted placement, existing permissions, variables, A→B mode, or finding threshold.
+
+**Fixed invariants.** Verify source identity and evidence independently across repository, pull request, base, head, workflow executable, run, attempt, Check, and ACK. Provider failure before a completed Review, absent or incomplete evidence, foreign producers, wrong workflow bytes or target branch, stale base or head, wrong attempt, and missing, contradictory, foreign, or ended ACK remain inadmissible. Duplicate or out-of-order handoffs and uncertain provider readback must not overwrite the latest verified card or publish a stale receipt. No failed source is generalized into success; approval and merge remain blocked until the existing guarded conditions pass. Preserve the observed failed writer run and failed Review Check as negative evidence.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1262-U2-R1 | Admit only a complete Review with actionable findings when the exact native producer, its failed Check documented as resulting from that Review, and the active ACK are independently verified; retain the Check in failure and block approval and merge. Technical failures, partial evidence, unrelated sources, or ambiguous identity remain inadmissible. |
+
+### 5. Current versus proposed product journey
+
+For this delta, the protected terminal writer may publish the complete actionable-finding outcome of a native Review even when the producer job exits with failure because `BUGBOT_FAIL_ON_UNRESOLVED=true`. The failed `Copilot / Review` Check remains failed and is retained in the terminal status card and receipt. The writer admits that outcome only after independently verifying the exact repository, PR, base, head, native producer workflow executable, run and attempt, completed failed Review Check with documented actionable findings, and active dependent ACK for that same attempt. The canonical card history remains intact; an admitted publication adds an accurate failed terminal result. A failed Review never authorizes approval or merge. Later clean Review on the current head follows the existing recovery path. See the immutable retained owner’s terminal writer contract and related issue #1262.
+
+The reported failure on PR #1256, including writer run `50504451510`, Check `155823403571` and ACK job `155834807998`, is incident evidence, not proof that the writer admitted or published the result. Preserve those observed failures as negative evidence. The target user-visible behavior is an accurate terminal card and receipt only after exact source evidence is verified.
+
+### 6. Functional behavior and state model
+
+Extend the retained admission state model with one narrowly defined eligible source outcome: a complete Review with actionable findings whose native producer failed as the documented consequence of that Review. Treat the Review Check’s failed conclusion as authoritative historical state; do not convert the producer or Check to success. Independently validate the exact source identity and causal relationship, the failed Check’s finding outcome, and the active ACK. Admit and publish only when all are consistent for the same repository, PR, base, head, run and attempt.
+
+Provider or runtime failure before a complete Review, missing or partial Review evidence, a foreign producer, wrong workflow bytes, changed or unreadable base/head, wrong run, attempt or Check, ambiguous identity, or missing, contradictory, foreign, queued inconsistently, or finished ACK is inadmissible. These paths preserve the last verified card, publish no new terminal card or receipt, and expose a specific safe failure state and recovery action. Duplicate or out-of-order handoffs cannot replace newer verified history or publish a stale receipt. A later exact-head clean Review recovers through the existing lifecycle; approval remains blocked until all existing Review, CI, coverage and guarded approval conditions pass. Retain all other source reconciliation behavior and cases in the immutable owner.
+
+### 7. User-facing configuration
+
+No new user-facing setting, threshold, permission, or migration is introduced. Keep the protected default-branch executable identity, self-hosted placement, existing permissions and variables, A→B mode, and finding threshold unchanged. `BUGBOT_FAIL_ON_UNRESOLVED=true` continues to make an actionable Review fail; that failure is represented accurately in the terminal card and receipt only when the exact evidence and active ACK satisfy the admission rules. Otherwise show a specific safe failure and recovery action. Do not expose private model output, corpus metrics, or raw logs.
+
+### 8. Clean Architecture design
+
+Keep the existing separation between source verification, terminal publication, and dependent ACK. The protected writer’s trusted adapter independently observes and validates the native producer identity, exact workflow executable, PR comparison, run and attempt, completed Review Check and its actionable-finding outcome, plus the active dependent ACK. The publication path receives only a fully verified source projection and preserves canonical card history while recording the failed Review outcome and exact receipt. The ACK remains bound to the exact writer run, job and publication step. Neither producer failure alone nor an ACK alone supplies Review evidence.
+
+On incomplete, conflicting, stale, untrusted or unavailable observations, fail closed with the existing semantic guard and safe operator guidance; do not write a card or receipt. Retain existing idempotency, ordering, readback and current-head protections. No new runner privilege, workflow permission, persistent state, artifact schema, model call, or compatibility layer is part of this delta. The target file is the existing owner `specs/bugbot-review-state-reconciliation.md`; retain its contract and cases while adding the complete actionable failed-Review outcome and its controls.
+
+### 9. UI/UX and content contract
+
+La tarjeta de estado y el recibo terminal deben describir el resultado verificado como un Review fallido con hallazgos accionables. La interfaz debe conservar visible el Check `Copilot / Review` en estado `failure`; no debe presentar el resultado como limpio, satisfactorio ni aprobado. Si el publicador no puede verificar de forma independiente la identidad y el estado requeridos, debe mostrar un estado de publicación no resuelto con una explicación segura y una acción concreta para volver a verificar o corregir la evidencia. No debe inferir aprobación ni permitir el merge a partir de este resultado fallido.
+
+### 10. Failure, recovery, and cleanup
+
+El fallo deliberado del productor tras completar un Review con hallazgos accionables no invalida por sí solo el Review: el publicador puede admitirlo únicamente cuando la evidencia completa confirma el productor nativo exacto, el Check fallido causado por ese resultado y el ACK activo para el mismo repositorio, PR, base, head, ejecución e intento. Debe conservar el Check fallido y publicar una sola tarjeta terminal precisa y su recibo. Fallos técnicos o del proveedor, Review ausente o incompleto, identidad o evidencia contradictoria, ACK ausente o terminado, bytes de workflow no confiables, y transferencias duplicadas o fuera de orden deben bloquear la publicación; no deben sobrescribir el último historial verificado ni emitir un recibo obsoleto. Ante incertidumbre de lectura posterior, indicar el estado sin resolver y la acción de recuperación segura. Un Review limpio y confiable posterior para el head actual reemplaza normalmente la tarjeta fallida, sujeto a las condiciones existentes de CI, cobertura y Review.
+
+### 11. Security, permissions, and privacy
+
+La admisión debe basarse en verificaciones independientes y coincidentes del repositorio, PR, base, head, workflow ejecutable confiable, ejecución e intento, Check de Review fallido y ACK dependiente activo. La evidencia de un productor ajeno, de otra identidad o intento, de bytes de workflow modificados o ilegibles, de una rama objetivo incorrecta o de un ACK extranjero, contradictorio o terminado no concede autoridad de publicación. Mantener sin cambios la identidad del ejecutable protegido en la rama predeterminada, la ubicación self-hosted, los permisos existentes, las variables, el modo A→B y el umbral de hallazgos. No exponer salidas privadas del modelo, casos privados, métricas del corpus ni registros sin depurar.
+
+### 12. Observability and operational UX
+
+La tarjeta y el recibo deben reflejar el resultado terminal verificado, con estado fallido para el Review y sin ocultar el Check fallido ni los resultados de ejecución observados. Cuando la admisión o la lectura posterior no pueda verificarse, comunicar un estado no resuelto específico y una acción de recuperación segura, sin afirmar éxito ni reemplazar el último estado verificado. La aceptación observable exige conservar el fallo registrado y permitir distinguir un Review completo con hallazgos de un fallo técnico o evidencia incompleta.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+Este delta actualiza el contrato propietario existente en `specs/bugbot-review-state-reconciliation.md`; conserva sus requisitos, casos y comportamiento previo. No cambia el ejecutable protegido instalado ni las condiciones de aprobación o merge. La corrección se puede especificar y revisar sobre la base seleccionada; verificar posteriormente el publicador protegido instalado en la rama predeterminada es validación de despliegue, no requisito previo para redactar o validar este contrato.
+
+### 14. Testing strategy and numeric budget
+
+This update adds a minimum of eight distinct controls for terminal admission of a failed producer after a complete actionable Review. The budget covers: admission with an exact native producer, causally documented failed Review Check, and active ACK; missing completed Review evidence; provider or runtime failure without a finding outcome; mismatched repository, PR, base, head, run, attempt, or Check producer; changed or unreadable trusted workflow bytes, wrong target branch, or untrusted executable; missing, contradictory, foreign, or finished ACK; duplicate or out-of-order handoffs and uncertain readback; and recovery through a later trusted clean Review on the current head while approval remains guarded by all existing conditions. Each control asserts retained Check and run results and checks that inadmissible evidence cannot publish a terminal card or receipt. Use public synthetic fixtures with deterministic observations; do not use private cases or model output. This is an incremental minimum alongside the retained owner’s existing suites, not a claim that those suites were rerun or that the total contract is covered by this budget.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| Review-state reconciliation | 1 | Observable scenarios in the case inventory. |
+| Total | 1 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory2-C01 | Review-state reconciliation | SDD-I1262-U2-R1 | Given a complete Review with actionable findings, independently verify the exact native producer, its causally documented failed Check, and the active ACK; admit the Review, retain the Check in failure, and block approval and merge. |
+
+### 15. Documentation and discoverability
+
+Update the operator guidance in `docs/bugbot/failure-scenarios.mdx` with the distinction between a complete actionable Review that intentionally leaves its Check failed and a producer or provider failure before a complete Review. Explain the visible terminal card and receipt, retained failed Check, fail-closed conditions, and recovery action. Keep the issue, terminal card, receipt, and Check linked by exact source identities, and do not imply that a failed Review authorizes approval or merge. This is the single declared file inventory row for this update; the owning specification remains `specs/bugbot-review-state-reconciliation.md`. The selected source invocation and prerequisite for specification/catalog validation are unverified here; require the validation outcome without prescribing an unverified command. Documentation and structural review do not establish executed tests, publication, or deployed writer behavior.
+
+| Path | Change |
+| --- | --- |
+| specs/bugbot-review-state-reconciliation.md | update |
+
+[specs/bugbot-review-state-reconciliation.md](bugbot-review-state-reconciliation.md)
+
+### 16. Acceptance scenarios
+
+1. Given a complete actionable Review, independently verified exact native producer, failed Review Check documented as resulting from that Review, and active ACK for the same repository, PR, base, head, run, and attempt, when the protected terminal writer reconciles the result, then it publishes an accurate failed terminal card and receipt while retaining the failed Check and blocking approval and merge.
+2. Given a producer failure without a completed exact Review Check, when the writer evaluates admission, then it publishes neither a finding result nor a receipt and retains the failure evidence.
+3. Given a provider or runtime failure without a documented actionable finding outcome, even when the producer failed and an ACK is active, then admission is denied and the outcome is not presented as a completed Review.
+4. Given a mismatched repository, PR, base, head, run, attempt, Check producer, target branch, trusted workflow bytes, or executable identity, when evidence is reconciled, then the writer fails closed with a specific safe diagnostic and no unauthorized publication.
+5. Given an ACK that is missing, queued with a contradictory conclusion, foreign, or already finished, when the writer evaluates the failed producer, then the ACK does not bridge the failure and the prior verified card remains intact.
+6. Given duplicate or out-of-order handoffs or uncertain provider readback, when the writer processes them, then it does not overwrite the latest card or publish a stale receipt; the unresolved state and recovery action are visible.
+7. Given a later trusted clean Review on the current head, when its exact evidence is reconciled, then it replaces the failed card under existing rules; guarded approval remains blocked until all existing CI, coverage, and Review conditions pass.
+8. Given an operator reading the terminal status after an actionable finding, then the failed Review state, retained Check, next action, and approval/merge restriction are understandable without relying on color or private evidence.
+
+### 17. Requirements traceability
+
+SDD-I1262-U2-R1 is exercised by the complete actionable Review admission scenario: verify the exact native producer, its causally documented failed Check, and active ACK independently; publish the failed result while retaining the Check and blocking approval and merge. The same requirement is exercised negatively by incomplete Review evidence, non-finding provider/runtime failure, identity or executable mismatch, and missing or contradictory ACK scenarios. Duplicate/out-of-order handoffs and uncertain readback exercise its fail-closed boundary and preservation of verified state. The clean current-head recovery scenario exercises the requirement’s boundary: a later clean Review may recover normally, while existing approval and merge guards remain in force. The retained owning contract and cases in `specs/bugbot-review-state-reconciliation.md` remain authoritative; the bounded inventory defines the new case inventory row. Publication review must separately establish that the specification satisfies the required format, internal and cross-document consistency is checked, and reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisite for those validation outcomes are unverified in the selected source review; no command declaration or specification of this delta is evidence that checks ran or passed.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1262-U2-R1 | inventory2-C01 |
+
+### 18. Implementation sequence
+
+Retain the existing contract and cases in `specs/bugbot-review-state-reconciliation.md`; this update adds the #1262 failed-producer reconciliation delta. Define and verify an admission path that accepts a complete actionable Review only when the exact native producer, its failed `Copilot / Review` Check documented as resulting from that Review, and the active ACK are independently verified for the same repository, PR, base, head, run, and attempt. Preserve the failed Check and producer result. Publish an accurate terminal status card and receipt, while blocking approval and merge. Technical or provider failure, partial or ambiguous evidence, foreign identity, stale revision, wrong workflow executable, or missing or ended ACK remains fail-closed. Preserve the last verified card history, prevent duplicate or out-of-order handoffs from publishing stale state, and allow a later trusted clean Review on the current head to recover under the existing guarded approval conditions. Keep the existing protected writer identity, placement, permissions, variables, A→B mode, and finding threshold unchanged. Exercise the specified public synthetic fixture and focused writer/workflow behaviors; retain the observed failed writer run and failed Review Check as negative evidence. Update the operator failure guide and capability catalog with the implementation. Repository command invocations and the concrete prerequisites for the requested hook, tests, final-SHA CI, coverage, and Review are unverified in this drafting context; specify their validation outcomes without treating a declaration or command name as execution or acceptance.
+
+### 19. Definition of Done
+
+The delta is complete when the format is valid; internal and cross-document consistency is checked; and reciprocal catalog ownership, paths, and evidence agree with the generated view. The focused acceptance demonstrates admission and publication for a complete actionable Review with independently verified exact producer, causally documented failed Check, and active ACK, while retaining the failed Check and blocking approval and merge. Negative coverage demonstrates fail-closed behavior for incomplete or technical failures, mismatched repository/PR/base/head/run/attempt/Check, changed or unreadable trusted workflow identity, untrusted executable or target branch, and absent, contradictory, foreign, or finished ACK. Duplicate or out-of-order handoffs must not overwrite the latest card or publish a stale receipt; readback uncertainty must expose a specific unresolved state. A later exact-head clean Review must replace the failed card normally, with guarded approval still subject to all existing CI, coverage, and Review conditions. Preserve existing source and protected writer identities, terminal card history, and fail-closed readback. The concrete repository verification invocations and prerequisites remain unverified; command declaration alone does not establish a passing check or acceptance.
+
+### 20. References and decisions
+
+Issue #1262 reports the protected terminal writer rejecting a complete actionable Review after the native `Copilot / Review` Check and producer failed, while the dependent ACK succeeded. Its expected behavior is accurate failed Review publication without treating failure as approval or merge authorization. The issue identifies #1259/#1260 as observation-budget work and #1079 as the distinct successful-producer/ACK-visibility case. The immutable retained owner is `specs/bugbot-review-state-reconciliation.md`; the selected base is `8c9307d03191d3074caa6b05207a18d405d2e42a`. The issue reports the #1260 correction on `develop`, not yet installed on protected `master`; live verification on that protected deployment is subsequent deployment evidence, not a prerequisite for this specification delta.
