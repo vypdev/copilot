@@ -439,19 +439,17 @@ it('explains a persistent gap behind an older visible run without publishing', a
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it('shares the eight-read terminal budget across initial, snapshot, and final guards', async () => {
+it('gives each required terminal guard a fresh bounded visibility budget', async () => {
     const missing = { data: { total_count: 0, workflow_runs: [] } };
     const visible = { data: { total_count: 1, workflow_runs: [run] } };
-    for (const result of [missing, missing, missing, visible, missing, missing, missing, visible]) {
+    for (const result of [missing, missing, missing, visible,
+        missing, missing, missing, visible,
+        missing, missing, missing, visible]) {
         mockApi.rest.actions.listWorkflowRuns.mockResolvedValueOnce(result);
     }
-    await expect(invoke(terminal)).rejects.toMatchObject({
-        code: 'workflow.status-card-observation-unavailable',
-        message: 'The native review observation budget was exhausted before the final status card write.',
-    });
-    expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(8);
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockAdd).not.toHaveBeenCalled();
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(12);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
 it('uses the bounded production wait for a temporarily invisible terminal run', async () => {

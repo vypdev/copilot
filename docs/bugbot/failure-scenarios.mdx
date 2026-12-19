@@ -534,7 +534,15 @@ missing authoritative workflow read is an observation failure; it must not
 produce a clean card or an Approval receipt.
 `workflow.status-card-observation-unavailable` means the exact
 native run or Review Check did not become visible within the bounded read
-window; retry the same SHA after inspecting those observations. Use
+window. The terminal writer checks identity before admission, while reading
+the card snapshot, and again immediately before writing. Each check has its
+own bounded observation window and a persistent absence reports the last
+specific guard that could not be confirmed. Inspect the linked native run,
+writer and Review Check; retry the complete Review on the same SHA after those
+observations are available. An older writer may instead report only that its
+shared observation budget was exhausted; that message does not establish
+which native fact was missing. Preserve that failed attempt and install the
+reviewed writer correction before treating a retry as proof. Use
 `workflow.status-card-verification-receipt-stale` when an acknowledgment-only
 rerun cannot qualify the original verification receipt; rerun the complete
 Review workflow on the current head. Use

@@ -4273,3 +4273,75 @@ the notice and a successful job while an unauthorized handoff MUST fail closed;
 the same-head terminal writer and Review receipt must still work. If a native
 trial does not produce a stale wake, retain the local proof and mark that live
 condition unobserved rather than claiming it passed.
+
+## Terminal writer revalidation budget — #1259 (2026-12-19)
+
+**Status:** implementation candidate; the live same-head rerun is still pending. On
+[PR #1256](https://github.com/vypdev/copilot/pull/1256), native analysis and CI
+passed, but [terminal writer run 50490659696](https://github.com/vypdev/copilot/actions/runs/50490659696)
+failed at 13:03 UTC with `workflow.status-card-observation-unavailable` and the
+aggregate message “The native review observation budget was exhausted before
+the final status card write.” The dependent ACK failed and the current Review
+Check became failure; none of those results is reclassified. The base and head
+remained fixed. Later API visibility of the run does not prove which predicate
+was unavailable inside the writer's earlier window.
+
+The writer currently invokes `readReview()` before admission, again for its
+snapshot, and again immediately before the canonical comment mutation. Its
+eight-attempt counter lives outside `readReview()` and is therefore shared
+across all three guards. The generic fallback is reachable when a successful
+earlier guard consumes the last attempt and a later guard starts with zero.
+A deterministic regression reproduces that exact failure with three guards
+that each require four observations. This is a local control-flow defect;
+whether a provider delay contributed to the incident remains unknown.
+
+```mermaid
+flowchart LR
+  S[Initial exact run and Check] --> A[Admitted snapshot read]
+  A --> F[Pre-write identity revalidation]
+  F -->|all confirmed| P[Publish one canonical card and receipt]
+  S -->|bounded absence| B[Named observation failure; no write]
+  A -->|bounded absence| B
+  F -->|bounded absence| B
+```
+
+Text equivalent: every required guard gets its own bounded read-only
+observation window. Each guard confirms the same PR, base/head, source run and
+attempt, trusted executable, live Review Check and progress marker. A guard
+that cannot confirm its facts fails with its last safe, specific reason; it
+does not reuse a prior success or publish a card. The terminal ACK still
+requires the exact writer run, job and publication step before it can complete
+Review. A successful card and Check are the only completed state. A pending
+writer remains visibly pending. On failure, the operator sees the named
+observation code, the retained old card and failed Check, then inspects the
+linked native run and requests a complete current-head Review retry when the
+observations are available. An ACK-only rerun with a verification receipt is
+not recovery for an attempt-bound artifact.
+
+The GitHub writer adapter owns these read windows and provider error mapping;
+the existing publication use case owns snapshot equality and the pre-write
+guard. The pure source/check identity rules, semantic port and presentation
+catalog remain authoritative. No new configuration, threshold, model call,
+runner privilege, workflow permission, artifact schema, persistent state or
+private-case publication is introduced. Eight attempts per guard are fixed;
+the three guards may use at most 24 native observations in one terminal writer
+job. Stale, foreign, malformed, incomplete or changed observations still fail
+closed. Existing one-card idempotency, locale fallback, sanitization and
+mobile-readable Check and Job Summary wording remain in force.
+
+The incremental budget is **four distinct controls**: (1) the new
+three-guard/four-observation replay must publish once with an exact receipt;
+(2) an exact native run persistently absent for all eight observations must
+retain its specific reason and write nothing; (3) a superseding or mismatched
+run must stop immediately without borrowing a previous guard's success; and
+(4) a failed writer must keep the dependent ACK and Review non-successful.
+The first is a strengthened regression; the latter three are retained
+negative tests. Provider fakes use deterministic responses and no real wait.
+The existing full hook, changed-module coverage, workflow contracts, typecheck,
+lint, specification and documentation validators, final-SHA CI, Codecov and
+Bugbot Review remain required. After a reviewed release reaches trusted
+`master`, a live current-head run must show terminal writer, ACK and Review
+success under the same exact identities; a local test alone does not close
+this incident. Update [the operator failure guide](../docs/bugbot/failure-scenarios.mdx)
+and the capability catalog alongside this SDD. The earlier failed run and
+the #975 negative qualification remain historical evidence.

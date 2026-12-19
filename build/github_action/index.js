@@ -169095,13 +169095,17 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                     ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
-    let nativeObservations = 0;
     const readReview = async () => {
+        // The admission, snapshot, and final guards each need a fresh bounded
+        // observation. A prior successful read must not exhaust a later guard.
+        let nativeObservations = 0;
+        let lastReason = 'The native review observation could not be completed.';
         while (nativeObservations < nativeVisibilityAttempts) {
             nativeObservations += 1;
             const result = await readReviewOnce();
             if ('review' in result)
                 return result.review;
+            lastReason = result.reason;
             if (kind === 'progress') {
                 if (result.obsolete)
                     return undefined;
@@ -169119,9 +169123,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             }
             await pause(nativeVisibilityPollMs);
         }
-        if (kind === 'progress')
-            throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', 'The native review observation budget was exhausted for optional progress.');
-        throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', 'The native review observation budget was exhausted before the final status card write.');
+        throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', lastReason);
     };
     const observed = await readReview();
     if (!observed)
