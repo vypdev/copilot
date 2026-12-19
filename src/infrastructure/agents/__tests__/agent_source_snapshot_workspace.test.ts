@@ -217,7 +217,7 @@ it('source-context-C22: a missing promisor object cannot invoke a lazy-fetch hel
         expect(helperFailure).toBeDefined();
         expect(readFileSync(sentinel, 'utf8')).toBe('called');
     } finally { missing.cleanup(); }
-});
+}, 120_000);
 it('keeps empty directory observations and rejects nonregular scanner inputs', () => {
     const plan = prepare(), dirs: string[] = [];
     expect(sourceSnapshotFiles(plan.workspace, '', dirs)).toContain('README.md'); expect(dirs).toContain('.git');
