@@ -147,6 +147,20 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253: applies the maintainer answer to the budget question without losing its provenance', async () => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct new cases. At least 15 distinct new cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: At least 15 distinct new cases.', user: { login: 'maintainer' } });
+    const outcome = await h.useCase.begin({ ...context(), issueBody });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('1253: an answer to an unrelated question cannot lower the issue minimum', async () => {
     const h = harness();
     const issueBody = 'At least 12 distinct new cases are required.';
@@ -1629,6 +1643,28 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.comments[0].body).toContain(commitSha);
     h.verifyPublication.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     expect((await h.useCase.begin(revisedContext)).status).toBe('blocked');
+  });
+
+  it('1253: blocks a different SDD path after the first owner draft is linked', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# First contract') });
+    const first = await h.useCase.begin(context());
+    if (first.status !== 'drafted') throw new Error('expected first draft');
+    await h.useCase.publish(context(), first, 'feature/42-change');
+
+    const revisedContext = { ...context(), issueBody: 'The payment flow must change and now needs a companion SDD.' };
+    h.loadSnapshot.mockImplementation(async (branch: string) => branch === 'feature/42-change'
+      ? { ...snapshot, baseSha: commitSha }
+      : snapshot);
+    h.getLinkedBranch.mockResolvedValue({ name: 'feature/42-change', headSha: commitSha });
+    h.getDescription.mockResolvedValue(revisedContext.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, action: 'companion', path: 'specs/payments-companion.md',
+      questions: [], newCapability: null });
+    const outcome = await h.useCase.begin(revisedContext);
+    expect(outcome.status).toBe('blocked');
+    expect(h.validateDraft).toHaveBeenCalledTimes(1);
+    expect(h.publish).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a false merge prerequisite for a first SDD already verified on its retained branch', async () => {
