@@ -7,10 +7,16 @@ describe('source snapshot fixture Git diagnostics', () => {
 
         const safe = sourceSnapshotFixtureGitFailure(['repack', '-ad', 'fixture-private-value'], cause);
 
-        expect(safe.message).toBe('Source snapshot fixture Git repack timed out after 15 seconds.');
+        expect(safe.message).toBe('Source snapshot fixture Git repack timed out after 45 seconds.');
         expect(safe.message).not.toContain('fixture-private-value');
         expect(safe).not.toHaveProperty('cause');
         expect(() => JSON.stringify(safe)).not.toThrow();
+    });
+
+    it('retains the shorter budget and safe phase for ordinary fixture Git operations', () => {
+        const safe = sourceSnapshotFixtureGitFailure(['config', 'remote.private-value'], { code: 'ETIMEDOUT', message: 'private-value' });
+        expect(safe.message).toBe('Source snapshot fixture Git config timed out after 15 seconds.');
+        expect(safe.message).not.toContain('private-value');
     });
 
     it('reports a bounded exit status while masking Git configuration values', () => {
