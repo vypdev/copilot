@@ -431,6 +431,22 @@ message also covered other rejection guards, so it alone did not prove a late
 writer. Issue #1067 records such a rejection while the source workflow was
 still active.
 
+An **optional progress** writer now reports an obsolete wake as a successful
+notice when the PR comparison changed, a newer native attempt superseded it,
+the exact source review already completed successfully, or the same attempt
+already published a later sequence or terminal card. It
+does not edit the card or produce a Review receipt. This notice does not certify
+the terminal writer. A malformed handoff, wrong actor, workflow, ref, policy,
+run or attempt fails with a source-verification diagnostic. Incomplete native
+run, Check, or comment inventories fail with an observation diagnostic. A
+conflicting projection or card fails with a publication diagnostic. Inspect the
+named `Status card guard` in the failed step, then the source and writer runs;
+retry the current head only after correcting the
+reported cause. The last verified card remains authoritative, and only the
+exact terminal writer plus acknowledgment can complete Review and permit
+guarded Approval. Historical generic failures cannot be reclassified from
+their message alone.
+
 When GitHub briefly omits the exact review run from its complete listing, a
 current terminal writer repeats read-only observation for up to eight reads
 spaced two seconds apart across the whole writer invocation, including the
