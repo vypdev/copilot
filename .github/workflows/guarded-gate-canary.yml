@@ -18,3 +18,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews" -f event=APPROVE -f body='Synthetic review for issue 1140 gate experiment.'
+  gate:
+    name: 1140 / Gate
+    needs: review
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a complete Review job
+        env:
+          REVIEW_RESULT: ${{ needs.review.result }}
+        run: test "$REVIEW_RESULT" = success
