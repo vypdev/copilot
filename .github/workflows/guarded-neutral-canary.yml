@@ -1,0 +1,59 @@
+name: Guarded Neutral Canary
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  review:
+    name: 1140 / Neutral Review Executor
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      pull-requests: write
+      contents: read
+    steps:
+      - name: Publish synthetic Review outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          conclusion=success
+          if [ "$RUN_ATTEMPT" != 1 ]; then conclusion=neutral; fi
+          gh api -X POST "repos/${GH_REPO}/check-runs" \
+            -f name='1140 / Neutral Review' \
+            -f head_sha="$PR_HEAD" \
+            -f status=completed \
+            -f conclusion="$conclusion" \
+            -f external_id="${RUN_ID}:${RUN_ATTEMPT}" >/dev/null
+          if [ "$RUN_ATTEMPT" = 1 ]; then
+            gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews" \
+              -f event=APPROVE -f body='Synthetic approval for issue 1140 neutral-gate experiment.' >/dev/null
+          fi
+  gate:
+    name: 1140 / Neutral Gate
+    needs: review
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - name: Require this attempt to produce a clean Review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REVIEW_RESULT: ${{ needs.review.result }}
+        run: |
+          test "$REVIEW_RESULT" = success
+          sleep 15
+          gh api "repos/${GH_REPO}/commits/${PR_HEAD}/check-runs" \
+            --jq '.check_runs' | jq -e --arg attempt "${RUN_ID}:${RUN_ATTEMPT}" \
+            '[.[] | select(.name == "1140 / Neutral Review" and .app.slug == "github-actions" and .external_id == $attempt and .status == "completed" and .conclusion == "success")] | length == 1'
