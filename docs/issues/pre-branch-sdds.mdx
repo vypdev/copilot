@@ -158,6 +158,12 @@ match, preparation stops before drafting and names the catalogued candidate.
 An explicit SDD path selects that document even when its capability owns
 several SDDs. A unique strong title match cannot be overridden by a weaker
 provisional owner; tied strong matches require a maintainer choice.
+When a proposed capability is genuinely new and catalog evidence is weak,
+declare `SDD owner: <new capability ID>` in the issue or an authorized owner
+answer. The ID and proposed SDD path must be unregistered. Without that
+explicit confirmation, preparation blocks before drafting. An owner card
+lists at most 32 paths per candidate, places an explicitly selected path
+first, and directs you to the full catalog if that display is bounded.
 When the current issue or an authorized answer sets a minimum number of
 **distinct new or strengthened cases**, that minimum is retained in the gate record
 and checked against the validated draft's section-14 case IDs before publication.
@@ -165,6 +171,9 @@ For an update, this check runs before the new draft is appended under the retain
 owner's headings; the published owner still remains intact. Explicit minima from
 1 through 8,191 fit the fixed row envelope. A larger or malformed stated minimum
 requires clarification and cannot silently become "no minimum".
+Phrases such as “distinct test cases” and “casos de prueba” retain a stated
+minimum; contracted negations such as “isn't needed” ask for clarification
+instead of turning that number into a requirement.
 Each counted scenario needs a new case ID. A
 strengthened assertion uses a new ID and traces back to its retained baseline
 case, because published owning SDD content cannot be redefined. Reviewers assess
@@ -533,7 +542,9 @@ category without exposing the model's proposed values or raw response.
 Clarify the existing capability ID and intended SDD path in the same issue, then
 rerun the original workflow. Updates use a path registered to that owner;
 companions use an existing owner and a new path; new capabilities use a new ID
-and path. Updating a registered companion document is still an **update**; the
+and path, confirmed with `SDD owner: <new capability ID>` when catalog evidence
+is weak. Candidate path lists are bounded at 32; inspect the catalog for any
+remaining registered paths. Updating a registered companion document is still an **update**; the
 document's role does not request another companion. An independently owned new
 package can use **new** even when its topic overlaps an application capability.
 

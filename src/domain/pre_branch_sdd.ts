@@ -62,6 +62,7 @@ export const SDD_GATE_MARKER = 'copilot:sdd-gate:v1';
 export const SDD_MIN_DRAFT_CHARACTERS = 1800;
 export const SDD_MAX_DRAFT_CHARACTERS = 70_000;
 export const SDD_MAX_UPDATE_CHARACTERS = 18_000;
+export const SDD_MAX_OWNER_CANDIDATE_PATHS = 32;
 
 /** Prior answers are context only; the use case must independently satisfy the current questions. */
 export function retainSddAnswers(previous: readonly SddAnswer[], current: readonly SddAnswer[]): readonly SddAnswer[] {
@@ -99,7 +100,7 @@ export class SddOwnershipFailure extends Error {
     readonly candidates: readonly { readonly id: string; readonly paths: readonly string[] }[] = []) {
     super(`SDD ownership analysis rejected (${reason}).`);
     if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
-      || candidate.paths.length < 1 || candidate.paths.length > 32
+      || candidate.paths.length < 1 || candidate.paths.length > SDD_MAX_OWNER_CANDIDATE_PATHS
       || candidate.paths.some(path => !isSafeSddPath(path))
       || new Set(candidate.paths).size !== candidate.paths.length)) {
       throw new TypeError('Invalid trusted SDD owner candidates.');

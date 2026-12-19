@@ -68155,13 +68155,14 @@ function calculateReviewersStillNeeded(desiredCount, currentCount, confirmedCoun
 /***/ }),
 
 /***/ 81053:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.sddAnalysisStatusMarker = sddAnalysisStatusMarker;
 exports.renderSddAnalysisStatus = renderSddAnalysisStatus;
+const pre_branch_sdd_1 = __nccwpck_require__(34730);
 function sddAnalysisStatusMarker(issueNumber) {
     return `<!-- copilot:sdd-analysis-status:v1 issue="${issueNumber}" -->`;
 }
@@ -68182,10 +68183,13 @@ function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
         return spanish
             ? `## Estado del análisis del SDD\n\nEl análisis posterior ha validado la propiedad. La publicación y la preparación de la rama siguen pendientes de sus comprobaciones.\n\n${marker}`
             : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
-    const choices = candidates.length ? '\n\n' + candidates.map(candidate => `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`).join('\n') : '';
+    const boundedHint = spanish ? ' (lista limitada; consulta el catálogo completo)'
+        : ' (bounded list; inspect the full catalog)';
+    const choices = candidates.length ? '\n\n' + candidates.map(candidate => `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`
+        + (candidate.paths.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS ? boundedHint : '')).join('\n') : '';
     return spanish
-        ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; una capacidad nueva necesita ID y ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
-        : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; a new capability needs an unregistered ID and path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
+        ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; para confirmar una capacidad nueva, declara \`SDD owner: <ID nuevo>\` y su ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
+        : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; to confirm a new capability, declare \`SDD owner: <new ID>\` and its unregistered path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
 }
 
 
@@ -124285,7 +124289,7 @@ function parsePositiveSafeInteger(value) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SDD_REQUIRED_HEADINGS = exports.SddOwnerFormatFailure = exports.SddDraftFormatFailure = exports.SddOwnershipFailure = exports.SDD_MAX_UPDATE_CHARACTERS = exports.SDD_MAX_DRAFT_CHARACTERS = exports.SDD_MIN_DRAFT_CHARACTERS = exports.SDD_GATE_MARKER = void 0;
+exports.SDD_REQUIRED_HEADINGS = exports.SddOwnerFormatFailure = exports.SddDraftFormatFailure = exports.SddOwnershipFailure = exports.SDD_MAX_OWNER_CANDIDATE_PATHS = exports.SDD_MAX_UPDATE_CHARACTERS = exports.SDD_MAX_DRAFT_CHARACTERS = exports.SDD_MIN_DRAFT_CHARACTERS = exports.SDD_GATE_MARKER = void 0;
 exports.retainSddAnswers = retainSddAnswers;
 exports.normalizeSddIssueTitle = normalizeSddIssueTitle;
 exports.isSafeSddPath = isSafeSddPath;
@@ -124305,6 +124309,7 @@ exports.SDD_GATE_MARKER = 'copilot:sdd-gate:v1';
 exports.SDD_MIN_DRAFT_CHARACTERS = 1800;
 exports.SDD_MAX_DRAFT_CHARACTERS = 70000;
 exports.SDD_MAX_UPDATE_CHARACTERS = 18000;
+exports.SDD_MAX_OWNER_CANDIDATE_PATHS = 32;
 /** Prior answers are context only; the use case must independently satisfy the current questions. */
 function retainSddAnswers(previous, current) {
     const answers = [...previous, ...current];
@@ -124335,7 +124340,7 @@ class SddOwnershipFailure extends Error {
         this.reason = reason;
         this.candidates = candidates;
         if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
-            || candidate.paths.length < 1 || candidate.paths.length > 32
+            || candidate.paths.length < 1 || candidate.paths.length > exports.SDD_MAX_OWNER_CANDIDATE_PATHS
             || candidate.paths.some(path => !isSafeSddPath(path))
             || new Set(candidate.paths).size !== candidate.paths.length)) {
             throw new TypeError('Invalid trusted SDD owner candidates.');
@@ -127341,6 +127346,7 @@ exports.assessSddOwner = assessSddOwner;
 exports.assessSddCaseMinimum = assessSddCaseMinimum;
 exports.countNewDistinctSddCases = countNewDistinctSddCases;
 exports.countNewDistinctSddCaseIds = countNewDistinctSddCaseIds;
+const pre_branch_sdd_1 = __nccwpck_require__(34730);
 const sdd_draft_consistency_1 = __nccwpck_require__(27910);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case', 'cases', 'change',
@@ -127350,7 +127356,8 @@ const words = (value) => new Set(value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 4 && !STOP.has(word)));
 function candidate(capability, preferredPath) {
     return { id: capability.id, paths: preferredPath
-            ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)] : [...capability.specs] };
+            ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)].slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS)
+            : capability.specs.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS) };
 }
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
 function rankedOwners(title, issueText, capabilities) {
@@ -127372,6 +127379,11 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         ?? declarations(issueText);
     const ranked = rankedOwners(title, issueText, capabilities);
     if (named.size > 0) {
+        if (plan.action === 'new' && named.has(plan.capabilityId)
+            && [...named].every(value => value === plan.capabilityId || value === plan.path)
+            && !capabilities.some(capability => capability.id === plan.capabilityId
+                || capability.specs.includes(plan.path)))
+            return { status: 'aligned' };
         const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
         const declaredPaths = [...named].filter(value => value.startsWith('specs/'));
         if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value => !matches[0] || value !== matches[0].id && !matches[0].specs.includes(value))) {
@@ -127388,8 +127400,6 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
     const strongest = ranked[0]?.score ?? 0;
     const support = ranked[0]?.support ?? 0;
     const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-    if (plan.action === 'new' && support < 2)
-        return { status: 'aligned' };
     const credible = ranked.filter(entry => strongest - entry.score <= 1).slice(0, 4).map(entry => candidate(entry.capability));
     if (support < 2 || credible.length > 1)
         return { status: 'ambiguous',
@@ -127405,9 +127415,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
         const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-            && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause));
+            && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

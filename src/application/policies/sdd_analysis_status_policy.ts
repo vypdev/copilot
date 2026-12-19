@@ -1,4 +1,4 @@
-import type { SddOwnershipFailureReason } from '../../domain/pre_branch_sdd';
+import { SDD_MAX_OWNER_CANDIDATE_PATHS, type SddOwnershipFailureReason } from '../../domain/pre_branch_sdd';
 
 export function sddAnalysisStatusMarker(issueNumber: number): string {
   return `<!-- copilot:sdd-analysis-status:v1 issue="${issueNumber}" -->`;
@@ -22,9 +22,12 @@ export function renderSddAnalysisStatus(issueNumber: number, locale: string | un
   if (!reason) return spanish
     ? `## Estado del análisis del SDD\n\nEl análisis posterior ha validado la propiedad. La publicación y la preparación de la rama siguen pendientes de sus comprobaciones.\n\n${marker}`
     : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
+  const boundedHint = spanish ? ' (lista limitada; consulta el catálogo completo)'
+    : ' (bounded list; inspect the full catalog)';
   const choices = candidates.length ? '\n\n' + candidates.map(candidate =>
-    `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`).join('\n') : '';
+    `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`
+      + (candidate.paths.length === SDD_MAX_OWNER_CANDIDATE_PATHS ? boundedHint : '')).join('\n') : '';
   return spanish
-    ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; una capacidad nueva necesita ID y ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
-    : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; a new capability needs an unregistered ID and path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
+    ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; para confirmar una capacidad nueva, declara \`SDD owner: <ID nuevo>\` y su ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
+    : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; to confirm a new capability, declare \`SDD owner: <new ID>\` and its unregistered path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
 }

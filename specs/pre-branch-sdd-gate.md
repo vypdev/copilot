@@ -2941,7 +2941,7 @@ The gate consumes an issue's current requirements and authorized clarifications,
 
 The delta adds two publication constraints to the retained owner in `specs/pre-branch-sdd-gate.md`:
 
-- Establish one owner from catalog evidence and the requested behavior before drafting. If ownership is ambiguous, block before publication, report candidate capability IDs and paths, and request a human selection. Do not select on weak similarity or merely because a path appears in some catalog. If authorized issue text explicitly names an owner that conflicts with the plan, block with a specific diagnostic. The latest explicit authorized owner clarification supersedes an earlier issue declaration; an ID and exact registered path for the same capability identify one owner. Do not present an incorrectly published SDD as valid.
+- Establish one owner from catalog evidence and the requested behavior before drafting. If ownership is ambiguous, block before publication, report bounded candidate capability IDs and paths, and request a human selection. A proposed new capability with weak catalog evidence also needs an explicit authorized `SDD owner: <new ID>` declaration; its ID and path must be unregistered. Do not select on weak similarity or merely because a path appears in some catalog. If authorized issue text explicitly names an owner that conflicts with the plan, block with a specific diagnostic. The latest explicit authorized owner clarification supersedes an earlier issue declaration; an ID and exact registered path for the same capability identify one owner. Do not present an incorrectly published SDD as valid.
 - If current issue requirements or authorized clarification specify a numeric minimum of distinct cases, preserve it as a typed plan value and block publication when the generated inventory falls short. Repeated executions and inherited cases do not increase the count. If no explicit minimum exists, require a positive numeric budget justified by risk under `specs/README.md`, with no universal threshold. Treat historical or ambiguous figures as questions, not silent constraints.
 
 These are publication invariants for the existing gate, not new product goals. Preserve the existing owning contract and cases.
@@ -2992,7 +2992,7 @@ Use only issue requirements and authorized clarifications as budget inputs. Keep
 
 ### 12. Observability and operational UX
 
-Diagnostics must identify whether publication stopped for unresolved ownership, an explicit owner mismatch, or an unmet case minimum. For owner ambiguity, present candidate capability IDs and full paths and request human selection. For a budget failure, report the typed minimum and distinct generated-case count, excluding repeated executions and inherited cases. Validation success must not be reported when either gate fails. Keep the historical first draft and run available as evidence; their existence does not establish that the generator is fixed.
+Diagnostics must identify whether publication stopped for unresolved ownership, an explicit owner mismatch, or an unmet case minimum. For owner ambiguity, present candidate capability IDs and up to 32 safe paths per owner, prioritizing an explicitly selected path and directing the maintainer to the catalog when the list is bounded. Ask for human selection, including confirmation of a genuinely new capability. For a budget failure, report the typed minimum and distinct generated-case count, excluding repeated executions and inherited cases. Validation success must not be reported when either gate fails. Keep the historical first draft and run available as evidence; their existence does not establish that the generator is fixed.
 
 ### 13. Compatibility, migration, rollout, and rollback
 
@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 7 | Explicit and absent minima, inherited/repeated cases, historical figures, answer provenance and risk evidence. |
-| ownership | 8 | Unique owner, explicit conflict, ambiguous candidates, all registered paths, incidental SDD wording and catalog tuple. |
+| case-budget | 9 | Explicit and absent minima, inherited/repeated cases, historical figures, answer provenance, risk evidence, test-case phrasing and contracted negation. |
+| ownership | 10 | Unique owner, explicit conflict, ambiguous candidates, bounded paths with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 16 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 20 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3024,9 +3024,13 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C11 | case-budget | SDD-I1253-U4-R2 | Historical numbers in issue evidence do not become an active minimum, including when a current minimum follows in the same sentence or on the next line without punctuation; ambiguous current wording asks a question. |
 | inventory4-C12 | case-budget | SDD-I1253-U4-R2 | With no explicit minimum, a positive risk-justified numeric budget passes, while zero or an unjustified budget fails. |
 | inventory4-C13 | ownership | SDD-I1253-U4-R3 | A generic title uses the primary requested behavior in the issue body; weak or tied evidence blocks instead of accepting an arbitrary catalog owner. |
-| inventory4-C14 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An unknown explicit owner offers bounded catalog alternatives with every registered SDD path; an explicit existing owner may select a new companion path. |
+| inventory4-C14 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An unknown explicit owner offers bounded catalog alternatives with all registered SDD paths when they fit the display limit; an explicit existing owner may select a new companion path. |
 | inventory4-C15 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A reply to an unrelated numbered question cannot lower an issue minimum; a conflicting budget answer must explicitly supersede it. A negated or unresolved historical minimum asks for clarification. |
 | inventory4-C16 | case-budget | SDD-I1253-U4-R2 | Without an issue minimum, a positive area count with generic or unrelated risk text fails; an area rationale grounded in its operative case scenarios passes. |
+| inventory4-C17 | case-budget | SDD-I1253-U4-R1 | An issue stating a minimum of twelve distinct test cases, or twelve Spanish casos de prueba, retains the numeric minimum and rejects a shorter new-case inventory. |
+| inventory4-C18 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A contracted statement that twelve new cases are not needed asks for clarification and cannot bind twelve as an active minimum. |
+| inventory4-C19 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | A weakly supported new capability blocks before drafting until an authorized explicit new ID and optional exact path confirm ownership; a conflicting path remains blocked. |
+| inventory4-C20 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A valid owner with 33 registered SDD paths retains the explicitly selected last path in a bounded 32-path diagnostic, points to the catalog, and does not become an unclassified error. |
 
 ### 15. Documentation and discoverability
 
@@ -3049,11 +3053,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18 |
 | SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16 |
-| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14 |
-| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14 |
+| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20 |
+| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20 |
 
 ### 18. Implementation sequence
 
@@ -3178,3 +3182,31 @@ number. Run the domain, use-case and real workspace suites, typecheck,
 specification and documentation validators, graph update, full hook, then
 exact-head CI, Codecov and Bugbot Review. Failure histories are immutable;
 the new SHA alone can qualify for merge.
+
+### Third Review refinement — #1253 (2026-12-19)
+
+Review on `c29647f80` failed after CI, coverage and Codecov upload passed. Its
+four new findings remain negative evidence. A current minimum phrased as
+“distinct test cases” or “casos de prueba” MUST retain the numeric value. A
+contracted negation such as “isn't needed” MUST ask for clarification rather
+than bind that value. These are bounded language forms, not a claim that free
+prose can always be parsed without ambiguity.
+
+A proposed `new` capability with fewer than two catalog matches MUST block
+before drafting unless the authorized issue text or owner answer explicitly
+declares its unregistered capability ID. The optional exact proposed path may
+be declared with that ID; a conflicting path does not authorize publication.
+This confirms the human ownership decision without treating the model's `new`
+action as sufficient evidence. When a registered owner has more than 32 SDD
+paths, a diagnostic retains the explicitly selected path first, shows at most
+32 safe paths and directs the maintainer to the full catalog. The bounded
+presentation does not turn a valid catalog into an unclassified error.
+
+The incremental budget adds **six** controls to the prior nine: the minimum
+phrase and contracted-negation parser regressions, weak-new-owner and
+33-path owner policy regressions, an integrated block before drafting, and
+English/Spanish diagnostic presentation. The section-14 inventory now records
+20 distinct cases across the full #1253 delta. Run focused and real adapter
+tests, typecheck, specification and documentation validators, graph update and
+the full hook, then exact-head CI, coverage, Codecov and Bugbot Review. No
+earlier failed Review or historical #975 result is reclassified.

@@ -38,7 +38,8 @@ function context(): PreBranchSddContext {
   };
 }
 function newCapabilityContext(): PreBranchSddContext {
-  return { ...context(), issueTitle: 'Create invoicing contract', issueBody: 'Add invoice behavior.' };
+  return { ...context(), issueTitle: 'Create invoicing contract',
+    issueBody: 'Add invoice behavior.\nSDD owner: invoicing' };
 }
 
 function harness(presentation?: ConstructorParameters<typeof PreBranchSddGateUseCase>[8], revisionReader = false) {
@@ -1420,6 +1421,21 @@ describe('PreBranchSddGateUseCase', () => {
     h.query.mockResolvedValueOnce({ markdown: writerDraft('# Invoice contract') });
     expect((await h.useCase.begin(newCapabilityContext())).status).toBe('drafted');
     expect(h.validateDraft).toHaveBeenCalledWith(snapshot, newPlan, writerDraft('# Invoice contract'), newCapability);
+  });
+
+  it('blocks a weakly supported new capability until its owner is explicitly confirmed', async () => {
+    const h = harness();
+    const request = { ...newCapabilityContext(), issueBody: 'Add invoice behavior.' };
+    h.getTitle.mockResolvedValue(request.issueTitle);
+    h.getDescription.mockResolvedValue(request.issueBody);
+    h.query.mockResolvedValueOnce({ ...newPlan, newCapability: {
+      ...snapshot.capabilities[0], id: newPlan.capabilityId, title: 'Invoicing',
+      status: 'proposed', specs: [newPlan.path],
+    } });
+    expect((await h.useCase.begin(request)).status).toBe('blocked');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.comments.some(comment => comment.body.includes('behavior-owner-ambiguous'))).toBe(true);
   });
 
   it('accepts a new proposed capability with truthful absent implementation arrays', async () => {

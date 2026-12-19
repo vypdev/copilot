@@ -1,5 +1,5 @@
 import type { SddCatalogCapability } from './sdd_catalog_compatibility';
-import type { SddPlan } from './pre_branch_sdd';
+import { SDD_MAX_OWNER_CANDIDATE_PATHS, type SddPlan } from './pre_branch_sdd';
 import { readSddCaseInventoryIds } from './sdd_draft_consistency';
 import { SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 
@@ -20,7 +20,8 @@ const words = (value: string): Set<string> => new Set(value.toLowerCase().normal
 
 function candidate(capability: SddCatalogCapability, preferredPath?: string): SddOwnerCandidate {
   return { id: capability.id, paths: preferredPath
-    ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)] : [...capability.specs] };
+    ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)].slice(0, SDD_MAX_OWNER_CANDIDATE_PATHS)
+    : capability.specs.slice(0, SDD_MAX_OWNER_CANDIDATE_PATHS) };
 }
 
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
@@ -46,6 +47,10 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     ?? declarations(issueText);
   const ranked = rankedOwners(title, issueText, capabilities);
   if (named.size > 0) {
+    if (plan.action === 'new' && named.has(plan.capabilityId)
+      && [...named].every(value => value === plan.capabilityId || value === plan.path)
+      && !capabilities.some(capability => capability.id === plan.capabilityId
+        || capability.specs.includes(plan.path))) return { status: 'aligned' };
     const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
     const declaredPaths = [...named].filter(value => value.startsWith('specs/'));
     if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value =>
@@ -63,7 +68,6 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
   const strongest = ranked[0]?.score ?? 0;
   const support = ranked[0]?.support ?? 0;
   const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-  if (plan.action === 'new' && support < 2) return { status: 'aligned' };
   const credible = ranked.filter(entry => strongest - entry.score <= 1).slice(0, 4).map(entry => candidate(entry.capability));
   if (support < 2 || credible.length > 1) return { status: 'ambiguous',
     candidates: credible.length ? credible : ranked.slice(0, 4).map(entry => candidate(entry.capability)) };
@@ -83,9 +87,9 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
+    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-      && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause));
+      && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

@@ -128,6 +128,31 @@ describe('SDD issue contract (#1253)', () => {
     expect(() => new SddOwnershipFailure('behavior-owner-mismatch', result.candidates)).not.toThrow();
   });
 
+  it('keeps a safe owner diagnostic when a catalog capability has more than 32 paths', () => {
+    const paths = Array.from({ length: 33 }, (_, index) => `specs/approval-${index + 1}.md`);
+    const owner = { ...catalog[1], specs: paths };
+    const result = assessSddOwner('Approval setup', `SDD owner: ${paths[32]}`,
+      plan(catalog[0].id, catalog[0].specs[0]), [catalog[0], owner]);
+    expect(result.status).toBe('mismatch');
+    if (result.status === 'aligned') throw new Error('Expected owner mismatch.');
+    expect(result.candidates[0].paths).toHaveLength(32);
+    expect(result.candidates[0].paths[0]).toBe(paths[32]);
+    expect(() => new SddOwnershipFailure('behavior-owner-mismatch', result.candidates)).not.toThrow();
+  });
+
+  it('asks a human to confirm a new owner when catalog evidence is weak', () => {
+    const proposed = { ...plan('new-capability', 'specs/new-capability.md'), action: 'new' as const };
+    expect(assessSddOwner('Improve workflow', '', proposed, catalog).status).toBe('ambiguous');
+    expect(assessSddOwner('Improve workflow', 'SDD owner: new-capability', proposed, catalog))
+      .toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Improve workflow',
+      'SDD owner: new-capability\nSDD owner: specs/new-capability.md', proposed, catalog))
+      .toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Improve workflow',
+      'SDD owner: new-capability\nSDD owner: specs/other.md', proposed, catalog).status)
+      .toBe('ambiguous');
+  });
+
   it('allows an explicit capability to own a new companion path', () => {
     expect(assessSddOwner('Guarded approval setup', 'SDD owner: guarded-pull-request-approval',
       { ...plan(catalog[1].id, 'specs/guarded-approval-companion.md'), action: 'companion' }, catalog))
@@ -208,6 +233,20 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('At least 1.000 distinct cases are not needed.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('No se necesitan al menos 1.000 casos.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: test-case phrasing and localized equivalents preserve the minimum', () => {
+    expect(assessSddCaseMinimum('Minimum of 12 distinct test cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Al menos 12 casos de prueba nuevos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 review: contracted negations cannot bind a case minimum', () => {
+    expect(assessSddCaseMinimum("At least 12 distinct new cases isn't needed.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("At least 12 distinct test cases aren't necessary.", []))
       .toEqual({ status: 'ambiguous' });
   });
 
