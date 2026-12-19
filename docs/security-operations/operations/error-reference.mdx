@@ -121,6 +121,12 @@ attempted. Do not restore files into the default checkout or create a branch
 manually. See [source selection](/issues/pre-branch-sdds#source-used-by-analysis-and-drafting)
 and [execution limits](/agents/execution-contract#immutable-sdd-source-views).
 
+A source-preparation timeout names a fixed Git phase and elapsed milliseconds.
+It does not include Git arguments, paths or stderr. Use the phase to distinguish
+object import from inventory or final materialization; retain the failed run
+when investigating host contention. The preparation ceiling remains 60 seconds
+within the original operation timeout.
+
 Catalog profile failures use `configuration.unsupported` with the closed
 `sdd-catalog-unsupported-profile` or `sdd-catalog-format-invalid` recovery.
 Review [SDD publication profiles](/issues/pre-branch-sdds#catalog-publication-profiles)
