@@ -57,6 +57,35 @@ it('explains a suppressed live Check when an event base no longer matches', asyn
     } finally { resetApplicationLogger(); }
 });
 
+it.each([
+    { name: 'another PR', context: {}, progress: { pullNumber: 952 }, reason: 'PR number differs from the event' },
+    { name: 'missing event head', context: { expectedHead: undefined }, progress: {}, reason: 'event head is missing' },
+    { name: 'missing event base', context: { expectedBase: undefined }, progress: {}, reason: 'event base is missing' },
+    { name: 'invalid comparison base', context: { expectedBase: undefined, allowSelectedBase: true },
+        progress: { baseSha: undefined }, reason: 'PR base is invalid' },
+    { name: 'completion without a live Check', context: {}, progress: { stage: 'finished' as const, outcome: 'completed' as const },
+        reason: 'no live Check was established before completion' },
+])('does not create a Review Check for $name', async ({ context, progress, reason }) => {
+    const logInfo = jest.fn();
+    configureApplicationLogger({ logInfo, logWarn: jest.fn(), logWarning: jest.fn(), logError: jest.fn(),
+        logDebugInfo: jest.fn(), logDebugWarning: jest.fn(), logDebugError: jest.fn(), setGlobalLoggerDebug: jest.fn() });
+    try {
+        const publish = jest.fn().mockResolvedValue(undefined);
+        const current = jest.fn();
+        const check = jest.fn();
+        const port = githubBugbotReviewProgress({ runId: 14, attempt: 2, runUrl,
+            pullNumber: 951, expectedHead: headSha, expectedBase: baseSha, ...context }, { publish }, current, check);
+        await port.observe({ ...observation, ...progress }, false, 'en');
+        expect(current).not.toHaveBeenCalled();
+        expect(check).not.toHaveBeenCalled();
+        expect(logInfo.mock.calls[0]?.[0]).toContain(reason);
+        if (reason === 'PR number differs from the event') {
+            await port.observe({ ...observation, ...progress, sequence: 2 }, false, 'en');
+            expect(logInfo).toHaveBeenCalledTimes(1);
+        }
+    } finally { resetApplicationLogger(); }
+});
+
 it('does not replace an explicitly pinned preparation ref with a different live ref', async () => {
     const { port, current, check } = fixture();
     current.mockResolvedValue({ headSha, baseSha, baseRefSha: 'd'.repeat(40), state: 'open' });
