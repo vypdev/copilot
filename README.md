@@ -1,7 +1,5 @@
-# Guarded approval gate canary
+# Neutral Review gate canary
 
-Synthetic GitHub branch-protection experiment for vypdev/copilot#1140.
-It contains no application code, private cases, model input, or secrets.
-
-The probe observes GitHub's required-check and native-review behavior on
-one unchanged PR head. The canary branch is never a release target.
+Synthetic public GitHub branch-protection experiment for issue #1140.
+No application code, private cases, model input, credentials or releases.
+This branch is an isolated PR head and is never a deployment target.
