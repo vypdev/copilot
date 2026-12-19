@@ -73,6 +73,7 @@ const FACTS = Object.freeze({
   "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."] as const,
   "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."] as const,
   "minimum-distinct-cases": ["Newly defined distinct cases fall below the current issue's explicit minimum.", "Los casos nuevos distintos no alcanzan el mínimo explícito de la issue actual."] as const,
+  "risk-justification": ["An area budget is not grounded in a concrete inventory scenario.", "El presupuesto de un área no se fundamenta en un escenario concreto del inventario."] as const,
   "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."] as const,
   "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."] as const,
   "requirement-coverage": ["The requirement inventory and covered requirement set are incomplete.", "El inventario de requisitos y el conjunto de requisitos cubiertos están incompletos."] as const,

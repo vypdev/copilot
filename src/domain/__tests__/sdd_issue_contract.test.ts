@@ -1,6 +1,7 @@
 import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCases } from '../sdd_issue_contract';
 import type { SddCatalogCapability } from '../sdd_catalog_compatibility';
 import type { SddPlan } from '../pre_branch_sdd';
+import { SddOwnershipFailure } from '../pre_branch_sdd';
 
 const capability = (id: string, title: string, path: string): SddCatalogCapability => ({
   id, title, specs: [path], scope: title, status: 'implemented', owner: 'Maintainers', lastVerified: '2026-12-19',
@@ -18,7 +19,7 @@ describe('SDD issue contract (#1253)', () => {
   it('blocks the #1140 wrong owner before publication with the correct catalog candidate', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable after a neutral Review Check',
       'The SDD needs a numeric test budget.', plan(catalog[0].id, catalog[0].specs[0]), catalog))
-      .toEqual({ status: 'mismatch', candidates: [{ id: catalog[1].id, path: catalog[1].specs[0] }] });
+      .toEqual({ status: 'mismatch', candidates: [{ id: catalog[1].id, paths: catalog[1].specs }] });
   });
 
   it('preserves the approval owner and an authorized change of owner', () => {
@@ -51,7 +52,7 @@ describe('SDD issue contract (#1253)', () => {
   it('blocks an explicit owner contradiction without treating incidental SDD wording as ownership', () => {
     expect(assessSddOwner('Improve documentation', 'SDD owner: guarded-pull-request-approval',
       plan(catalog[0].id, catalog[0].specs[0]), catalog)).toEqual({
-      status: 'mismatch', candidates: [{ id: catalog[1].id, path: catalog[1].specs[0] }],
+      status: 'mismatch', candidates: [{ id: catalog[1].id, paths: catalog[1].specs }],
     });
     expect(assessSddOwner('Guarded approval needs a new SDD', 'Write an SDD for the behavior.',
       plan(catalog[0].id, catalog[0].specs[0]), catalog).status).toBe('mismatch');
@@ -62,7 +63,7 @@ describe('SDD issue contract (#1253)', () => {
     const owner = { ...catalog[1], specs: [...catalog[1].specs, secondPath] };
     expect(assessSddOwner('Guarded approval setup', `SDD owner: ${secondPath}`,
       plan(owner.id, owner.specs[0]), [catalog[0], owner])).toEqual({
-      status: 'mismatch', candidates: [{ id: owner.id, path: secondPath }],
+      status: 'mismatch', candidates: [{ id: owner.id, paths: [secondPath, owner.specs[0]] }],
     });
     expect(assessSddOwner('Guarded approval setup', `SDD owner: ${secondPath}`,
       plan(owner.id, secondPath), [catalog[0], owner])).toEqual({ status: 'aligned' });
@@ -70,9 +71,9 @@ describe('SDD issue contract (#1253)', () => {
       plan(owner.id, secondPath), [catalog[0], owner])).toEqual({ status: 'aligned' });
   });
 
-  it('keeps weak lexical evidence and a genuine SDD gate issue on their selected owner', () => {
-    expect(assessSddOwner('Improve setup', '', plan(catalog[0].id, catalog[0].specs[0]), catalog))
-      .toEqual({ status: 'aligned' });
+  it('asks for an owner when the request contains weak lexical evidence', () => {
+    expect(assessSddOwner('Improve setup', '', plan(catalog[0].id, catalog[0].specs[0]), catalog).status)
+      .toBe('ambiguous');
     expect(assessSddOwner('Fix pre-branch SDD readiness', '', plan(catalog[0].id, catalog[0].specs[0]), catalog))
       .toEqual({ status: 'aligned' });
   });
@@ -80,7 +81,7 @@ describe('SDD issue contract (#1253)', () => {
   it('does not accept a weaker selected owner when another owner has unique strong title evidence', () => {
     expect(assessSddOwner('Approval readiness', '',
       plan(catalog[0].id, catalog[0].specs[0]), catalog)).toEqual({
-      status: 'mismatch', candidates: [{ id: catalog[1].id, path: catalog[1].specs[0] }],
+      status: 'mismatch', candidates: [{ id: catalog[1].id, paths: catalog[1].specs }],
     });
   });
 
@@ -89,9 +90,48 @@ describe('SDD issue contract (#1253)', () => {
       'specs/guarded-deployment-approval.md')];
     expect(assessSddOwner('Guarded approval', '',
       plan(catalog[1].id, catalog[1].specs[0]), tied)).toEqual({ status: 'ambiguous', candidates: [
-      { id: catalog[1].id, path: catalog[1].specs[0] },
-      { id: tied[2].id, path: tied[2].specs[0] },
+      { id: catalog[1].id, paths: catalog[1].specs },
+      { id: tied[2].id, paths: tied[2].specs },
     ] });
+  });
+
+  it('blocks a one-point owner margin instead of treating it as unique', () => {
+    const close = [capability('guarded-approval-setup', 'Guarded approval setup', 'specs/guarded-approval-setup.md'),
+      capability('guarded-deployment-approval', 'Guarded approval deployment', 'specs/guarded-deployment-approval.md')];
+    expect(assessSddOwner('Guarded approval setup', 'Deployment behavior also changes.',
+      plan(close[0].id, close[0].specs[0]), close).status).toBe('ambiguous');
+  });
+
+  it('uses the requested behavior when a generic title and a wrong owner disagree', () => {
+    expect(assessSddOwner('Improve setup', 'Guarded pull request approval must require a trusted Review.',
+      plan(catalog[0].id, catalog[0].specs[0]), catalog)).toEqual({
+      status: 'mismatch', candidates: [{ id: catalog[1].id, paths: catalog[1].specs }],
+    });
+  });
+
+  it('preserves all catalog paths and offers alternatives for an unknown explicit owner', () => {
+    const owner = { ...catalog[1], specs: [...catalog[1].specs, 'specs/guarded-pull-request-approval-setup-and-doctor.md'] };
+    const result = assessSddOwner('Guarded approval', 'SDD owner: missing-capability',
+      plan(catalog[0].id, catalog[0].specs[0]), [catalog[0], owner]);
+    expect(result).toEqual({ status: 'ambiguous', candidates: [
+      { id: owner.id, paths: owner.specs }, { id: catalog[0].id, paths: catalog[0].specs },
+    ] });
+  });
+
+  it('keeps bounded diagnostics for a catalog owner with more than eight SDDs', () => {
+    const paths = Array.from({ length: 14 }, (_, index) => `specs/approval-${index + 1}.md`);
+    const owner = { ...catalog[1], specs: paths };
+    const result = assessSddOwner('Guarded approval', 'SDD owner: guarded-pull-request-approval',
+      plan(catalog[0].id, catalog[0].specs[0]), [catalog[0], owner]);
+    expect(result).toEqual({ status: 'mismatch', candidates: [{ id: owner.id, paths }] });
+    if (result.status === 'aligned') throw new Error('Expected owner mismatch.');
+    expect(() => new SddOwnershipFailure('behavior-owner-mismatch', result.candidates)).not.toThrow();
+  });
+
+  it('allows an explicit capability to own a new companion path', () => {
+    expect(assessSddOwner('Guarded approval setup', 'SDD owner: guarded-pull-request-approval',
+      { ...plan(catalog[1].id, 'specs/guarded-approval-companion.md'), action: 'companion' }, catalog))
+      .toEqual({ status: 'aligned' });
   });
 
   it('reads the explicit #1140 budget but not unrelated historical counts', () => {
@@ -120,11 +160,34 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('No minimum applies. At least 12 distinct cases.', [])).toEqual({ status: 'ambiguous' });
   });
 
-  it('counts new case IDs, excluding inherited cases and duplicate rows', () => {
-    const markdown = '| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
+  it('retains a current minimum after historical wording and rejects negated minima', () => {
+    expect(assessSddCaseMinimum('Previously, we tested 5 cases; now require at least 12 distinct new cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The previous minimum of at least 12 distinct new cases still applies.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The previous minimum of at least 12 distinct new cases is unclear.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are not required.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('does not silently lower an explicit issue minimum through a conflicting answer', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required.',
+      ['At least 5 distinct new cases.'])).toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required.',
+      ['This replaces the earlier minimum: at least 5 distinct new cases.']))
+      .toEqual({ status: 'minimum', value: 5 });
+  });
+
+  it('counts only the validated section-14 inventory and excludes inherited cases', () => {
+    const markdown = '## 13. Prior examples\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
+      + '| example-C01 | Policy | G-01 | An example outside the inventory. |\n\n'
+      + '## 14. Testing strategy\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| inherited-C01 | Policy | G-01 | Retained case. |\n'
-      + '| proposed-C01 | Policy | G-01 | New case. |\n'
-      + '| proposed-C01 | Policy | G-01 | Duplicate. |';
+      + '| proposed-C01 | Policy | G-01 | New case. |\n\n## 15. Documentation\n';
     expect(countNewDistinctSddCases(markdown, ['inherited-C01'])).toBe(1);
+    expect(countNewDistinctSddCases(markdown.replace('| proposed-C01 | Policy | G-01 | New case. |',
+      '| inherited-C02 | Policy | G-01 | Another retained case. |'), ['inherited-C01', 'inherited-C02']))
+      .toBe(0);
   });
 });

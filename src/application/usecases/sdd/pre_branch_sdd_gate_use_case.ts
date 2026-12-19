@@ -283,8 +283,16 @@ export class PreBranchSddGateUseCase {
       let plan: SddPlan;
       try {
         const parsed = parseSddPlan(analysisValue, owners);
-        const activeAnswers = answers.map(answer => answer.text);
-        const caseMinimum = assessSddCaseMinimum(seedInput.scope, activeAnswers);
+        // Only a question about this contract can amend its issue requirement.
+        // Reused Q IDs and unrelated answers are context, never budget authority.
+        const budgetAnswers = answers.filter(answer => answer.questionText
+          && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(answer.questionText)
+          && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(answer.questionText))
+          .map(answer => answer.text);
+        const ownerAnswers = answers.filter(answer => answer.questionText
+          && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+          .map(answer => answer.text);
+        const caseMinimum = assessSddCaseMinimum(seedInput.scope, budgetAnswers);
         const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous' && questions.length === 0) questions.push({ id: 'Q1', owner: 'maintainer',
           text: 'What is the current minimum number of distinct new or strengthened SDD cases? State a number or explicitly say no minimum applies.' });
@@ -293,7 +301,7 @@ export class PreBranchSddGateUseCase {
         plan = resolveRetainedSddMergeQuestion(plan, ownership);
         if (plan.questions.length === 0) {
           const owner = assessSddOwner(normalizeSddIssueTitle(context.issueTitle), seedInput.scope,
-            plan, snapshot.capabilities, activeAnswers);
+            plan, snapshot.capabilities, ownerAnswers);
           if (owner.status !== 'aligned') throw new SddOwnershipFailure(
             owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
         }
@@ -378,11 +386,13 @@ export class PreBranchSddGateUseCase {
         failurePhase = 'validation';
         validateSuppliedSddCaseIds(markdown, suppliedCases);
         prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
-        const observed = countNewDistinctSddCases(prepared.markdown, reservedCaseIds);
-        if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
-          throw new SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.',
-            { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
-              expected: plan.minimumDistinctCases, observed }] });
+        if (plan.minimumDistinctCases !== undefined) {
+          const observed = countNewDistinctSddCases(prepared.markdown, reservedCaseIds);
+          if (observed < plan.minimumDistinctCases) {
+            throw new SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.',
+              { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
+                expected: plan.minimumDistinctCases, observed }] });
+          }
         }
         failurePhase = previousPhase;
       };
@@ -397,7 +407,7 @@ export class PreBranchSddGateUseCase {
       try {
         if (currentSdd !== undefined) requireSddCapacity('publication', 'bytes', SDD_RESOURCES.artifactBytes, sddBytes(currentSdd) + 3);
         if (selectedSeed && seedInput.seed) {
-          await assembleAndValidateSdd(seedInput.seed, plan, explicit, validate);
+          await assembleAndValidateSdd(seedInput.seed, plan, explicit, validate, true);
         } else if (ownerBytes > 32 * 1024 || sddBytes(JSON.stringify(inputs)) > 8 * 1024 || sddBytes(reservedCases) > 8 * 1024
           || suppliedCases.length >= 12 || explicit.cases.length > 0 || explicit.requirements.length > 0 || explicit.paths.length > 0
           || explicit.budgets.length > 0 || acceptedSelection?.kind === 'companion') {

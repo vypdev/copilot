@@ -2962,7 +2962,7 @@ The gate also carries the issue’s case budget into the plan and checks the gen
 
 ### 6. Functional behavior and state model
 
-Add typed plan data for the case budget, distinguishing an explicit minimum from a risk-justified budget used when no explicit minimum was supplied. At the publication boundary, compare an explicit minimum with the number of distinct newly generated cases. Reject publication when the inventory is below that minimum; repeated runs and inherited cases must not increase the count. When no minimum exists, require a positive numeric budget and its risk justification. An unclear or historical figure must trigger a question and remain unresolved until clarified.
+Carry an explicit minimum as typed plan data; otherwise validate the positive numeric budget and its per-area risk or behavior justification in the assembled publication artifact. Each area justification must cite a concrete scenario in that area's operative case inventory. At the publication boundary, compare an explicit minimum with the number of distinct newly generated cases in section 14. Reject publication when the inventory is below that minimum; repeated runs, case-shaped examples outside the operative table and inherited cases must not increase the count. An unclear or historical figure must trigger a question and remain unresolved until clarified. Only an answer to the current budget question may amend its value; a conflicting answer must explicitly supersede the current issue minimum.
 
 Owner resolution must use both catalog evidence and the behavior requested in the issue. If there is no unique supported owner, or the authorized issue text names a different owner from the plan, reject publication with a diagnostic that identifies candidate IDs and paths or the owner conflict. Do not pass validation solely because a selected path appears somewhere in a catalog. The requested regression outcome is that a #1140-like fixture selects the approval owner or blocks before branch publication, and that an explicit minimum of twelve cannot pass with an inventory of five. These are publication outcomes, not claims that a particular command exists or has run.
 
@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 5 | Explicit and absent minima, inherited/repeated cases, historical figures. |
-| ownership | 6 | Unique owner, explicit conflict, ambiguous candidates, incidental SDD wording and catalog tuple. |
+| case-budget | 7 | Explicit and absent minima, inherited/repeated cases, historical figures, answer provenance and risk evidence. |
+| ownership | 8 | Unique owner, explicit conflict, ambiguous candidates, all registered paths, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 12 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 16 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3023,6 +3023,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C10 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated publication artifact with five new case IDs cannot publish against an authorized minimum of twelve, even if the uncomposed writer text contained twelve; show both counts and keep the first failed attempt. Inherited cases do not fill the gap. |
 | inventory4-C11 | case-budget | SDD-I1253-U4-R2 | Historical numbers in issue evidence do not become an active minimum, including when a current minimum follows in the same sentence or on the next line without punctuation; ambiguous current wording asks a question. |
 | inventory4-C12 | case-budget | SDD-I1253-U4-R2 | With no explicit minimum, a positive risk-justified numeric budget passes, while zero or an unjustified budget fails. |
+| inventory4-C13 | ownership | SDD-I1253-U4-R3 | A generic title uses the primary requested behavior in the issue body; weak or tied evidence blocks instead of accepting an arbitrary catalog owner. |
+| inventory4-C14 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An unknown explicit owner offers bounded catalog alternatives with every registered SDD path; an explicit existing owner may select a new companion path. |
+| inventory4-C15 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A reply to an unrelated numbered question cannot lower an issue minimum; a conflicting budget answer must explicitly supersede it. A negated or unresolved historical minimum asks for clarification. |
+| inventory4-C16 | case-budget | SDD-I1253-U4-R2 | Without an issue minimum, a positive area count with generic or unrelated risk text fails; an area rationale grounded in its operative case scenarios passes. |
 
 ### 15. Documentation and discoverability
 
@@ -3045,11 +3049,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12 |
-| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16 |
+| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14 |
 
 ### 18. Implementation sequence
 

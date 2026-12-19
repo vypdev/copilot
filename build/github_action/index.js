@@ -114476,7 +114476,7 @@ function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
         return spanish
             ? `## Estado del análisis del SDD\n\nEl análisis posterior ha validado la propiedad. La publicación y la preparación de la rama siguen pendientes de sus comprobaciones.\n\n${marker}`
             : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
-    const choices = candidates.length ? '\n\n' + candidates.map(candidate => `- \`${candidate.id}\` → \`${candidate.path}\``).join('\n') : '';
+    const choices = candidates.length ? '\n\n' + candidates.map(candidate => `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`).join('\n') : '';
     return spanish
         ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; una capacidad nueva necesita ID y ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
         : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; a new capability needs an unregistered ID and path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
@@ -114858,6 +114858,7 @@ const FACTS = Object.freeze({
     "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."],
     "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."],
     "minimum-distinct-cases": ["Newly defined distinct cases fall below the current issue's explicit minimum.", "Los casos nuevos distintos no alcanzan el mínimo explícito de la issue actual."],
+    "risk-justification": ["An area budget is not grounded in a concrete inventory scenario.", "El presupuesto de un área no se fundamenta en un escenario concreto del inventario."],
     "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."],
     "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."],
     "requirement-coverage": ["The requirement inventory and covered requirement set are incomplete.", "El inventario de requisitos y el conjunto de requisitos cubiertos están incompletos."],
@@ -127253,7 +127254,7 @@ async function draftSddMarkdown(agent, configuration, plan, prompt, validate, so
             throw minimumFailure(attempt, observedLength);
         let assembledCandidate = false;
         try {
-            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown), plan.path), plan.path);
+            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, plan.minimumDistinctCases === undefined), plan.path), plan.path);
             if (assembled.length > maximum || (replaceOversized && (0, sdd_resource_budget_1.sddBytes)(assembled) > maximum)) {
                 if (attempt === 0 && replaceOversized)
                     return replaceOversized();
@@ -127526,8 +127527,16 @@ class PreBranchSddGateUseCase {
             let plan;
             try {
                 const parsed = (0, pre_branch_sdd_1.parseSddPlan)(analysisValue, owners);
-                const activeAnswers = answers.map(answer => answer.text);
-                const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(seedInput.scope, activeAnswers);
+                // Only a question about this contract can amend its issue requirement.
+                // Reused Q IDs and unrelated answers are context, never budget authority.
+                const budgetAnswers = answers.filter(answer => answer.questionText
+                    && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(answer.questionText)
+                    && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(answer.questionText))
+                    .map(answer => answer.text);
+                const ownerAnswers = answers.filter(answer => answer.questionText
+                    && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+                    .map(answer => answer.text);
+                const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(seedInput.scope, budgetAnswers);
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
                 if (caseMinimum.status === 'ambiguous' && questions.length === 0)
                     questions.push({ id: 'Q1', owner: 'maintainer',
@@ -127536,7 +127545,7 @@ class PreBranchSddGateUseCase {
                     questions };
                 plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
                 if (plan.questions.length === 0) {
-                    const owner = (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, plan, snapshot.capabilities, activeAnswers);
+                    const owner = (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, plan, snapshot.capabilities, ownerAnswers);
                     if (owner.status !== 'aligned')
                         throw new pre_branch_sdd_1.SddOwnershipFailure(owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
                 }
@@ -127624,10 +127633,12 @@ class PreBranchSddGateUseCase {
                 failurePhase = 'validation';
                 (0, sdd_draft_consistency_1.validateSuppliedSddCaseIds)(markdown, suppliedCases);
                 prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
-                const observed = (0, sdd_issue_contract_1.countNewDistinctSddCases)(prepared.markdown, reservedCaseIds);
-                if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
-                    throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
-                                expected: plan.minimumDistinctCases, observed }] });
+                if (plan.minimumDistinctCases !== undefined) {
+                    const observed = (0, sdd_issue_contract_1.countNewDistinctSddCases)(prepared.markdown, reservedCaseIds);
+                    if (observed < plan.minimumDistinctCases) {
+                        throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
+                                    expected: plan.minimumDistinctCases, observed }] });
+                    }
                 }
                 failurePhase = previousPhase;
             };
@@ -127643,7 +127654,7 @@ class PreBranchSddGateUseCase {
                 if (currentSdd !== undefined)
                     (0, sdd_resource_budget_1.requireSddCapacity)('publication', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.artifactBytes, (0, sdd_resource_budget_1.sddBytes)(currentSdd) + 3);
                 if (selectedSeed && seedInput.seed) {
-                    await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seedInput.seed, plan, explicit, validate);
+                    await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seedInput.seed, plan, explicit, validate, true);
                 }
                 else if (ownerBytes > 32 * 1024 || (0, sdd_resource_budget_1.sddBytes)(JSON.stringify(inputs)) > 8 * 1024 || (0, sdd_resource_budget_1.sddBytes)(reservedCases) > 8 * 1024
                     || suppliedCases.length >= 12 || explicit.cases.length > 0 || explicit.requirements.length > 0 || explicit.paths.length > 0
@@ -128288,7 +128299,7 @@ async function draftIncrementalSdd(request) {
     const complete = () => {
         checkTime();
         const result = (0, sdd_incremental_plan_1.assembleSddUnits)(request.title, request.plan, inventory, prose);
-        return assembleAndValidateSdd(result, request.plan, request.explicit, request.validate);
+        return assembleAndValidateSdd(result, request.plan, request.explicit, request.validate, true);
     };
     for (const unit of schedule.prose) {
         const sections = await read(unit.id, 'Draft the body only for these numbered sections: '
@@ -128354,9 +128365,9 @@ function findInventoryRepair(error, inventory, units, source) {
     }
     return -1;
 }
-async function assembleAndValidateSdd(markdown, plan, explicit, validate) {
+async function assembleAndValidateSdd(markdown, plan, explicit, validate, groundRiskBudget = false) {
     (0, sdd_resource_budget_1.admitSddArtifact)(markdown);
-    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown);
+    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined);
     (0, sdd_resource_budget_1.admitSddArtifact)(tables);
     const links = (0, sdd_draft_consistency_1.renderSddFileLinks)(tables, plan.path);
     (0, sdd_resource_budget_1.admitSddArtifact)(links);
@@ -128484,11 +128495,16 @@ async function readPublication(reads, repositoryUrl, request) {
     const owner = plan.action === 'update' ? await reads.workspace.readSdd(base, plan.path) : undefined;
     if (plan.action === 'update' && owner === undefined)
         throw (0, progress_sdd_scope_policy_1.progressSddSeedUnavailable)();
-    await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seed, plan, (0, sdd_incremental_plan_1.explicitSddObligations)([]), async (assembled) => {
-        const expected = owner === undefined ? assembled : (0, pre_branch_sdd_1.composeSddUpdate)(owner, assembled);
-        if (expected !== published)
+    const explicit = (0, sdd_incremental_plan_1.explicitSddObligations)([]);
+    const expected = (assembled) => owner === undefined ? assembled : (0, pre_branch_sdd_1.composeSddUpdate)(owner, assembled);
+    const legacy = await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seed, plan, explicit, async () => { });
+    if (expected(legacy) !== published) {
+        // Existing published seeds retain their original bytes; newer risk-grounded budgets
+        // are accepted only when the independently assembled artifact matches exactly.
+        const grounded = await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seed, plan, explicit, async () => { }, true);
+        if (expected(grounded) !== published)
             throw (0, progress_sdd_scope_policy_1.progressSddSeedUnavailable)();
-    });
+    }
     return { issueUrl, cardId: card.id, path: plan.path, commitSha, artifactHash: selectionArtifact };
 }
 /** Positive evidence of a selected draft remains relevant if both markers disappear from the issue. */
@@ -157724,8 +157740,11 @@ class SddOwnershipFailure extends Error {
         this.reason = reason;
         this.candidates = candidates;
         if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
-            || !isSafeSddPath(candidate.path)))
+            || candidate.paths.length < 1 || candidate.paths.length > 32
+            || candidate.paths.some(path => !isSafeSddPath(path))
+            || new Set(candidate.paths).size !== candidate.paths.length)) {
             throw new TypeError('Invalid trusted SDD owner candidates.');
+        }
         this.name = 'SddOwnershipFailure';
     }
 }
@@ -159855,6 +159874,8 @@ function blockingSddQuestions(questions) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.SDD_FILE_LINKS_PROMPT = exports.SDD_DERIVED_TABLES_PROMPT = exports.SDD_CONSISTENCY_PROMPT = void 0;
+exports.readSddCaseInventoryIds = readSddCaseInventoryIds;
+exports.validateSddRiskBudget = validateSddRiskBudget;
 exports.renderSddNavigation = renderSddNavigation;
 exports.renderSddFileLinks = renderSddFileLinks;
 exports.sddRequirementCaseEdges = sddRequirementCaseEdges;
@@ -159942,6 +159963,32 @@ function table(source, number, headers, reason, rowSources, rowLines) {
         found.push(rows);
     }
     return found.length === 1 ? found[0] : fail(reason, { detail: 'table-count', section: number, expected: 1, observed: found.length });
+}
+/** Use the operative validated inventory, never a case-shaped example elsewhere in the draft. */
+function readSddCaseInventoryIds(markdown) {
+    const rows = table((0, sdd_visible_references_1.visibleSddContract)(markdown), 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
+    const caseIds = rows.map(row => row[0]);
+    uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    return caseIds;
+}
+/** With no issue minimum, each positive area allocation must cite a concrete inventory behavior. */
+function validateSddRiskBudget(markdown) {
+    const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
+    const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
+    const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
+    const terms = (value) => new Set(value.toLowerCase().normalize('NFKD')
+        .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+    for (const [area, count, rationale] of budget) {
+        if (area === 'Total')
+            continue;
+        const areaCases = cases.filter(row => row[1] === area);
+        const covered = new Set(areaCases.flatMap(row => [...terms(row[3])]));
+        const rationaleTerms = terms(rationale);
+        if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
+            || rationaleTerms.size < 2 || ![...rationaleTerms].some(word => covered.has(word))) {
+            fail('case-budget', { detail: 'risk-justification', section: 14 });
+        }
+    }
 }
 function ids(value, pattern, reason, section) {
     const values = value.split(/\s*,\s*/u);
@@ -160085,7 +160132,7 @@ function readSddAcceptanceRows(markdown) {
     }));
 }
 /** Never repairs definitions or contradictory supplied tables; the writer independently revalidates. */
-function renderSddDerivedTables(markdown) {
+function renderSddDerivedTables(markdown, groundRiskBudget = false) {
     if (!markdown.includes(BUDGET_SLOT) && !markdown.includes(TRACEABILITY_SLOT))
         return markdown;
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
@@ -160116,7 +160163,11 @@ function renderSddDerivedTables(markdown) {
     }
     const edges = sddRequirementCaseEdges(requirements, cases);
     const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
-        ...[...counts].map(([area, count]) => `| ${area} | ${count} | Observable scenarios in the case inventory. |`),
+        ...[...counts].map(([area, count]) => {
+            const rationale = groundRiskBudget ? cases.find(row => row[1] === area)[3].replace(/\|/gu, ' ').slice(0, 160)
+                : 'Observable scenarios in the case inventory.';
+            return `| ${area} | ${count} | ${rationale} |`;
+        }),
         `| Total | ${cases.length} | Distinct inventory cases; repeated executions do not add cases. |`].join('\n');
     const traceability = ['| Requirement | Cases |', '|---|---|',
         ...[...edges].map(([requirement, links]) => `| ${requirement} | ${[...links].join(', ')} |`)].join('\n');
@@ -160683,14 +160734,27 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.assessSddOwner = assessSddOwner;
 exports.assessSddCaseMinimum = assessSddCaseMinimum;
 exports.countNewDistinctSddCases = countNewDistinctSddCases;
-const sdd_incremental_plan_1 = __nccwpck_require__(41495);
-const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'branch', 'bug', 'case', 'cases', 'change',
+const sdd_draft_consistency_1 = __nccwpck_require__(27910);
+const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case', 'cases', 'change',
     'check', 'checks', 'contract', 'from', 'issue', 'model', 'neutral', 'owner', 'request', 'review', 'sdd',
     'selects', 'the', 'with']);
 const words = (value) => new Set(value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 4 && !STOP.has(word)));
-function candidate(capability) {
-    return { id: capability.id, path: capability.specs[0] ?? '' };
+function candidate(capability, preferredPath) {
+    return { id: capability.id, paths: preferredPath
+            ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)] : [...capability.specs] };
+}
+/** A title is strong evidence; the issue's requested behavior resolves generic titles. */
+function rankedOwners(title, issueText, capabilities) {
+    const titleWords = words(title);
+    const behaviorWords = words(issueText.slice(0, 4000).replace(/^[ \t]*(?:SDD owner|Owning SDD|Propietario SDD)[^\n]*$/gimu, ''));
+    return capabilities.map((capability, index) => {
+        const ownerWords = words(`${capability.id} ${capability.title} ${capability.scope}`);
+        const matches = [...ownerWords].filter(word => titleWords.has(word) || behaviorWords.has(word));
+        const score = matches.reduce((value, word) => value + (titleWords.has(word) ? 2 : 0)
+            + (behaviorWords.has(word) ? 1 : 0), 0);
+        return { capability, score, support: matches.length, index };
+    }).sort((left, right) => right.score - left.score || left.index - right.index);
 }
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
 function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers = []) {
@@ -160698,52 +160762,70 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         .map(line => line.split(':').slice(1).join(':').trim().replace(/`/gu, '').toLowerCase()));
     const named = [...authorizedAnswers].reverse().map(declarations).find(answer => answer.size > 0)
         ?? declarations(issueText);
+    const ranked = rankedOwners(title, issueText, capabilities);
     if (named.size > 0) {
         const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
         const declaredPaths = [...named].filter(value => value.startsWith('specs/'));
-        if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value => value !== matches[0].id && !matches[0].specs.includes(value))) {
-            return { status: 'ambiguous', candidates: matches.slice(0, 4).map(candidate) };
+        if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value => !matches[0] || value !== matches[0].id && !matches[0].specs.includes(value))) {
+            return { status: 'ambiguous', candidates: (matches.length ? matches : ranked.map(entry => entry.capability))
+                    .slice(0, 4).map(capability => candidate(capability)) };
         }
         const declaredPath = declaredPaths[0];
-        return matches[0].id === plan.capabilityId && matches[0].specs.includes(plan.path)
+        return matches[0].id === plan.capabilityId
+            && (plan.action === 'companion' || matches[0].specs.includes(plan.path))
             && (!declaredPath || plan.path === declaredPath)
             ? { status: 'aligned' }
-            : { status: 'mismatch', candidates: [{ id: matches[0].id, path: declaredPath ?? candidate(matches[0]).path }] };
+            : { status: 'mismatch', candidates: [candidate(matches[0], declaredPath)] };
     }
-    const titleWords = words(title);
-    const scores = capabilities.map(capability => ({ capability,
-        score: [...words(`${capability.id} ${capability.title}`)].filter(word => titleWords.has(word)).length }));
-    const strongest = Math.max(0, ...scores.map(entry => entry.score));
-    const selected = scores.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-    const candidates = scores.filter(entry => entry.score === strongest).slice(0, 4).map(entry => candidate(entry.capability));
-    if (strongest >= 2 && candidates.length > 1)
-        return { status: 'ambiguous', candidates };
-    if (strongest < 2 || selected === strongest)
+    const strongest = ranked[0]?.score ?? 0;
+    const support = ranked[0]?.support ?? 0;
+    const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
+    if (plan.action === 'new' && support < 2)
         return { status: 'aligned' };
-    return { status: 'mismatch', candidates };
+    const credible = ranked.filter(entry => strongest - entry.score <= 1).slice(0, 4).map(entry => candidate(entry.capability));
+    if (support < 2 || credible.length > 1)
+        return { status: 'ambiguous',
+            candidates: credible.length ? credible : ranked.slice(0, 4).map(entry => candidate(entry.capability)) };
+    return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
 }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const minimum = (input) => {
-        const active = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu).filter(clause => !/\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu.test(clause));
+        const clauses = input.split(/(?<=[.!?;])\s*|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
+        const history = /\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
+        const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
+        const historicalMinimum = /\b(?:previous|earlier|prior|anterior)\s+minimum\b|\bm[ií]nimo\s+anterior\b/iu;
+        const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-        const values = active.flatMap(sentence => [...sentence.matchAll(/(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu)]
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
+        const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
+            && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|no se requiere|no son necesarios|no es necesario)\b/iu.test(clause));
+        const unresolvedHistory = clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
+            && historicalMinimum.test(clause));
+        const values = active.flatMap(sentence => [...sentence.matchAll(pattern)]
             .map(match => Number(match[1])));
         const unique = [...new Set(values)];
-        return unique.length === 1 && !explicitlyNone ? { status: 'minimum', value: unique[0] }
-            : { status: unique.length > 1 || (explicitlyNone && unique.length > 0) ? 'ambiguous' : 'none' };
+        if (negated || unresolvedHistory || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+            return { status: 'ambiguous' };
+        }
+        return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
     };
+    const issue = minimum(issueText);
     const resolution = [...authorizedAnswers].reverse().map(answer => ({ result: minimum(answer), answer }))
         .find(({ result, answer }) => result.status !== 'none'
         || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
-    return resolution?.result ?? minimum(issueText);
+    if (!resolution)
+        return issue;
+    const override = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\b/iu.test(resolution.answer);
+    if (issue.status === 'minimum' && !override && (resolution.result.status !== 'minimum'
+        || resolution.result.value !== issue.value))
+        return { status: 'ambiguous' };
+    return resolution.result;
 }
 /** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
 function countNewDistinctSddCases(markdown, reservedCaseIds) {
     const reserved = new Set(reservedCaseIds);
-    return new Set((0, sdd_incremental_plan_1.explicitSddObligations)([markdown]).cases
-        .filter(row => !reserved.has(row[0]))
-        .map(row => row[0])).size;
+    return (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown).filter(id => !reserved.has(id)).length;
 }
 
 
@@ -160992,7 +161074,7 @@ exports.SDD_VALIDATION_DETAILS = Object.freeze([
     'section-count', 'table-count', 'table-separator', 'table-columns', 'table-empty-cell', 'table-empty',
     'derived-slot-count', 'derived-slot-placement',
     'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'case-reference', 'case-shorthand',
-    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases',
+    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases', 'risk-justification',
     'requirement-reference', 'requirement-coverage', 'traceability-links', 'traceability-membership', 'traceability-requirement',
     'owner-path', 'path-identity', 'create-existing-path', 'create-path-overlap', 'create-path-parent',
     'path-operation', 'path-reference', 'path-link',
@@ -170887,6 +170969,8 @@ class PreBranchSddWorkspaceAdapter {
                 owners.push({ path: file, markdown: owner });
             }
             (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path);
+            if (plan.minimumDistinctCases === undefined)
+                (0, sdd_draft_consistency_1.validateSddRiskBudget)(markdown);
             if (plan.action === 'update') {
                 assertRegularSpecFile(target);
                 const owner = owners.find(file => file.path === plan.path)?.markdown;

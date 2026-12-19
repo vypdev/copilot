@@ -15,7 +15,7 @@ import { sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
 jest.mock('../../utils/logger', () => ({ logInfo: jest.fn(), logDebugInfo: jest.fn(), logError: jest.fn(), logWarn: jest.fn() }));
 
 const baseSha = '6bd590dac62bdd075d2894e29aa580791dec81a5';
-const title = 'Change payments', body = 'Update payments while preserving the registered owner.';
+const title = 'Change payments workflow', body = 'Update payments workflow while preserving the registered owner.';
 const answer = 'SDD Q1: Keep the existing owner and all resolved requirements.';
 type Entry = 'issue' | 'issue-comment';
 type Fault = 'minimum' | 'provider' | 'malformed' | 'stale';

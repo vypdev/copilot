@@ -1,24 +1,38 @@
 import type { SddCatalogCapability } from './sdd_catalog_compatibility';
 import type { SddPlan } from './pre_branch_sdd';
-import { explicitSddObligations } from './sdd_incremental_plan';
+import { readSddCaseInventoryIds } from './sdd_draft_consistency';
 
 export interface SddOwnerCandidate {
   readonly id: string;
-  readonly path: string;
+  readonly paths: readonly string[];
 }
 
 export type SddOwnerAssessment =
   | { readonly status: 'aligned' }
   | { readonly status: 'mismatch' | 'ambiguous'; readonly candidates: readonly SddOwnerCandidate[] };
 
-const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'branch', 'bug', 'case', 'cases', 'change',
+const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case', 'cases', 'change',
   'check', 'checks', 'contract', 'from', 'issue', 'model', 'neutral', 'owner', 'request', 'review', 'sdd',
   'selects', 'the', 'with']);
 const words = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
   .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 4 && !STOP.has(word)));
 
-function candidate(capability: SddCatalogCapability): SddOwnerCandidate {
-  return { id: capability.id, path: capability.specs[0] ?? '' };
+function candidate(capability: SddCatalogCapability, preferredPath?: string): SddOwnerCandidate {
+  return { id: capability.id, paths: preferredPath
+    ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)] : [...capability.specs] };
+}
+
+/** A title is strong evidence; the issue's requested behavior resolves generic titles. */
+function rankedOwners(title: string, issueText: string, capabilities: readonly SddCatalogCapability[]) {
+  const titleWords = words(title);
+  const behaviorWords = words(issueText.slice(0, 4000).replace(/^[ \t]*(?:SDD owner|Owning SDD|Propietario SDD)[^\n]*$/gimu, ''));
+  return capabilities.map((capability, index) => {
+    const ownerWords = words(`${capability.id} ${capability.title} ${capability.scope}`);
+    const matches = [...ownerWords].filter(word => titleWords.has(word) || behaviorWords.has(word));
+    const score = matches.reduce((value, word) => value + (titleWords.has(word) ? 2 : 0)
+      + (behaviorWords.has(word) ? 1 : 0), 0);
+    return { capability, score, support: matches.length, index };
+  }).sort((left, right) => right.score - left.score || left.index - right.index);
 }
 
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
@@ -29,28 +43,30 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     .map(line => line.split(':').slice(1).join(':').trim().replace(/`/gu, '').toLowerCase()));
   const named = [...authorizedAnswers].reverse().map(declarations).find(answer => answer.size > 0)
     ?? declarations(issueText);
+  const ranked = rankedOwners(title, issueText, capabilities);
   if (named.size > 0) {
     const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
     const declaredPaths = [...named].filter(value => value.startsWith('specs/'));
     if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value =>
-      value !== matches[0].id && !matches[0].specs.includes(value))) {
-      return { status: 'ambiguous', candidates: matches.slice(0, 4).map(candidate) };
+      !matches[0] || value !== matches[0].id && !matches[0].specs.includes(value))) {
+      return { status: 'ambiguous', candidates: (matches.length ? matches : ranked.map(entry => entry.capability))
+        .slice(0, 4).map(capability => candidate(capability)) };
     }
     const declaredPath = declaredPaths[0];
-    return matches[0].id === plan.capabilityId && matches[0].specs.includes(plan.path)
+    return matches[0].id === plan.capabilityId
+      && (plan.action === 'companion' || matches[0].specs.includes(plan.path))
       && (!declaredPath || plan.path === declaredPath)
       ? { status: 'aligned' }
-      : { status: 'mismatch', candidates: [{ id: matches[0].id, path: declaredPath ?? candidate(matches[0]).path }] };
+      : { status: 'mismatch', candidates: [candidate(matches[0], declaredPath)] };
   }
-  const titleWords = words(title);
-  const scores = capabilities.map(capability => ({ capability,
-    score: [...words(`${capability.id} ${capability.title}`)].filter(word => titleWords.has(word)).length }));
-  const strongest = Math.max(0, ...scores.map(entry => entry.score));
-  const selected = scores.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-  const candidates = scores.filter(entry => entry.score === strongest).slice(0, 4).map(entry => candidate(entry.capability));
-  if (strongest >= 2 && candidates.length > 1) return { status: 'ambiguous', candidates };
-  if (strongest < 2 || selected === strongest) return { status: 'aligned' };
-  return { status: 'mismatch', candidates };
+  const strongest = ranked[0]?.score ?? 0;
+  const support = ranked[0]?.support ?? 0;
+  const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
+  if (plan.action === 'new' && support < 2) return { status: 'aligned' };
+  const credible = ranked.filter(entry => strongest - entry.score <= 1).slice(0, 4).map(entry => candidate(entry.capability));
+  if (support < 2 || credible.length > 1) return { status: 'ambiguous',
+    candidates: credible.length ? credible : ranked.slice(0, 4).map(entry => candidate(entry.capability)) };
+  return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
 }
 
 export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
@@ -59,26 +75,39 @@ export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[]): SddCaseMinimum {
   const minimum = (input: string): SddCaseMinimum => {
-    const active = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu).filter(clause =>
-      !/\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu.test(clause));
+    const clauses = input.split(/(?<=[.!?;])\s*|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
+    const history = /\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
+    const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
+    const historicalMinimum = /\b(?:previous|earlier|prior|anterior)\s+minimum\b|\bm[ií]nimo\s+anterior\b/iu;
+    const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-    const values = active.flatMap(sentence => [...sentence.matchAll(/(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu)]
+    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
+    const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
+      && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|no se requiere|no son necesarios|no es necesario)\b/iu.test(clause));
+    const unresolvedHistory = clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
+      && historicalMinimum.test(clause));
+    const values = active.flatMap(sentence => [...sentence.matchAll(pattern)]
       .map(match => Number(match[1])));
     const unique = [...new Set(values)];
-    return unique.length === 1 && !explicitlyNone ? { status: 'minimum', value: unique[0] }
-      : { status: unique.length > 1 || (explicitlyNone && unique.length > 0) ? 'ambiguous' : 'none' };
+    if (negated || unresolvedHistory || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+      return { status: 'ambiguous' };
+    }
+    return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
   };
+  const issue = minimum(issueText);
   const resolution = [...authorizedAnswers].reverse().map(answer => ({ result: minimum(answer), answer }))
     .find(({ result, answer }) => result.status !== 'none'
       || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
-  return resolution?.result ?? minimum(issueText);
+  if (!resolution) return issue;
+  const override = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\b/iu.test(resolution.answer);
+  if (issue.status === 'minimum' && !override && (resolution.result.status !== 'minimum'
+    || resolution.result.value !== issue.value)) return { status: 'ambiguous' };
+  return resolution.result;
 }
 
 /** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
 export function countNewDistinctSddCases(markdown: string, reservedCaseIds: readonly string[]): number {
   const reserved = new Set(reservedCaseIds);
-  return new Set(explicitSddObligations([markdown]).cases
-    .filter(row => !reserved.has(row[0]))
-    .map(row => row[0])).size;
+  return readSddCaseInventoryIds(markdown).filter(id => !reserved.has(id)).length;
 }

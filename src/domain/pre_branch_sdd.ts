@@ -96,10 +96,14 @@ export type SddOwnershipFailureReason = 'update-owner-mismatch' | 'companion-own
 /** Closed diagnostics contain no model-selected identifiers or provider text. */
 export class SddOwnershipFailure extends Error {
   constructor(readonly reason: SddOwnershipFailureReason,
-    readonly candidates: readonly { readonly id: string; readonly path: string }[] = []) {
+    readonly candidates: readonly { readonly id: string; readonly paths: readonly string[] }[] = []) {
     super(`SDD ownership analysis rejected (${reason}).`);
     if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
-      || !isSafeSddPath(candidate.path))) throw new TypeError('Invalid trusted SDD owner candidates.');
+      || candidate.paths.length < 1 || candidate.paths.length > 32
+      || candidate.paths.some(path => !isSafeSddPath(path))
+      || new Set(candidate.paths).size !== candidate.paths.length)) {
+      throw new TypeError('Invalid trusted SDD owner candidates.');
+    }
     this.name = 'SddOwnershipFailure';
   }
 }

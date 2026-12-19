@@ -86,6 +86,34 @@ function table(source: string, number: Exclude<SddValidationFact['section'], 0>,
   return found.length === 1 ? found[0] : fail(reason, { detail: 'table-count', section: number, expected: 1, observed: found.length });
 }
 
+/** Use the operative validated inventory, never a case-shaped example elsewhere in the draft. */
+export function readSddCaseInventoryIds(markdown: string): readonly string[] {
+  const rows = table(visibleSddContract(markdown), 14,
+    ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
+  const caseIds = rows.map(row => row[0]);
+  uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+  return caseIds;
+}
+
+/** With no issue minimum, each positive area allocation must cite a concrete inventory behavior. */
+export function validateSddRiskBudget(markdown: string): void {
+  const source = visibleSddContract(markdown);
+  const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
+  const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
+  const terms = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+  for (const [area, count, rationale] of budget) {
+    if (area === 'Total') continue;
+    const areaCases = cases.filter(row => row[1] === area);
+    const covered = new Set(areaCases.flatMap(row => [...terms(row[3])]));
+    const rationaleTerms = terms(rationale);
+    if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
+      || rationaleTerms.size < 2 || ![...rationaleTerms].some(word => covered.has(word))) {
+      fail('case-budget', { detail: 'risk-justification', section: 14 });
+    }
+  }
+}
+
 function ids(value: string, pattern: RegExp, reason: SddConsistencyReason, section: SddValidationFact['section']): string[] {
   const values = value.split(/\s*,\s*/u);
   if (!values.every(id => pattern.test(id)) || new Set(values).size !== values.length) return fail(reason, { detail: 'identifier-list', section, observed: values.length });
@@ -205,7 +233,7 @@ export function readSddAcceptanceRows(markdown: string) {
 }
 
 /** Never repairs definitions or contradictory supplied tables; the writer independently revalidates. */
-export function renderSddDerivedTables(markdown: string): string {
+export function renderSddDerivedTables(markdown: string, groundRiskBudget = false): string {
   if (!markdown.includes(BUDGET_SLOT) && !markdown.includes(TRACEABILITY_SLOT)) return markdown;
   const source = visibleSddContract(markdown);
   let normalized = markdown;
@@ -232,7 +260,11 @@ export function renderSddDerivedTables(markdown: string): string {
   }
   const edges = sddRequirementCaseEdges(requirements, cases);
   const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
-    ...[...counts].map(([area, count]) => `| ${area} | ${count} | Observable scenarios in the case inventory. |`),
+    ...[...counts].map(([area, count]) => {
+      const rationale = groundRiskBudget ? cases.find(row => row[1] === area)![3].replace(/\|/gu, ' ').slice(0, 160)
+        : 'Observable scenarios in the case inventory.';
+      return `| ${area} | ${count} | ${rationale} |`;
+    }),
     `| Total | ${cases.length} | Distinct inventory cases; repeated executions do not add cases. |`].join('\n');
   const traceability = ['| Requirement | Cases |', '|---|---|',
     ...[...edges].map(([requirement, links]) => `| ${requirement} | ${[...links].join(', ')} |`)].join('\n');

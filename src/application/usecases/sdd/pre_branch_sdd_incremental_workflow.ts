@@ -168,7 +168,7 @@ export async function draftIncrementalSdd(request: IncrementalDraftRequest): Pro
   const complete = () => {
     checkTime();
     const result = assembleSddUnits(request.title, request.plan, inventory, prose);
-    return assembleAndValidateSdd(result, request.plan, request.explicit, request.validate);
+    return assembleAndValidateSdd(result, request.plan, request.explicit, request.validate, true);
   };
   for (const unit of schedule.prose) {
     const sections = await read(unit.id,
@@ -229,9 +229,9 @@ function findInventoryRepair(error: SddDraftFormatFailure, inventory: SddInvento
 }
 
 export async function assembleAndValidateSdd(markdown: string, plan: SddPlan, explicit: SddObligations,
-  validate: (markdown: string) => Promise<void>): Promise<string> {
+  validate: (markdown: string) => Promise<void>, groundRiskBudget = false): Promise<string> {
   admitSddArtifact(markdown);
-  const tables = renderSddDerivedTables(markdown);
+  const tables = renderSddDerivedTables(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined);
   admitSddArtifact(tables);
   const links = renderSddFileLinks(tables, plan.path);
   admitSddArtifact(links);
