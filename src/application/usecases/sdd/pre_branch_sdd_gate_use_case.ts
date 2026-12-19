@@ -378,7 +378,7 @@ export class PreBranchSddGateUseCase {
         failurePhase = 'validation';
         validateSuppliedSddCaseIds(markdown, suppliedCases);
         prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
-        const observed = countNewDistinctSddCases(markdown, reservedCaseIds);
+        const observed = countNewDistinctSddCases(prepared.markdown, reservedCaseIds);
         if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
           throw new SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.',
             { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,

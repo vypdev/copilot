@@ -3014,14 +3014,14 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C01 | case-budget | SDD-I1253-U4-R1 | Given an explicit minimum of 12 distinct cases and a generated inventory of 5, publication is rejected; repeated executions and inherited cases do not increase the new distinct-case count. |
 | inventory4-C02 | case-budget | SDD-I1253-U4-R2 | Given no explicit minimum, the plan requires a positive numeric risk-justified budget; a historical or ambiguous figure triggers a question and is not silently imposed. |
 | inventory4-C03 | ownership | SDD-I1253-U4-R3 | A primary guarded-approval request selects the registered approval capability and its owning SDD when the catalog evidence is unambiguous. |
-| inventory4-C04 | ownership | SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An authorized explicit approval owner conflicts with a pre-branch owner plan; publication blocks with both IDs and paths and one correction action. |
+| inventory4-C04 | ownership | SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An authorized explicit approval owner conflicts with a pre-branch owner plan; an explicit path within a multi-document capability also rejects another path under that same capability. Publication blocks with the requested ID and path and one correction action. |
 | inventory4-C05 | ownership | SDD-I1253-U4-R3 | A request actually changing SDD admission retains the pre-branch owner, so the guard does not divert legitimate work. |
 | inventory4-C06 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | Two credible capabilities remain: the gate asks for a human selection and creates no SDD commit or managed branch. |
 | inventory4-C07 | ownership | SDD-I1253-U4-R3 | An incidental request to document a feature in an SDD does not select the SDD-admission capability over the feature owner. |
-| inventory4-C08 | ownership | SDD-I1253-U4-R4 | A catalog-valid but behavior-incompatible tuple is rejected; after an authorized selection, later drafting cannot silently change the owner. |
+| inventory4-C08 | ownership | SDD-I1253-U4-R4 | A catalog-valid but behavior-incompatible tuple is rejected, including a weaker selected title match when another owner has unique strong evidence; after an authorized selection, later drafting cannot silently change the owner. |
 | inventory4-C09 | integration | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | Replay a bounded #1140-like issue through analysis and publication: select approval owner or stop with named candidates before any branch write. |
-| inventory4-C10 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated draft with five new case IDs cannot publish against an authorized minimum of twelve; show both counts and keep the first failed attempt. Inherited cases do not fill the gap. |
-| inventory4-C11 | case-budget | SDD-I1253-U4-R2 | Historical numbers in issue evidence do not become an active minimum; ambiguous current wording asks a question. |
+| inventory4-C10 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated publication artifact with five new case IDs cannot publish against an authorized minimum of twelve, even if the uncomposed writer text contained twelve; show both counts and keep the first failed attempt. Inherited cases do not fill the gap. |
+| inventory4-C11 | case-budget | SDD-I1253-U4-R2 | Historical numbers in issue evidence do not become an active minimum, including when a current minimum follows in the same sentence; ambiguous current wording asks a question. |
 | inventory4-C12 | case-budget | SDD-I1253-U4-R2 | With no explicit minimum, a positive risk-justified numeric budget passes, while zero or an unjustified budget fails. |
 
 ### 15. Documentation and discoverability

@@ -86036,7 +86036,7 @@ class PreBranchSddGateUseCase {
                 failurePhase = 'validation';
                 (0, sdd_draft_consistency_1.validateSuppliedSddCaseIds)(markdown, suppliedCases);
                 prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
-                const observed = (0, sdd_issue_contract_1.countNewDistinctSddCases)(markdown, reservedCaseIds);
+                const observed = (0, sdd_issue_contract_1.countNewDistinctSddCases)(prepared.markdown, reservedCaseIds);
                 if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
                     throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
                                 expected: plan.minimumDistinctCases, observed }] });
@@ -127291,8 +127291,12 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
         if (matches.length !== 1 || named.size !== 1)
             return { status: 'ambiguous', candidates: matches.slice(0, 4).map(candidate) };
+        const declaredOwner = [...named][0];
+        const declaredPath = declaredOwner.startsWith('specs/') ? declaredOwner : undefined;
         return matches[0].id === plan.capabilityId && matches[0].specs.includes(plan.path)
-            ? { status: 'aligned' } : { status: 'mismatch', candidates: [candidate(matches[0])] };
+            && (!declaredPath || plan.path === declaredPath)
+            ? { status: 'aligned' }
+            : { status: 'mismatch', candidates: [{ id: matches[0].id, path: declaredPath ?? candidate(matches[0]).path }] };
     }
     const titleWords = words(title);
     const scores = capabilities.map(capability => ({ capability,
@@ -127302,15 +127306,15 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
     const candidates = scores.filter(entry => entry.score === strongest).slice(0, 4).map(entry => candidate(entry.capability));
     if (strongest >= 2 && candidates.length > 1)
         return { status: 'ambiguous', candidates };
-    if (strongest < 2 || strongest - selected < 2)
+    if (strongest < 2 || selected === strongest)
         return { status: 'aligned' };
     return { status: 'mismatch', candidates };
 }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const minimum = (input) => {
-        const explicitlyNone = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(input);
-        const active = input.split(/(?<=[.!?])\s+/u).filter(sentence => !/\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu.test(sentence));
+        const active = input.split(/(?<=[.!?;])\s+|\s+(?:but|pero|now|ahora)\s+/iu).filter(clause => !/\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu.test(clause));
+        const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const values = active.flatMap(sentence => [...sentence.matchAll(/(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu)]
             .map(match => Number(match[1])));
         const unique = [...new Set(values)];

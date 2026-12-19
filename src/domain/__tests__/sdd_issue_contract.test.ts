@@ -44,11 +44,31 @@ describe('SDD issue contract (#1253)', () => {
       plan(catalog[0].id, catalog[0].specs[0]), catalog).status).toBe('mismatch');
   });
 
+  it('honors an explicit SDD path within a multi-document catalog owner', () => {
+    const secondPath = 'specs/guarded-pull-request-approval-setup-and-doctor.md';
+    const owner = { ...catalog[1], specs: [...catalog[1].specs, secondPath] };
+    expect(assessSddOwner('Guarded approval setup', `SDD owner: ${secondPath}`,
+      plan(owner.id, owner.specs[0]), [catalog[0], owner])).toEqual({
+      status: 'mismatch', candidates: [{ id: owner.id, path: secondPath }],
+    });
+    expect(assessSddOwner('Guarded approval setup', `SDD owner: ${secondPath}`,
+      plan(owner.id, secondPath), [catalog[0], owner])).toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Guarded approval setup', `SDD owner: ${owner.id}`,
+      plan(owner.id, secondPath), [catalog[0], owner])).toEqual({ status: 'aligned' });
+  });
+
   it('keeps weak lexical evidence and a genuine SDD gate issue on their selected owner', () => {
     expect(assessSddOwner('Improve setup', '', plan(catalog[0].id, catalog[0].specs[0]), catalog))
       .toEqual({ status: 'aligned' });
     expect(assessSddOwner('Fix pre-branch SDD readiness', '', plan(catalog[0].id, catalog[0].specs[0]), catalog))
       .toEqual({ status: 'aligned' });
+  });
+
+  it('does not accept a weaker selected owner when another owner has unique strong title evidence', () => {
+    expect(assessSddOwner('Approval readiness', '',
+      plan(catalog[0].id, catalog[0].specs[0]), catalog)).toEqual({
+      status: 'mismatch', candidates: [{ id: catalog[1].id, path: catalog[1].specs[0] }],
+    });
   });
 
   it('asks a maintainer when two catalog owners have equally strong behavior evidence', () => {
@@ -66,6 +86,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('The previous 174 cases ran. Five old cases failed.', [])).toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('Previously, at least 12 distinct cases failed.', [])).toEqual({ status: 'none' });
+  });
+
+  it('keeps a current minimum after historical context in the same sentence', () => {
+    expect(assessSddCaseMinimum('The previous run had 174 cases, but now at least 12 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('No minimum applied previously; now at least 12 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('En la ejecución anterior había al menos 174 casos, pero ahora al menos 12 casos nuevos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('asks on conflicting current minima and lets a later authorized answer resolve them', () => {

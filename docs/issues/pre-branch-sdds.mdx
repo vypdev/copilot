@@ -155,15 +155,20 @@ The repository must already contain a valid `specs/catalog.json`, `specs/README.
 The requested product behavior determines the owning capability. If a proposed
 owner conflicts with an explicit maintainer selection or with a clear catalog
 match, preparation stops before drafting and names the catalogued candidate.
+An explicit SDD path selects that document even when its capability owns
+several SDDs. A unique strong title match cannot be overridden by a weaker
+provisional owner; tied strong matches require a maintainer choice.
 When the current issue or an authorized answer sets a minimum number of
 **distinct new or strengthened cases**, that minimum is retained in the gate record
-and checked before publication. Each counted scenario needs a new case ID. A
+and checked against the validated publication document before publication.
+Each counted scenario needs a new case ID. A
 strengthened assertion uses a new ID and traces back to its retained baseline
 case, because published owning SDD content cannot be redefined. Reviewers assess
 whether the scenario actually strengthens coverage. Retained cases and repeated
 executions do not increase the count. Conflicting
 current minima require a maintainer answer; historical result counts do not set
-a new minimum. Without an explicit minimum, the normal positive numeric budget
+a new minimum even when the issue mentions them beside a current minimum.
+Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold.
 
 ## When specification preparation is blocked

@@ -1772,6 +1772,21 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.labels()).not.toContain('branched');
   });
 
+  it('1253: applies the minimum to the validated publication artifact', async () => {
+    const h = harness();
+    const rows = Array.from({ length: 12 }, (_, index) =>
+      `| proposed-C${String(index + 1).padStart(2, '0')} | Policy | P1 | Distinct scenario ${index + 1}. |`).join('\n');
+    const draft = '| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n' + rows;
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(draft) });
+    h.validateDraft.mockResolvedValue({ ...prepared, markdown: '# Validated artifact with no new cases' });
+    h.getDescription.mockResolvedValue('At least 12 distinct new cases.');
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   const invalid = [
     ['update-owner-mismatch', { ...plan, path: 'specs/private-update.md' }],
     ['companion-owner-unknown', { ...plan, action: 'companion', capabilityId: 'private-owner', path: 'specs/private-companion.md' }],
