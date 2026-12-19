@@ -35,6 +35,19 @@ describe('SDD issue contract (#1253)', () => {
       ['The issue-start-and-sdd-readiness documentation was mentioned.']).status).toBe('mismatch');
   });
 
+  it('lets the latest explicit maintainer answer supersede a prior issue owner declaration', () => {
+    expect(assessSddOwner('Guarded approval may remain mergeable',
+      'SDD owner: guarded-pull-request-approval',
+      plan(catalog[0].id, catalog[0].specs[0]), catalog,
+      ['SDD owner: issue-start-and-sdd-readiness'])).toEqual({ status: 'aligned' });
+  });
+
+  it('treats a capability ID and its exact path as one explicit owner', () => {
+    expect(assessSddOwner('Guarded approval may remain mergeable',
+      'SDD owner: guarded-pull-request-approval\nSDD owner: specs/guarded-pull-request-approval.md',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog)).toEqual({ status: 'aligned' });
+  });
+
   it('blocks an explicit owner contradiction without treating incidental SDD wording as ownership', () => {
     expect(assessSddOwner('Improve documentation', 'SDD owner: guarded-pull-request-approval',
       plan(catalog[0].id, catalog[0].specs[0]), catalog)).toEqual({
@@ -86,6 +99,8 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('The previous 174 cases ran. Five old cases failed.', [])).toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('Previously, at least 12 distinct cases failed.', [])).toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('Previous 174 cases failed\nAt least 12 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('keeps a current minimum after historical context in the same sentence', () => {
