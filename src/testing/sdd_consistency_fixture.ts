@@ -20,8 +20,8 @@ The domain owns pure decisions; the workspace adapter reads immutable Git object
 ## 14. Testing strategy
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| Policy | 2 | Authentication |
-| Adapter | 1 | Publication |
+| Policy | 2 | Missing credentials return 401; valid credentials are accepted. |
+| Adapter | 1 | Publishing preserves the principal. |
 | **Total** | **3** | No double counting |
 
 | Case ID | Area | Requirements | Scenario |
@@ -51,7 +51,7 @@ The three cases above are observable product outcomes; runtime and security revi
 export function sddCaseReferenceFixture(prose: string, sddPath = 'specs/change.md', change: 'create' | 'update' = 'create'): string {
   const prefix = 'entry-prose';
   const cases = Array.from({ length: 48 }, (_, index) => `${prefix}-C${String(index + 1).padStart(2, '0')}`);
-  const budget = '| Area | Minimum distinct cases | Behaviors/risks covered |\n|---|---:|---|\n| Policy | 24 | First fixture group |\n| Adapter | 24 | Second fixture group |\n| Total | 48 | No double counting |\n\n';
+  const budget = '| Area | Minimum distinct cases | Behaviors/risks covered |\n|---|---:|---|\n| Policy | 24 | Independent fixture outcome 1. |\n| Adapter | 24 | Independent fixture outcome 25. |\n| Total | 48 | No double counting |\n\n';
   const inventory = '| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
     + cases.map((id, index) => `| ${id} | ${index < 24 ? 'Policy | G-01' : 'Adapter | G-02'} | Independent fixture outcome ${index + 1}. |`).join('\n') + '\n\n';
   const reverse = '| Requirement | Cases |\n|---|---|\n| G-01 | ' + cases.slice(0, 24).join(', ') + ' |\n| G-02 | ' + cases.slice(24).join(', ') + ' |\n';

@@ -48,6 +48,7 @@ import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_in
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
 import { requireSddCapacity, SDD_RESOURCES, sddBytes, SddResourceFailure } from '../../../domain/sdd_resource_budget';
 import { isSddSeedReview, matchesSddSelection, readSddSeed, readSddSelectionAnswer, sddArtifactDigest, sddSelectionReceipt } from '../../policies/sdd_selection_policy';
+import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCaseIds } from '../../../domain/sdd_issue_contract';
 
 export interface PreBranchSddContext {
   readonly issueNumber: number;
@@ -282,11 +283,31 @@ export class PreBranchSddGateUseCase {
       let plan: SddPlan;
       try {
         const parsed = parseSddPlan(analysisValue, owners);
-        plan = { ...parsed, questions: blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+        // Only a question about this contract can amend its issue requirement.
+        // Reused Q IDs and unrelated answers are context, never budget authority.
+        const budgetAnswers = answers.filter(answer => answer.questionText
+          && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(answer.questionText)
+          && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(answer.questionText))
+          .map(answer => answer.text);
+        const ownerAnswers = answers.filter(answer => answer.questionText
+          && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+          .map(answer => answer.text);
+        const caseMinimum = assessSddCaseMinimum(seedInput.scope, budgetAnswers);
+        const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
+        if (caseMinimum.status === 'ambiguous' && questions.length === 0) questions.push({ id: 'Q1', owner: 'maintainer',
+          text: resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion') });
+        plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
+          questions };
         plan = resolveRetainedSddMergeQuestion(plan, ownership);
+        if (plan.questions.length === 0) {
+          const owner = assessSddOwner(normalizeSddIssueTitle(context.issueTitle), seedInput.scope,
+            plan, snapshot.capabilities, ownerAnswers);
+          if (owner.status !== 'aligned') throw new SddOwnershipFailure(
+            owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
+        }
       } catch (error) {
         if (!(error instanceof SddOwnershipFailure)) throw error;
-        await this.writeAnalysisStatus(context, allComments, error.reason);
+        await this.writeAnalysisStatus(context, allComments, error.reason, error.candidates);
         ownershipStatusWritten = true;
         throw new ApplicationError('provider.contract-invalid', `${error.message} Clarify the catalog owner/path in the same issue and rerun the original workflow. No automatic retry was attempted.`);
       }
@@ -365,6 +386,14 @@ export class PreBranchSddGateUseCase {
         failurePhase = 'validation';
         validateSuppliedSddCaseIds(markdown, suppliedCases);
         prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
+        if (plan.minimumDistinctCases !== undefined) {
+          const observed = countNewDistinctSddCaseIds(prepared.validatedDraftCaseIds, reservedCaseIds);
+          if (observed < plan.minimumDistinctCases) {
+            throw new SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.',
+              { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
+                expected: plan.minimumDistinctCases, observed }] });
+          }
+        }
         failurePhase = previousPhase;
       };
       const incremental = async (repairAvailable = true) => draftIncrementalSdd({
@@ -378,7 +407,7 @@ export class PreBranchSddGateUseCase {
       try {
         if (currentSdd !== undefined) requireSddCapacity('publication', 'bytes', SDD_RESOURCES.artifactBytes, sddBytes(currentSdd) + 3);
         if (selectedSeed && seedInput.seed) {
-          await assembleAndValidateSdd(seedInput.seed, plan, explicit, validate);
+          await assembleAndValidateSdd(seedInput.seed, plan, explicit, validate, true);
         } else if (ownerBytes > 32 * 1024 || sddBytes(JSON.stringify(inputs)) > 8 * 1024 || sddBytes(reservedCases) > 8 * 1024
           || suppliedCases.length >= 12 || explicit.cases.length > 0 || explicit.requirements.length > 0 || explicit.paths.length > 0
           || explicit.budgets.length > 0 || acceptedSelection?.kind === 'companion') {
@@ -647,12 +676,13 @@ export class PreBranchSddGateUseCase {
     else await this.comments.updateComment(issueNumber, cardId, body);
   }
 
-  private async writeAnalysisStatus(context: PreBranchSddContext, comments: readonly IssueCommentPublicationTarget[], reason?: SddOwnershipFailure['reason']): Promise<void> {
+  private async writeAnalysisStatus(context: PreBranchSddContext, comments: readonly IssueCommentPublicationTarget[],
+    reason?: SddOwnershipFailure['reason'], candidates: SddOwnershipFailure['candidates'] = []): Promise<void> {
     const marker = sddAnalysisStatusMarker(context.issueNumber);
     const prior = comments.filter(comment => comment.user?.login?.toLowerCase() === context.tokenUser.toLowerCase()
       && comment.body?.includes(marker)).sort((a, b) => b.id - a.id)[0];
     if (!reason && !prior) return;
-    const body = renderSddAnalysisStatus(context.issueNumber, context.issueLocale, reason);
+    const body = renderSddAnalysisStatus(context.issueNumber, context.issueLocale, reason, candidates);
     await this.upsertPreparationStatus(context, comments, body, Boolean(reason));
   }
 

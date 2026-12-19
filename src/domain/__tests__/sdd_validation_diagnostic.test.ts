@@ -77,7 +77,7 @@ describe('bounded public SDD diagnostics', () => {
 
 describe('precise failing SDD facts (#714)', () => {
   it.each([
-    ['budget without area allocations', (s: string) => s.replace('| Policy | 2 | Authentication |\n', '').replace('| Adapter | 1 | Publication |\n', ''), { detail: 'budget-total', section: 14, expected: 1, observed: 0 }],
+    ['budget without area allocations', (s: string) => s.replace(/^\| (?:Policy|Adapter) \| [12] \|[^\n]*\n/gmu, ''), { detail: 'budget-total', section: 14, expected: 1, observed: 0 }],
     ['sum beyond diagnostic count bound', (s: string) => s.replace('| Policy | 2 |', '| Policy | 100001 |'), { detail: 'budget-total', section: 14, expected: 3 }],
     ['requirement with no inventory case', (s: string) => s.replace('C03 | Adapter | G-02 |', 'C03 | Adapter | G-01 |'), { detail: 'requirement-coverage', section: 17, expected: 0, observed: 1 }],
     ['invalid case identity', (s: string) => s.replace(/payments-change-C01/gu, 'PRIVATE_CASE'), { detail: 'identifier-list', section: 14, row: 1, expected: 0, observed: 1 }],

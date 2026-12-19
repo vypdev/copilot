@@ -14,6 +14,9 @@ export const SDD_RESOURCES = Object.freeze({
   operationMs: 20 * 60 * 1000,
 });
 
+/** One row is required for the inventory's requirement definition. */
+export const SDD_MAX_EXPLICIT_CASE_MINIMUM = SDD_RESOURCES.rows - 1;
+
 export type SddResourceStage = 'input' | 'owner' | 'plan' | 'unit' | 'assembly' | 'publication';
 export type SddResourceUnit = 'bytes' | 'units' | 'rows' | 'edges' | 'identities' | 'milliseconds';
 

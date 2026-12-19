@@ -1,4 +1,4 @@
-import { renderSddDerivedTables, validateSddDraftConsistency } from '../sdd_draft_consistency';
+import { renderSddDerivedTables, validateSddDraftConsistency, validateSddRiskBudget } from '../sdd_draft_consistency';
 import { sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
 
 const budgetSlot = '{{SDD_CASE_BUDGET}}';
@@ -24,6 +24,17 @@ describe('SDD derived tables', () => {
     expect(markdown).toContain('| payments-change-C03 | Adapter | G-02 | Publishing preserves the principal. |');
     expect(markdown).not.toContain('{{SDD_');
     expect(() => validate(markdown)).not.toThrow();
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(renderSddDerivedTables(draft(), true))).not.toThrow();
+  });
+
+  it('1253: rejects a positive but generic or ungrounded area budget', () => {
+    const markdown = sddConsistencyFixture();
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+    expect(() => validateSddRiskBudget(markdown.replace('Missing credentials return 401; valid credentials are accepted.',
+      'Observable scenarios in the case inventory.'))).toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(markdown.replace('Missing credentials return 401; valid credentials are accepted.',
+      'Unrelated hosting capacity review.'))).toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
   it('sdd-source-grounding-C46: whole-line code wrappers are presentation while hidden or malformed slots remain invalid', () => {

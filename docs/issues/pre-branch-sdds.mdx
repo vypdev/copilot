@@ -152,6 +152,33 @@ architecture, security, operator review and runtime acceptance remain separate.
 
 The repository must already contain a valid `specs/catalog.json`, `specs/README.md`, and `specs/_template.md`. The catalog identifies the owning SDD. The Action can update that SDD, add a companion SDD to its capability, or create a new proposed capability when the catalog evidence and referenced paths are valid. Drafting receives the selected owner's verified source, test and documentation paths at the immutable base, the canonical issue link and retained authorized answers. A new companion identifies the existing owner; its own new path is proposed evidence. It does not generate PRDs or ADRs in this flow.
 
+The requested product behavior determines the owning capability. If a proposed
+owner conflicts with an explicit maintainer selection or with a clear catalog
+match, preparation stops before drafting and names the catalogued candidate.
+An explicit SDD path selects that document even when its capability owns
+several SDDs. A unique strong title match cannot be overridden by a weaker
+provisional owner; tied strong matches require a maintainer choice.
+When the current issue or an authorized answer sets a minimum number of
+**distinct new or strengthened cases**, that minimum is retained in the gate record
+and checked against the validated draft's section-14 case IDs before publication.
+For an update, this check runs before the new draft is appended under the retained
+owner's headings; the published owner still remains intact. Explicit minima from
+1 through 8,191 fit the fixed row envelope. A larger or malformed stated minimum
+requires clarification and cannot silently become "no minimum".
+Each counted scenario needs a new case ID. A
+strengthened assertion uses a new ID and traces back to its retained baseline
+case, because published owning SDD content cannot be redefined. Reviewers assess
+whether the scenario actually strengthens coverage. Retained cases and repeated
+executions do not increase the count. Conflicting
+current minima require a maintainer answer; historical result counts do not set
+a new minimum even when the issue mentions them beside a current minimum in
+the same sentence or on a separate line. A historical *minimum* without a
+current requirement also prompts clarification. When changing a stated issue
+minimum, the answer must explicitly say that it replaces the issue minimum;
+the question gives examples in the issue language for a new number or no minimum.
+Without an explicit minimum, the normal positive numeric budget
+and risk justification still apply, with no universal case threshold.
+
 ## When specification preparation is blocked
 
 A repeated draft validation failure updates one bot-owned **Specification
@@ -509,7 +536,9 @@ package can use **new** even when its topic overlaps an application capability.
 After authorized answers resolve the current questions, analysis receives the
 preceding unpublished proposal and its round together with the retained answers.
 That proposal is planning context: an authorized clarification can change its
-route before publication. If the owner or path remains ambiguous, Copilot asks a
+route before publication. The latest explicit authorized owner clarification
+supersedes an earlier owner declaration in the issue; an ID and its exact
+registered path name the same owner. If the owner or path remains ambiguous, Copilot asks a
 focused question with a valid provisional target and keeps drafting blocked.
 Unanswered, unauthorized or stale answers cannot authorize proposal reuse. Once
 a linked publication owns the work, its existing owner and path remain locked

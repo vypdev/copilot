@@ -313,6 +313,16 @@ it('checks the exact standalone artifact for a selected companion seed', async (
     expect(f.reads.workspace.readSdd).not.toHaveBeenCalledWith(base, path);
 });
 
+it('1253: replays a newly grounded risk budget while retaining the historical artifact', async () => {
+    const f = fixture();
+    const grounded = composeSddUpdate(originalOwner, renderSddDerivedTables(seed.seed!, true));
+    const record = { ...originalCard, selectionArtifact: sddArtifactDigest(grounded) };
+    const original = await f.reads.comments.listIssueComments();
+    f.reads.comments.listIssueComments.mockResolvedValue({ ...original, value: gateComments(record) });
+    f.reads.workspace.readSdd.mockImplementation(async sha => sha === base ? originalOwner : grounded);
+    expect((await f.run()).success).toBe(true);
+});
+
 it('retains progress when the draft query is unavailable to this caller', async () => {
     const f = fixture(body, false);
     gateFailure(await f.run());

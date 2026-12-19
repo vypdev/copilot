@@ -15,6 +15,8 @@ export interface SddPreparedDraft {
   readonly plan: SddPlan;
   readonly baseSha: string;
   readonly markdown: string;
+  /** Case identities from the validated draft, before an update is composed into its owner. */
+  readonly validatedDraftCaseIds: readonly string[];
   readonly catalogJson?: string;
   readonly catalogMarkdown?: string;
   readonly changedPaths: readonly string[];

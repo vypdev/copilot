@@ -80,6 +80,16 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
   beforeEach(() => { ({ temp, repo } = fixture()); });
   afterEach(() => fs.rmSync(temp, { recursive: true, force: true }));
 
+  it('1253: rejects an unjustified budget without an issue minimum before publication', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const generic = draft().replace('Missing credentials return 401; valid credentials are accepted.',
+      'Observable scenarios in the case inventory.');
+    await expect(workspace.validateDraft(snapshot, plan, generic))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+    await expect(workspace.validateDraft(snapshot, plan, draft())).resolves.toMatchObject({ baseSha: snapshot.baseSha });
+  });
+
   it('rejects immutable owner bytes that cannot be preserved as UTF-8', async () => {
     fs.appendFileSync(path.join(repo, plan.path), Buffer.from([0xFF]));
     git(repo, 'add', '--', plan.path);
@@ -154,6 +164,8 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     if (!prepared) throw new Error('Expected the SDD writer to validate the assembled candidate.');
     expect(prepared.changedPaths).toEqual([plan.path]);
     expect(prepared.markdown.startsWith(owner)).toBe(true);
+    expect(prepared.validatedDraftCaseIds).toHaveLength(12);
+    expect(prepared.validatedDraftCaseIds).toContain('entry-prose-C01');
     expect(rendered.match(/^\| entry-prose-C\d+ \|/gmu)).toHaveLength(12);
     expect(rendered).toContain('| Total | 12 |');
     expect(rendered).toContain('| G-01 | entry-prose-C01, entry-prose-C02, entry-prose-C03, entry-prose-C04, entry-prose-C05, entry-prose-C06 |');
@@ -205,7 +217,7 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     } else {
       const rows = mergeSddInventory(explicit, [], plan);
       const sections = new Map(Array.from({ length: 20 }, (_, index) => [index + 1, prose(index + 1).body]));
-      delta = await assembleAndValidateSdd(assembleSddUnits('Payments', plan, rows, sections), plan, explicit, validate);
+      delta = await assembleAndValidateSdd(assembleSddUnits('Payments', plan, rows, sections), plan, explicit, validate, true);
     }
     if (!prepared) throw new Error('Expected successful validation.');
     expect(delta.length).toBeGreaterThan(70_000);

@@ -4,7 +4,7 @@ import { SddTrustedCatalogMissingFailure } from '../../../../../domain/sdd_trust
 import { SddSourceContextFailure } from '../../../../../domain/agent_source_snapshot';
 import { AgentResponseSchemaFailure } from '../../../../../domain/agent_response_schema_failure';
 import { AgentResponseLengthFailure } from '../../../../../domain/agent_response_length_failure';
-import { readSddGateRecord, renderSddGateRecord, parseSddPlan, SddOwnershipFailure, SddDraftFormatFailure, SDD_MIN_DRAFT_CHARACTERS } from '../../../../../domain/pre_branch_sdd';
+import { composeSddUpdate, readSddGateRecord, renderSddGateRecord, parseSddPlan, SddOwnershipFailure, SddDraftFormatFailure, SDD_MIN_DRAFT_CHARACTERS } from '../../../../../domain/pre_branch_sdd';
 import { PreBranchSddGateUseCase, type PreBranchSddContext } from '../../../sdd/pre_branch_sdd_gate_use_case';
 import type { SddCatalogSnapshot, SddPreparedDraft } from '../../../../ports/pre_branch_sdd_ports';
 import { sddConsistencyFixture } from '../../../../../testing/sdd_consistency_fixture';
@@ -28,14 +28,17 @@ const snapshot: SddCatalogSnapshot = {
     specs: ['specs/payments.md'], workflows: [], entrypoints: ['src/index.ts'], code: ['src/index.ts'], tests: ['src/index.test.ts'], documentation: ['docs/payments.mdx'],
   }],
 };
-const prepared: SddPreparedDraft = { plan, baseSha, markdown: writerDraft('# Draft'), changedPaths: ['specs/payments.md'] };
+const prepared: SddPreparedDraft = { plan, baseSha, markdown: writerDraft('# Draft'), validatedDraftCaseIds: [], changedPaths: ['specs/payments.md'] };
 
 function context(): PreBranchSddContext {
   return {
-    issueNumber: 42, issueTitle: 'Change payments', issueBody: 'The payment flow must change.', issueAuthor: 'alice',
+    issueNumber: 42, issueTitle: 'Change payments workflow', issueBody: 'The payment flow must change.', issueAuthor: 'alice',
     admittedKind: 'feature', profileDigest: 'profile', baseBranch: 'develop', tokenUser: 'copilot[bot]',
     agentConfiguration: { provider: 'codex', model: 'model' } as never,
   };
+}
+function newCapabilityContext(): PreBranchSddContext {
+  return { ...context(), issueTitle: 'Create invoicing contract', issueBody: 'Add invoice behavior.' };
 }
 
 function harness(presentation?: ConstructorParameters<typeof PreBranchSddGateUseCase>[8], revisionReader = false) {
@@ -61,7 +64,7 @@ function harness(presentation?: ConstructorParameters<typeof PreBranchSddGateUse
   const isActorAllowedToModifyFiles = jest.fn().mockResolvedValue(true);
   const isActorAllowedToUseMemberOnlyAutomation = jest.fn().mockResolvedValue(true);
   const getDescription = jest.fn().mockResolvedValue('The payment flow must change.');
-  const getTitle = jest.fn().mockResolvedValue('Change payments');
+  const getTitle = jest.fn().mockResolvedValue('Change payments workflow');
   const getLinkedBranch = jest.fn().mockResolvedValue({ name: 'feature/42-change', headSha: baseSha });
   const useCase = new PreBranchSddGateUseCase(
     { query },
@@ -119,6 +122,69 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.labels()).not.toContain('branched');
   });
 
+  it('1253: excludes inherited owner cases from the current minimum', async () => {
+    const h = harness();
+    const oldOwner = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update');
+    h.readSdd.mockResolvedValue(oldOwner);
+    h.validateDraft.mockResolvedValue({ ...prepared, markdown: oldOwner });
+    const draft = oldOwner.replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(draft) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253: asks a blocking question when the active case minimum conflicts', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text).toContain('minimum number');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: asks for explicit supersession in the issue locale', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueLocale: 'es-ES', issueBody:
+      'Al menos 12 casos. Al menos 15 casos.' })).status).toBe('waiting');
+    const prompt = readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text;
+    expect(prompt).toContain('reemplaza el mínimo indicado');
+    expect(prompt).toContain('sin mínimo');
+  });
+
+  it('1253: applies the maintainer answer to the budget question without losing its provenance', async () => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct new cases. At least 15 distinct new cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: At least 15 distinct new cases.', user: { login: 'maintainer' } });
+    const outcome = await h.useCase.begin({ ...context(), issueBody });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253: an answer to an unrelated question cannot lower the issue minimum', async () => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct new cases are required.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null })
+      .mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft(sddConsistencyFixture()) });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: At least 5 distinct new cases.', user: { login: 'maintainer' } });
+    await h.useCase.begin({ ...context(), issueBody });
+    expect(h.validateDraft).toHaveBeenCalled();
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('860: keeps the external merge and strips a separate circular clause in the same question', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, newCapability: null, questions: [{
@@ -154,12 +220,16 @@ describe('PreBranchSddGateUseCase', () => {
 
   it.each(['update', 'companion', 'new'] as const)('860: drafts before an Action-managed branch exists for %s', async action => {
     const h = harness();
+    if (action === 'new') {
+      h.getTitle.mockResolvedValue(newCapabilityContext().issueTitle);
+      h.getDescription.mockResolvedValue(newCapabilityContext().issueBody);
+    }
     const target = action === 'update' ? plan : action === 'new' ? newPlan : { ...plan, action, path: 'specs/change.md' };
     const newCapability = action === 'new' ? { ...snapshot.capabilities[0], id: target.capabilityId,
       title: 'Invoicing', specs: [target.path], status: 'proposed' } : null;
     h.query.mockResolvedValueOnce({ ...target, questions: [{ ...circular, id: 'Q1', kind: 'action-postcondition' }], newCapability })
       .mockResolvedValueOnce({ markdown: writerDraft('# Prepared before branch') });
-    const outcome = await h.useCase.begin(context());
+    const outcome = await h.useCase.begin(action === 'new' ? newCapabilityContext() : context());
     expect(outcome.status).toBe('drafted');
     expect(h.getLinkedBranch).not.toHaveBeenCalled();
     expect(h.publish).not.toHaveBeenCalled();
@@ -296,7 +366,7 @@ describe('PreBranchSddGateUseCase', () => {
   it.each(['publish', 'revoked', 'stale-base', 'stale-title', 'use-autonomous', 'withdraw-stale'] as const)('763: handles seed selection and %s through the managed gate', async scenario => {
     const h = harness();
     const seed = sddConsistencyFixture('payments-change', plan.path, 'update').trimEnd() + '\n';
-    const title = 'SDD qualification: maintainer-authorized draft (café)';
+    const title = 'Payment workflow SDD qualification: maintainer-authorized draft (café)';
     const request = { ...context(), issueTitle: title,
       issueBody: context().issueBody + '\n<!-- copilot:sdd-seed -->\n' + seed + '<!-- /copilot:sdd-seed -->' };
     h.getTitle.mockResolvedValue(title);
@@ -1067,21 +1137,24 @@ describe('PreBranchSddGateUseCase', () => {
 
   it('retries a failed first publication for a new capability without losing the validated catalog proposal', async () => {
     const h = harness();
+    const request = newCapabilityContext();
+    h.getTitle.mockResolvedValue(request.issueTitle);
+    h.getDescription.mockResolvedValue(request.issueBody);
     const proposed = { ...snapshot.capabilities[0], id: newPlan.capabilityId, title: 'Invoicing',
       status: 'proposed', specs: [newPlan.path] };
     h.validateDraft.mockResolvedValue({ ...prepared, plan: newPlan });
     h.query.mockResolvedValueOnce({ ...newPlan, newCapability: proposed }).mockResolvedValueOnce({ markdown: writerDraft('# New capability') });
-    const first = await h.useCase.begin(context());
+    const first = await h.useCase.begin(request);
     if (first.status !== 'drafted') throw new Error('Expected a new capability draft');
     h.publish.mockImplementationOnce(async (_branch, _draft, beforePush) => {
       await beforePush(commitSha);
       throw new Error('Push unavailable before the ref changed');
     });
-    expect((await h.useCase.publish(context(), first, 'feature/42-change')).status).toBe('blocked');
+    expect((await h.useCase.publish(request, first, 'feature/42-change')).status).toBe('blocked');
     expect(readSddGateRecord(h.comments[0].body, 42)?.proposedCapability).toMatchObject({ id: newPlan.capabilityId, specs: [newPlan.path] });
     h.query.mockClear();
     h.query.mockResolvedValueOnce({ markdown: writerDraft('# Reprepared capability') });
-    expect((await h.useCase.begin(context())).status).toBe('drafted');
+    expect((await h.useCase.begin(request)).status).toBe('drafted');
     expect(h.query).toHaveBeenCalledTimes(1);
     expect(h.query.mock.calls[0][0].agentId).toBe('pre-branch-sdd-draft');
     expect(h.validateDraft.mock.calls.at(-1)?.[3]).toMatchObject({ id: newPlan.capabilityId, specs: [newPlan.path] });
@@ -1337,22 +1410,26 @@ describe('PreBranchSddGateUseCase', () => {
 
   it('validates the proposed catalog owner before drafting a new capability', async () => {
     const h = harness();
+    h.getTitle.mockResolvedValue(newCapabilityContext().issueTitle);
+    h.getDescription.mockResolvedValue(newCapabilityContext().issueBody);
     const newCapability = {
       ...snapshot.capabilities[0], id: 'invoicing', title: 'Invoicing', status: 'proposed',
       scope: 'Invoice behavior', specs: [newPlan.path],
     };
     h.query.mockResolvedValueOnce({ ...newPlan, newCapability });
     h.query.mockResolvedValueOnce({ markdown: writerDraft('# Invoice contract') });
-    expect((await h.useCase.begin(context())).status).toBe('drafted');
+    expect((await h.useCase.begin(newCapabilityContext())).status).toBe('drafted');
     expect(h.validateDraft).toHaveBeenCalledWith(snapshot, newPlan, writerDraft('# Invoice contract'), newCapability);
   });
 
   it('accepts a new proposed capability with truthful absent implementation arrays', async () => {
     const h = harness();
+    h.getTitle.mockResolvedValue(newCapabilityContext().issueTitle);
+    h.getDescription.mockResolvedValue(newCapabilityContext().issueBody);
     const newCapability = { ...snapshot.capabilities[0], id: 'invoicing', title: 'Invoicing', status: 'proposed',
       specs: [newPlan.path], entrypoints: [], code: [], tests: [] };
     h.query.mockResolvedValueOnce({ ...newPlan, newCapability }).mockResolvedValueOnce({ markdown: writerDraft('# Prospective invoice contract') });
-    expect((await h.useCase.begin(context())).status).toBe('drafted');
+    expect((await h.useCase.begin(newCapabilityContext())).status).toBe('drafted');
     expect(h.validateDraft).toHaveBeenCalledWith(snapshot, newPlan, writerDraft('# Prospective invoice contract'), newCapability);
     expect(h.query.mock.calls[0][0].prompt).toContain('Every path field must be an array');
     expect(h.query.mock.calls[0][0].prompt).toContain('never fabricate source, wrapper tests or documentation-as-code');
@@ -1531,7 +1608,7 @@ describe('PreBranchSddGateUseCase', () => {
     h.query.mockResolvedValueOnce({ markdown: writerDraft('# New SDD content') });
     const draft = await h.useCase.begin(context());
     if (draft.status !== 'drafted') throw new Error('expected draft');
-    h.getTitle.mockResolvedValue('🧑‍💻 - Change payments');
+    h.getTitle.mockResolvedValue('🧑‍💻 - Change payments workflow');
     expect((await h.useCase.publish(context(), draft, 'feature/42-change')).status).toBe('published');
     h.getTitle.mockResolvedValue('🧑‍💻 - Change refunds');
     expect((await h.useCase.publish(context(), draft, 'feature/42-change')).status).toBe('blocked');
@@ -1576,6 +1653,28 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.comments[0].body).toContain(commitSha);
     h.verifyPublication.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     expect((await h.useCase.begin(revisedContext)).status).toBe('blocked');
+  });
+
+  it('1253: blocks a different SDD path after the first owner draft is linked', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# First contract') });
+    const first = await h.useCase.begin(context());
+    if (first.status !== 'drafted') throw new Error('expected first draft');
+    await h.useCase.publish(context(), first, 'feature/42-change');
+
+    const revisedContext = { ...context(), issueBody: 'The payment flow must change and now needs a companion SDD.' };
+    h.loadSnapshot.mockImplementation(async (branch: string) => branch === 'feature/42-change'
+      ? { ...snapshot, baseSha: commitSha }
+      : snapshot);
+    h.getLinkedBranch.mockResolvedValue({ name: 'feature/42-change', headSha: commitSha });
+    h.getDescription.mockResolvedValue(revisedContext.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, action: 'companion', path: 'specs/payments-companion.md',
+      questions: [], newCapability: null });
+    const outcome = await h.useCase.begin(revisedContext);
+    expect(outcome.status).toBe('blocked');
+    expect(h.validateDraft).toHaveBeenCalledTimes(1);
+    expect(h.publish).toHaveBeenCalledTimes(1);
   });
 
   it('ignores a false merge prerequisite for a first SDD already verified on its retained branch', async () => {
@@ -1680,6 +1779,107 @@ describe('PreBranchSddGateUseCase', () => {
 
 
 describe('safe ownership diagnostics (#636)', () => {
+  it('1253: blocks the #1140 wrong owner before any SDD draft or branch write', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      { ...snapshot.capabilities[0], id: 'issue-start-and-sdd-readiness',
+        title: 'Uniform issue start and pre-branch SDD readiness', specs: ['specs/pre-branch-sdd-gate.md'] },
+      { ...snapshot.capabilities[0], id: 'guarded-pull-request-approval',
+        title: 'Guarded pull-request approval and setup readiness', specs: ['specs/guarded-pull-request-approval.md'] },
+    ] });
+    h.query.mockResolvedValueOnce({ ...plan, path: 'specs/pre-branch-sdd-gate.md',
+      capabilityId: 'issue-start-and-sdd-readiness', newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(),
+      issueTitle: 'Guarded approval may remain mergeable after a neutral Review Check',
+      issueBody: 'The guarded approval behavior needs a new SDD.' });
+    expect(outcome.status).toBe('blocked');
+    expect(h.readSdd).not.toHaveBeenCalled();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.comments[0].body).toContain('behavior-owner-mismatch');
+    expect(h.comments[0].body).toContain('guarded-pull-request-approval');
+    expect(h.comments[0].body).toContain('specs/guarded-pull-request-approval.md');
+  });
+
+  it('1253: blocks tied catalog owners even when analysis picked one of them', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      { ...snapshot.capabilities[0], id: 'guarded-pull-request-approval',
+        title: 'Guarded pull-request approval', specs: ['specs/guarded-pull-request-approval.md'] },
+      { ...snapshot.capabilities[0], id: 'guarded-deployment-approval',
+        title: 'Guarded deployment approval', specs: ['specs/guarded-deployment-approval.md'] },
+    ] });
+    h.query.mockResolvedValueOnce({ ...plan, path: 'specs/guarded-pull-request-approval.md',
+      capabilityId: 'guarded-pull-request-approval', newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueTitle: 'Guarded approval' });
+    expect(outcome.status).toBe('blocked');
+    expect(h.readSdd).not.toHaveBeenCalled();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.comments[0].body).toContain('behavior-owner-ambiguous');
+    expect(h.comments[0].body).toContain('guarded-pull-request-approval');
+    expect(h.comments[0].body).toContain('guarded-deployment-approval');
+  });
+
+  it('1253: retains an explicit distinct-case minimum as typed plan data before drafting', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253: rejects an undersized generated inventory before publication', async () => {
+    const h = harness();
+    h.validateDraft.mockResolvedValue({ ...prepared,
+      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update') });
+    const threeCases = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update')
+      .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(threeCases) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(h.validateDraft).toHaveBeenCalled();
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('case-budget');
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.labels()).not.toContain('branched');
+  });
+
+  it('1253: applies the minimum to the validated publication artifact', async () => {
+    const h = harness();
+    const rows = Array.from({ length: 12 }, (_, index) =>
+      `| proposed-C${String(index + 1).padStart(2, '0')} | Policy | P1 | Distinct scenario ${index + 1}. |`).join('\n');
+    const draft = '| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n' + rows;
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(draft) });
+    h.validateDraft.mockResolvedValue({ ...prepared,
+      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update') });
+    h.getDescription.mockResolvedValue('At least 12 distinct new cases.');
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: accepts new validated draft identities before the owner update is composed', async () => {
+    const h = harness();
+    const oldOwner = sddConsistencyFixture('old-payment', 'specs/payments.md', 'update');
+    const newDraft = sddConsistencyFixture('new-payment', 'specs/payments.md', 'update');
+    h.readSdd.mockResolvedValue(oldOwner);
+    h.validateDraft.mockResolvedValue({ ...prepared, markdown: composeSddUpdate(oldOwner, newDraft),
+      validatedDraftCaseIds: ['new-payment-C01', 'new-payment-C02', 'new-payment-C03'] });
+    h.getDescription.mockResolvedValue('At least 3 distinct new cases.');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(newDraft) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 3 distinct new cases.' });
+    expect(outcome.status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
   const invalid = [
     ['update-owner-mismatch', { ...plan, path: 'specs/private-update.md' }],
     ['companion-owner-unknown', { ...plan, action: 'companion', capabilityId: 'private-owner', path: 'specs/private-companion.md' }],
