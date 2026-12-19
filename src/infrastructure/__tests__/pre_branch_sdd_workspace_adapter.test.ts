@@ -164,6 +164,8 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     if (!prepared) throw new Error('Expected the SDD writer to validate the assembled candidate.');
     expect(prepared.changedPaths).toEqual([plan.path]);
     expect(prepared.markdown.startsWith(owner)).toBe(true);
+    expect(prepared.validatedDraftCaseIds).toHaveLength(12);
+    expect(prepared.validatedDraftCaseIds).toContain('entry-prose-C01');
     expect(rendered.match(/^\| entry-prose-C\d+ \|/gmu)).toHaveLength(12);
     expect(rendered).toContain('| Total | 12 |');
     expect(rendered).toContain('| G-01 | entry-prose-C01, entry-prose-C02, entry-prose-C03, entry-prose-C04, entry-prose-C05, entry-prose-C06 |');

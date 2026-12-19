@@ -179,6 +179,36 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 5 });
   });
 
+  it('accepts the exact replacement answers suggested by the clarification card', () => {
+    const issue = 'At least 12 distinct new cases are required.';
+    expect(assessSddCaseMinimum(issue, ['This replaces the issue minimum: no minimum applies.']))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum(issue, ['This replaces the issue minimum: at least 15 distinct new cases.']))
+      .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum(issue, ['Esta respuesta reemplaza el mínimo indicado: sin mínimo.']))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum(issue, ['Esta respuesta reemplaza el mínimo indicado: al menos 15 casos.']))
+      .toEqual({ status: 'minimum', value: 15 });
+  });
+
+  it('accepts supported four-digit minima and asks when the explicit value exceeds the row envelope', () => {
+    expect(assessSddCaseMinimum('At least 1,000 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 1000 });
+    expect(assessSddCaseMinimum('Al menos 1.000 casos nuevos distintos.', []))
+      .toEqual({ status: 'minimum', value: 1000 });
+    expect(assessSddCaseMinimum('At least 8191 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 8191 });
+    expect(assessSddCaseMinimum('At least 8192 distinct new cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('asks whether a last-run minimum remains current without losing a separate current minimum', () => {
+    expect(assessSddCaseMinimum('The last run minimum was at least 12 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The last run minimum was at least 12 distinct new cases; now at least 15 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 15 });
+  });
+
   it('counts only the validated section-14 inventory and excludes inherited cases', () => {
     const markdown = '## 13. Prior examples\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| example-C01 | Policy | G-01 | An example outside the inventory. |\n\n'

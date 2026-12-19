@@ -15,7 +15,7 @@ import type {
   SddPreparedDraft,
 } from '../application/ports/pre_branch_sdd_ports';
 import { composeSddUpdate, isSafeSddPath, validateSddMarkdown, type SddPlan } from '../domain/pre_branch_sdd';
-import { validateSddDraftConsistency, validateSddRiskBudget, type SddRepositoryInventory, type SddOwnerDocument } from '../domain/sdd_draft_consistency';
+import { readSddCaseInventoryIds, validateSddDraftConsistency, validateSddRiskBudget, type SddRepositoryInventory, type SddOwnerDocument } from '../domain/sdd_draft_consistency';
 import { buildGitAuthenticationEnvironment } from './git_authentication_environment';
 import { withoutGitHooks } from './git_hook_isolation';
 
@@ -155,6 +155,7 @@ export class PreBranchSddWorkspaceAdapter implements PreBranchSddWorkspacePort {
         owners.push({ path: file, markdown: owner });
       }
       validateSddDraftConsistency(markdown, owners, inventory, plan.path);
+      const validatedDraftCaseIds = readSddCaseInventoryIds(markdown);
       if (plan.minimumDistinctCases === undefined) validateSddRiskBudget(markdown);
       if (plan.action === 'update') {
         assertRegularSpecFile(target);
@@ -201,6 +202,7 @@ export class PreBranchSddWorkspaceAdapter implements PreBranchSddWorkspacePort {
       await this.stageExactDraft(root, changedPaths);
       return Object.freeze({
         plan, baseSha: snapshot.baseSha, markdown,
+        validatedDraftCaseIds: Object.freeze(validatedDraftCaseIds),
         ...(catalogJson ? { catalogJson, catalogMarkdown } : {}),
         changedPaths: Object.freeze(changedPaths),
       });

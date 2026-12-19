@@ -3079,6 +3079,7 @@ This is a bounded delta to the immutable existing owner, `specs/pre-branch-sdd-g
 Issue and reproduction context: https://github.com/vypdev/copilot/issues/1253 and https://github.com/vypdev/copilot/actions/runs/50471338276. The issue reports the first published draft commit as `6d5bb777bba2cd9776ba7c069714b96fa6f6f28c`; retain that failed draft and run as historical evidence, not proof of a valid owner or a fixed generator.
 
 The proposed regression fixture must capture the same catalog ambiguity and explicit twelve-case minimum. Confirmed ownership must be grounded in catalog evidence and the requested behavior; unresolved candidate selection remains a human decision.
+
 ### Verify the first SDD commit in a shallow checkout — #1263 (2026-12-19)
 
 The first-commit replay in #1262 was blocked by the safe diagnostic “The
@@ -3106,3 +3107,48 @@ suite, typecheck, specification and documentation validators, full hook, and
 exact-head CI, coverage and Review. After installation on the Issue workflow's
 trusted branch, retry #1262 and require the Action's `branched` evidence before
 implementation. A local pass alone does not establish that live recovery.
+
+### Case-minimum review refinement — #1253 (2026-12-19)
+
+The first #1256 Review failed on the exact head after CI passed. Preserve that
+negative result. The update composer demotes the new draft's section 14 below the
+retained owner's top-level headings. The case gate MUST count the IDs in the
+validated new draft before composition, excluding inherited owner IDs. The
+validated workspace port supplies those IDs; the application compares them
+with the current issue minimum. The published composite remains the artifact
+checked for catalog, path and publication consistency. A new or companion SDD
+uses the same validated-draft identity contract.
+
+The issue parser MUST accept an explicit positive minimum up to the fixed row
+envelope (8,191 case rows after reserving one requirement row). It MUST ask for
+clarification when a stated value is unsupported or when only a historical
+minimum is given. A current minimum stated separately from historical context
+remains current. Authorized answers changing a current issue minimum MUST
+explicitly say they replace it. The blocking question MUST use the issue locale
+and give answer examples that the parser accepts, including a replacement with
+no minimum. The row envelope is a safety bound, not a recommended case target;
+the publication byte bound can reject an otherwise valid numeric target.
+
+| State | Visible issue action | Publication |
+| --- | --- | --- |
+| Current supported minimum | Validate new draft IDs and show the existing bounded case-budget diagnostic if short | Only after all gates pass |
+| Historical, conflicting or unsupported minimum | Ask the localized replacement question on the existing issue card | Blocked |
+| Authorized explicit replacement | Reassess the effective minimum with retained answer provenance | Only after all gates pass |
+
+The table describes a single issue-card flow; no extra issue, branch, credential,
+runner or model setting is introduced. Existing privacy-safe diagnostics and
+the retained owner remain unchanged. A retry retains the first failed Review
+and validation attempts as historical evidence.
+
+The incremental test budget is **seven** distinct controls: one real adapter
+assertion that update draft IDs survive composition; one use-case update that
+meets its minimum despite demoted headings; one use-case check of the Spanish
+clarification text; one parser boundary test for four-digit and unsupported
+values; one historical-minimum parser test with a separate current minimum;
+one plan parser bound test; and one parser test of the card's exact English and
+Spanish replacement answers. The complete owner, budget, publication and
+workflow suites remain required. Documentation: update
+`docs/issues/pre-branch-sdds.mdx` and the catalog evidence together. Acceptance
+requires these controls, specification validation, typecheck, the full hook,
+and exact-head CI, coverage and Bugbot Review. The prior failed Review does not
+qualify a later SHA.

@@ -4,7 +4,7 @@ import { SddTrustedCatalogMissingFailure } from '../../../../../domain/sdd_trust
 import { SddSourceContextFailure } from '../../../../../domain/agent_source_snapshot';
 import { AgentResponseSchemaFailure } from '../../../../../domain/agent_response_schema_failure';
 import { AgentResponseLengthFailure } from '../../../../../domain/agent_response_length_failure';
-import { readSddGateRecord, renderSddGateRecord, parseSddPlan, SddOwnershipFailure, SddDraftFormatFailure, SDD_MIN_DRAFT_CHARACTERS } from '../../../../../domain/pre_branch_sdd';
+import { composeSddUpdate, readSddGateRecord, renderSddGateRecord, parseSddPlan, SddOwnershipFailure, SddDraftFormatFailure, SDD_MIN_DRAFT_CHARACTERS } from '../../../../../domain/pre_branch_sdd';
 import { PreBranchSddGateUseCase, type PreBranchSddContext } from '../../../sdd/pre_branch_sdd_gate_use_case';
 import type { SddCatalogSnapshot, SddPreparedDraft } from '../../../../ports/pre_branch_sdd_ports';
 import { sddConsistencyFixture } from '../../../../../testing/sdd_consistency_fixture';
@@ -28,7 +28,7 @@ const snapshot: SddCatalogSnapshot = {
     specs: ['specs/payments.md'], workflows: [], entrypoints: ['src/index.ts'], code: ['src/index.ts'], tests: ['src/index.test.ts'], documentation: ['docs/payments.mdx'],
   }],
 };
-const prepared: SddPreparedDraft = { plan, baseSha, markdown: writerDraft('# Draft'), changedPaths: ['specs/payments.md'] };
+const prepared: SddPreparedDraft = { plan, baseSha, markdown: writerDraft('# Draft'), validatedDraftCaseIds: [], changedPaths: ['specs/payments.md'] };
 
 function context(): PreBranchSddContext {
   return {
@@ -145,6 +145,16 @@ describe('PreBranchSddGateUseCase', () => {
     expect(outcome.status).toBe('waiting');
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text).toContain('minimum number');
     expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: asks for explicit supersession in the issue locale', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueLocale: 'es-ES', issueBody:
+      'Al menos 12 casos. Al menos 15 casos.' })).status).toBe('waiting');
+    const prompt = readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text;
+    expect(prompt).toContain('reemplaza el mínimo indicado');
+    expect(prompt).toContain('sin mínimo');
   });
 
   it('1253: applies the maintainer answer to the budget question without losing its provenance', async () => {
@@ -1853,6 +1863,21 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(outcome.status).toBe('blocked');
     expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
     expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: accepts new validated draft identities before the owner update is composed', async () => {
+    const h = harness();
+    const oldOwner = sddConsistencyFixture('old-payment', 'specs/payments.md', 'update');
+    const newDraft = sddConsistencyFixture('new-payment', 'specs/payments.md', 'update');
+    h.readSdd.mockResolvedValue(oldOwner);
+    h.validateDraft.mockResolvedValue({ ...prepared, markdown: composeSddUpdate(oldOwner, newDraft),
+      validatedDraftCaseIds: ['new-payment-C01', 'new-payment-C02', 'new-payment-C03'] });
+    h.getDescription.mockResolvedValue('At least 3 distinct new cases.');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(newDraft) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 3 distinct new cases.' });
+    expect(outcome.status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
   });
 
   const invalid = [

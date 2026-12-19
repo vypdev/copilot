@@ -1,6 +1,6 @@
 import { visibleSddContract } from './sdd_visible_references';
 import { SDD_QUESTION_KINDS, type SddQuestionKind } from './sdd_clarification';
-import { admitSddArtifact, requireSddCapacity, sddBytes, SDD_RESOURCES } from './sdd_resource_budget';
+import { admitSddArtifact, requireSddCapacity, sddBytes, SDD_RESOURCES, SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 import { SddCatalogCompatibilityFailure, isSddCatalogOwnerPath, type SddCatalogCapability } from './sdd_catalog_compatibility';
 import { normalizeSddValidationDiagnostic, type SddDraftFormatReason, type SddValidationDiagnostic } from './sdd_validation_diagnostic';
 /** Pure, bounded contracts for clarification before an Action-owned issue branch exists. */
@@ -131,7 +131,7 @@ export function parseSddPlan(value: unknown, catalog: ReadonlyMap<string, readon
     || typeof capabilityId !== 'string' || !CAPABILITY_ID.test(capabilityId)
     || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200
     || (minimumDistinctCases !== undefined && (!Number.isSafeInteger(minimumDistinctCases)
-      || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > 999))) {
+      || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > SDD_MAX_EXPLICIT_CASE_MINIMUM))) {
     throw new Error('The SDD analysis has an invalid owner, path, or reason.');
   }
   const ownerPaths = catalog.get(capabilityId);

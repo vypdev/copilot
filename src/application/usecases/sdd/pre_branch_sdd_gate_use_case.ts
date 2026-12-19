@@ -48,7 +48,7 @@ import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_in
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
 import { requireSddCapacity, SDD_RESOURCES, sddBytes, SddResourceFailure } from '../../../domain/sdd_resource_budget';
 import { isSddSeedReview, matchesSddSelection, readSddSeed, readSddSelectionAnswer, sddArtifactDigest, sddSelectionReceipt } from '../../policies/sdd_selection_policy';
-import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCases } from '../../../domain/sdd_issue_contract';
+import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCaseIds } from '../../../domain/sdd_issue_contract';
 
 export interface PreBranchSddContext {
   readonly issueNumber: number;
@@ -295,7 +295,7 @@ export class PreBranchSddGateUseCase {
         const caseMinimum = assessSddCaseMinimum(seedInput.scope, budgetAnswers);
         const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous' && questions.length === 0) questions.push({ id: 'Q1', owner: 'maintainer',
-          text: 'What is the current minimum number of distinct new or strengthened SDD cases? State a number or explicitly say no minimum applies.' });
+          text: resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion') });
         plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
           questions };
         plan = resolveRetainedSddMergeQuestion(plan, ownership);
@@ -387,7 +387,7 @@ export class PreBranchSddGateUseCase {
         validateSuppliedSddCaseIds(markdown, suppliedCases);
         prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
         if (plan.minimumDistinctCases !== undefined) {
-          const observed = countNewDistinctSddCases(prepared.markdown, reservedCaseIds);
+          const observed = countNewDistinctSddCaseIds(prepared.validatedDraftCaseIds, reservedCaseIds);
           if (observed < plan.minimumDistinctCases) {
             throw new SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.',
               { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,

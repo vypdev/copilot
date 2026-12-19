@@ -82,6 +82,10 @@ describe('pre-branch SDD policy', () => {
   it('accepts the existing catalog owner', () => {
     expect(parseSddPlan(plan, catalog)).toMatchObject(plan);
   });
+  it('keeps the explicit minimum within the inventory row envelope', () => {
+    expect(parseSddPlan({ ...plan, minimumDistinctCases: 1000 }, catalog).minimumDistinctCases).toBe(1000);
+    expect(() => parseSddPlan({ ...plan, minimumDistinctCases: 8192 }, catalog)).toThrow();
+  });
   it('ignores the Action title decoration while preserving human title changes', () => {
     expect(normalizeSddIssueTitle('🧑‍💻 - 1.2.3 - Change payments')).toBe('Change payments');
     expect(normalizeSddIssueTitle('Change refunds')).not.toBe(normalizeSddIssueTitle('Change payments'));

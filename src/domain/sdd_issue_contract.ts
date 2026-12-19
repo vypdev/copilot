@@ -1,6 +1,7 @@
 import type { SddCatalogCapability } from './sdd_catalog_compatibility';
 import type { SddPlan } from './pre_branch_sdd';
 import { readSddCaseInventoryIds } from './sdd_draft_consistency';
+import { SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 
 export interface SddOwnerCandidate {
   readonly id: string;
@@ -75,22 +76,27 @@ export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[]): SddCaseMinimum {
   const minimum = (input: string): SddCaseMinimum => {
-    const clauses = input.split(/(?<=[.!?;])\s*|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
+    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
     const history = /\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-    const historicalMinimum = /\b(?:previous|earlier|prior|anterior)\s+minimum\b|\bm[ií]nimo\s+anterior\b/iu;
+    const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
     const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
+    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
       && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|no se requiere|no son necesarios|no es necesario)\b/iu.test(clause));
-    const unresolvedHistory = clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
-      && historicalMinimum.test(clause));
-    const values = active.flatMap(sentence => [...sentence.matchAll(pattern)]
-      .map(match => Number(match[1])));
+    const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
+      const literal = match[1];
+      const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
+      const plain = /^[1-9]\d*$/u.test(literal);
+      return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
+    }));
     const unique = [...new Set(values)];
-    if (negated || unresolvedHistory || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+    const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
+      history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause));
+    if (negated || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
+      || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
       return { status: 'ambiguous' };
     }
     return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
@@ -108,6 +114,10 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
 
 /** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
 export function countNewDistinctSddCases(markdown: string, reservedCaseIds: readonly string[]): number {
+  return countNewDistinctSddCaseIds(readSddCaseInventoryIds(markdown), reservedCaseIds);
+}
+
+export function countNewDistinctSddCaseIds(validatedDraftCaseIds: readonly string[], reservedCaseIds: readonly string[]): number {
   const reserved = new Set(reservedCaseIds);
-  return readSddCaseInventoryIds(markdown).filter(id => !reserved.has(id)).length;
+  return new Set(validatedDraftCaseIds.filter(id => !reserved.has(id))).size;
 }

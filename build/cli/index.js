@@ -68511,6 +68511,10 @@ const UI = Object.freeze({
     "action": ["Review the safe validation diagnostics below. Clarify requirements or decisions in this issue if needed, then retry this same issue workflow.", "Revisa los diagnósticos seguros de validación que aparecen debajo. Aclara los requisitos o las decisiones en esta incidencia si es necesario y reintenta su mismo workflow."],
     "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct case scenarios with new IDs than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos con IDs nuevos de los que contiene este borrador."],
     "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. A strengthened assertion needs a new case ID because the published owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Una aserción reforzada necesita un ID de caso nuevo porque el SDD publicado se conserva; después reintenta el workflow de esta issue."],
+    caseMinimumQuestion: [
+        'What is the current minimum number of distinct new or strengthened SDD cases (1–8,191)? If you change the issue minimum, answer explicitly: "This replaces the issue minimum: at least N distinct new cases" or "This replaces the issue minimum: no minimum applies".',
+        '¿Cuál es el mínimo actual de casos nuevos o reforzados y distintos del SDD (1–8.191)? Si cambias el mínimo de la issue, responde explícitamente: «Esta respuesta reemplaza el mínimo indicado: al menos N casos» o «Esta respuesta reemplaza el mínimo indicado: sin mínimo».',
+    ],
     "retained": ["Existing answers and published specifications are retained. Publication validation does not establish implementation acceptance.", "Se conservan las respuestas y las especificaciones publicadas. La validación de publicación no demuestra la aceptación de la implementación."],
     "diagnostics": ["Validation diagnostics", "Diagnósticos de validación"],
     "noEvidence": ["Specific table facts are unavailable for this failure. Inspect the sanitized workflow result; no candidate content is retained in this card.", "Este fallo no dispone de datos concretos de tablas. Revisa el resultado saneado del workflow; esta tarjeta no conserva contenido del candidato."],
@@ -85952,7 +85956,7 @@ class PreBranchSddGateUseCase {
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
                 if (caseMinimum.status === 'ambiguous' && questions.length === 0)
                     questions.push({ id: 'Q1', owner: 'maintainer',
-                        text: 'What is the current minimum number of distinct new or strengthened SDD cases? State a number or explicitly say no minimum applies.' });
+                        text: (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion') });
                 plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
                     questions };
                 plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
@@ -86046,7 +86050,7 @@ class PreBranchSddGateUseCase {
                 (0, sdd_draft_consistency_1.validateSuppliedSddCaseIds)(markdown, suppliedCases);
                 prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
                 if (plan.minimumDistinctCases !== undefined) {
-                    const observed = (0, sdd_issue_contract_1.countNewDistinctSddCases)(prepared.markdown, reservedCaseIds);
+                    const observed = (0, sdd_issue_contract_1.countNewDistinctSddCaseIds)(prepared.validatedDraftCaseIds, reservedCaseIds);
                     if (observed < plan.minimumDistinctCases) {
                         throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
                                     expected: plan.minimumDistinctCases, observed }] });
@@ -124365,7 +124369,7 @@ function parseSddPlan(value, catalog, retainedQuestionIds = false) {
         || typeof capabilityId !== 'string' || !CAPABILITY_ID.test(capabilityId)
         || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200
         || (minimumDistinctCases !== undefined && (!Number.isSafeInteger(minimumDistinctCases)
-            || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > 999))) {
+            || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM))) {
         throw new Error('The SDD analysis has an invalid owner, path, or reason.');
     }
     const ownerPaths = catalog.get(capabilityId);
@@ -127325,7 +127329,9 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.assessSddOwner = assessSddOwner;
 exports.assessSddCaseMinimum = assessSddCaseMinimum;
 exports.countNewDistinctSddCases = countNewDistinctSddCases;
+exports.countNewDistinctSddCaseIds = countNewDistinctSddCaseIds;
 const sdd_draft_consistency_1 = __nccwpck_require__(27910);
+const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case', 'cases', 'change',
     'check', 'checks', 'contract', 'from', 'issue', 'model', 'neutral', 'owner', 'request', 'review', 'sdd',
     'selects', 'the', 'with']);
@@ -127382,21 +127388,25 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const minimum = (input) => {
-        const clauses = input.split(/(?<=[.!?;])\s*|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
+        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
         const history = /\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-        const historicalMinimum = /\b(?:previous|earlier|prior|anterior)\s+minimum\b|\bm[ií]nimo\s+anterior\b/iu;
+        const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
         const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9]\d{0,2})\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:cases|tests|controls|casos|pruebas|controles)\b/giu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
             && /\b(?:not required|aren't required|isn't required|no longer required|not necessary|no se requiere|no son necesarios|no es necesario)\b/iu.test(clause));
-        const unresolvedHistory = clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
-            && historicalMinimum.test(clause));
-        const values = active.flatMap(sentence => [...sentence.matchAll(pattern)]
-            .map(match => Number(match[1])));
+        const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
+            const literal = match[1];
+            const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
+            const plain = /^[1-9]\d*$/u.test(literal);
+            return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
+        }));
         const unique = [...new Set(values)];
-        if (negated || unresolvedHistory || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause));
+        if (negated || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
+            || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous' };
         }
         return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
@@ -127415,8 +127425,11 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
 }
 /** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
 function countNewDistinctSddCases(markdown, reservedCaseIds) {
+    return countNewDistinctSddCaseIds((0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown), reservedCaseIds);
+}
+function countNewDistinctSddCaseIds(validatedDraftCaseIds, reservedCaseIds) {
     const reserved = new Set(reservedCaseIds);
-    return (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown).filter(id => !reserved.has(id)).length;
+    return new Set(validatedDraftCaseIds.filter(id => !reserved.has(id))).size;
 }
 
 
@@ -127579,7 +127592,7 @@ function validateSddRequirementReservations(rows, reserved, row) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SddResourceFailure = exports.SDD_RESOURCES = void 0;
+exports.SddResourceFailure = exports.SDD_MAX_EXPLICIT_CASE_MINIMUM = exports.SDD_RESOURCES = void 0;
 exports.requireSddCapacity = requireSddCapacity;
 exports.sddBytes = sddBytes;
 exports.admitSddArtifact = admitSddArtifact;
@@ -127598,6 +127611,8 @@ exports.SDD_RESOURCES = Object.freeze({
     ownerIdentities: 65536,
     operationMs: 20 * 60 * 1000,
 });
+/** One row is required for the inventory's requirement definition. */
+exports.SDD_MAX_EXPLICIT_CASE_MINIMUM = exports.SDD_RESOURCES.rows - 1;
 class SddResourceFailure extends Error {
     constructor(stage, unit, limit, observed) {
         super(`SDD ${stage} exceeded its operational budget: ${observed} ${unit} (limit ${limit}).`);
@@ -135504,6 +135519,7 @@ class PreBranchSddWorkspaceAdapter {
                 owners.push({ path: file, markdown: owner });
             }
             (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path);
+            const validatedDraftCaseIds = (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown);
             if (plan.minimumDistinctCases === undefined)
                 (0, sdd_draft_consistency_1.validateSddRiskBudget)(markdown);
             if (plan.action === 'update') {
@@ -135556,6 +135572,7 @@ class PreBranchSddWorkspaceAdapter {
             await this.stageExactDraft(root, changedPaths);
             return Object.freeze({
                 plan, baseSha: snapshot.baseSha, markdown,
+                validatedDraftCaseIds: Object.freeze(validatedDraftCaseIds),
                 ...(catalogJson ? { catalogJson, catalogMarkdown } : {}),
                 changedPaths: Object.freeze(changedPaths),
             });
