@@ -3079,3 +3079,30 @@ This is a bounded delta to the immutable existing owner, `specs/pre-branch-sdd-g
 Issue and reproduction context: https://github.com/vypdev/copilot/issues/1253 and https://github.com/vypdev/copilot/actions/runs/50471338276. The issue reports the first published draft commit as `6d5bb777bba2cd9776ba7c069714b96fa6f6f28c`; retain that failed draft and run as historical evidence, not proof of a valid owner or a fixed generator.
 
 The proposed regression fixture must capture the same catalog ambiguity and explicit twelve-case minimum. Confirmed ownership must be grounded in catalog evidence and the requested behavior; unresolved candidate selection remains a human decision.
+### Verify the first SDD commit in a shallow checkout — #1263 (2026-12-19)
+
+The first-commit replay in #1262 was blocked by the safe diagnostic “The
+recorded first SDD commit is absent from the linked remote branch.” The exact
+remote ref pointed to the recorded commit, whose sole actual parent was the
+recorded base and whose only changed path was the owning SDD. A depth-one local
+clone reproduced the false negative: Git's revision display omits the parent
+at the shallow boundary, and a one-commit `diff-tree` omits its changed paths.
+The first failed run and its blocked labels remain part of the record.
+
+The Git adapter MUST continue to verify the exact linked ref and ancestry.
+It reads the parent header from the immutable commit object, requires exactly
+one parent equal to the recorded base, obtains that base object from the same
+remote, and compares the two trees explicitly. Missing objects, a different
+parent, a merge commit, an unrelated recorded commit, or any changed path
+outside the owning SDD and permitted catalog outputs fail closed. No issue,
+catalog, branch, permission, runner, or model configuration changes.
+
+The incremental budget is one real shallow-repository integration case with
+three independent assertions: the valid first commit is accepted, a wrong
+recorded parent is rejected, and a two-parent commit on the same linked branch
+is rejected. Existing adapter cases retain the missing commit, unrelated
+commit, path allowlist, and normal publication controls. Run the full adapter
+suite, typecheck, specification and documentation validators, full hook, and
+exact-head CI, coverage and Review. After installation on the Issue workflow's
+trusted branch, retry #1262 and require the Action's `branched` evidence before
+implementation. A local pass alone does not establish that live recovery.

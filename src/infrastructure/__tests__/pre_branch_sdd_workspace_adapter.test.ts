@@ -99,6 +99,29 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
       .rejects.toMatchObject({ name: 'SddSourceContextFailure', reason: 'unsafe-entry' });
   });
 
+  it('verifies an exact published SDD commit at a shallow checkout boundary', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const prepared = await workspace.validateDraft(snapshot, plan, draft());
+    const branch = 'feature/42-shallow';
+    git(repo, 'push', 'origin', `develop:refs/heads/${branch}`);
+    const commit = await workspace.publish(branch, prepared, async () => {});
+    const shallow = path.join(temp, 'shallow');
+    git(temp, 'clone', '--quiet', '--depth', '1', '--branch', branch,
+      'file://' + path.join(temp, 'remote.git'), shallow);
+
+    expect(git(shallow, 'rev-parse', '--is-shallow-repository')).toBe('true');
+    expect(git(shallow, 'show', '-s', '--format=%P', commit)).toBe('');
+    const replay = new PreBranchSddWorkspaceAdapter(shallow);
+    await expect(replay.verifyPublication(branch, snapshot.baseSha, commit, plan.path)).resolves.toBe(true);
+    await expect(replay.verifyPublication(branch, commit, commit, plan.path)).resolves.toBe(false);
+
+    const merge = git(repo, 'commit-tree', `${commit}^{tree}`, '-p', snapshot.baseSha,
+      '-p', commit, '-m', 'two-parent publication');
+    git(repo, 'push', 'origin', `${merge}:refs/heads/${branch}`);
+    await expect(replay.verifyPublication(branch, snapshot.baseSha, merge, plan.path)).resolves.toBe(false);
+  });
+
   it('blocks before branch creation if Git would stage different bytes from the validated artifact', async () => {
     fs.writeFileSync(path.join(repo, '.gitattributes'), plan.path + ' text eol=lf\n');
     git(repo, 'add', '--', '.gitattributes');
