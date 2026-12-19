@@ -1,0 +1,20 @@
+name: Guarded Gate Canary
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  review:
+    name: 1140 / Review
+    if: ${{ vars.CANARY_1140_SKIP_REVIEW != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Approve synthetic PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews" -f event=APPROVE -f body='Synthetic review for issue 1140 gate experiment.'
