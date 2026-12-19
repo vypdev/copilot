@@ -24,7 +24,7 @@ describe('safe SDD blocked/recovered presentation', () => {
       facts: [{ detail: 'minimum-distinct-cases' as const, section: 14 as const, expected: 12, observed: 3 }] };
     const body = renderSddPreparationFailure({ issueNumber: 42, locale,
       error: new SddDraftPreparationFailure(evidence, 2), diagnostic: evidence, attempts: 2 });
-    expect(body).toContain(locale === 'es-ES' ? 'Los escenarios distintos nuevos o revisados' : 'New or revised distinct scenarios');
+    expect(body).toContain(locale === 'es-ES' ? 'Los casos nuevos distintos' : 'Newly defined distinct cases');
     expect(body).toContain(locale === 'es-ES' ? 'Cantidad esperada: 12' : 'Expected count: 12');
     expect(body).toContain(locale === 'es-ES' ? 'Cantidad observada: 3' : 'Observed count: 3');
     expect(body).not.toContain(locale === 'es-ES' ? 'asignaciones por área no coinciden' : 'per-area allocations disagree');

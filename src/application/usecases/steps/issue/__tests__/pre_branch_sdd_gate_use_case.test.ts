@@ -133,22 +133,6 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.publish).not.toHaveBeenCalled();
   });
 
-  it('1253: admits a changed scenario as a strengthened-case candidate', async () => {
-    const h = harness();
-    const oldOwner = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update');
-    h.readSdd.mockResolvedValue(oldOwner);
-    const draft = oldOwner.replace('Missing credentials return 401.', 'Missing credentials return 401 without leaking the principal.')
-      .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
-      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
-    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
-      .mockResolvedValue({ markdown: writerDraft(draft) });
-    const issueBody = 'At least 1 distinct strengthened case.';
-    h.getDescription.mockResolvedValue(issueBody);
-    const outcome = await h.useCase.begin({ ...context(), issueBody });
-    expect(outcome.status).toBe('drafted');
-    expect(h.validateDraft).toHaveBeenCalled();
-  });
-
   it('1253: asks a blocking question when the active case minimum conflicts', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });

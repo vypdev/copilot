@@ -1,7 +1,6 @@
 import type { SddCatalogCapability } from './sdd_catalog_compatibility';
 import type { SddPlan } from './pre_branch_sdd';
 import { explicitSddObligations } from './sdd_incremental_plan';
-import type { SddOwnerDocument } from './sdd_draft_consistency';
 
 export interface SddOwnerCandidate {
   readonly id: string;
@@ -64,13 +63,10 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
   return resolution?.result ?? minimum(issueText);
 }
 
-/** Count new identities and changed scenarios; unchanged inherited cases cannot satisfy a new minimum. */
-export function countNewOrRevisedSddCases(markdown: string, ownerDocuments: readonly SddOwnerDocument[],
-  reservedCaseIds: readonly string[]): number {
+/** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
+export function countNewDistinctSddCases(markdown: string, reservedCaseIds: readonly string[]): number {
   const reserved = new Set(reservedCaseIds);
-  const baseline = new Map(explicitSddObligations(ownerDocuments.map(owner => owner.markdown)).cases
-    .map(row => [row[0], row[3]]));
   return new Set(explicitSddObligations([markdown]).cases
-    .filter(row => !reserved.has(row[0]) || (baseline.has(row[0]) && baseline.get(row[0]) !== row[3]))
+    .filter(row => !reserved.has(row[0]))
     .map(row => row[0])).size;
 }

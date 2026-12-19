@@ -48,7 +48,7 @@ import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_in
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
 import { requireSddCapacity, SDD_RESOURCES, sddBytes, SddResourceFailure } from '../../../domain/sdd_resource_budget';
 import { isSddSeedReview, matchesSddSelection, readSddSeed, readSddSelectionAnswer, sddArtifactDigest, sddSelectionReceipt } from '../../policies/sdd_selection_policy';
-import { assessSddCaseMinimum, assessSddOwner, countNewOrRevisedSddCases } from '../../../domain/sdd_issue_contract';
+import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCases } from '../../../domain/sdd_issue_contract';
 
 export interface PreBranchSddContext {
   readonly issueNumber: number;
@@ -378,7 +378,7 @@ export class PreBranchSddGateUseCase {
         failurePhase = 'validation';
         validateSuppliedSddCaseIds(markdown, suppliedCases);
         prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
-        const observed = countNewOrRevisedSddCases(markdown, ownerDocuments, reservedCaseIds);
+        const observed = countNewDistinctSddCases(markdown, reservedCaseIds);
         if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
           throw new SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.',
             { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,

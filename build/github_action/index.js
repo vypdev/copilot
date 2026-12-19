@@ -114803,8 +114803,8 @@ const UI = Object.freeze({
     "noPublication": ["No new specification or branch was published by this preparation attempt.", "Este intento de preparación no publicó ninguna especificación ni rama nueva."],
     "publicationRetained": ["An existing linked branch or commit may already exist. Publication is not confirmed; inspect the workflow before retrying on the same branch.", "Puede existir una rama enlazada o un commit. La publicación no está confirmada; revisa el workflow antes de reintentar en la misma rama."],
     "action": ["Review the safe validation diagnostics below. Clarify requirements or decisions in this issue if needed, then retry this same issue workflow.", "Revisa los diagnósticos seguros de validación que aparecen debajo. Aclara los requisitos o las decisiones en esta incidencia si es necesario y reintenta su mismo workflow."],
-    "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct new or strengthened case scenarios than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos nuevos o reforzados de los que contiene este borrador."],
-    "minimumCaseAction": ["Add distinct new scenarios or strengthen existing scenario assertions until the stated minimum is met, then retry this issue workflow. Review each revision semantically.", "Añade escenarios nuevos distintos o refuerza las aserciones de escenarios existentes hasta alcanzar el mínimo indicado; después reintenta el workflow de esta issue. Revisa semánticamente cada cambio."],
+    "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct case scenarios with new IDs than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos con IDs nuevos de los que contiene este borrador."],
+    "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. A strengthened assertion needs a new case ID because the published owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Una aserción reforzada necesita un ID de caso nuevo porque el SDD publicado se conserva; después reintenta el workflow de esta issue."],
     "retained": ["Existing answers and published specifications are retained. Publication validation does not establish implementation acceptance.", "Se conservan las respuestas y las especificaciones publicadas. La validación de publicación no demuestra la aceptación de la implementación."],
     "diagnostics": ["Validation diagnostics", "Diagnósticos de validación"],
     "noEvidence": ["Specific table facts are unavailable for this failure. Inspect the sanitized workflow result; no candidate content is retained in this card.", "Este fallo no dispone de datos concretos de tablas. Revisa el resultado saneado del workflow; esta tarjeta no conserva contenido del candidato."],
@@ -114857,7 +114857,7 @@ const FACTS = Object.freeze({
     "budget-integer": ["A budget allocation is not a positive safe integer.", "Una asignación de presupuesto no es un entero positivo seguro."],
     "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."],
     "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."],
-    "minimum-distinct-cases": ["New or revised distinct scenarios fall below the current issue's explicit minimum; semantic review must confirm that revisions strengthen a case.", "Los escenarios distintos nuevos o revisados no alcanzan el mínimo explícito de la issue actual; la revisión semántica debe confirmar que los cambios refuerzan cada caso."],
+    "minimum-distinct-cases": ["Newly defined distinct cases fall below the current issue's explicit minimum.", "Los casos nuevos distintos no alcanzan el mínimo explícito de la issue actual."],
     "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."],
     "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."],
     "requirement-coverage": ["The requirement inventory and covered requirement set are incomplete.", "El inventario de requisitos y el conjunto de requisitos cubiertos están incompletos."],
@@ -127624,7 +127624,7 @@ class PreBranchSddGateUseCase {
                 failurePhase = 'validation';
                 (0, sdd_draft_consistency_1.validateSuppliedSddCaseIds)(markdown, suppliedCases);
                 prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
-                const observed = (0, sdd_issue_contract_1.countNewOrRevisedSddCases)(markdown, ownerDocuments, reservedCaseIds);
+                const observed = (0, sdd_issue_contract_1.countNewDistinctSddCases)(markdown, reservedCaseIds);
                 if (plan.minimumDistinctCases !== undefined && observed < plan.minimumDistinctCases) {
                     throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
                                 expected: plan.minimumDistinctCases, observed }] });
@@ -160682,7 +160682,7 @@ function assertSddObligations(markdown, explicit) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.assessSddOwner = assessSddOwner;
 exports.assessSddCaseMinimum = assessSddCaseMinimum;
-exports.countNewOrRevisedSddCases = countNewOrRevisedSddCases;
+exports.countNewDistinctSddCases = countNewDistinctSddCases;
 const sdd_incremental_plan_1 = __nccwpck_require__(41495);
 const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'branch', 'bug', 'case', 'cases', 'change',
     'check', 'checks', 'contract', 'from', 'issue', 'model', 'neutral', 'owner', 'request', 'review', 'sdd',
@@ -160729,13 +160729,11 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
     return resolution?.result ?? minimum(issueText);
 }
-/** Count new identities and changed scenarios; unchanged inherited cases cannot satisfy a new minimum. */
-function countNewOrRevisedSddCases(markdown, ownerDocuments, reservedCaseIds) {
+/** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
+function countNewDistinctSddCases(markdown, reservedCaseIds) {
     const reserved = new Set(reservedCaseIds);
-    const baseline = new Map((0, sdd_incremental_plan_1.explicitSddObligations)(ownerDocuments.map(owner => owner.markdown)).cases
-        .map(row => [row[0], row[3]]));
     return new Set((0, sdd_incremental_plan_1.explicitSddObligations)([markdown]).cases
-        .filter(row => !reserved.has(row[0]) || (baseline.has(row[0]) && baseline.get(row[0]) !== row[3]))
+        .filter(row => !reserved.has(row[0]))
         .map(row => row[0])).size;
 }
 

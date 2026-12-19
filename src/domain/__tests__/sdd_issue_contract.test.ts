@@ -1,4 +1,4 @@
-import { assessSddCaseMinimum, assessSddOwner, countNewOrRevisedSddCases } from '../sdd_issue_contract';
+import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCases } from '../sdd_issue_contract';
 import type { SddCatalogCapability } from '../sdd_catalog_compatibility';
 import type { SddPlan } from '../pre_branch_sdd';
 
@@ -66,14 +66,11 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('No minimum applies. At least 12 distinct cases.', [])).toEqual({ status: 'ambiguous' });
   });
 
-  it('counts new and revised scenarios, excluding unchanged inherited cases and duplicate rows', () => {
+  it('counts new case IDs, excluding inherited cases and duplicate rows', () => {
     const markdown = '| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| inherited-C01 | Policy | G-01 | Retained case. |\n'
-      + '| inherited-C02 | Policy | G-01 | Strengthened assertion. |\n'
       + '| proposed-C01 | Policy | G-01 | New case. |\n'
       + '| proposed-C01 | Policy | G-01 | Duplicate. |';
-    const owner = { path: 'specs/payments.md', markdown: markdown.replace('Strengthened assertion.', 'Old assertion.')
-      .replace(/\| proposed-C01 [^\n]+\n?/gu, '') };
-    expect(countNewOrRevisedSddCases(markdown, [owner], ['inherited-C01', 'inherited-C02'])).toBe(2);
+    expect(countNewDistinctSddCases(markdown, ['inherited-C01'])).toBe(1);
   });
 });
