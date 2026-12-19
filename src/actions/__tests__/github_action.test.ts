@@ -470,6 +470,26 @@ describe('runGitHubAction', () => {
     } finally { progress.mockRestore(); }
   });
 
+  it('pins a reopened PR head but selects its current base for Review progress', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: { id: 17, name: 'test-repo', owner: { login: 'test-owner' } }, action: 'reopened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'c'.repeat(40) } },
+    };
+    const progress = jest.spyOn(reviewProgressComposition, 'createGithubBugbotReviewProgress')
+      .mockReturnValue({ observe: jest.fn() });
+    try {
+      await runGitHubAction();
+      expect(progress).toHaveBeenCalledWith(expect.objectContaining({
+        expectedHead: 'a'.repeat(40), expectedBase: undefined,
+        allowSelectedHead: false, allowSelectedBase: true,
+      }), expect.anything(), expect.anything());
+    } finally { progress.mockRestore(); }
+  });
+
   it('fails a same-repository PAT-authored PR event when its review-only analysis fails', async () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     mockReviewOnly.mockResolvedValue([{ success: false }]);
