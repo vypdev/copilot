@@ -50,7 +50,7 @@ import { prepareGithubAgentRuntime } from './github_action_runtime';
 import { resolvePullNumbers, runPullRequestApprovalAction, settleInterruptedApprovalCheck } from './pull_request_approval_action';
 import { isBotPullRequestAnalysisEvent } from '../application/policies/bot_pull_request_analysis_policy';
 import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/composition/pull_request_use_case_composition_root';
-import { runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
+import { BugbotStatusCardWriterError, runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
 import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github/github_bugbot_status_card_dispatch';
 import { readBugbotRolloutAuthority } from '../infrastructure/bugbot/verification_rollout_authority_adapter';
 import { readExactTrustedBugbotRolloutProducer, type ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
@@ -108,7 +108,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             developmentBranch: getGithubActionInput(INPUT_KEYS.DEVELOPMENT_BRANCH),
             inputs: { pullNumber: payload.inputs?.pull_number, work: payload.inputs?.work, operation: payload.inputs?.operation },
         });
-        if (effect === 'skipped') core.setFailed('No current Bugbot status card publication was authorized.');
+        if (effect === 'obsolete') core.notice('The optional Bugbot progress wake is obsolete; no card or receipt was written.');
         else logInfo('Bugbot status card publication ' + effect + '.');
         return;
     }
@@ -450,7 +450,10 @@ export async function runGitHubActionEntry(
             const semanticError = toApplicationError(cause, 'workflow.failed', 'GitHub Action execution failed.');
             logError(semanticError);
             const message = earlyGithubActionErrorMessage();
-            core.setFailed(renderApplicationErrorText(semanticError, message));
+            const writerGuard = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1'
+                && semanticError instanceof BugbotStatusCardWriterError
+                ? `\nStatus card guard: ${semanticError.publicReason}` : '';
+            core.setFailed(renderApplicationErrorText(semanticError, message) + writerGuard);
             if (semanticError.recovery?.id.startsWith('stored-configuration-')
                 || semanticError.recovery?.id === 'issue-description-read-failed') {
                 try {

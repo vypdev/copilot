@@ -148,7 +148,7 @@ it('does not revive queued progress after the terminal write while allowing an e
     await expect(f.call()).resolves.toBe('updated');
     expect(f.canonical()?.body).not.toContain('copilot-bugbot-active');
     f.set({ review: review(3), verifiedBody: undefined });
-    await expect(f.call()).resolves.toBe('unchanged');
+    await expect(f.call()).resolves.toBe('obsolete');
     f.set({ review: review(1, { attempt: 2 }) });
     await expect(f.call({ attempt: 2 })).resolves.toBe('updated');
     expect(f.canonical()?.body).toContain('copilot-bugbot-active');
@@ -160,7 +160,7 @@ it('rejects superseded comparisons, old attempts, and a conflicting observation 
     f.set({ review: review(2, { completed: 5 }) });
     await expect(f.call()).resolves.toBe('skipped');
     f.set({ review: review(1) });
-    await expect(f.call()).resolves.toBe('skipped');
+    await expect(f.call()).resolves.toBe('obsolete');
     f.set({ review: review(3, { attempt: 2 }) });
     await expect(f.call()).resolves.toBe('skipped');
     await expect(f.call({ attempt: 2 })).resolves.toBe('updated');

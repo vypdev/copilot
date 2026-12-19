@@ -14,6 +14,7 @@ import * as agentRuntime from '../github_action_runtime';
 import * as actionCompletion from '../github_action_completion';
 import * as reviewProgressComposition from '../../infrastructure/composition/bugbot_review_progress_composition_root';
 import * as statusCardDispatch from '../../infrastructure/github/github_bugbot_status_card_dispatch';
+import { BugbotStatusCardWriterError } from '../../infrastructure/github/github_bugbot_status_card_workflow';
 import { runGitHubAction, runGitHubActionEntry } from '../github_action';
 import { createPullRequestUseCaseCompositionRoot } from '../../infrastructure/composition/pull_request_use_case_composition_root';
 import { ACTIONS } from '../../data/model/action_types';
@@ -38,6 +39,11 @@ jest.mock('../../infrastructure/github/github_bugbot_rollout_producer_adapter', 
   readExactTrustedBugbotRolloutProducer: (...args: unknown[]) => mockReadExactProducer(...args),
 }));
 const mockTrustedProducer = jest.fn();
+const mockStatusCardWorkflow = jest.fn();
+jest.mock('../../infrastructure/github/github_bugbot_status_card_workflow', () => ({
+  ...jest.requireActual('../../infrastructure/github/github_bugbot_status_card_workflow'),
+  runGithubBugbotStatusCardWorkflow: (...args: unknown[]) => mockStatusCardWorkflow(...args),
+}));
 jest.mock('../trusted_bugbot_producer_action', () => ({
   runTrustedBugbotProducerAction: (...args: unknown[]) => mockTrustedProducer(...args),
 }));
@@ -66,6 +72,7 @@ jest.mock('@actions/github', () => ({
 jest.mock('@actions/core', () => ({
   getInput: jest.fn(),
   info: jest.fn(),
+  notice: jest.fn(),
   setSecret: jest.fn(),
   setFailed: jest.fn(),
   setOutput: jest.fn(),
@@ -148,11 +155,13 @@ describe('runGitHubAction', () => {
   const previousOpenAiApiKey = process.env.OPENAI_API_KEY;
   const previousCodexHome = process.env.CODEX_HOME;
   const previousStatusCardAck = process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
+  const previousStatusCardWriter = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
 
   beforeEach(() => {
     process.env.OPENAI_API_KEY = 'fixture-openai-key-not-a-credential';
     process.env.CODEX_HOME = `${process.cwd()}/.fixture-no-codex-auth-${process.pid}`;
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
+    delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
     jest.clearAllMocks();
     (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
       if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
@@ -184,6 +193,43 @@ describe('runGitHubAction', () => {
     else process.env.CODEX_HOME = previousCodexHome;
     if (previousStatusCardAck === undefined) delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
     else process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = previousStatusCardAck;
+    if (previousStatusCardWriter === undefined) delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
+    else process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = previousStatusCardWriter;
+  });
+
+  it('reports an obsolete optional progress wake as a visible successful no-op', async () => {
+    process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = 'write-v1';
+    mockStatusCardWorkflow.mockResolvedValue('obsolete');
+
+    await runGitHubAction();
+
+    expect(core.notice).toHaveBeenCalledWith(
+      'The optional Bugbot progress wake is obsolete; no card or receipt was written.');
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(mockStatusCardWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the fixed trusted writer guard beside its semantic failure', async () => {
+    process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = 'write-v1';
+    mockStatusCardWorkflow.mockRejectedValue(new BugbotStatusCardWriterError(
+      'workflow.status-card-observation-unavailable', 'The native review run inventory is incomplete.'));
+
+    await runGitHubActionEntry();
+
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(
+      'Status card guard: The native review run inventory is incomplete.'));
+  });
+
+  it('does not expose the message from an untyped writer error', async () => {
+    process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = 'write-v1';
+    mockStatusCardWorkflow.mockRejectedValue(new ApplicationError(
+      'workflow.status-card-source-unverified', 'private fixture content'));
+
+    await runGitHubActionEntry();
+
+    const publicFailure = String((core.setFailed as jest.Mock).mock.calls[0]?.[0]);
+    expect(publicFailure).toContain('workflow.status-card-source-unverified');
+    expect(publicFailure).not.toContain('private fixture content');
   });
 
   it('routes a complete deferred handoff only to the exact writer acknowledger', async () => {
