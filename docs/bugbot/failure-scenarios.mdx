@@ -436,7 +436,8 @@ notice when the PR comparison changed, a newer native attempt superseded it,
 the exact source review already completed successfully, or the same attempt
 already published a later sequence or terminal card. It
 does not edit the card or produce a Review receipt. This notice does not certify
-the terminal writer. A malformed handoff, wrong actor, workflow, ref, policy,
+the terminal writer. Even for a closed or changed PR, the writer first verifies
+the handoff's source run and attempt. A malformed handoff, wrong actor, workflow, ref, policy,
 run or attempt fails with a source-verification diagnostic. Incomplete native
 run, Check, or comment inventories fail with an observation diagnostic. A
 conflicting projection or card fails with a publication diagnostic. Inspect the

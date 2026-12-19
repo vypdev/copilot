@@ -168862,8 +168862,26 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         && current.head === source.head && current.policy === source.policy
         && current.targetBranch === initial?.targetBranch;
     if (!sameSource(initial)) {
-        if (kind === 'progress')
+        if (kind === 'progress') {
+            let origin;
+            try {
+                origin = await readRun();
+            }
+            catch {
+                throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', 'The source workflow run could not be read before classifying optional progress as obsolete.');
+            }
+            const originEvent = sourceEvents.get(origin.path ?? '');
+            if (origin.id !== runId || origin.run_attempt !== attempt || origin.repository?.id !== source.repositoryId
+                || origin.head_repository?.id !== source.repositoryId
+                || (originEvent !== 'pull_request' && originEvent !== 'issue_comment')
+                || originEvent !== origin.event
+                || originEvent === 'pull_request' && (0, git_object_id_1.canonicalGitObjectId)(origin.head_sha) !== source.head
+                || originEvent === 'issue_comment' && (origin.head_branch !== repo.data.default_branch
+                    || (0, git_object_id_1.canonicalGitObjectId)(origin.head_sha) !== origin.head_sha)) {
+                throw new BugbotStatusCardWriterError('workflow.status-card-source-unverified', 'The source workflow run identity does not match the authorized status card handoff.');
+            }
             return 'obsolete';
+        }
         throw new BugbotStatusCardWriterError('workflow.status-card-source-unverified', 'The PR source is no longer open with the authorized base, target, and head.');
     }
     const readReviewOnce = async () => {

@@ -4233,6 +4233,10 @@ The obsolete branch also covers an exact source review that completed
 successfully before its optional progress writer began. In words, only a fully
 identified old optional wake exits successfully without
 writing. Missing or conflicting evidence stops with a specific cause. The
+writer MUST verify the handoff run, attempt, repository, workflow event, and
+source head before treating a changed or closed PR as obsolete. A missing run
+is an observation failure; a mismatched run is a source-verification failure.
+Neither can become a successful no-op. The
 terminal writer and its dependent acknowledgment independently decide whether
 the current Review Check and any approval receipt can complete. A progress
 notice never supplies that receipt or bypasses a failed terminal writer.

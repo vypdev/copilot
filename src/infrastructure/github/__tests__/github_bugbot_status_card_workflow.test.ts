@@ -50,6 +50,7 @@ const runUrl = url + '/actions/runs/23/attempts/2';
 const runRef = 'vypdev/copilot/.github/workflows/copilot_bugbot_status_card.yml@refs/heads/develop';
 const run = {
     id: 23, run_attempt: 2, path: '.github/workflows/copilot_pull_request.yml', event: 'pull_request',
+    head_sha: source.head,
     status: 'in_progress', created_at: '2026-11-18T04:20:00Z', repository: { id: 19 }, head_repository: { id: 19 },
     pull_requests: [{ number: 11, head: { sha: source.head, repo: { id: 19 } }, base: { sha: source.base, repo: { id: 19 } } }],
 };
@@ -759,7 +760,7 @@ it('names a changed PR source before reading native run or comment inventories',
 it('marks a changed-head optional progress wake obsolete without reading or writing review evidence', async () => {
     mockCurrent.mockResolvedValue({ ...identity, headSha: 'd'.repeat(40) });
     await expect(invoke()).resolves.toBe('obsolete');
-    expect(mockApi.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+    expect(mockApi.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(1);
     expect(mockIssueComments).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -767,7 +768,29 @@ it('marks a changed-head optional progress wake obsolete without reading or writ
 it('marks a closed PR optional progress wake obsolete without reading or writing review evidence', async () => {
     mockCurrent.mockResolvedValue({ ...identity, state: 'closed' });
     await expect(invoke()).resolves.toBe('obsolete');
-    expect(mockApi.rest.actions.getWorkflowRun).not.toHaveBeenCalled();
+    expect(mockApi.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['wrong run', { ...run, id: run.id + 1 }],
+    ['wrong attempt', { ...run, run_attempt: run.run_attempt + 1 }],
+    ['wrong workflow', { ...run, path: '.github/workflows/copilot_commit.yml', event: 'push' }],
+])('rejects a stale optional progress wake with a %s source', async (_label, origin) => {
+    mockCurrent.mockResolvedValue({ ...identity, state: 'closed' });
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: origin });
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'The source workflow run identity does not match the authorized status card handoff.' });
+    expect(mockIssueComments).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('fails closed when the source run cannot be read before classifying stale progress', async () => {
+    mockCurrent.mockResolvedValue({ ...identity, state: 'closed' });
+    mockApi.rest.actions.getWorkflowRun.mockRejectedValue(new Error('untrusted upstream response'));
+    await expect(invoke()).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable',
+        message: 'The source workflow run could not be read before classifying optional progress as obsolete.' });
     expect(mockIssueComments).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
