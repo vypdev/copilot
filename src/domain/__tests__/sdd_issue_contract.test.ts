@@ -51,6 +51,16 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'aligned' });
   });
 
+  it('asks a maintainer when two catalog owners have equally strong behavior evidence', () => {
+    const tied = [...catalog, capability('guarded-deployment-approval', 'Guarded deployment approval',
+      'specs/guarded-deployment-approval.md')];
+    expect(assessSddOwner('Guarded approval', '',
+      plan(catalog[1].id, catalog[1].specs[0]), tied)).toEqual({ status: 'ambiguous', candidates: [
+      { id: catalog[1].id, path: catalog[1].specs[0] },
+      { id: tied[2].id, path: tied[2].specs[0] },
+    ] });
+  });
+
   it('reads the explicit #1140 budget but not unrelated historical counts', () => {
     expect(assessSddCaseMinimum('The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.', []))
       .toEqual({ status: 'minimum', value: 12 });

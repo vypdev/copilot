@@ -114466,7 +114466,7 @@ const reasons = {
     'new-owner-registered': ['The proposed new capability already exists in the catalog.', 'La capacidad propuesta como nueva ya existe en el catálogo.'],
     'new-path-registered': ['The proposed new SDD path is already registered in the catalog.', 'La ruta propuesta como nueva ya está registrada en el catálogo.'],
     'behavior-owner-mismatch': ['The selected catalog owner does not match the issue’s primary requested behavior.', 'El propietario seleccionado no coincide con el comportamiento principal solicitado.'],
-    'behavior-owner-ambiguous': ['More than one catalog owner remains credible for the requested behavior.', 'Más de un propietario del catálogo sigue siendo plausible para el comportamiento solicitado.'],
+    'behavior-owner-ambiguous': ['The ownership evidence does not establish one catalog owner for the requested behavior.', 'La evidencia de propiedad no establece un único propietario del catálogo para el comportamiento solicitado.'],
 };
 /** Stateless diagnostic, deliberately separate from the validated readiness record. */
 function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
@@ -160708,10 +160708,12 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         score: [...words(`${capability.id} ${capability.title}`)].filter(word => titleWords.has(word)).length }));
     const strongest = Math.max(0, ...scores.map(entry => entry.score));
     const selected = scores.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-    if (strongest < 2 || selected > 0 || strongest - selected < 2)
-        return { status: 'aligned' };
     const candidates = scores.filter(entry => entry.score === strongest).slice(0, 4).map(entry => candidate(entry.capability));
-    return { status: candidates.length === 1 ? 'mismatch' : 'ambiguous', candidates };
+    if (strongest >= 2 && candidates.length > 1)
+        return { status: 'ambiguous', candidates };
+    if (strongest < 2 || strongest - selected < 2)
+        return { status: 'aligned' };
+    return { status: 'mismatch', candidates };
 }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 function assessSddCaseMinimum(issueText, authorizedAnswers) {

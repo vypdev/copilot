@@ -11,7 +11,7 @@ const reasons: Record<SddOwnershipFailureReason, readonly [string, string]> = {
   'new-owner-registered': ['The proposed new capability already exists in the catalog.', 'La capacidad propuesta como nueva ya existe en el catálogo.'],
   'new-path-registered': ['The proposed new SDD path is already registered in the catalog.', 'La ruta propuesta como nueva ya está registrada en el catálogo.'],
   'behavior-owner-mismatch': ['The selected catalog owner does not match the issue’s primary requested behavior.', 'El propietario seleccionado no coincide con el comportamiento principal solicitado.'],
-  'behavior-owner-ambiguous': ['More than one catalog owner remains credible for the requested behavior.', 'Más de un propietario del catálogo sigue siendo plausible para el comportamiento solicitado.'],
+  'behavior-owner-ambiguous': ['The ownership evidence does not establish one catalog owner for the requested behavior.', 'La evidencia de propiedad no establece un único propietario del catálogo para el comportamiento solicitado.'],
 };
 
 /** Stateless diagnostic, deliberately separate from the validated readiness record. */

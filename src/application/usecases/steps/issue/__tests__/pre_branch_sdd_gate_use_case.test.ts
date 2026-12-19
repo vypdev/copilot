@@ -1726,6 +1726,26 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.comments[0].body).toContain('specs/guarded-pull-request-approval.md');
   });
 
+  it('1253: blocks tied catalog owners even when analysis picked one of them', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      { ...snapshot.capabilities[0], id: 'guarded-pull-request-approval',
+        title: 'Guarded pull-request approval', specs: ['specs/guarded-pull-request-approval.md'] },
+      { ...snapshot.capabilities[0], id: 'guarded-deployment-approval',
+        title: 'Guarded deployment approval', specs: ['specs/guarded-deployment-approval.md'] },
+    ] });
+    h.query.mockResolvedValueOnce({ ...plan, path: 'specs/guarded-pull-request-approval.md',
+      capabilityId: 'guarded-pull-request-approval', newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueTitle: 'Guarded approval' });
+    expect(outcome.status).toBe('blocked');
+    expect(h.readSdd).not.toHaveBeenCalled();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+    expect(h.comments[0].body).toContain('behavior-owner-ambiguous');
+    expect(h.comments[0].body).toContain('guarded-pull-request-approval');
+    expect(h.comments[0].body).toContain('guarded-deployment-approval');
+  });
+
   it('1253: retains an explicit distinct-case minimum as typed plan data before drafting', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });

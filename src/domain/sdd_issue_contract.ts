@@ -37,9 +37,10 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     score: [...words(`${capability.id} ${capability.title}`)].filter(word => titleWords.has(word)).length }));
   const strongest = Math.max(0, ...scores.map(entry => entry.score));
   const selected = scores.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-  if (strongest < 2 || selected > 0 || strongest - selected < 2) return { status: 'aligned' };
   const candidates = scores.filter(entry => entry.score === strongest).slice(0, 4).map(entry => candidate(entry.capability));
-  return { status: candidates.length === 1 ? 'mismatch' : 'ambiguous', candidates };
+  if (strongest >= 2 && candidates.length > 1) return { status: 'ambiguous', candidates };
+  if (strongest < 2 || strongest - selected < 2) return { status: 'aligned' };
+  return { status: 'mismatch', candidates };
 }
 
 export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
