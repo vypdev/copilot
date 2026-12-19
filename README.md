@@ -5,3 +5,5 @@ It contains no application code, private cases, model input, or secrets.
 
 The probe observes GitHub's required-check and native-review behavior on
 one unchanged PR head. The canary branch is never a release target.
+
+This line exists only to open a synthetic PR.
