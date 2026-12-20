@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 26 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including numeric-only clarification and denied replacement, unsupported zero, old minima, full-scenario risk evidence, simultaneous ambiguity questions, canonical reuse of an existing budget question, test-case phrasing and modal/contracted/obligation negation. |
+| case-budget | 28 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification and denied replacement, unsupported zero, unresolved old minima, full-scenario risk evidence, simultaneous ambiguity questions, canonical reuse of an existing budget question, test-case phrasing and modal/contracted/obligation negation. |
 | ownership | 12 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 39 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 41 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3050,6 +3050,8 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C37 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicitly old minimum asks whether it remains current and never binds the old number automatically. |
 | inventory4-C38 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Not a requirement” denies a stated minimum and prompts clarification rather than enforcement. |
 | inventory4-C39 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | An authorized answer to which catalog capability should own the behavior reaches owner assessment and resolves an otherwise ambiguous selection. |
+| inventory4-C40 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A question about the previous run's minimum cannot authorize a current case budget even when its answer is numeric; the gate still asks for the current requirement. |
+| inventory4-C41 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Previously, the minimum was at least 12 distinct new cases; it is unclear whether that minimum still applies” asks for clarification and cannot silently fall through to no minimum; an affirmative authorized replacement remains valid. |
 
 ### 15. Documentation and discoverability
 
@@ -3348,6 +3350,24 @@ passed afterward. Repeat the workspace suites, typecheck, specification and
 documentation validation, graph update and full hook. Only the next final
 SHA's CI, coverage, Codecov and Bugbot Review can qualify for merge; no prior
 failed head is reclassified.
+
+### Eighth Review refinement — #1253 (2026-12-20)
+
+Review on `f72762789` failed with two actionable findings despite successful
+CI, coverage and Codecov. Preserve that failed Review. A question asking for
+the previous run's minimum is historical even when it also says “minimum” and
+“cases”; a numeric answer to that question cannot authorize the current
+budget. A clause beginning “Previously, the minimum...” is an unresolved old
+requirement, including when a later clause says it is unclear whether it still
+applies. Ask for clarification instead of reporting no minimum. The historical
+filter must continue to accept an explicit affirmative replacement in a
+maintainer's authorized answer, and reject a denied replacement.
+
+Two direct controls, C40–C41, extend the #1253 inventory to **41 distinct
+cases**. The regressions failed before correction and passed afterward,
+including the retained affirmative replacement control. Repeat focused and
+full validation; only a new final SHA with CI, coverage, Codecov and Bugbot
+Review passing can qualify for merge.
 
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
 

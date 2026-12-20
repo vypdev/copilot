@@ -839,10 +839,10 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function isCaseBudgetQuestion(text?: string): boolean {
   if (!text || !/\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text)) return false;
+  if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text)) return false;
   if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;
   return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
-    && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text)
-    && !/\b(?:previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text);
+    && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text);
 }
 
 function parseNewCapability(value: unknown, plan: SddPlan): SddCatalogCapability {

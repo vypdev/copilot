@@ -86526,11 +86526,12 @@ function asRecord(value) {
 function isCaseBudgetQuestion(text) {
     if (!text || !/\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text))
         return false;
+    if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text))
+        return false;
     if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text))
         return true;
     return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
-        && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text)
-        && !/\b(?:previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text);
+        && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text);
 }
 function parseNewCapability(value, plan) {
     const item = asRecord(value);
@@ -127440,12 +127441,19 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
 }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 function assessSddCaseMinimum(issueText, authorizedAnswers) {
-    const minimum = (input) => {
+    const affirmativeOverride = (answer) => {
+        const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\b/iu.test(answer);
+        const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
+        return claimed && !denied;
+    };
+    const minimum = (input, allowHistoricalOverride = false) => {
         const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
-        const history = /\b(?:historical|previously|previous|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
+        const history = /\b(?:historical|previously|previous|earlier|prior|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-        const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical|old|former)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
-        const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
+        const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
+        const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
+        const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause)
+            || (allowHistoricalOverride && affirmativeOverride(clause)));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
@@ -127460,7 +127468,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
         }));
         const unique = [...new Set(values)];
-        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause));
+        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause)
+            && !explicitlyAbsentHistoricalMinimum.test(clause));
         if (negated || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous' };
@@ -127470,17 +127479,15 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const issue = minimum(issueText);
     const resolution = [...authorizedAnswers].reverse().map(answer => {
         const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
-        const result = bare === undefined ? minimum(answer) : minimum(`At least ${bare} distinct cases.`);
-        return { result, answer };
+        const override = affirmativeOverride(answer);
+        const result = bare === undefined ? minimum(answer, override) : minimum(`At least ${bare} distinct cases.`);
+        return { result, answer, override };
     })
         .find(({ result, answer }) => result.status !== 'none'
         || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
     if (!resolution)
         return issue;
-    const overrideClaim = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\b/iu.test(resolution.answer);
-    const deniedOverride = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(resolution.answer);
-    const override = overrideClaim && !deniedOverride;
-    if (issue.status === 'minimum' && !override && (resolution.result.status !== 'minimum'
+    if (issue.status === 'minimum' && !resolution.override && (resolution.result.status !== 'minimum'
         || resolution.result.value !== issue.value))
         return { status: 'ambiguous' };
     return resolution.result;
