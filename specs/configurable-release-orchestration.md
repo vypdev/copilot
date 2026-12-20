@@ -2464,6 +2464,9 @@ are ancestors of the final head; prove that the final head is in the PR merge
 commit; and prove the merge commit and published source are reachable from the
 target. The last two checks use the existing acceptance path. If any proof
 fails, recovery MUST block without closing the issue or repeating publication.
+Once the later head is proven, recovery MUST record that reviewed head as the
+sync branch cleanup SHA before completing the target. Cleanup MUST compare the
+branch with this verified SHA, so a moved or unexpected branch still blocks.
 If the provider cannot be read during those ancestry checks, recovery MUST
 record a specific retryable provider failure with the publication receipt
 intact and no provider response text in the issue or Job Summary.
@@ -2471,11 +2474,12 @@ An **open** PR with a moved head remains blocked under the existing frozen-head
 rule. This narrow exception exists only after a merged sync PR and does not
 authorize replacing a promotion PR or an unmerged reconciliation head.
 
-**Numeric regression budget and acceptance.** Nine new distinct controls are
+**Numeric regression budget and acceptance.** Ten new distinct controls are
 required: two adapter status/sanitization cases (HTTP 409 and 503); one
 application conflict/receipt case; one merged descendant completion case; and
 three missing-ancestry cases (stored head, published source, merge head); and
-one open moved-head rejection; and one unavailable-provider ancestry case.
+one open moved-head rejection; one unavailable-provider ancestry case; and one
+reviewed-head cleanup SHA case.
 Existing PR identity, target reachability, publication receipt and
 resume workflow cases remain mandatory. Use deterministic fakes, preserve
 repository-wide coverage and full hook gates, and review exact-head CI,

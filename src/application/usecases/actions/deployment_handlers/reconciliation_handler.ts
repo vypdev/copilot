@@ -260,7 +260,16 @@ export class ReconciliationHandler {
         return await this.runtime.block(context, operation, "reconciliation",
           `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
       }
-      return await this.accept(context, operation, pullRequest);
+      const targetIndex = operation.reconciliationTargets.indexOf(target);
+      if (targetIndex < 0) {
+        return await this.runtime.block(context, operation, "reconciliation",
+          `Merged reconciliation PR #${pullRequest.number} has no recorded reconciliation target.`, false);
+      }
+      const reviewedOperation = replaceReconciliationTarget(operation, targetIndex, {
+        ...target,
+        syncSha: pullRequest.headSha,
+      });
+      return await this.accept(context, reviewedOperation, pullRequest);
     }
     if (pullRequest.headSha !== expectedHead) {
       return await this.runtime.block(context, operation, "reconciliation",

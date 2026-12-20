@@ -1001,7 +1001,37 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, storedHead);
     expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, productionSha);
     expect(value.git.isCommitReachable).toHaveBeenCalledWith(mergeHead, reviewedHead);
+    expect(value.git.deleteBranch).toHaveBeenCalledWith("sync/recovery", reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncSha).toBe(reviewedHead);
     expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("retains publication when the sync branch moves beyond the verified reviewed head before cleanup", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    value.git.deleteBranch.mockImplementation(async (branch: string, expectedSha: string) => {
+      if (branch === "sync/recovery" && expectedSha === reviewedHead) {
+        throw new ApplicationError("provider.conflict", "Sync branch moved after review.");
+      }
+    });
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(value.git.deleteBranch).toHaveBeenCalledWith("sync/recovery", reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "cleanup", retryable: true }),
+    }));
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
   });
 
   it("keeps an open sync PR blocked when its head moves beyond the recorded SHA", async () => {
