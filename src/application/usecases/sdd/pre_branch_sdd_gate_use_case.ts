@@ -288,7 +288,7 @@ export class PreBranchSddGateUseCase {
         const budgetAnswers = answers.filter(answer => isCaseBudgetQuestion(answer.questionText))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
-          && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+          && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
           .map(answer => answer.text);
         const caseMinimum = assessSddCaseMinimum(
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
@@ -602,7 +602,8 @@ export class PreBranchSddGateUseCase {
     for (const answer of ordinary) {
       const current = comments.find(comment => comment.id === answer.commentId);
       const author = answer.author.toLowerCase();
-      if (current?.user?.login?.toLowerCase() !== author || parseSddAnswer(current.body ?? '', answer.questionId) !== answer.text) {
+      if (current?.user?.login?.toLowerCase() !== author
+        || parseSddAnswer(current.body ?? '', answer.questionId, isCaseBudgetQuestion(answer.questionText)) !== answer.text) {
         throw new ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
       }
       if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -664,7 +665,7 @@ export class PreBranchSddGateUseCase {
         if (author.toLowerCase() === context.tokenUser.toLowerCase()) continue;
         const text = record.selection
           ? readSddSelectionAnswer(candidate.body!, record.selection)
-          : parseSddAnswer(candidate.body!, question.id);
+          : parseSddAnswer(candidate.body!, question.id, isCaseBudgetQuestion(question.text));
         if (!text) continue;
         const authorized = question.owner === 'issue-author'
           ? author.toLowerCase() === context.issueAuthor.toLowerCase()

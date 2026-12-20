@@ -166,6 +166,9 @@ lists at most 32 paths per candidate, places an explicitly selected path
 first, and directs you to the full catalog if that display is bounded. A card
 shows at most four owner candidates; when it reaches that limit, it also
 directs you to the full catalog before choosing an owner.
+An authorized answer to a question asking which capability should **own** the
+behavior can declare `SDD owner: <capability ID>`; that answer is checked
+against the catalog before drafting.
 When the current issue title, body or an authorized answer sets a minimum number of
 **distinct new or strengthened cases**, that minimum is retained in the gate record
 and checked against the validated draft's section-14 case IDs before publication.
@@ -173,6 +176,11 @@ For an update, this check runs before the new draft is appended under the retain
 owner's headings; the published owner still remains intact. Explicit minima from
 1 through 8,191 fit the fixed row envelope. A larger or malformed stated minimum
 requires clarification and cannot silently become "no minimum".
+This includes an explicitly stated minimum of zero. A numeric-only reply such
+as `SDD Q1: 12` is accepted when Q1 asks for the current case minimum; it does
+not replace a different unambiguous issue minimum without an explicit
+replacement statement. Other SDD questions still require a substantive
+answer.
 Phrases such as “distinct test cases” and “casos de prueba” retain a stated
 minimum; contracted, modal or obligation negations such as “isn't needed”,
 “should not be required” or “is not mandatory” ask for clarification
@@ -185,7 +193,9 @@ executions do not increase the count. Conflicting
 current minima require a maintainer answer; historical result counts do not set
 a new minimum even when the issue mentions them beside a current minimum in
 the same sentence or on a separate line. A historical *minimum* without a
-current requirement also prompts clarification. When changing a stated issue
+current requirement also prompts clarification. Wording such as “old minimum”
+is historical, while “not a requirement” denies a stated minimum and prompts
+clarification. When changing a stated issue
 minimum, the answer must affirmatively say that it replaces the issue minimum;
 a statement that it does not replace the minimum cannot lower it;
 the question gives examples in the issue language for a new number or no minimum.

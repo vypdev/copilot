@@ -293,6 +293,28 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 15 });
   });
 
+  it('1253 review: accepts a numeric-only answer to the current case-minimum question', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases. At least 15 distinct cases.', ['15']))
+      .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases.', ['15']))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: asks about an explicitly unsupported zero minimum', () => {
+    expect(assessSddCaseMinimum('At least 0 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: does not bind an explicitly old minimum', () => {
+    expect(assessSddCaseMinimum('The old minimum was at least 12 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: asks about a denied requirement instead of enforcing it', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are not a requirement.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('counts only the validated section-14 inventory and excludes inherited cases', () => {
     const markdown = '## 13. Prior examples\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| example-C01 | Policy | G-01 | An example outside the inventory. |\n\n'

@@ -115,6 +115,10 @@ describe('pre-branch SDD policy', () => {
     expect(parseSddAnswer('Q1: Keep existing behavior', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('SDD Q2: New behavior', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('SDD Q1: no', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 12', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 12', 'Q1', true)).toBe('12');
+    expect(parseSddAnswer('SDD Q1: 0', 'Q1', true)).toBe('0');
+    expect(parseSddAnswer('SDD Q1: no', 'Q1', true)).toBeUndefined();
     expect(parseSddAnswer('```md\nSDD Q1: Example only\n```', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('<!--\nSDD Q1: Hidden example\n-->', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('    SDD Q1: Indented example', 'Q1')).toBeUndefined();

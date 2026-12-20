@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 17 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, full-scenario risk evidence, simultaneous ambiguity questions, canonical reuse of an existing budget question, test-case phrasing and modal/contracted/obligation negation. |
-| ownership | 11 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
+| case-budget | 26 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including numeric-only clarification and denied replacement, unsupported zero, old minima, full-scenario risk evidence, simultaneous ambiguity questions, canonical reuse of an existing budget question, test-case phrasing and modal/contracted/obligation negation. |
+| ownership | 12 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 29 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 39 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3045,6 +3045,11 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C32 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized answer to an explicit how-many-new-cases question becomes the typed minimum. |
 | inventory4-C33 | case-budget | SDD-I1253-U4-R1 | An active minimum phrased as “new distinct cases” is counted in either modifier order. |
 | inventory4-C34 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “No requirement to have at least N” cannot bind N as a positive minimum and asks for clarification. |
+| inventory4-C35 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized numeric-only reply to the current case-minimum question is retained as a typed minimum; it cannot silently override a different unambiguous issue minimum. |
+| inventory4-C36 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit zero-case minimum asks for clarification instead of falling through to the no-minimum path. |
+| inventory4-C37 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicitly old minimum asks whether it remains current and never binds the old number automatically. |
+| inventory4-C38 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Not a requirement” denies a stated minimum and prompts clarification rather than enforcement. |
+| inventory4-C39 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | An authorized answer to which catalog capability should own the behavior reaches owner assessment and resolves an otherwise ambiguous selection. |
 
 ### 15. Documentation and discoverability
 
@@ -3067,11 +3072,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32 |
-| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26 |
-| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35 |
+| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39 |
+| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38 |
 
 ### 18. Implementation sequence
 
@@ -3323,6 +3328,27 @@ answer as a typed minimum; historical questions remain excluded. New distinct
 case wording is recognized in either order. Explicit denial is ambiguous,
 never a positive minimum. Repeat the focused and full checks, including final
 SHA Review; neither prior failed head becomes qualified retroactively.
+
+### Seventh Review refinement — #1253 (2026-12-20)
+
+Review on `179e7c136` failed with five actionable findings while CI, coverage
+and Codecov passed. Preserve that failed Review. An authorized numeric-only
+answer to the current case-minimum question must reach the typed minimum; the
+ordinary SDD answer parser otherwise rejects answers shorter than three
+characters. Keep that exception confined to numeric replies to a case-budget
+question, and revalidate the exact accepted answer before publication. A zero
+minimum is unsupported and must ask for clarification. An explicitly old
+minimum must not bind without current confirmation. “Not a requirement” is a
+denial, not a positive minimum. An authorized answer to which capability should
+*own* the behavior must reach owner assessment as well as “owner” wording.
+
+Five direct controls, C35–C39, extend the #1253 inventory to **39 distinct
+cases**. Focused domain and use-case regressions failed before correction and
+passed afterward. Repeat the workspace suites, typecheck, specification and
+documentation validation, graph update and full hook. Only the next final
+SHA's CI, coverage, Codecov and Bugbot Review can qualify for merge; no prior
+failed head is reclassified.
+
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
 
 The managed 3.19.0 promotion Review failed on `cc78213a7` even though Build,

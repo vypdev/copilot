@@ -83,16 +83,16 @@ export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
 export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[]): SddCaseMinimum {
   const minimum = (input: string): SddCaseMinimum => {
     const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
-    const history = /\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
+    const history = /\b(?:historical|previously|previous|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-    const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
+    const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical|old|former)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
     const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-      && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+      && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
         || modalDenial.test(clause)
         || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
@@ -105,13 +105,17 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause));
     if (negated || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
-      || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+      || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
       return { status: 'ambiguous' };
     }
     return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
   };
   const issue = minimum(issueText);
-  const resolution = [...authorizedAnswers].reverse().map(answer => ({ result: minimum(answer), answer }))
+  const resolution = [...authorizedAnswers].reverse().map(answer => {
+    const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
+    const result = bare === undefined ? minimum(answer) : minimum(`At least ${bare} distinct cases.`);
+    return { result, answer };
+  })
     .find(({ result, answer }) => result.status !== 'none'
       || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
   if (!resolution) return issue;

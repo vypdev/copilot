@@ -85954,7 +85954,7 @@ class PreBranchSddGateUseCase {
                 const budgetAnswers = answers.filter(answer => isCaseBudgetQuestion(answer.questionText))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
-                    && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+                    && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
                     .map(answer => answer.text);
                 const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
@@ -86287,7 +86287,8 @@ class PreBranchSddGateUseCase {
         for (const answer of ordinary) {
             const current = comments.find(comment => comment.id === answer.commentId);
             const author = answer.author.toLowerCase();
-            if (current?.user?.login?.toLowerCase() !== author || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId) !== answer.text) {
+            if (current?.user?.login?.toLowerCase() !== author
+                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, isCaseBudgetQuestion(answer.questionText)) !== answer.text) {
                 throw new application_error_1.ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
             }
             if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -86351,7 +86352,7 @@ class PreBranchSddGateUseCase {
                     continue;
                 const text = record.selection
                     ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(candidate.body, record.selection)
-                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id);
+                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, isCaseBudgetQuestion(question.text));
                 if (!text)
                     continue;
                 const authorized = question.owner === 'issue-author'
@@ -124590,7 +124591,7 @@ function sddPublicationLinks(record, issueUrl, spanish) {
 function isSddAnswerComment(body) {
     return /^\s*SDD\s+Q[1-8]:/im.test(body);
 }
-function parseSddAnswer(body, questionId) {
+function parseSddAnswer(body, questionId, allowNumericCaseMinimum = false) {
     if (!/^Q[1-8]$/u.test(questionId))
         return undefined;
     const prefix = new RegExp(`^ {0,3}SDD[ \t]+${questionId}:[ \t]*`, 'i');
@@ -124598,7 +124599,8 @@ function parseSddAnswer(body, questionId) {
     if (lines.length !== 1)
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
-    return text.length >= 3 && text.length <= 3000 ? text : undefined;
+    return text.length <= 3000 && (text.length >= 3 || allowNumericCaseMinimum && /^\d{1,2}$/u.test(text))
+        ? text : undefined;
 }
 /** Only these content failures may trigger a bounded draft regeneration. */
 class SddDraftFormatFailure extends Error {
@@ -127440,15 +127442,15 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
 function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const minimum = (input) => {
         const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
-        const history = /\b(?:historical|previously|previous|last run|old cases|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
+        const history = /\b(?:historical|previously|previous|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-        const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
+        const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical|old|former)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
         const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-            && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+            && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
@@ -127460,13 +127462,17 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const unique = [...new Set(values)];
         const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause));
         if (negated || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
-            || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+            || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous' };
         }
         return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
     };
     const issue = minimum(issueText);
-    const resolution = [...authorizedAnswers].reverse().map(answer => ({ result: minimum(answer), answer }))
+    const resolution = [...authorizedAnswers].reverse().map(answer => {
+        const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
+        const result = bare === undefined ? minimum(answer) : minimum(`At least ${bare} distinct cases.`);
+        return { result, answer };
+    })
         .find(({ result, answer }) => result.status !== 'none'
         || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
     if (!resolution)
