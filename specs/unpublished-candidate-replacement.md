@@ -50,6 +50,11 @@ content, but offers no supported way to supersede that unpublished attempt.
   full candidate validation and a subsequent PR-only consumer fixture failure.
   That fixture failure was not caused by Copilot. Upstream recovery is reproduced
   with deterministic fakes; this change does not modify that live candidate.
+- [#1274](https://github.com/vypdev/copilot/issues/1274) records a release
+  replacement whose complete fresh verification passed before the compiled
+  producer hit its 30-minute job limit during the required commit hook. No
+  successor or publication was recorded; this is a preparation cancellation,
+  not successful candidate qualification.
 - GitHub [reference reads](https://docs.github.com/en/rest/git/refs#get-a-reference)
   distinguish an exact missing ref from other failures. GitHub
   [release reads](https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name)
@@ -85,6 +90,8 @@ policy belong to the launcher. Native provider facts outrank labels and prose.
 1. Replace one unmerged candidate through a fresh, complete, serialized run.
 2. Preserve version, origin, managed branch and old operation/PR evidence.
 3. Reject old callbacks, moved heads/base, stale revisions and publication effects.
+4. Give complete verification and the following commit hook a bounded preparation
+   budget in both installed release/hotfix workflows and their setup templates.
 
 ### 4.2 Non-goals
 
@@ -149,7 +156,11 @@ Text equivalent: close and inspect -> preflight -> fresh preparation -> recheck
 4. The ordinary project version/build/test/smoke jobs run again. Each dependent
    checkout must match its successful predecessor's source output; normal
    pushes reject a concurrently moved branch. The final candidate SHA is exposed
-   only after complete successful preparation.
+   only after complete successful preparation. The installed compiled producer
+   and the generated combined producer have a 60-minute job budget, covering
+   the full replacement verifier and the subsequent required commit. Timeout
+   still cancels qualification; neither a successful earlier step nor a partial
+   candidate can authorize promotion.
 5. The final promotion adapter additionally reads this exact native workflow run
    and attempt. It requires successful `Inspect unpublished candidate replacement`
    / `Read native candidate authority` and one complete project producer. Its
@@ -349,6 +360,7 @@ IDs, refs and hashes are data, not executable instructions.
 | unknown native read / tag / release / accepted PR | old state/evidence retained | resolve authority/conflict; never infer absence |
 | moved source/base/revision | no successor persisted | review current facts and start full fresh validation |
 | preparation failure/cancel | old PR closed, old identity retained | rerun complete preparation; old evidence is insufficient |
+| verification passed, then commit timed out | source may have advanced, but no successor is qualified | inspect the current managed SHA and unchanged old operation/revision; review a correction and rerun full replace preparation |
 | persisted successor, lost PR/UI response | new identity remains authoritative | exact replay recovers without duplicating operation |
 | stale old callback | successor unchanged | inspect current candidate; no old callback replay |
 | predecessor bound reached | history retained | new version/launcher, no silent truncation |
@@ -390,10 +402,10 @@ rewrite or publish it. No downgrade conversion or audit deletion is provided.
 | Domain/schema/pure eligibility | 24 | phases, receipt contradictions, bounded history and identity |
 | Application/state/replay/races | 28 | new operation, exact replay, changed facts, failure boundaries |
 | Provider adapters | 16 | native PR/ref/publication facts and unknown/absent classification |
-| Workflow/setup/input contracts | 20 | read preflight, full fresh validators, exact outputs and mode gates |
+| Workflow/setup/input contracts | 24 | read preflight, full fresh validators, exact outputs and mode gates; four installed/template preparation budgets with verifier-before-commit order |
 | Presentation/localization/security | 19 | superseded/current/partial content and safe links; four history-limit Summary/terminal controls |
 | Integration/compatibility | 12 | real entry projections, callbacks, old snapshots and native linkage |
-| **Total** | **119** | No double-counted declarations |
+| **Total** | **123** | No double-counted declarations |
 
 New pure policy requires 100% statements/branches/functions/lines. Changed modules
 retain all repository budgets. Add a failing-before regression for the exact
@@ -428,6 +440,9 @@ workflows and every generated package/bundle contract.
 9. Invalid modes/input combinations receive no mutation credential/job.
 10. Complete source/package/docs/specs/workflow/architecture checks and remote
     same-head gates pass; no deployment or live rollout is implied.
+11. A complete verifier followed by a required commit hook fits the installed
+    release/hotfix and generated setup budgets; cancellation before the final
+    candidate proof remains blocked and requires a complete new run.
 
 ## 17. Requirements traceability
 
@@ -435,6 +450,7 @@ workflows and every generated package/bundle contract.
 |---|---|---|---|
 | 4/6 immutable replacement | domain + fixed handler | eligibility/state/replay/race regressions | recovery decision tree |
 | 6/7 fresh evidence | workflow + entry projection | actual-script/YAML/integration cases | dispatch example and project validation contract |
+| 4/6 bounded preparation | workflow + contract validator | four workflow budget/order cases and timeout mutation cases | timeout recovery and setup guidance |
 | 8 native authority | credential-bound adapters | absent/conflict/unknown/foreign tests | permissions/troubleshooting |
 | 9 superseded UI | presentation catalog/policy | semantic locale/link tests | control-center examples |
 | 13 compatibility | schema/state boundary | old/future/malformed/callback tests | rollout/rollback guidance |

@@ -701,6 +701,10 @@ candidate was prepared. Ordinary `prepare` still rejects a moved source SHA.
    Variable. Invalid activation still cannot bypass the verifier or identity proof.
    Keep the named guard/verification/identity steps and their direct dependencies;
    the native adapter verifies those steps in this exact run attempt.
+   The installed release and hotfix compiled jobs, and the generated setup
+   preparation jobs, allow 60 minutes for complete verification followed by the
+   required candidate commit. The limit is a job budget, not evidence that a
+   verifier or commit completed. A timeout leaves the candidate unqualified.
 4. Dispatch the installed release/hotfix workflow on the reviewed managed ref,
    supplying its **initial corrected commit**, not an old candidate hash. Leave
    title and changelog empty; both are preserved.
@@ -767,6 +771,10 @@ If cancellation occurred before a successor was recorded and preparation moved t
 branch, review the current corrected SHA and start complete replacement preparation
 again against the still-current old operation/revision. Never edit hidden JSON,
 move a tag, force-push or reuse evidence from an earlier candidate.
+For example, if fresh verification passes but the commit hook reaches the
+preparation job limit, inspect the current branch SHA and old operation before
+retrying `replace`. The passed verifier step does not qualify the candidate;
+the new run must complete verification and the commit under its own exact source.
 
 ## External platform references
 

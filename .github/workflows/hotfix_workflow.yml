@@ -227,7 +227,7 @@ jobs:
     if: ${{ !cancelled() && needs.validate.result == 'success' && (inputs.mode == 'prepare' || (inputs.mode == 'replace' && needs.candidate-preflight.result == 'success' && needs.candidate-preflight.outputs.mode == 'prepare')) && needs.prepare-version-files.result == 'success' && needs.prepare-version-files.outputs.candidate-sha != '' }}
     runs-on: [self-hosted, codex, Linux]
     needs: [validate, candidate-preflight, prepare-version-files]
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
     outputs:
