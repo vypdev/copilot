@@ -130,7 +130,13 @@ export class ReconciliationHandler {
     }
     if (mode.mode === "sync-branch") {
       target = buildReconciliationTarget(operation, target.targetBranch, "sync-branch");
-      await this.prepareSyncBranch(context, target.syncBranch!, targetSha, target.sourceSha);
+      try {
+        await this.prepareSyncBranch(context, target.syncBranch!, targetSha, target.sourceSha);
+      } catch (cause) {
+        const error = toApplicationError(cause, "provider.unavailable",
+          `GitHub could not prepare the recorded sync branch ${target.syncBranch}. Verify the provider condition before resuming.`);
+        return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+      }
     }
     const operationWithMode = replaceReconciliationTarget(operation, index, target);
     const pullRequest = await this.runtime.createOrReusePullRequest(
@@ -236,7 +242,18 @@ export class ReconciliationHandler {
       || pullRequest.repositoryFullName.toLowerCase() !== `${context.owner}/${context.repo}`.toLowerCase()
       || pullRequest.baseBranch !== target.targetBranch
       || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)
-      || !expectedHead || pullRequest.headSha !== expectedHead) {
+      || !expectedHead) {
+      return await this.runtime.block(context, operation, "reconciliation",
+        "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
+    }
+    if (pullRequest.merged && target.syncBranch && pullRequest.headSha !== expectedHead) {
+      if (!(await this.isVerifiedMergedSyncHead(target, pullRequest))) {
+        return await this.runtime.block(context, operation, "reconciliation",
+          `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
+      }
+      return await this.accept(context, operation, pullRequest);
+    }
+    if (pullRequest.headSha !== expectedHead) {
       return await this.runtime.block(context, operation, "reconciliation",
         "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
     }
@@ -340,5 +357,18 @@ export class ReconciliationHandler {
         target.targetBranch,
         pullRequest.mergeCommitSha!,
       );
+  }
+
+  private async isVerifiedMergedSyncHead(
+    target: DeploymentOperationSnapshot["reconciliationTargets"][number],
+    pullRequest: ManagedPullRequestRecord,
+  ): Promise<boolean> {
+    if (!target.syncSha || !pullRequest.mergeCommitSha) return false;
+    const [recordedHeadRetained, publishedSourceRetained, reviewedHeadMerged] = await Promise.all([
+      this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.syncSha),
+      this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha),
+      this.runtime.dependencies.git.isCommitReachable(pullRequest.mergeCommitSha, pullRequest.headSha),
+    ]);
+    return recordedHeadRetained && publishedSourceRetained && reviewedHeadMerged;
   }
 }

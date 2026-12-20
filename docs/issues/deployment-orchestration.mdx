@@ -671,6 +671,19 @@ receipt fails safely. No PR is duplicated and no publication phase is replayed.
 The existing dashboard remains the primary status surface; a closed launcher or
 `100%` label alone does not prove that its operation reached `completed`.
 
+If the provider reports conflicting source and target trees while preparing a
+development sync branch, publication remains intact and reconciliation records a
+specific, retryable conflict. Resolve the conflicting files in a reviewed commit
+on the existing managed sync branch, merge its PR after required checks, and
+resume the same operation. An open PR whose head moved from the recorded SHA
+still blocks. For an already merged sync PR, a later reviewed head can be
+accepted only when its managed identity matches and Git proves that the stored
+sync SHA and published source are ancestors of that head, that the head is in
+the merge commit, and that the merge and published source reached the target.
+Unproved ancestry or a missing marker leaves the operation blocked; do not
+start another release to repair reconciliation. Provider response text is not
+included in the issue or Job Summary.
+
 An issue without a current schema-v3 orchestration block is not resumable. Start
 a fresh deployment operation after confirming that no version tag, npm package,
 or GitHub Release was published manually. Copilot never guesses state from

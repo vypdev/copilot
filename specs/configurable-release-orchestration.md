@@ -2364,6 +2364,68 @@ The C4 controls failed before correction and passed afterward. Repeat the
 focused suites and all final-SHA gates. The failed
 Review is not reclassified by the local correction.
 
+### Preserve a published release through sync conflicts and reviewed recovery — #1279 (2026-12-20)
+
+**Observed behavior.** Release #1265 published version 3.19.0 and entered
+`reconciliation_pending`. Its first development sync could not be completed
+automatically and the workflow gave a generic failure. A reviewed sync PR was
+later merged into `develop`, but its final head advanced beyond the SHA stored
+when the PR was created. The deployment close event was skipped after its PR
+description lost the managed marker (tracked separately in #1281). The exact
+provider status behind the original sync failure is not established by the
+archived workflow; the HTTP 409 mapping below is a deterministic contract test,
+not a retrospective assertion about that run.
+
+```mermaid
+flowchart LR
+  P[Published; reconciliation pending] --> C{Sync merge result}
+  C -->|conflict| B[Blocked with specific retryable cause; publication retained]
+  B --> R[Reviewed sync branch correction and PR merge]
+  R --> V{Identity and ancestry verified?}
+  V -->|yes| D[Reachability, cleanup and completion]
+  V -->|no| F[Blocked without republishing or closing]
+```
+
+Text equivalent: a sync conflict keeps the published release and an actionable
+failure; after a reviewed correction merges, the existing operation verifies
+identity, ancestry and target reachability before cleanup. Missing proof stays
+blocked.
+
+**Contract and UI.** The Git adapter MUST map a source/target conflict to a
+typed, retryable `provider.conflict` and unavailable-provider errors to their
+semantic categories without exposing provider response text. The application
+MUST retain publication receipts and persist a reconciliation-specific blocked
+message. Example: “Release 3.19.0 is published; development reconciliation
+needs attention. GitHub reported conflicting source and target trees for the
+sync branch. Resolve them in a reviewed commit on that branch, then resume the
+same deployment.” An operator MUST NOT start another release or republish the
+version to recover this phase. This adds no user setting, permission, runner,
+credential or schema migration; the existing issue mutex and resume-only
+workflow remain in force.
+
+For an already **merged** managed sync PR whose final head differs from its
+stored SHA, recovery MUST prove the marker, operation, issue, repository, PR
+number and branches; prove that both the stored sync SHA and published source
+are ancestors of the final head; prove that the final head is in the PR merge
+commit; and prove the merge commit and published source are reachable from the
+target. The last two checks use the existing acceptance path. If any proof
+fails, recovery MUST block without closing the issue or repeating publication.
+An **open** PR with a moved head remains blocked under the existing frozen-head
+rule. This narrow exception exists only after a merged sync PR and does not
+authorize replacing a promotion PR or an unmerged reconciliation head.
+
+**Numeric regression budget and acceptance.** Eight new distinct controls are
+required: two adapter status/sanitization cases (HTTP 409 and 503); one
+application conflict/receipt case; one merged descendant completion case; and
+three missing-ancestry cases (stored head, published source, merge head); and
+one open moved-head rejection. Existing PR identity, target reachability, publication receipt and
+resume workflow cases remain mandatory. Use deterministic fakes, preserve
+repository-wide coverage and full hook gates, and review exact-head CI,
+coverage and Bugbot Review. Live recovery of #1265 MUST verify the existing
+published tag/package/Release, complete its durable phase and issue without
+republishing, and retain the prior failed attempts as audit evidence. The
+operator guide and traceability ledger MUST agree with these rules.
+
 Review on `9f2d86990` failed with two more findings while CI, coverage and
 Codecov passed. Preserve that failed Review. Admission is decided in
 `common_action.ts` before `IssueUseCase` runs, so a deploy-label event stopped

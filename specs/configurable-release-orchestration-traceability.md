@@ -182,3 +182,16 @@ or verification exception is introduced to make platform CI green.
 These are deterministic regression and source/API-schema evidence, not a claim
 of a live consumer release, package upload, tag, automatic promotion or visual
 GitHub acceptance. Preserve the existing live-evidence gates above.
+
+## Published sync conflict and merged-head recovery (#1279)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Classify sync merge conflict and provider unavailability without response text | Git deployment adapter | HTTP 409/503 adapter tests | Deployment recovery guide |
+| Keep publication receipt and specific retryable blocked cause | reconciliation handler and durable state boundary | application conflict/replay test | Deployment recovery guide |
+| Accept a merged sync PR with a descendant final head only after identity and ancestry proof | reconciliation handler and Git reachability port | merged-descendant and three negative ancestry cases; existing identity/reachability tests | Deployment recovery guide |
+| Resume the already published 3.19.0 operation without publication jobs | existing `resume` workflow and issue mutex | reviewed-ref live recovery, unchanged tag/package/Release, completed durable issue | Deployment recovery guide |
+
+The eight new deterministic cases supplement existing identity and receipt guards.
+The original sync failure remains unattributed to an exact provider HTTP status;
+the failed workflow and later skipped close event remain separate evidence.
