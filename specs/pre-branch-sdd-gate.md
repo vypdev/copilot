@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 16 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, full-scenario risk evidence, simultaneous ambiguity questions, test-case phrasing and modal/contracted/obligation negation. |
+| case-budget | 17 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, full-scenario risk evidence, simultaneous ambiguity questions, canonical reuse of an existing budget question, test-case phrasing and modal/contracted/obligation negation. |
 | ownership | 11 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 28 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 29 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3039,6 +3039,7 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C26 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | When at least five owners remain credible, a four-owner diagnostic explicitly says the list is bounded and directs the maintainer to the full catalog in both locales. |
 | inventory4-C27 | case-budget | SDD-I1253-U4-R2 | A rationale sharing two concrete words with a scenario but omitting its full behavior phrase fails; a derived budget cites a concrete operative scenario. |
 | inventory4-C28 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A conflicting case minimum and an unrelated blocking question appear together as separately numbered questions in the first round; authorized answers to both retain the clarified minimum. |
+| inventory4-C29 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | When analysis already asks about the ambiguous case minimum, the gate replaces that text with the canonical localized question and keeps one numbered question. |
 
 ### 15. Documentation and discoverability
 
@@ -3291,9 +3292,12 @@ require answers to every question in the round; only an authorized answer to
 the budget question can resolve the minimum. The previous condition that
 asked only when no other questions existed is superseded.
 
-Two distinct controls extend the #1253 inventory from 26 to **28 cases**:
-a two-word unrelated rationale and simultaneous budget/unrelated questions
-with a subsequent authorized answer. Both failed before correction and passed
-afterward. Repeat the focused and workspace suites, typecheck, specification
-and documentation validation, graph update and full hook. Only final-SHA CI,
-coverage, Codecov and Bugbot Review can qualify this PR for merge.
+Three distinct controls extend the #1253 inventory from 26 to **29 cases**:
+a two-word unrelated rationale, simultaneous budget/unrelated questions with
+a subsequent authorized answer, and canonical reuse of an existing budget
+question. The first two failed before correction and passed afterward. The
+third closes the exact 95% statement coverage gap seen in the first remote
+attempt at `0dd2df9e5`; that failed coverage remains visible. Repeat the
+focused and workspace suites, typecheck, specification and documentation
+validation, graph update and full hook. Only final-SHA CI, coverage, Codecov
+and Bugbot Review can qualify this PR for merge.

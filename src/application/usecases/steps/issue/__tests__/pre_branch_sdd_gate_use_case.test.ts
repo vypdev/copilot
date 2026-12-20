@@ -166,6 +166,19 @@ describe('PreBranchSddGateUseCase', () => {
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
   });
 
+  it('1253 review: replaces an existing budget question with the canonical wording without duplicating it', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question,
+      text: 'What minimum number of distinct cases should the issue require?' }], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(1);
+    expect(questions?.[0]).toEqual(expect.objectContaining({ id: 'Q1',
+      text: expect.stringContaining('minimum number') }));
+  });
+
   it('1253 review: asks for explicit supersession in the issue locale', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
