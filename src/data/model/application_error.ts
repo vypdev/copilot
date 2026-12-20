@@ -99,6 +99,7 @@ export const APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-repository-path-invalid',
 
     'deployment-publication-context-missing',
+    'native-candidate-preparation-unverified',
     'deploy-dispatch-admission-blocked',
     'deploy-dispatch-issue-not-started',
     'deploy-dispatch-branch-preparation-blocked',
@@ -195,6 +196,7 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
     readonly 'sdd-draft-repository-path-invalid': Readonly<Record<string, never>>;
 
     readonly 'deployment-publication-context-missing': Readonly<Record<string, never>>;
+    readonly 'native-candidate-preparation-unverified': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-admission-blocked': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-issue-not-started': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-branch-preparation-blocked': Readonly<Record<string, never>>;
@@ -580,6 +582,7 @@ const RECOVERY_VARIABLE_KEYS: Readonly<Record<ApplicationErrorRecoveryId, readon
     'progress-scope-clause-limit': Object.freeze(['clauseKind', 'observed', 'limit', 'sourceLineId']),
     'progress-completion-recovery-exhausted': Object.freeze(['reportedProgress', 'requirementCount', 'supportedCount', 'missingCount', 'unknownCount']),
     'deployment-publication-context-missing': Object.freeze([]),
+    'native-candidate-preparation-unverified': Object.freeze([]),
     'workspace-changes-rejected': Object.freeze([]),
 });
 
