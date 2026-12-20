@@ -85951,18 +85951,21 @@ class PreBranchSddGateUseCase {
                 const parsed = (0, pre_branch_sdd_1.parseSddPlan)(analysisValue, owners);
                 // Only a question about this contract can amend its issue requirement.
                 // Reused Q IDs and unrelated answers are context, never budget authority.
-                const budgetAnswers = answers.filter(answer => answer.questionText
-                    && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(answer.questionText)
-                    && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(answer.questionText))
+                const budgetAnswers = answers.filter(answer => isCaseBudgetQuestion(answer.questionText))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
                     && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
                     .map(answer => answer.text);
                 const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
-                if (caseMinimum.status === 'ambiguous' && questions.length === 0)
-                    questions.push({ id: 'Q1', owner: 'maintainer',
-                        text: (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion') });
+                if (caseMinimum.status === 'ambiguous') {
+                    const text = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion');
+                    const existing = questions.findIndex(question => isCaseBudgetQuestion(question.text));
+                    if (existing < 0)
+                        questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+                    else
+                        questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+                }
                 plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
                     questions };
                 plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
@@ -86506,6 +86509,11 @@ function asRecord(value) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
         throw new Error('The agent returned an invalid structured SDD response.');
     return parsed;
+}
+function isCaseBudgetQuestion(text) {
+    return Boolean(text
+        && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)
+        && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text));
 }
 function parseNewCapability(value, plan) {
     const item = asRecord(value);
@@ -126579,9 +126587,10 @@ function validateSddRiskBudget(markdown) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
-    const requirements = new Map(table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping').map(row => [row[0], row[1]]));
     const terms = (value) => new Set(value.toLowerCase().normalize('NFKD')
         .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+    const phrase = (value) => value.toLowerCase().normalize('NFKD')
+        .replace(/[\u0300-\u036f]/gu, '').replace(/[^a-z0-9]+/gu, ' ').trim();
     const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
         'observable', 'inventory', 'testing', 'tests', 'cases', 'checks', 'feature', 'system',
         'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
@@ -126594,12 +126603,8 @@ function validateSddRiskBudget(markdown) {
         const areaCases = cases.filter(row => row[1] === area);
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
-        const grounded = scenarioTerms.some(found => [...rationaleTerms].filter(word => found.has(word)).length >= 2)
-            || areaCases.some(row => row[2].split(/\s*,\s*/u).some(id => {
-                const behavior = requirements.get(id);
-                return behavior !== undefined && behavior.replace(/\|/gu, ' ').slice(0, 160).trim().toLowerCase()
-                    === rationale.trim().toLowerCase();
-            }));
+        const normalizedRationale = ` ${phrase(rationale)} `;
+        const grounded = areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
         if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
             || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
             || !grounded) {
@@ -126768,7 +126773,6 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false) {
     }
     const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
     const requirements = requirementRows.map(row => row[0]);
-    const requirementBehaviors = new Map(requirementRows.map(([id, behavior]) => [id, behavior]));
     uniqueIdentifiers(requirements, sdd_requirement_identity_1.SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
@@ -126783,8 +126787,7 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false) {
     const edges = sddRequirementCaseEdges(requirements, cases);
     const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
         ...[...counts].map(([area, count]) => {
-            const rationale = groundRiskBudget ? (requirementBehaviors.get(cases.find(row => row[1] === area)[2].split(',')[0].trim()) ?? '')
-                .replace(/\|/gu, ' ').slice(0, 160)
+            const rationale = groundRiskBudget ? cases.find(row => row[1] === area)[3].replace(/\|/gu, ' ')
                 : 'Observable scenarios in the case inventory.';
             return `| ${area} | ${count} | ${rationale} |`;
         }),

@@ -285,9 +285,7 @@ export class PreBranchSddGateUseCase {
         const parsed = parseSddPlan(analysisValue, owners);
         // Only a question about this contract can amend its issue requirement.
         // Reused Q IDs and unrelated answers are context, never budget authority.
-        const budgetAnswers = answers.filter(answer => answer.questionText
-          && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(answer.questionText)
-          && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(answer.questionText))
+        const budgetAnswers = answers.filter(answer => isCaseBudgetQuestion(answer.questionText))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
           && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
@@ -295,8 +293,12 @@ export class PreBranchSddGateUseCase {
         const caseMinimum = assessSddCaseMinimum(
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
         const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
-        if (caseMinimum.status === 'ambiguous' && questions.length === 0) questions.push({ id: 'Q1', owner: 'maintainer',
-          text: resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion') });
+        if (caseMinimum.status === 'ambiguous') {
+          const text = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion');
+          const existing = questions.findIndex(question => isCaseBudgetQuestion(question.text));
+          if (existing < 0) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+          else questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+        }
         plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
           questions };
         plan = resolveRetainedSddMergeQuestion(plan, ownership);
@@ -820,6 +822,12 @@ function asRecord(value: unknown): Record<string, unknown> {
   const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('The agent returned an invalid structured SDD response.');
   return parsed as Record<string, unknown>;
+}
+
+function isCaseBudgetQuestion(text?: string): boolean {
+  return Boolean(text
+    && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)
+    && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text));
 }
 
 function parseNewCapability(value: unknown, plan: SddPlan): SddCatalogCapability {

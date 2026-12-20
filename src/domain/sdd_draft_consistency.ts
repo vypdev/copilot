@@ -100,10 +100,10 @@ export function validateSddRiskBudget(markdown: string): void {
   const source = visibleSddContract(markdown);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
-  const requirements = new Map<string, string>(table(source, 4,
-    ['Requirement', 'Behavior'], 'requirement-mapping').map(row => [row[0], row[1]] as const));
   const terms = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+  const phrase = (value: string): string => value.toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/gu, '').replace(/[^a-z0-9]+/gu, ' ').trim();
   const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
     'observable', 'inventory', 'testing', 'tests', 'cases', 'checks', 'feature', 'system',
     'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
@@ -115,12 +115,8 @@ export function validateSddRiskBudget(markdown: string): void {
     const areaCases = cases.filter(row => row[1] === area);
     const scenarioTerms = areaCases.map(row => specific(row[3]));
     const rationaleTerms = specific(rationale);
-    const grounded = scenarioTerms.some(found => [...rationaleTerms].filter(word => found.has(word)).length >= 2)
-      || areaCases.some(row => row[2].split(/\s*,\s*/u).some(id => {
-        const behavior = requirements.get(id);
-        return behavior !== undefined && behavior.replace(/\|/gu, ' ').slice(0, 160).trim().toLowerCase()
-          === rationale.trim().toLowerCase();
-      }));
+    const normalizedRationale = ` ${phrase(rationale)} `;
+    const grounded = areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
     if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
       || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
       || !grounded) {
@@ -264,7 +260,6 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
   }
   const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
   const requirements = requirementRows.map(row => row[0]);
-  const requirementBehaviors = new Map(requirementRows.map(([id, behavior]) => [id, behavior]));
   uniqueIdentifiers(requirements, SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   requireSddCapacity('assembly', 'rows', SDD_RESOURCES.rows, cases.length + requirements.length);
@@ -278,8 +273,7 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
   const edges = sddRequirementCaseEdges(requirements, cases);
   const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
     ...[...counts].map(([area, count]) => {
-      const rationale = groundRiskBudget ? (requirementBehaviors.get(cases.find(row => row[1] === area)![2].split(',')[0].trim()) ?? '')
-        .replace(/\|/gu, ' ').slice(0, 160)
+      const rationale = groundRiskBudget ? cases.find(row => row[1] === area)![3].replace(/\|/gu, ' ')
         : 'Observable scenarios in the case inventory.';
       return `| ${area} | ${count} | ${rationale} |`;
     }),

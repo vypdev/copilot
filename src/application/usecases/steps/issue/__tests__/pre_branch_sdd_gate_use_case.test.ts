@@ -148,6 +148,24 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 review: asks the ambiguous minimum alongside an unrelated blocking question', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions?.[0]).toEqual(expect.objectContaining({ id: 'Q1', text: question.text }));
+    expect(questions?.[1]).toEqual(expect.objectContaining({ id: 'Q2', text: expect.stringContaining('minimum number') }));
+    h.comments.push({ id: 101, body: 'SDD Q1: Preserve the existing behavior.', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q2: At least 15 distinct new cases.', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' })).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
+  });
+
   it('1253 review: asks for explicit supersession in the issue locale', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });

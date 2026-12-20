@@ -2962,7 +2962,7 @@ The gate also carries the issue’s case budget into the plan and checks the gen
 
 ### 6. Functional behavior and state model
 
-Carry an explicit minimum as typed plan data; otherwise validate the positive numeric budget and its per-area risk or behavior justification in the assembled publication artifact. Each area justification must cite a concrete scenario in that area's operative case inventory. At the publication boundary, compare an explicit minimum with the number of distinct newly generated cases in section 14. Reject publication when the inventory is below that minimum; repeated runs, case-shaped examples outside the operative table and inherited cases must not increase the count. An unclear or historical figure must trigger a question and remain unresolved until clarified. Only an answer to the current budget question may amend its value; a conflicting answer must explicitly supersede the current issue minimum.
+Carry an explicit minimum as typed plan data; otherwise validate the positive numeric budget and its per-area risk or behavior justification in the assembled publication artifact. Each area justification must include the complete normalized phrase of a concrete scenario from that area's operative case inventory; two shared words or an unrelated requirement statement are insufficient. At the publication boundary, compare an explicit minimum with the number of distinct newly generated cases in section 14. Reject publication when the inventory is below that minimum; repeated runs, case-shaped examples outside the operative table and inherited cases must not increase the count. An unclear or historical figure must trigger a question in the same clarification round as other blocking questions and remain unresolved until clarified. Only an answer to the current budget question may amend its value; a conflicting answer must explicitly supersede the current issue minimum.
 
 Owner resolution must use both catalog evidence and the behavior requested in the issue. If there is no unique supported owner, or the authorized issue text names a different owner from the plan, reject publication with a diagnostic that identifies candidate IDs and paths or the owner conflict. Do not pass validation solely because a selected path appears somewhere in a catalog. The requested regression outcome is that a #1140-like fixture selects the approval owner or blocks before branch publication, and that an explicit minimum of twelve cannot pass with an inventory of five. These are publication outcomes, not claims that a particular command exists or has run.
 
@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 14 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, risk evidence, test-case phrasing and modal/contracted/obligation negation. |
+| case-budget | 16 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, full-scenario risk evidence, simultaneous ambiguity questions, test-case phrasing and modal/contracted/obligation negation. |
 | ownership | 11 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 26 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 28 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3034,9 +3034,11 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C21 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A modal denial that twelve cases should not be required, including its Spanish equivalent, asks for clarification instead of binding twelve. |
 | inventory4-C22 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized answer saying it does not replace the issue minimum cannot lower twelve to five; an affirmative replacement remains possible. |
 | inventory4-C23 | case-budget | SDD-I1253-U4-R1 | An explicit twelve-case minimum in the issue title is retained even when the body does not repeat it. |
-| inventory4-C24 | case-budget | SDD-I1253-U4-R2 | With no issue minimum, a rationale sharing only one generic subject word with a case does not justify an area; two concrete scenario terms or an exact linked requirement behavior are grounded evidence. |
+| inventory4-C24 | case-budget | SDD-I1253-U4-R2 | With no issue minimum, a rationale sharing only one generic subject word with a case does not justify an area; the current full-scenario rule is further tested by C27. |
 | inventory4-C25 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A stated twelve-case minimum described as not mandatory or not obligatory, including the Spanish equivalent, asks for clarification instead of binding twelve. |
 | inventory4-C26 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | When at least five owners remain credible, a four-owner diagnostic explicitly says the list is bounded and directs the maintainer to the full catalog in both locales. |
+| inventory4-C27 | case-budget | SDD-I1253-U4-R2 | A rationale sharing two concrete words with a scenario but omitting its full behavior phrase fails; a derived budget cites a concrete operative scenario. |
+| inventory4-C28 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A conflicting case minimum and an unrelated blocking question appear together as separately numbered questions in the first round; authorized answers to both retain the clarified minimum. |
 
 ### 15. Documentation and discoverability
 
@@ -3267,3 +3269,31 @@ typecheck, specification and documentation validators, graph update and full
 hook; only the new exact head's CI, coverage, Codecov and Review can qualify
 for merge. Preserve the separate #1106 journal investigation and every
 earlier negative result.
+
+### Sixth Review refinement — #1253 (2026-12-20)
+
+Review on `9c6463aa1` failed with two further actionable findings despite
+green Static, Build and full coverage on that SHA. Preserve the failed Review.
+The earlier two-word lexical overlap and exact requirement-text alternatives
+in the Second and Fourth refinements are superseded for new drafts: they did
+not establish that an area rationale cited a concrete inventory scenario.
+The current validator requires the complete normalized scenario phrase from
+one operative case in the same area. Derived budgets use that scenario rather
+than unrelated requirement text. This is a deterministic citation check;
+maintainer and Bugbot review still judge whether the scenario and budget are
+semantically adequate.
+
+When a case minimum is ambiguous, ask its localized canonical question in the
+same round as unrelated blocking questions, with a unique number. If an
+existing model question already asks about that minimum, replace its text
+with the canonical question instead of asking twice. The gate continues to
+require answers to every question in the round; only an authorized answer to
+the budget question can resolve the minimum. The previous condition that
+asked only when no other questions existed is superseded.
+
+Two distinct controls extend the #1253 inventory from 26 to **28 cases**:
+a two-word unrelated rationale and simultaneous budget/unrelated questions
+with a subsequent authorized answer. Both failed before correction and passed
+afterward. Repeat the focused and workspace suites, typecheck, specification
+and documentation validation, graph update and full hook. Only final-SHA CI,
+coverage, Codecov and Bugbot Review can qualify this PR for merge.

@@ -45,10 +45,18 @@ describe('SDD derived tables', () => {
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: two shared words cannot stand in for a cited inventory scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials expose unrelated audit events.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
     const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
     const assembled = renderSddDerivedTables(generic, true);
-    expect(assembled).toContain('| Policy | 2 | Reject missing credentials and accept valid credentials. |');
+    expect(assembled).toContain('| Policy | 2 | Observable scenarios in the case inventory. |');
     expect(() => validateSddRiskBudget(assembled)).toThrow(expect.objectContaining({ reason: 'case-budget' }));
     const laterGeneric = draft().replace('Valid credentials produce an accepted principal.',
       'Observable scenarios in the case inventory.');
