@@ -194,6 +194,27 @@ describe('PreBranchSddGateUseCase', () => {
       text: expect.stringContaining('minimum number') }));
   });
 
+  it('1253 review: a resolved issue minimum removes only an atomic budget question', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question,
+      text: 'What minimum number of distinct cases should the issue require?' }], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft('# Draft') });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases are required.' });
+    expect(outcome.status).not.toBe('waiting');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
+  it('1253 review: a resolved issue minimum retains a mixed budget and behavior question', async () => {
+    const h = harness();
+    const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases are required.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions)
+      .toEqual([expect.objectContaining({ id: 'Q1', text: mixed })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: collapses repeated budget questions into one canonical decision', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [

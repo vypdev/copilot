@@ -86205,7 +86205,9 @@ class PreBranchSddGateUseCase {
                     && /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
                     .map(answer => answer.text);
                 const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
-                const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
+                const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
+                    .filter(question => caseMinimum.status !== 'minimum' || !(0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text))
+                    .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
                 if (caseMinimum.status === 'ambiguous') {
                     const text = canonicalBudgetText;
                     const existing = questions.findIndex(question => question.text === text
@@ -127725,7 +127727,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const history = /\b(?:historical|previously|previous|earlier|prior|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
-        const historicalRequirement = /\b(?:required|needed|mandatory|obligatory|must|should|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu;
+        const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
         const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
             || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
@@ -127766,7 +127768,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         }));
         const unique = [...new Set(values)];
         const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
-            && (historicalMinimum.test(clause) || (hasMinimum(clause) && historicalRequirement.test(clause)))
+            && (historicalMinimum.test(clause) || [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)]
+                .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
         if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

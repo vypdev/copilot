@@ -446,6 +446,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 review: an unrelated required rollback does not turn a past case count into a minimum', () => {
+    expect(assessSddCaseMinimum('Previously, at least 12 distinct cases failed, so a rollback was required.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('Previously, at least 12 distinct cases were required, so a rollback followed.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 review: asks about a denied requirement instead of enforcing it', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases are not a requirement.', []))
       .toEqual({ status: 'ambiguous' });

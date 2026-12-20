@@ -91,7 +91,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const history = /\b(?:historical|previously|previous|earlier|prior|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
     const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
-    const historicalRequirement = /\b(?:required|needed|mandatory|obligatory|must|should|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu;
+    const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
     const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
     const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
       || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
@@ -134,7 +134,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const unique = [...new Set(values)];
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       history.test(clause) && !stillCurrent.test(clause)
-      && (historicalMinimum.test(clause) || (hasMinimum(clause) && historicalRequirement.test(clause)))
+      && (historicalMinimum.test(clause) || [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)]
+        .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
     if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

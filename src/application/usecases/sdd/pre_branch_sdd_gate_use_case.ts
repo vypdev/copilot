@@ -49,7 +49,7 @@ import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
 import { requireSddCapacity, SDD_RESOURCES, sddBytes, SddResourceFailure } from '../../../domain/sdd_resource_budget';
 import { isSddSeedReview, matchesSddSelection, readSddSeed, readSddSelectionAnswer, sddArtifactDigest, sddSelectionReceipt } from '../../policies/sdd_selection_policy';
 import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCaseIds } from '../../../domain/sdd_issue_contract';
-import { isAtomicNumericAnswerQuestion, isCanonicalBudgetQuestion, isCaseBudgetQuestion, isReplaceableBudgetQuestion } from '../../policies/sdd_numeric_answer_policy';
+import { isAtomicBudgetQuestion, isAtomicNumericAnswerQuestion, isCanonicalBudgetQuestion, isCaseBudgetQuestion, isReplaceableBudgetQuestion } from '../../policies/sdd_numeric_answer_policy';
 
 export interface PreBranchSddContext {
   readonly issueNumber: number;
@@ -298,7 +298,9 @@ export class PreBranchSddGateUseCase {
           .map(answer => answer.text);
         const caseMinimum = assessSddCaseMinimum(
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
-        const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
+        const questions = blockingSddQuestions(parsed.questions)
+          .filter(question => caseMinimum.status !== 'minimum' || !isAtomicBudgetQuestion(question.text))
+          .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous') {
           const text = canonicalBudgetText;
           const existing = questions.findIndex(question => question.text === text
