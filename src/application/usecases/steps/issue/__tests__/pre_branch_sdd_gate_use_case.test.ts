@@ -204,6 +204,20 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).toHaveBeenCalled();
   });
 
+  it('1253 review: a maintainer no-minimum answer removes only the answered atomic budget question', async () => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    const canonical = readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text;
+    h.comments.push({ id: 101, body: 'SDD Q1: This replaces the issue minimum: no minimum applies.', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    const outcome = await h.useCase.begin({ ...context(), issueBody });
+    expect(outcome.status).not.toBe('waiting');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
   it('1253 review: a resolved issue minimum retains a mixed budget and behavior question', async () => {
     const h = harness();
     const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';

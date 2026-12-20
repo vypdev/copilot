@@ -185,6 +185,9 @@ an unrelated question only when it explicitly asks for one numeric decision,
 for example an HTTP status code; that answer never sets the case budget.
 A question about what happens at a port needs a behavioral answer; a numeric-only
 reply is reserved for a question asking which port to use or for its port number.
+An atomic timeout question also accepts a numeric reply when it asks how many
+seconds or minutes the timeout should be, including the equivalent Spanish
+wording. A combined timeout-and-port question still needs separate answers.
 Two numeric fields, including a status code joined to a port by “as well as”,
 or two question clauses still require a substantive answer for each decision.
 A mixed or nonnumeric decision still needs a substantive answer. Common forms such as “How many cases are needed?”
@@ -201,10 +204,13 @@ A past requirement such as “Previously, at least 12 distinct cases were requir
 also prompts clarification; a historical count of failed cases is not a requirement.
 Phrases such as “the minimum is 12 distinct cases”, “el mínimo es de 12 casos”,
 “12 distinct cases are the minimum” and “12 casos nuevos son el mínimo”,
+“12 or more distinct cases” and “12 o más casos”,
 “distinct test cases” and “casos de prueba” retain a stated minimum;
 “Must include at least 12 distinct cases” and declarative Spanish modal wording
 also bind the count. Question syntax about whether that minimum should apply
 requires an authorized clarification instead.
+An authorized answer that explicitly removes the minimum also closes only the
+atomic case-budget question; a mixed question still needs its other answer.
 an unrecognized numeric case-minimum statement asks for clarification instead
 of being treated as if no minimum existed.
 contracted, modal or obligation negations such as “isn't needed”,
@@ -278,7 +284,7 @@ scenario. Two shared words or an
 unrelated requirement statement do not establish this citation. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” around the cited scenario; copying a scenario while denying its
-relevance or saying “this is not a risk” cannot justify an area budget. The syntax
+relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget. The syntax
 check does not treat a domain term such as “no risk score” as a disclaimer.
 It cannot replace human review of whether the cited behavior deserves the chosen
 budget.

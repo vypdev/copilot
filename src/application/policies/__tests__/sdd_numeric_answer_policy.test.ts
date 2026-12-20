@@ -11,3 +11,9 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isAtomicNumericAnswerQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
   expect(isReplaceableBudgetQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
 });
+
+it('accepts an atomic timeout question when the unit precedes timeout in English or Spanish', () => {
+  expect(isAtomicNumericAnswerQuestion('How many seconds should the timeout be?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('¿Cuántos segundos debe durar el tiempo de espera?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('How many seconds should the timeout be, and which port?')).toBe(false);
+});

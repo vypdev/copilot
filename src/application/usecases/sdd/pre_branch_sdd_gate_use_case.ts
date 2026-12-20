@@ -298,8 +298,11 @@ export class PreBranchSddGateUseCase {
           .map(answer => answer.text);
         const caseMinimum = assessSddCaseMinimum(
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
+        const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer =>
+          /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
         const questions = blockingSddQuestions(parsed.questions)
-          .filter(question => caseMinimum.status !== 'minimum' || !isAtomicBudgetQuestion(question.text))
+          .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
+            || !isAtomicBudgetQuestion(question.text))
           .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous') {
           const text = canonicalBudgetText;

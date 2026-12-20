@@ -83,6 +83,18 @@ describe('SDD derived tables', () => {
     expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
   });
 
+  it('1253 review: no-risk-applies disclaimer cannot justify a positive budget', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risk applies: Missing credentials return 401; valid credentials are accepted.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risk score is returned: Missing credentials return 401; valid credentials are accepted.')))
+      .not.toThrow();
+  });
+
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
     const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
     const assembled = renderSddDerivedTables(generic, true);

@@ -120,7 +120,7 @@ export function validateSddRiskBudget(markdown: string): void {
     const scenarioTerms = areaCases.map(row => specific(row[3]));
     const rationaleTerms = specific(rationale);
     const normalizedRationale = ` ${phrase(rationale)} `;
-    const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no es un riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale)
+    const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no risk applies|no risks apply|no es un riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
       || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
     const grounded = !disclaimed && areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
