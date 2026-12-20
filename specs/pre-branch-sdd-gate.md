@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 39 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for budget questions and denied replacement, optional or nonmandatory minima, unsupported zero, unresolved old minima, full-scenario risk evidence, separate mixed decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question even on a full card with common English and Spanish inflections, nonzero validated draft counts, test-case phrasing and modal/contracted/obligation negation. |
+| case-budget | 42 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for budget questions and denied replacement, optional, tentative or explicitly denied minima, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers, separate mixed decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question even on a full card with common English and Spanish inflections, nonzero validated draft counts, test-case phrasing and modal/contracted/obligation negation. |
 | ownership | 12 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 52 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 55 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3063,6 +3063,9 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C50 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Optional and nonmandatory English or Spanish case minima ask for clarification; they never become binding from the number alone. |
 | inventory4-C51 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only answer, including a grouped number, cannot close an unrelated SDD question; numeric-only current-budget answers remain valid. |
 | inventory4-C52 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | English “needed” and Spanish “necesitamos” budget questions are recognized as atomic and reused on a full eight-question card without duplicating or fusing decisions. |
+| inventory4-C53 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Do not require” and its contracted or Spanish forms cannot bind the numeric minimum they deny. |
+| inventory4-C54 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “May be required,” “might be needed,” and a Spanish tentative form ask for clarification instead of imposing a minimum. |
+| inventory4-C55 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A concise cited technical scenario such as “TLS 1.3 rejects SHA-1” passes risk-budget grounding; a generic copied phrase still fails. |
 
 ### 15. Documentation and discoverability
 
@@ -3085,11 +3088,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55 |
 
 ### 18. Implementation sequence
 
@@ -3446,6 +3449,23 @@ and 8,191 budget-answer cases still pass. Repeat focused and full workspace
 tests, typecheck, specification/documentation validation and graph update,
 then require exact-final-SHA CI, coverage, Codecov and Bugbot Review before
 merge. No earlier failed Review becomes qualifying evidence.
+
+### Twelfth Review refinement — #1253 (2026-12-20)
+
+Review on `5a5892aa9` failed with three findings while CI and coverage passed.
+It found that explicit “do not require” phrasing and tentative “may be
+required” phrasing could still bind a numeric minimum. Both now ask for
+clarification, including contracted and Spanish forms. It also found that
+the risk-budget validator excluded concise technical identifiers because it
+counted only long words. The revised lexical check admits cited technical
+scenarios with protocol, version or error-code terms while retaining the
+exact inventory citation and rejecting generic copied scenarios. C53–C55
+extend the #1253 delta to **55 distinct cases**; all three controls failed
+before correction and pass afterward. The failed Review remains in history.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. Only exact-final-SHA CI, coverage,
+Codecov and Bugbot Review can qualify this change for merge.
 
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
 

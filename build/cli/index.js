@@ -126788,12 +126788,16 @@ function validateSddRiskBudget(markdown) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
+    const stop = new Set(['an', 'and', 'are', 'as', 'at', 'be', 'by', 'con', 'de', 'del', 'el', 'en',
+        'for', 'from', 'in', 'is', 'la', 'las', 'los', 'no', 'of', 'on', 'or', 'para', 'por', 'se',
+        'the', 'to', 'un', 'una', 'with', 'y']);
     const terms = (value) => new Set(value.toLowerCase().normalize('NFKD')
-        .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+        .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u)
+        .filter(word => word.length >= 2 && !stop.has(word)));
     const phrase = (value) => value.toLowerCase().normalize('NFKD')
         .replace(/[\u0300-\u036f]/gu, '').replace(/[^a-z0-9]+/gu, ' ').trim();
     const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
-        'observable', 'inventory', 'testing', 'tests', 'cases', 'checks', 'feature', 'system',
+        'observable', 'inventory', 'testing', 'test', 'tests', 'case', 'cases', 'check', 'checks', 'feature', 'system',
         'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
         'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
         'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);
@@ -127639,9 +127643,12 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
+        const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)
+                || tentative.test(clause)
+                || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
             const literal = match[1];

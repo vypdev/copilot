@@ -100,12 +100,16 @@ export function validateSddRiskBudget(markdown: string): void {
   const source = visibleSddContract(markdown);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
+  const stop = new Set(['an', 'and', 'are', 'as', 'at', 'be', 'by', 'con', 'de', 'del', 'el', 'en',
+    'for', 'from', 'in', 'is', 'la', 'las', 'los', 'no', 'of', 'on', 'or', 'para', 'por', 'se',
+    'the', 'to', 'un', 'una', 'with', 'y']);
   const terms = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
-    .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
+    .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u)
+    .filter(word => word.length >= 2 && !stop.has(word)));
   const phrase = (value: string): string => value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f]/gu, '').replace(/[^a-z0-9]+/gu, ' ').trim();
   const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
-    'observable', 'inventory', 'testing', 'tests', 'cases', 'checks', 'feature', 'system',
+    'observable', 'inventory', 'testing', 'test', 'tests', 'case', 'cases', 'check', 'checks', 'feature', 'system',
     'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
     'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
     'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);

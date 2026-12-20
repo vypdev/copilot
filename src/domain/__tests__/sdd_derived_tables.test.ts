@@ -65,6 +65,17 @@ describe('SDD derived tables', () => {
     expect(() => validateSddRiskBudget(renderSddDerivedTables(draft(), true))).not.toThrow();
   });
 
+  it('1253 review: technical identifiers make a concise cited scenario specific', () => {
+    const concise = sddConsistencyFixture()
+      .replace('Missing credentials return 401;', 'TLS 1.3 rejects SHA-1;')
+      .replace('Missing credentials return 401.', 'TLS 1.3 rejects SHA-1.');
+    expect(() => validateSddRiskBudget(concise)).not.toThrow();
+    const vague = sddConsistencyFixture()
+      .replace('Missing credentials return 401;', 'Payment behavior;')
+      .replace('Missing credentials return 401.', 'Payment behavior.');
+    expect(() => validateSddRiskBudget(vague)).toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
   it('sdd-source-grounding-C46: whole-line code wrappers are presentation while hidden or malformed slots remain invalid', () => {
     for (const newline of ['\n', '\r\n']) {
       const source = draft().replace(budgetSlot, '`' + budgetSlot + '`')

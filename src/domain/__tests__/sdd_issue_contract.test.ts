@@ -216,6 +216,23 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: a denied or tentative requirement never binds a case minimum', () => {
+    expect(assessSddCaseMinimum('We do not require at least 12 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("We don't require at least 12 distinct new cases.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases may be required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases might be needed.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('No requerimos al menos 12 casos nuevos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos podrían ser necesarios.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('does not silently lower an explicit issue minimum through a conflicting answer', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases are required.',
       ['At least 5 distinct new cases.'])).toEqual({ status: 'ambiguous' });
