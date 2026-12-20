@@ -114889,7 +114889,7 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
-    if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|asi como|ademas de)\b/u.test(words))
+    if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words))
         return false;
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
     if (interrogatives.length !== 1)
@@ -161150,8 +161150,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
         const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const numberFirstRequired = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b(?=\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:not\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b)/giu;
         const wordNumberFloor = /\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que)\s+(?:(?:of|de)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte)\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
-        const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound)];
+        const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstRequired)];
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0

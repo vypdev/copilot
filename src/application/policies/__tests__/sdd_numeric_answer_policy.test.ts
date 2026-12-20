@@ -23,3 +23,9 @@ it('rejects a slash-separated status and port question without rejecting an HTTP
   expect(isAtomicNumericAnswerQuestion('What is the port/status code?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the HTTP/2 status code?')).toBe(true);
 });
+
+it('rejects versus alternatives as two numeric decisions', () => {
+  expect(isAtomicNumericAnswerQuestion('What timeout duration should be used for mobile versus desktop clients?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What timeout duration should be used for mobile vs desktop clients?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What timeout duration should be used?')).toBe(true);
+});

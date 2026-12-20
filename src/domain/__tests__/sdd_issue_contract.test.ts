@@ -478,6 +478,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {
+    expect(assessSddCaseMinimum('12 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('12 casos son obligatorios.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Previously, 12 distinct cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('12 distinct cases are not required.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 review: asks about a denied requirement instead of enforcing it', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases are not a requirement.', []))
       .toEqual({ status: 'ambiguous' });
