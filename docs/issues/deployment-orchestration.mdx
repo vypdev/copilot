@@ -176,6 +176,34 @@ so a later Variable change cannot switch an in-flight release between languages.
 An operation without that snapshot is invalid and stops before continuation or
 provider mutation. Start a new deployment from valid current configuration.
 
+## Deploy label and branch readiness
+
+Adding `deploy` to a release or hotfix issue starts the configured workflow only
+after Copilot verifies the exact branch linked to that issue and any required
+SDD publication. A remote ref with the expected name is insufficient. If the
+link is missing or readiness cannot be proved, the Issue job fails with
+“Deployment was not dispatched” and names the missing prerequisite. No release
+run or candidate is implied by a green admission step alone.
+If the release or hotfix Issue Form is invalid, its workflow is disabled, or
+workflow labels conflict, the Issue job retains that admission diagnostic and
+also states in its Job Summary that the deploy event was not dispatched;
+blocked admission does not write an Issue comment. Correct the form or
+profile before rerunning; neither an admission error nor a remote branch name
+is proof of a release run.
+If SDD drafting succeeded but preparing its managed branch failed, repair
+branch preparation before retrying publication. The blocked result must not
+suggest completing SDD publication on a branch that is not ready.
+
+Repair the issue-to-branch link and rerun the Issue workflow on the same
+reviewed source. If that path is unavailable, use the documented explicit
+`workflow_dispatch` route only after checking the exact source and current
+operation state. Do not remove and re-add `deploy` while an operation is
+active; that could initiate another attempt. The failed Issue job and any
+earlier promotion Review remain visible as historical evidence.
+If the provider rejects dispatch or its response is lost, the Issue result
+names the intended workflow and branch and says dispatch is unconfirmed.
+Inspect the run list before retrying; a run may exist despite that error.
+
 ## Serialization, durable revisions, and safe retries
 
 All release, hotfix, and managed-PR mutation routes for the same launcher issue
