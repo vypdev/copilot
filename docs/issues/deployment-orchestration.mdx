@@ -678,13 +678,13 @@ files on that branch, then resume the same operation so the Action creates and
 records its managed PR. Review and merge that PR after required checks; the
 merge event or a later resume completes reconciliation. Do not manually merge
 an unrecorded PR after a preparation conflict. An open PR whose head moved from
-the recorded SHA
-still blocks. For an already merged sync PR, a later reviewed head can be
+the recorded SHA still blocks. For an already merged sync PR, a later reviewed head can be
 accepted only when its managed identity matches and Git proves that the stored
 sync SHA and published source are ancestors of that head, that the head is in
 the merge commit, and that the merge and published source reached the target.
 The verified final head becomes the expected SHA for sync branch cleanup;
-cleanup still stops if that branch changes again.
+this applies to both the merge event and a later resume. Cleanup still stops
+if that branch changes again.
 Unproved ancestry or a missing marker leaves the operation blocked; do not
 start another release to repair reconciliation. Provider response text is not
 included in the issue or Job Summary.

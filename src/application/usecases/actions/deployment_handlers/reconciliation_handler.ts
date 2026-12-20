@@ -55,6 +55,29 @@ export class ReconciliationHandler {
         false,
       );
     }
+    let verifiedOperation = operation;
+    if (target.syncBranch) {
+      let verifiedHead: boolean;
+      try {
+        verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
+      } catch (cause) {
+        const error = toApplicationError(cause, "provider.unavailable",
+          `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
+          { retryable: true });
+        return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+      }
+      if (!verifiedHead) {
+        return await this.runtime.block(context, operation, "reconciliation",
+          `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
+      }
+      if (pullRequest.headSha !== target.syncSha) {
+        const targetIndex = operation.reconciliationTargets.indexOf(target);
+        verifiedOperation = replaceReconciliationTarget(operation, targetIndex, {
+          ...target,
+          syncSha: pullRequest.headSha,
+        });
+      }
+    }
     if (!(await this.isReconciliationReachable(context, target, pullRequest))) {
       return await this.runtime.block(
         context,
@@ -77,7 +100,7 @@ export class ReconciliationHandler {
         false,
       );
     }
-    const updated = completeReconciliationTarget(operation, pullRequest.number);
+    const updated = completeReconciliationTarget(verifiedOperation, pullRequest.number);
     await this.runtime.persist(context, updated);
     if (!updated.reconciliationTargets.every((item) => item.status === "completed")) {
       return await this.plan(context, updated)
@@ -254,32 +277,7 @@ export class ReconciliationHandler {
       return await this.runtime.block(context, operation, "reconciliation",
         "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
     }
-    if (pullRequest.merged && target.syncBranch && pullRequest.headSha !== expectedHead) {
-      let verifiedHead: boolean;
-      try {
-        verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
-      } catch (cause) {
-        const error = toApplicationError(cause, "provider.unavailable",
-          `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
-          { retryable: true });
-        return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
-      }
-      if (!verifiedHead) {
-        return await this.runtime.block(context, operation, "reconciliation",
-          `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
-      }
-      const targetIndex = operation.reconciliationTargets.indexOf(target);
-      if (targetIndex < 0) {
-        return await this.runtime.block(context, operation, "reconciliation",
-          `Merged reconciliation PR #${pullRequest.number} has no recorded reconciliation target.`, false);
-      }
-      const reviewedOperation = replaceReconciliationTarget(operation, targetIndex, {
-        ...target,
-        syncSha: pullRequest.headSha,
-      });
-      return await this.accept(context, reviewedOperation, pullRequest);
-    }
-    if (pullRequest.headSha !== expectedHead) {
+    if (!pullRequest.merged && pullRequest.headSha !== expectedHead) {
       return await this.runtime.block(context, operation, "reconciliation",
         "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
     }

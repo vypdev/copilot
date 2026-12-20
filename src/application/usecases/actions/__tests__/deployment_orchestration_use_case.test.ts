@@ -1006,6 +1006,49 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
   });
 
+  it("pins a verified reviewed descendant on a merged reconciliation event before cleanup", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    const input = execution("continue", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    input.pullRequest = { number: 41 } as never;
+    expect((await value.useCase.invoke(input))[0].success).toBe(true);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, storedHead);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, productionSha);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith("f".repeat(40), reviewedHead);
+    expect(value.git.deleteBranch).toHaveBeenCalledWith("sync/recovery", reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncSha).toBe(reviewedHead);
+  });
+
+  it("blocks a merged reconciliation event whose reviewed descendant cannot be proven", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    value.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) =>
+      !(head === reviewedHead && ancestor === storedHead));
+    const input = execution("continue", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    input.pullRequest = { number: 41 } as never;
+    expect((await value.useCase.invoke(input))[0].success).toBe(false);
+    expect(value.git.deleteBranch).not.toHaveBeenCalled();
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
   it("retains publication when the sync branch moves beyond the verified reviewed head before cleanup", async () => {
     const value = harness();
     const storedHead = "e".repeat(40);

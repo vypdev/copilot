@@ -2478,6 +2478,9 @@ fails, recovery MUST block without closing the issue or repeating publication.
 Once the later head is proven, recovery MUST record that reviewed head as the
 sync branch cleanup SHA before completing the target. Cleanup MUST compare the
 branch with this verified SHA, so a moved or unexpected branch still blocks.
+The same proof and SHA update MUST run when the merged PR event arrives before
+an operator resume. Both event and resume paths converge on the acceptance
+boundary; neither may mark the target complete using a stale cleanup SHA.
 If the provider cannot be read during those ancestry checks, recovery MUST
 record a specific retryable provider failure with the publication receipt
 intact and no provider response text in the issue or Job Summary.
@@ -2485,7 +2488,7 @@ An **open** PR with a moved head remains blocked under the existing frozen-head
 rule. This narrow exception exists only after a merged sync PR and does not
 authorize replacing a promotion PR or an unmerged reconciliation head.
 
-**Numeric regression budget and acceptance.** Twelve new distinct controls are
+**Numeric regression budget and acceptance.** Fourteen new distinct controls are
 required: two adapter status/sanitization cases (HTTP 409 and 503); one
 application conflict/receipt case; one merged descendant completion case; and
 three missing-ancestry cases (stored head, published source, merge head); and
@@ -2493,6 +2496,8 @@ one open moved-head rejection; one unavailable-provider ancestry case; and one
 reviewed-head cleanup SHA case; one conflict-to-recorded-PR retry case; and one
 mismatched recorded sync branch rejection. The conflict retry must prove that a
 change in current merge rules cannot discard the recorded sync-branch choice.
+Two event-path controls prove that a merged descendant is pinned before cleanup
+and an unproven descendant blocks without cleanup or issue closure.
 Existing PR identity, target reachability, publication receipt and
 resume workflow cases remain mandatory. Use deterministic fakes, preserve
 repository-wide coverage and full hook gates, and review exact-head CI,
