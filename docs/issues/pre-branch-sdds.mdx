@@ -180,8 +180,10 @@ requires clarification and cannot silently become "no minimum".
 This includes an explicitly stated minimum of zero. A numeric-only reply such
 as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks
 for the current case minimum; it does not replace a different unambiguous issue
-minimum without an explicit replacement statement. A number alone cannot answer
-an unrelated SDD question. Common forms such as “How many cases are needed?”
+minimum without an explicit replacement statement. A number alone answers
+an unrelated question only when it explicitly asks for one numeric decision,
+for example an HTTP status code; that answer never sets the case budget.
+A mixed or nonnumeric decision still needs a substantive answer. Common forms such as “How many cases are needed?”
 and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget question,
 so the gate can reuse that question without combining it with another decision.
 The exact English and Spanish clarification questions also accept a one- or
@@ -239,11 +241,14 @@ under one answer. A legacy mixed question alone cannot authorize a case
 minimum. Wording such as “new
 distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
-Atomic questions that use a singular “case” or “scenario” can also supply the
-budget-only slot on a full eight-question card.
+Atomic questions that use a singular “case” or “scenario”, or ask how many
+cases a change should cover, can also supply the budget-only slot on a full
+eight-question card. A question asking whether a numeric minimum should apply
+needs an authorized answer before its number becomes binding.
 A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
-answer that scenario selection.
+answer that scenario selection. A standalone `N/A` risk rationale cannot justify
+a positive case allocation by copying an inventory scenario.
 Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must include

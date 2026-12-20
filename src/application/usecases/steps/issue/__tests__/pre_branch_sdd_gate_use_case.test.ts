@@ -350,6 +350,7 @@ describe('PreBranchSddGateUseCase', () => {
 
   it.each([
     'How many cases are needed?',
+    'How many cases should this change cover?',
     '¿Cuántos casos nuevos necesitamos?',
   ])('1253 review: reuses an atomic budget question with common inflection: %s', async text => {
     const h = harness();
@@ -372,6 +373,19 @@ describe('PreBranchSddGateUseCase', () => {
     expect((await h.useCase.begin(context())).status).toBe('waiting');
     expect(readSddGateRecord(h.comments[0].body, 42)?.answers ?? []).toHaveLength(0);
     expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: a numeric HTTP status answer remains scoped to its own question', async () => {
+    const h = harness();
+    const statusQuestion = { ...question, text: 'What HTTP status code should the API return?' };
+    h.query.mockResolvedValueOnce({ ...plan, questions: [statusQuestion], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 401', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42);
+    expect(saved?.answers).toContainEqual(expect.objectContaining({ questionText: statusQuestion.text, text: '401' }));
+    expect(saved?.plan.minimumDistinctCases).toBeUndefined();
   });
 
   it('1253 review: reports an uncombinable full question set before writing an invalid card', async () => {

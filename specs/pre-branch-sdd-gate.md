@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 58 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for atomic budget questions and denied replacement, exact English/Spanish canonical questions with short numeric answers through revalidation, optional, tentative or explicitly denied minima including adjacent deictic denial and no-need-to-have and negated active-requirement wording, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers and rejection of explicit relevance or risk disclaimers, separate mixed scenario-selection decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case, copular and number-first minimum phrasing and modal/contracted/obligation negation. |
+| case-budget | 65 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for atomic budget questions and denied replacement, exact English/Spanish canonical questions with short numeric answers through revalidation, optional, tentative or explicitly denied minima including adjacent deictic denial and no-need-to-have and negated active-requirement wording, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers and rejection of explicit relevance or risk disclaimers, separate mixed scenario-selection decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case, copular and number-first minimum phrasing and modal/contracted/obligation negation. |
 | ownership | 15 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, valid companion under a declared owning path, retained blocked status until ownership is assessed, responsibility-worded owner answers, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 74 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 82 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3089,6 +3089,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C76 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A filtered historical minimum between a current minimum and a later demonstrative denial does not make them adjacent; a genuinely adjacent denial still asks for clarification. |
 | inventory4-C77 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The real workspace accepts a grounded “no risk score” case scenario; it does not mistake that domain term for a denial of budget relevance. |
 | inventory4-C78 | presentation | SDD-I1253-U4-R5 | English and Spanish shortfall guidance qualifies published-owner immutability for existing owners and does not claim that a new capability already has one. |
+| inventory4-C79 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An interrogative numeric minimum, including English and Spanish question forms, asks for an authorized decision instead of binding its number; an authorized answer can establish the minimum. |
+| inventory4-C80 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A standalone N/A risk rationale remains disclaimed even when it copies a complete inventory scenario; a concrete undisclaimed rationale passes. |
+| inventory4-C81 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic “How many cases should this change cover?” question reuses the bounded budget slot; a separate decision remains separate. |
+| inventory4-C82 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric HTTP-status reply answers its explicit atomic status question in the gate and read-only status query, but cannot set a case minimum or close an unrelated/mixed decision. |
 
 ### 15. Documentation and discoverability
 
@@ -3111,11 +3115,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73, inventory4-C75, inventory4-C76 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74, inventory4-C77 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73, inventory4-C75, inventory4-C76, inventory4-C79 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74, inventory4-C77, inventory4-C80, inventory4-C81, inventory4-C82 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39, inventory4-C64, inventory4-C65, inventory4-C67 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39, inventory4-C65 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74, inventory4-C75, inventory4-C76, inventory4-C77, inventory4-C78 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74, inventory4-C75, inventory4-C76, inventory4-C77, inventory4-C78, inventory4-C79, inventory4-C80, inventory4-C81, inventory4-C82 |
 
 ### 18. Implementation sequence
 
@@ -3632,3 +3636,21 @@ published-owner rule for existing owners in English and Spanish. C75–C78 add
 focused controls failed before the correction and passed afterward, including
 the real workspace case. Full hook, exact-head CI, coverage, Codecov and Review
 remain required before merge; no prior result qualifies the next SHA.
+
+### Nineteenth Review refinement — #1253 (2026-12-20)
+
+Review on `0e19e7955` failed with five actionable findings while Build, Static,
+coverage, Codecov and aggregate CI passed. An interrogative minimum could become
+a binding count, an N/A rationale could borrow a case scenario, a neutral
+atomic budget paraphrase could be duplicated on a full card, and a numeric HTTP
+status answer could be discarded. The section-14 budget also lagged its 78
+listed cases. Preserve that failed Review and the earlier negative evidence.
+
+The gate treats question-form minima as unresolved until authorized, recognizes
+a standalone N/A disclaimer, shares one atomic numeric-answer policy between
+preparation and read-only status, and keeps non-budget numeric answers outside
+case-minimum provenance. C79–C82 add four distinct cases and reconcile the
+section-14 inventory to 82 cases: 65 case-budget, 15 ownership, one integration
+and one presentation. The focused controls failed before their corrections and
+passed afterward. Full hook, exact-head CI, coverage, Codecov and Review remain
+required before merge.

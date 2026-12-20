@@ -61,6 +61,15 @@ describe('SDD derived tables', () => {
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: N/A cannot justify a positive area budget by quoting a scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'N/A: Missing credentials return 401; valid credentials are accepted.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
+  });
+
   it('1253 review: an exact scenario called not a risk cannot justify its allocation', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

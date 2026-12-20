@@ -1,3 +1,4 @@
+import { isAtomicNumericAnswerQuestion } from '../../policies/sdd_numeric_answer_policy';
 import { readSddSelectionAnswer } from '../../policies/sdd_selection_policy';
 import { blockingSddQuestions } from '../../../domain/sdd_clarification';
 import { createHash } from 'node:crypto';
@@ -111,7 +112,7 @@ export class SddEvidenceQueryUseCase {
                         || comment.user.login.toLowerCase() === context.trustedBotLogin.toLowerCase()
                         || !comment.body) continue;
                     const answer = record.selection ? readSddSelectionAnswer(comment.body, record.selection)
-                        : parseSddAnswer(comment.body, question.id);
+                        : parseSddAnswer(comment.body, question.id, isAtomicNumericAnswerQuestion(question.text));
                     if (!answer) continue;
                     if (await this.authorized(context, question.owner, comment.user.login, authorizations)) { answered = true; break; }
                 }

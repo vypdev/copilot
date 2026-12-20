@@ -121,6 +121,9 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && /[0-9][\d,._]*/u.test(clause)
       && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
       && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length === 0);
+    const interrogativeMinimum = active.some(clause => hasMinimum(clause)
+      && (/[?¿]/u.test(clause)
+        || /^\s*(?:should|must|do|does|did|can|could|would|may|might|debemos|deberiamos|deberíamos|podemos)\b/iu.test(clause)));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern), ...sentence.matchAll(numberFirstPattern)].map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
@@ -131,7 +134,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause)
       && !explicitlyAbsentHistoricalMinimum.test(clause));
-    if (negated || adjacentDenial || unparsedMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
+    if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
       return { status: 'ambiguous' };
     }

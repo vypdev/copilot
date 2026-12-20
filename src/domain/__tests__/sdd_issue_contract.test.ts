@@ -314,6 +314,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: a question about a numeric minimum requires an authorized answer', () => {
+    const question = 'Should we require a minimum of 12 distinct cases?';
+    expect(assessSddCaseMinimum(question, [])).toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(question, ['At least 12 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('¿Debemos exigir un mínimo de 12 casos nuevos?', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 review: number-first minimum wording cannot disappear', () => {
     expect(assessSddCaseMinimum('12 distinct cases are the minimum.', []))
       .toEqual({ status: 'minimum', value: 12 });

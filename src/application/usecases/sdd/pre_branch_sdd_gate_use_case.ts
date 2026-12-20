@@ -49,6 +49,7 @@ import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
 import { requireSddCapacity, SDD_RESOURCES, sddBytes, SddResourceFailure } from '../../../domain/sdd_resource_budget';
 import { isSddSeedReview, matchesSddSelection, readSddSeed, readSddSelectionAnswer, sddArtifactDigest, sddSelectionReceipt } from '../../policies/sdd_selection_policy';
 import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCaseIds } from '../../../domain/sdd_issue_contract';
+import { isAtomicNumericAnswerQuestion, isCanonicalBudgetQuestion, isCaseBudgetQuestion, isReplaceableBudgetQuestion } from '../../policies/sdd_numeric_answer_policy';
 
 export interface PreBranchSddContext {
   readonly issueNumber: number;
@@ -606,7 +607,7 @@ export class PreBranchSddGateUseCase {
       const current = comments.find(comment => comment.id === answer.commentId);
       const author = answer.author.toLowerCase();
       if (current?.user?.login?.toLowerCase() !== author
-        || parseSddAnswer(current.body ?? '', answer.questionId, isAtomicBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
+        || parseSddAnswer(current.body ?? '', answer.questionId, isAtomicNumericAnswerQuestion(answer.questionText ?? '')) !== answer.text) {
         throw new ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
       }
       if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -668,7 +669,7 @@ export class PreBranchSddGateUseCase {
         if (author.toLowerCase() === context.tokenUser.toLowerCase()) continue;
         const text = record.selection
           ? readSddSelectionAnswer(candidate.body!, record.selection)
-          : parseSddAnswer(candidate.body!, question.id, isAtomicBudgetQuestion(question.text));
+          : parseSddAnswer(candidate.body!, question.id, isAtomicNumericAnswerQuestion(question.text));
         if (!text) continue;
         const authorized = question.owner === 'issue-author'
           ? author.toLowerCase() === context.issueAuthor.toLowerCase()
@@ -838,45 +839,6 @@ function asRecord(value: unknown): Record<string, unknown> {
   const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('The agent returned an invalid structured SDD response.');
   return parsed as Record<string, unknown>;
-}
-
-function isCaseBudgetQuestion(text?: string): boolean {
-  if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text)) return false;
-  if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text)) return false;
-  if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;
-  return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
-    && /\b(?:must|should|need|needs|needed|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|necesitamos|a[nñ]adir|agregar)\b/iu.test(text);
-}
-
-/** Replace only an atomic budget question; an unknown word may name another decision. */
-function isReplaceableBudgetQuestion(text: string): boolean {
-  if (!isCaseBudgetQuestion(text)) return false;
-  const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
-    number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
-    needed require requires required apply applies applicable add added for to in be do does budget and
-    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
-    casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
-    requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
-    .split(/\s+/u));
-  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
-  const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
-  const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
-    && words.some(word => scenarios.has(word)))
-    || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
-  if (asksWhichScenarios) return false;
-  return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
-}
-
-const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale =>
-  resolveStaticSddPreparationCatalog(locale).message('sddPreparation.caseMinimumQuestion')));
-
-function isCanonicalBudgetQuestion(text: string): boolean {
-  return canonicalBudgetQuestions.has(text);
-}
-
-function isAtomicBudgetQuestion(text: string): boolean {
-  return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
 }
 
 function parseNewCapability(value: unknown, plan: SddPlan): SddCatalogCapability {

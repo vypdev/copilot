@@ -1,0 +1,51 @@
+import { resolveStaticSddPreparationCatalog } from './sdd_preparation_message_catalog';
+
+export function isCaseBudgetQuestion(text?: string): boolean {
+  if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text)) return false;
+  if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text)) return false;
+  if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;
+  return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
+    && /\b(?:must|should|need|needs|needed|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|necesitamos|a[nñ]adir|agregar)\b/iu.test(text);
+}
+
+/** Replace only an atomic budget question; an unknown word may name another decision. */
+export function isReplaceableBudgetQuestion(text: string): boolean {
+  if (!isCaseBudgetQuestion(text)) return false;
+  const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
+    number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
+    needed require requires required apply applies applicable add added for to in be do does budget and change cover
+    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
+    casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
+    requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
+    .split(/\s+/u));
+  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+  const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
+  const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
+    && words.some(word => scenarios.has(word)))
+    || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
+  if (asksWhichScenarios) return false;
+  return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
+}
+
+const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale =>
+  resolveStaticSddPreparationCatalog(locale).message('sddPreparation.caseMinimumQuestion')));
+
+export function isCanonicalBudgetQuestion(text: string): boolean {
+  return canonicalBudgetQuestions.has(text);
+}
+
+export function isAtomicBudgetQuestion(text: string): boolean {
+  return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
+}
+
+/** Numeric-only replies are accepted for one explicit numeric decision, not a mixed question. */
+export function isAtomicNumericAnswerQuestion(text: string): boolean {
+  if (isAtomicBudgetQuestion(text)) return true;
+  if (isCaseBudgetQuestion(text)) return false;
+  const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
+    .replace(/[^a-z0-9]+/gu, ' ').trim();
+  if (/\b(?:and|or|y|o)\b/u.test(words)) return false;
+  return /\b(?:status code|http status|http code|codigo de estado|port number|port|puerto|timeout|tiempo de espera|retry count|number of retries|how many retries|cuantos reintentos)\b/u.test(words)
+    && /\b(?:what|which|how many|should|must|cuantos|cual|que|debe|deberia)\b/u.test(words);
+}

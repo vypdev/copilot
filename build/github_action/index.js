@@ -114811,6 +114811,73 @@ function buildSddIssueDigest(context, baseSha) {
 
 /***/ }),
 
+/***/ 86620:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isCaseBudgetQuestion = isCaseBudgetQuestion;
+exports.isReplaceableBudgetQuestion = isReplaceableBudgetQuestion;
+exports.isCanonicalBudgetQuestion = isCanonicalBudgetQuestion;
+exports.isAtomicBudgetQuestion = isAtomicBudgetQuestion;
+exports.isAtomicNumericAnswerQuestion = isAtomicNumericAnswerQuestion;
+const sdd_preparation_message_catalog_1 = __nccwpck_require__(88171);
+function isCaseBudgetQuestion(text) {
+    if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text))
+        return false;
+    if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text))
+        return false;
+    if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text))
+        return true;
+    return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
+        && /\b(?:must|should|need|needs|needed|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|necesitamos|a[nñ]adir|agregar)\b/iu.test(text);
+}
+/** Replace only an atomic budget question; an unknown word may name another decision. */
+function isReplaceableBudgetQuestion(text) {
+    if (!isCaseBudgetQuestion(text))
+        return false;
+    const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
+    number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
+    needed require requires required apply applies applicable add added for to in be do does budget and change cover
+    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
+    casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
+    requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
+        .split(/\s+/u));
+    const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) ?? [];
+    const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
+    const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
+        && words.some(word => scenarios.has(word)))
+        || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
+    if (asksWhichScenarios)
+        return false;
+    return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
+}
+const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale => (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(locale).message('sddPreparation.caseMinimumQuestion')));
+function isCanonicalBudgetQuestion(text) {
+    return canonicalBudgetQuestions.has(text);
+}
+function isAtomicBudgetQuestion(text) {
+    return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
+}
+/** Numeric-only replies are accepted for one explicit numeric decision, not a mixed question. */
+function isAtomicNumericAnswerQuestion(text) {
+    if (isAtomicBudgetQuestion(text))
+        return true;
+    if (isCaseBudgetQuestion(text))
+        return false;
+    const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
+        .replace(/[^a-z0-9]+/gu, ' ').trim();
+    if (/\b(?:and|or|y|o)\b/u.test(words))
+        return false;
+    return /\b(?:status code|http status|http code|codigo de estado|port number|port|puerto|timeout|tiempo de espera|retry count|number of retries|how many retries|cuantos reintentos)\b/u.test(words)
+        && /\b(?:what|which|how many|should|must|cuantos|cual|que|debe|deberia)\b/u.test(words);
+}
+
+
+/***/ }),
+
 /***/ 13891:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -127483,6 +127550,7 @@ const sdd_incremental_plan_1 = __nccwpck_require__(41495);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const sdd_selection_policy_1 = __nccwpck_require__(87851);
 const sdd_issue_contract_1 = __nccwpck_require__(20993);
+const sdd_numeric_answer_policy_1 = __nccwpck_require__(86620);
 const MAX_PENDING_PUBLICATIONS = 8;
 const ANALYSIS_SCHEMA = {
     type: 'object',
@@ -127690,10 +127758,10 @@ class PreBranchSddGateUseCase {
                 // Reused Q IDs and unrelated answers are context, never budget authority.
                 const canonicalBudgetText = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US')
                     .message('sddPreparation.caseMinimumQuestion');
-                const hasCanonicalBudgetAnswer = answers.some(answer => isCanonicalBudgetQuestion(answer.questionText ?? ''));
+                const hasCanonicalBudgetAnswer = answers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText ?? ''));
                 const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
-                    ? isCanonicalBudgetQuestion(answer.questionText ?? '')
-                    : isReplaceableBudgetQuestion(answer.questionText ?? ''))
+                    ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText ?? '')
+                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answer.questionText ?? ''))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
                     && /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
@@ -127703,14 +127771,14 @@ class PreBranchSddGateUseCase {
                 if (caseMinimum.status === 'ambiguous') {
                     const text = canonicalBudgetText;
                     const existing = questions.findIndex(question => question.text === text
-                        || isReplaceableBudgetQuestion(question.text));
+                        || (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(question.text));
                     if (existing >= 0)
                         questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
                     else if (questions.length < 8)
                         questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
                     else {
-                        if (questions.some(question => isCaseBudgetQuestion(question.text)
-                            && !isReplaceableBudgetQuestion(question.text))) {
+                        if (questions.some(question => (0, sdd_numeric_answer_policy_1.isCaseBudgetQuestion)(question.text)
+                            && !(0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(question.text))) {
                             throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots with a mixed budget question. Clarify the case minimum and the other decision separately in the issue, then rerun before publication.');
                         }
                         throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots and cannot add a separate case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
@@ -128026,7 +128094,7 @@ class PreBranchSddGateUseCase {
             const current = comments.find(comment => comment.id === answer.commentId);
             const author = answer.author.toLowerCase();
             if (current?.user?.login?.toLowerCase() !== author
-                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, isAtomicBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
+                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(answer.questionText ?? '')) !== answer.text) {
                 throw new application_error_1.ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
             }
             if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -128090,7 +128158,7 @@ class PreBranchSddGateUseCase {
                     continue;
                 const text = record.selection
                     ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(candidate.body, record.selection)
-                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, isAtomicBudgetQuestion(question.text));
+                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(question.text));
                 if (!text)
                     continue;
                 const authorized = question.owner === 'issue-author'
@@ -128260,44 +128328,6 @@ function asRecord(value) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
         throw new Error('The agent returned an invalid structured SDD response.');
     return parsed;
-}
-function isCaseBudgetQuestion(text) {
-    if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text))
-        return false;
-    if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text))
-        return false;
-    if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text))
-        return true;
-    return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
-        && /\b(?:must|should|need|needs|needed|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|necesitamos|a[nñ]adir|agregar)\b/iu.test(text);
-}
-/** Replace only an atomic budget question; an unknown word may name another decision. */
-function isReplaceableBudgetQuestion(text) {
-    if (!isCaseBudgetQuestion(text))
-        return false;
-    const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
-    number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
-    needed require requires required apply applies applicable add added for to in be do does budget and
-    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
-    casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
-    requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
-        .split(/\s+/u));
-    const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-        .match(/[\p{L}\p{N}]+/gu) ?? [];
-    const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
-    const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
-        && words.some(word => scenarios.has(word)))
-        || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
-    if (asksWhichScenarios)
-        return false;
-    return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
-}
-const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale => (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(locale).message('sddPreparation.caseMinimumQuestion')));
-function isCanonicalBudgetQuestion(text) {
-    return canonicalBudgetQuestions.has(text);
-}
-function isAtomicBudgetQuestion(text) {
-    return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
 }
 function parseNewCapability(value, plan) {
     const item = asRecord(value);
@@ -128938,6 +128968,7 @@ function associationProof(links) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.SddEvidenceQueryUseCase = void 0;
+const sdd_numeric_answer_policy_1 = __nccwpck_require__(86620);
 const sdd_selection_policy_1 = __nccwpck_require__(87851);
 const sdd_clarification_1 = __nccwpck_require__(93055);
 const node_crypto_1 = __nccwpck_require__(6005);
@@ -129062,7 +129093,7 @@ class SddEvidenceQueryUseCase {
                         || !comment.body)
                         continue;
                     const answer = record.selection ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(comment.body, record.selection)
-                        : (0, pre_branch_sdd_1.parseSddAnswer)(comment.body, question.id);
+                        : (0, pre_branch_sdd_1.parseSddAnswer)(comment.body, question.id, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(question.text));
                     if (!answer)
                         continue;
                     if (await this.authorized(context, question.owner, comment.user.login, authorizations)) {
@@ -158193,7 +158224,7 @@ function sddPublicationLinks(record, issueUrl, spanish) {
 function isSddAnswerComment(body) {
     return /^\s*SDD\s+Q[1-8]:/im.test(body);
 }
-function parseSddAnswer(body, questionId, allowNumericCaseMinimum = false) {
+function parseSddAnswer(body, questionId, allowNumericAnswer = false) {
     if (!/^Q[1-8]$/u.test(questionId))
         return undefined;
     const prefix = new RegExp(`^ {0,3}SDD[ \t]+${questionId}:[ \t]*`, 'i');
@@ -158201,10 +158232,10 @@ function parseSddAnswer(body, questionId, allowNumericCaseMinimum = false) {
     if (lines.length !== 1)
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
-    // A number alone answers only an explicit current case-budget question.
-    if (!allowNumericCaseMinimum && /^[\d.,_]+$/u.test(text))
+    // A number alone answers only an explicit atomic numeric question.
+    if (!allowNumericAnswer && /^[\d.,_]+$/u.test(text))
         return undefined;
-    return text.length <= 3000 && (text.length >= 3 || allowNumericCaseMinimum && /^\d{1,2}$/u.test(text))
+    return text.length <= 3000 && (text.length >= 3 || allowNumericAnswer && /^\d{1,2}$/u.test(text))
         ? text : undefined;
 }
 /** Only these content failures may trigger a bounded draft regeneration. */
@@ -160232,6 +160263,7 @@ function validateSddRiskBudget(markdown) {
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
         const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no es un riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale)
+            || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
             || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
         const grounded = !disclaimed && areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
         if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
@@ -161090,6 +161122,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             && /[0-9][\d,._]*/u.test(clause)
             && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
             && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length === 0);
+        const interrogativeMinimum = active.some(clause => hasMinimum(clause)
+            && (/[?¿]/u.test(clause)
+                || /^\s*(?:should|must|do|does|did|can|could|would|may|might|debemos|deberiamos|deberíamos|podemos)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern), ...sentence.matchAll(numberFirstPattern)].map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
@@ -161099,7 +161134,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const unique = [...new Set(values)];
         const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause)
             && !explicitlyAbsentHistoricalMinimum.test(clause));
-        if (negated || adjacentDenial || unparsedMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
+        if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous' };
         }

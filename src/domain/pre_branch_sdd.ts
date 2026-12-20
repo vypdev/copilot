@@ -305,15 +305,15 @@ export function isSddAnswerComment(body: string): boolean {
   return /^\s*SDD\s+Q[1-8]:/im.test(body);
 }
 
-export function parseSddAnswer(body: string, questionId: string, allowNumericCaseMinimum = false): string | undefined {
+export function parseSddAnswer(body: string, questionId: string, allowNumericAnswer = false): string | undefined {
   if (!/^Q[1-8]$/u.test(questionId)) return undefined;
   const prefix = new RegExp(`^ {0,3}SDD[ \t]+${questionId}:[ \t]*`, 'i');
   const lines = visibleSddContract(body).split('\n').filter(candidate => prefix.test(candidate));
   if (lines.length !== 1) return undefined;
   const text = lines[0].replace(prefix, '').trim();
-  // A number alone answers only an explicit current case-budget question.
-  if (!allowNumericCaseMinimum && /^[\d.,_]+$/u.test(text)) return undefined;
-  return text.length <= 3000 && (text.length >= 3 || allowNumericCaseMinimum && /^\d{1,2}$/u.test(text))
+  // A number alone answers only an explicit atomic numeric question.
+  if (!allowNumericAnswer && /^[\d.,_]+$/u.test(text)) return undefined;
+  return text.length <= 3000 && (text.length >= 3 || allowNumericAnswer && /^\d{1,2}$/u.test(text))
     ? text : undefined;
 }
 
