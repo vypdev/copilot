@@ -285,7 +285,12 @@ export class PreBranchSddGateUseCase {
         const parsed = parseSddPlan(analysisValue, owners);
         // Only a question about this contract can amend its issue requirement.
         // Reused Q IDs and unrelated answers are context, never budget authority.
-        const budgetAnswers = answers.filter(answer => isCaseBudgetQuestion(answer.questionText))
+        const canonicalBudgetText = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US')
+          .message('sddPreparation.caseMinimumQuestion');
+        const hasCanonicalBudgetAnswer = answers.some(answer => answer.questionText === canonicalBudgetText);
+        const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
+          ? answer.questionText === canonicalBudgetText
+          : isCaseBudgetQuestion(answer.questionText))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
           && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
@@ -294,11 +299,17 @@ export class PreBranchSddGateUseCase {
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
         const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous') {
-          const text = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion');
-          const existing = questions.findIndex(question => isCaseBudgetQuestion(question.text));
+          const text = canonicalBudgetText;
+          const existing = questions.findIndex(question => question.text === text
+            || isReplaceableBudgetQuestion(question.text));
           if (existing >= 0) questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
           else if (questions.length < 8) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
           else {
+            if (questions.some(question => isCaseBudgetQuestion(question.text)
+              && !isReplaceableBudgetQuestion(question.text))) {
+              throw new ApplicationError('provider.contract-invalid',
+                'The SDD analysis filled all eight question slots with a mixed budget question. Clarify the case minimum and the other decision separately in the issue, then rerun before publication.');
+            }
             // The persisted record accepts only Q1-Q8. Retain every existing
             // question while asking the maintainer to answer both parts.
             const target = questions.findIndex(question => question.owner === 'maintainer'
@@ -843,6 +854,21 @@ function isCaseBudgetQuestion(text?: string): boolean {
   if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;
   return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
     && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text);
+}
+
+/** Replace only an atomic budget question; an unknown word may name another decision. */
+function isReplaceableBudgetQuestion(text: string): boolean {
+  if (!isCaseBudgetQuestion(text)) return false;
+  const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
+    number of distinct new or strengthened sdd case cases test tests control controls issue should must need needs
+    require requires required apply applies applicable add added for to in be do does budget and
+    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
+    casos caso pruebas prueba controles control distintos distintas nuevos nuevas reforzados reforzadas
+    requiere requieren debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
+    .split(/\s+/u));
+  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
 }
 
 function parseNewCapability(value: unknown, plan: SddPlan): SddCatalogCapability {

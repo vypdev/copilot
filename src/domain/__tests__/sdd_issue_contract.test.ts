@@ -322,6 +322,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: modal mandatory wording cannot bind a case minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct test cases should not be mandatory.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("At least 12 distinct test cases shouldn't be mandatory.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos no deberían ser obligatorios.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('counts only the validated section-14 inventory and excludes inherited cases', () => {
     const markdown = '## 13. Prior examples\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| example-C01 | Policy | G-01 | An example outside the inventory. |\n\n'

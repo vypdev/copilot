@@ -183,7 +183,7 @@ replacement statement. Other SDD questions still require a substantive
 answer.
 Phrases such as “distinct test cases” and “casos de prueba” retain a stated
 minimum; contracted, modal or obligation negations such as “isn't needed”,
-“should not be required” or “is not mandatory” ask for clarification
+“should not be required”, “should not be mandatory”, or “no deberían ser obligatorios” ask for clarification
 instead of turning that number into a requirement.
 Each counted scenario needs a new case ID. A
 strengthened assertion uses a new ID and traces back to its retained baseline
@@ -206,10 +206,14 @@ If the issue has conflicting minima and other blocking questions, the card asks
 the budget question alongside those questions in the same round. Answer every
 numbered question; a reply to an unrelated question cannot settle the budget.
 An explicit “how many new cases must this issue add?” question also identifies
-a budget answer. If all eight question slots are occupied, Copilot combines
-the budget clarification with an existing maintainer question without dropping
-either requirement. If no bounded combination fits, it blocks before saving a
-card and asks the maintainer to clarify the issue. Wording such as “new
+a budget answer. If an existing question asks about both the minimum and
+another decision, Copilot preserves that question and asks the canonical
+minimum separately; only the answer to the canonical question sets the budget.
+If all eight slots are occupied, Copilot combines the clarification only with
+a budget-only question or a separate unrelated question when both decisions
+remain explicit. If the occupied budget question mixes decisions and no
+separate slot remains, it blocks before drafting and asks the maintainer to
+clarify the issue. Wording such as “new
 distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
 Without an explicit minimum, the normal positive numeric budget

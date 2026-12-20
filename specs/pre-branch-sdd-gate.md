@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 28 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification and denied replacement, unsupported zero, unresolved old minima, full-scenario risk evidence, simultaneous ambiguity questions, canonical reuse of an existing budget question, test-case phrasing and modal/contracted/obligation negation. |
+| case-budget | 31 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification and denied replacement, unsupported zero, unresolved old minima, full-scenario risk evidence, separate mixed decisions and eight-slot failure, simultaneous ambiguity questions, canonical reuse of an atomic budget question, test-case phrasing and modal/contracted/obligation negation. |
 | ownership | 12 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 41 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 44 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3052,6 +3052,9 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C39 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | An authorized answer to which catalog capability should own the behavior reaches owner assessment and resolves an otherwise ambiguous selection. |
 | inventory4-C40 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A question about the previous run's minimum cannot authorize a current case budget even when its answer is numeric; the gate still asks for the current requirement. |
 | inventory4-C41 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Previously, the minimum was at least 12 distinct new cases; it is unclear whether that minimum still applies” asks for clarification and cannot silently fall through to no minimum; an affirmative authorized replacement remains valid. |
+| inventory4-C42 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “At least 12 distinct test cases should not be mandatory,” including contracted English and Spanish equivalents, asks for clarification and cannot bind twelve. |
+| inventory4-C43 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A model question asking both which behavior to preserve and the case minimum keeps the behavior decision and asks the canonical minimum separately; only the canonical answer authorizes that minimum, even when the mixed answer mentions another number. |
+| inventory4-C44 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | With all eight slots occupied and a mixed budget question, the gate blocks with a specific clarification action before drafting instead of fusing two decisions into one answer slot. |
 
 ### 15. Documentation and discoverability
 
@@ -3368,6 +3371,26 @@ cases**. The regressions failed before correction and passed afterward,
 including the retained affirmative replacement control. Repeat focused and
 full validation; only a new final SHA with CI, coverage, Codecov and Bugbot
 Review passing can qualify for merge.
+
+### Ninth Review refinement — #1253 (2026-12-20)
+
+Review on `edf49e87d` failed with two actionable findings while CI, coverage
+and Codecov passed. Preserve that failed Review. Modal denial also covers a
+minimum that “should not be mandatory” or “shouldn't be obligatory,” with
+Spanish obligation wording. Such text asks for clarification; it cannot bind
+the numeric count. A model question that asks about both case budget and a
+different blocking decision MUST NOT be replaced wholesale with the canonical
+budget question. Keep the original question, use a separate slot for the
+canonical budget answer and give only that answer budget authority. When all
+eight slots are full, block with a specific action rather than combining the
+mixed decisions into one unverifiable answer.
+
+Three direct controls, C42–C44, extend the #1253 inventory to **44 distinct
+cases**. The regressions failed before correction and passed afterward;
+existing atomic-question reuse remains covered. Repeat the workspace suites,
+typecheck, specification/documentation validation, graph update and full hook.
+Only a new final SHA with CI, coverage, Codecov and Bugbot Review passing can
+qualify for merge.
 
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
 

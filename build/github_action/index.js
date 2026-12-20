@@ -127539,7 +127539,12 @@ class PreBranchSddGateUseCase {
                 const parsed = (0, pre_branch_sdd_1.parseSddPlan)(analysisValue, owners);
                 // Only a question about this contract can amend its issue requirement.
                 // Reused Q IDs and unrelated answers are context, never budget authority.
-                const budgetAnswers = answers.filter(answer => isCaseBudgetQuestion(answer.questionText))
+                const canonicalBudgetText = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US')
+                    .message('sddPreparation.caseMinimumQuestion');
+                const hasCanonicalBudgetAnswer = answers.some(answer => answer.questionText === canonicalBudgetText);
+                const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
+                    ? answer.questionText === canonicalBudgetText
+                    : isCaseBudgetQuestion(answer.questionText))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
                     && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
@@ -127547,13 +127552,18 @@ class PreBranchSddGateUseCase {
                 const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
                 if (caseMinimum.status === 'ambiguous') {
-                    const text = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion');
-                    const existing = questions.findIndex(question => isCaseBudgetQuestion(question.text));
+                    const text = canonicalBudgetText;
+                    const existing = questions.findIndex(question => question.text === text
+                        || isReplaceableBudgetQuestion(question.text));
                     if (existing >= 0)
                         questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
                     else if (questions.length < 8)
                         questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
                     else {
+                        if (questions.some(question => isCaseBudgetQuestion(question.text)
+                            && !isReplaceableBudgetQuestion(question.text))) {
+                            throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots with a mixed budget question. Clarify the case minimum and the other decision separately in the issue, then rerun before publication.');
+                        }
                         // The persisted record accepts only Q1-Q8. Retain every existing
                         // question while asking the maintainer to answer both parts.
                         const target = questions.findIndex(question => question.owner === 'maintainer'
@@ -128120,6 +128130,21 @@ function isCaseBudgetQuestion(text) {
         return true;
     return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
         && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text);
+}
+/** Replace only an atomic budget question; an unknown word may name another decision. */
+function isReplaceableBudgetQuestion(text) {
+    if (!isCaseBudgetQuestion(text))
+        return false;
+    const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
+    number of distinct new or strengthened sdd case cases test tests control controls issue should must need needs
+    require requires required apply applies applicable add added for to in be do does budget and
+    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
+    casos caso pruebas prueba controles control distintos distintas nuevos nuevas reforzados reforzadas
+    requiere requieren debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
+        .split(/\s+/u));
+    const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) ?? [];
+    return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
 }
 function parseNewCapability(value, plan) {
     const item = asRecord(value);
@@ -160865,7 +160890,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             || (allowHistoricalOverride && affirmativeOverride(clause)));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
-        const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
+        const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)

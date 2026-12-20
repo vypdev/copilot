@@ -179,6 +179,39 @@ describe('PreBranchSddGateUseCase', () => {
       text: expect.stringContaining('minimum number') }));
   });
 
+  it('1253 review: keeps the other decision in a mixed budget question', async () => {
+    const h = harness();
+    const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions?.[0]).toEqual(expect.objectContaining({ id: 'Q1', text: mixed }));
+    expect(questions?.[1]).toEqual(expect.objectContaining({ id: 'Q2', text: expect.stringContaining('minimum number') }));
+    h.comments.push({ id: 101, body: 'SDD Q2: At least 15 distinct new cases.', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q1: Preserve the existing behavior; at least 100 distinct cases were discussed.',
+      user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
+  });
+
+  it('1253 review: blocks a full card rather than combining a mixed budget decision', async () => {
+    const h = harness();
+    const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    const questions = [{ ...question, id: 'Q1', text: mixed },
+      ...Array.from({ length: 7 }, (_, index) => ({ ...question, id: `Q${index + 2}`,
+        text: `Which behavior must be preserved in scenario ${index + 2}?` }))];
+    h.query.mockResolvedValueOnce({ ...plan, questions, newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n'))
+      .toContain('mixed budget question');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: keeps eight blocking questions valid while adding an ambiguous budget clarification', async () => {
     const h = harness();
     const original = Array.from({ length: 8 }, (_, index) => ({ ...question,
