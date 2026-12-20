@@ -31,6 +31,17 @@ describe('safe SDD blocked/recovered presentation', () => {
     expect(body).not.toContain('PRIVATE_DRAFT');
   });
 
+  it('qualifies published-owner advice because a shortfall can affect a new capability', () => {
+    const evidence = { reason: 'case-budget' as const, phase: 'validation' as const,
+      facts: [{ detail: 'minimum-distinct-cases' as const, section: 14 as const, expected: 12, observed: 3 }] };
+    for (const [locale, qualifier] of [['en-US', 'When extending an existing published owner'],
+      ['es-ES', 'Al ampliar un propietario publicado existente']] as const) {
+      const body = renderSddPreparationFailure({ issueNumber: 42, locale,
+        error: new SddDraftPreparationFailure(evidence, 2), diagnostic: evidence, attempts: 2 });
+      expect(body).toContain(qualifier);
+    }
+  });
+
   it.each(['en-US', 'es-ES'].flatMap(locale => [
     { locale, notation: '`frontend/PRIVATE.ts`', detail: 'path-inline-reference' },
     { locale, notation: '[Private](../frontend/PRIVATE.ts)', detail: 'path-link-reference' },

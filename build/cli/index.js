@@ -68598,7 +68598,7 @@ const UI = Object.freeze({
     "publicationRetained": ["An existing linked branch or commit may already exist. Publication is not confirmed; inspect the workflow before retrying on the same branch.", "Puede existir una rama enlazada o un commit. La publicación no está confirmada; revisa el workflow antes de reintentar en la misma rama."],
     "action": ["Review the safe validation diagnostics below. Clarify requirements or decisions in this issue if needed, then retry this same issue workflow.", "Revisa los diagnósticos seguros de validación que aparecen debajo. Aclara los requisitos o las decisiones en esta incidencia si es necesario y reintenta su mismo workflow."],
     "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct case scenarios with new IDs than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos con IDs nuevos de los que contiene este borrador."],
-    "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. A strengthened assertion needs a new case ID because the published owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Una aserción reforzada necesita un ID de caso nuevo porque el SDD publicado se conserva; después reintenta el workflow de esta issue."],
+    "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. When extending an existing published owner, a strengthened assertion needs a new case ID because that owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Al ampliar un propietario publicado existente, una aserción reforzada necesita un ID de caso nuevo porque ese propietario se conserva; después reintenta el workflow de esta issue."],
     caseMinimumQuestion: [
         'What is the current minimum number of distinct new or strengthened SDD cases (1–8,191)? If you change the issue minimum, answer explicitly: "This replaces the issue minimum: at least N distinct new cases" or "This replaces the issue minimum: no minimum applies".',
         '¿Cuál es el mínimo actual de casos nuevos o reforzados y distintos del SDD (1–8.191)? Si cambias el mínimo de la issue, responde explícitamente: «Esta respuesta reemplaza el mínimo indicado: al menos N casos» o «Esta respuesta reemplaza el mínimo indicado: sin mínimo».',
@@ -126822,7 +126822,8 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no risk|no es un riesgo|sin riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale);
+        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no es un riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale)
+            || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
         const grounded = !disclaimed && areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
         if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
             || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
@@ -127652,8 +127653,10 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
-        const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause)
-            || (allowHistoricalOverride && affirmativeOverride(clause)));
+        const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
+            || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
+        const active = activeIndices.map(index => clauses[index]);
+        const activeIndexSet = new Set(activeIndices);
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
@@ -127668,9 +127671,12 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
         const hasMinimum = (clause) => !!clause
             && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length > 0;
-        const adjacentDenial = active.some((clause, index) => /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
-            && /\b(?:not required|not necessary|not needed|not mandatory|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
-            && (hasMinimum(active[index - 1]) || hasMinimum(active[index + 1])));
+        const adjacentDenial = activeIndices.some(index => {
+            const clause = clauses[index];
+            return /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
+                && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+                && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
+        });
         const unparsedMinimum = active.some(clause => /\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
             && /[0-9][\d,._]*/u.test(clause)
             && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)

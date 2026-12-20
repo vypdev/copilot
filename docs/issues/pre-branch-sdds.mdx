@@ -227,9 +227,11 @@ mixed question, including when a previous run saved that answer. An affirmative
 replacement must identify the minimum it supersedes; “replaces nothing” cannot
 lower an explicit issue minimum. “Not a hard requirement” asks for clarification
 instead of binding the stated number.
-An adjacent “this is not required” or “esto no es obligatorio” contradicts
-the stated minimum and asks for clarification. A denial about another named
-subject does not cancel the minimum.
+An adjacent “this is not required,” “this is not a requirement,” or “esto no es
+obligatorio” contradicts the stated minimum and asks for clarification. A denial
+about another named subject does not cancel the minimum. Historical clauses
+between a current minimum and a later denial do not make those statements
+adjacent after the historical text is excluded.
 If all eight slots are occupied, Copilot reuses a proven budget-only question
 for the canonical clarification. Otherwise it blocks before drafting and asks
 the maintainer to clarify the issue; it does not combine independent decisions
@@ -253,8 +255,9 @@ unrelated requirement statement do not establish this citation. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” cannot justify an area budget. The syntax
-check cannot replace human review of whether the cited behavior deserves the
-chosen budget.
+check does not treat a domain term such as “no risk score” as a disclaimer.
+It cannot replace human review of whether the cited behavior deserves the chosen
+budget.
 
 ## When specification preparation is blocked
 
@@ -264,6 +267,9 @@ what remains unchanged, links the workflow run when its runtime identity is
 available, and shows a correlation reference. A welcome or recommendation does
 not replace this blocking result. No new branch or specification is published
 by a failed preparation attempt.
+For a case-minimum shortfall, the action asks for new distinct case IDs and
+scenarios. Advice about preserving a published owner applies only when extending
+an existing owner; a new capability is not described as already published.
 
 If the admitted inventory fails before a draft exists, the card reports
 `validation.invalid-input` and its available closed table check without claiming

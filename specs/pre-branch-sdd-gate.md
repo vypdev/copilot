@@ -3085,6 +3085,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C72 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A rationale copying an exact case scenario but stating “This is not a risk” fails the area budget in the validator and real workspace; an undisclaimed rationale still passes. |
 | inventory4-C73 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An adjacent “this is not required” or Spanish “esto no es obligatorio” contradicts a stated case minimum and asks for clarification; an unrelated logging denial does not revoke the minimum. |
 | inventory4-C74 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question asking how many cases are needed and which scenarios apply retains the scenario decision and asks the case minimum separately; numeric-only answers leave scenario selection pending. |
+| inventory4-C75 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A separate adjacent “This is not a requirement” asks for clarification, while a denial naming logging leaves the current case minimum binding. |
+| inventory4-C76 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A filtered historical minimum between a current minimum and a later demonstrative denial does not make them adjacent; a genuinely adjacent denial still asks for clarification. |
+| inventory4-C77 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The real workspace accepts a grounded “no risk score” case scenario; it does not mistake that domain term for a denial of budget relevance. |
+| inventory4-C78 | presentation | SDD-I1253-U4-R5 | English and Spanish shortfall guidance qualifies published-owner immutability for existing owners and does not claim that a new capability already has one. |
 
 ### 15. Documentation and discoverability
 
@@ -3107,11 +3111,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73, inventory4-C75, inventory4-C76 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74, inventory4-C77 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39, inventory4-C64, inventory4-C65, inventory4-C67 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39, inventory4-C65 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74, inventory4-C75, inventory4-C76, inventory4-C77, inventory4-C78 |
 
 ### 18. Implementation sequence
 
@@ -3609,3 +3613,22 @@ change and passed afterward; the real workspace rejects the disclaimed budget.
 Run the complete hook, package build, specification/documentation validators,
 graph update and exact-head CI, coverage, Codecov and Bugbot Review. No earlier
 failed Review or local test result qualifies the next SHA.
+
+### Eighteenth Review refinement — #1253 (2026-12-20)
+
+Review on `259a12a7c` failed with four actionable findings while Build, Static,
+coverage, Codecov and aggregate CI passed. An adjacent “not a requirement”
+sentence could leave a denied minimum binding. Removing a historical clause
+could also make a later denial appear adjacent to a different current minimum.
+The risk validator misread the domain term “no risk score” as a disclaimer, and
+the shortfall action falsely implied that every new capability already had a
+published owner. Preserve this failed Review and the earlier negative evidence.
+
+The minimum assessor checks adjacency using original clause positions and
+active requirement status. The risk validator distinguishes a standalone
+disclaimer from a concrete scenario phrase. Shortfall guidance qualifies the
+published-owner rule for existing owners in English and Spanish. C75–C78 add
+**four distinct cases**, bringing the #1253 inventory to **78**. All four
+focused controls failed before the correction and passed afterward, including
+the real workspace case. Full hook, exact-head CI, coverage, Codecov and Review
+remain required before merge; no prior result qualifies the next SHA.

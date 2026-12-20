@@ -108,6 +108,19 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
       .rejects.toMatchObject({ reason: 'case-budget' });
   });
 
+  it('1253 review: accepts a risk-score scenario without treating its domain term as a disclaimer', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const scenario = 'No risk score is returned for unauthenticated requests.';
+    const grounded = draft()
+      .replace('| Policy | 2 | Missing credentials return 401; valid credentials are accepted. |',
+        `| Policy | 2 | ${scenario} Valid credentials are accepted. |`)
+      .replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+        `| payments-change-C01 | Policy | G-01 | ${scenario} |`);
+    await expect(workspace.validateDraft(snapshot, plan, grounded))
+      .resolves.toMatchObject({ baseSha: snapshot.baseSha });
+  });
+
   it('rejects immutable owner bytes that cannot be preserved as UTF-8', async () => {
     fs.appendFileSync(path.join(repo, plan.path), Buffer.from([0xFF]));
     git(repo, 'add', '--', plan.path);

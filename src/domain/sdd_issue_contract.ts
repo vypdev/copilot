@@ -92,8 +92,10 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
     const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
     const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
-    const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause)
-      || (allowHistoricalOverride && affirmativeOverride(clause)));
+    const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
+      || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
+    const active = activeIndices.map(index => clauses[index]);
+    const activeIndexSet = new Set(activeIndices);
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
     const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
@@ -109,10 +111,12 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
     const hasMinimum = (clause?: string): boolean => !!clause
       && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length > 0;
-    const adjacentDenial = active.some((clause, index) =>
-      /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
-      && /\b(?:not required|not necessary|not needed|not mandatory|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
-      && (hasMinimum(active[index - 1]) || hasMinimum(active[index + 1])));
+    const adjacentDenial = activeIndices.some(index => {
+      const clause = clauses[index];
+      return /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
+        && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+        && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
+    });
     const unparsedMinimum = active.some(clause => /\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
       && /[0-9][\d,._]*/u.test(clause)
       && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)

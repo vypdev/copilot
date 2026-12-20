@@ -67,6 +67,10 @@ describe('SDD derived tables', () => {
       'This is not a risk: Missing credentials return 401; valid credentials are accepted.');
     expect(() => validateSddRiskBudget(markdown))
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risk: Missing credentials return 401; valid credentials are accepted.')))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
     expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
   });
 
