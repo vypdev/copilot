@@ -138,6 +138,21 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.publish).not.toHaveBeenCalled();
   });
 
+  it('1253 review: lower-bound issue wording blocks a draft below its case minimum', async () => {
+    const h = harness();
+    const oldOwner = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update');
+    h.readSdd.mockResolvedValue(oldOwner);
+    h.validateDraft.mockResolvedValue({ ...prepared, markdown: oldOwner });
+    const draft = oldOwner.replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft(draft) });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'No fewer than 12 distinct new cases are required.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('1253: asks a blocking question when the active case minimum conflicts', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
