@@ -170,6 +170,10 @@ purpose and consequence without repeating the dashboard. The Job Summary shows
 the durable revision, branch/publication facts, retryability, and descriptive
 links; it does not replay internal workflow step logs such as “created” or
 “reused”.
+Managed promotion and reconciliation PR descriptions retain their deployment
+identity marker. Automatic description refresh skips these PRs; `/copilot
+description` reports that the reviewed body is protected. If the marker is
+malformed or repeated, repair the PR identity before continuing the deployment.
 
 New operations snapshot the complete canonical locale profile when they start,
 so a later Variable change cannot switch an in-flight release between languages.

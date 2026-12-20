@@ -100665,6 +100665,7 @@ const agent_response_schemas_1 = __nccwpck_require__(25603);
 const agent_output_locale_policy_1 = __nccwpck_require__(30601);
 const pull_request_description_content_policy_1 = __nccwpck_require__(43268);
 const pull_request_closing_reference_1 = __nccwpck_require__(21390);
+const managed_pull_request_1 = __nccwpck_require__(95914);
 /** Generates and publishes a PR description from an immutable, capability-scoped request. */
 async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependencies) {
     (0, logging_ports_1.logInfo)(`${(0, task_emoji_1.getTaskEmoji)(taskId)} Executing ${taskId} (AI PR description).`);
@@ -100694,6 +100695,16 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
         const pendingParent = (0, pull_request_issue_link_state_1.pendingPullRequestParent)(details.body, context.pullRequest.number, context.issueNumber);
         if (pendingParent && details.baseBranch !== pendingParent)
             throw staleDescription();
+        const managedDeployment = (0, managed_pull_request_1.classifyManagedPullRequestMarker)(details.body);
+        if (managedDeployment.kind === 'invalid') {
+            throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
+        }
+        if (managedDeployment.kind === 'valid') {
+            const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
+            if (request.trigger === 'automatic')
+                return skipped(taskId, retained);
+            throw new application_error_1.ApplicationError('workflow.stale', retained);
+        }
         const branches = resolveBranches(context, details);
         if (!branches) {
             return [new result_1.Result({
@@ -123916,6 +123927,7 @@ function optionalLocale(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
+exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
@@ -123932,6 +123944,16 @@ function parseManagedPullRequestMarker(body) {
     if (!Number.isSafeInteger(issue) || issue < 1 || !isSafeOperationId(match[1]))
         return undefined;
     return { operationId: match[1], phase: match[2], issue };
+}
+/** Fail closed when a deployment marker is malformed or repeated in a PR body. */
+function classifyManagedPullRequestMarker(body) {
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment\b/giu)?.length ?? 0;
+    if (markerCount === 0)
+        return { kind: "absent" };
+    if (markerCount !== 1)
+        return { kind: "invalid" };
+    const identity = parseManagedPullRequestMarker(body);
+    return identity ? { kind: "valid", identity } : { kind: "invalid" };
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);

@@ -652,6 +652,10 @@ sole authorization mechanism, for example:
 
 The operation ID, issue configuration, exact source/base pair, and live GitHub
 PR data MUST all agree.
+The PR description updater MUST preserve a valid managed deployment marker and
+its reviewed body for both automatic and command-triggered generation. A
+malformed or repeated deployment marker blocks the update with a specific
+identity diagnostic before any model call or body write.
 
 PR creation is idempotent:
 

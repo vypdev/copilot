@@ -1067,3 +1067,38 @@ closure; native relationship mocks remain unchanged; machine configuration,
 protected paths, strict schemas, body budgets and stale publication rejection
 remain intact. Live consumer mutations or a fabricated successful native approval
 are not required evidence. No migration or deployment is part of this bug fix.
+
+## Managed deployment description ownership — #1281 (2026-12-20)
+
+A managed promotion or reconciliation PR carries a `copilot-deployment` marker
+that the release workflow needs when the PR merges. The automatic description
+step previously treated that PR like an ordinary PR. In `replace` mode it could
+remove the marker and leave a published release waiting for reconciliation.
+
+```mermaid
+flowchart LR
+  R[Read authoritative PR body] --> M{Deployment marker?}
+  M -->|absent| G[Normal description policy]
+  M -->|valid, automatic| S[Skip; retain reviewed body]
+  M -->|valid, command| E[Explain protected body; retain it]
+  M -->|malformed or repeated| F[Fail closed; retain body]
+```
+
+The provider body, not the event copy, controls this decision after PR identity
+checks. A single valid marker blocks both AI description generation and body
+mutation. Automatic refresh reports an ordinary skip; an authorized description
+command returns a specific `workflow.stale` result. A malformed or repeated
+marker returns `workflow.stale` for either trigger so the operator can repair
+the identity. Example Job Summary: “A managed deployment PR keeps its reviewed
+description and operation marker. Existing body retained.” The existing
+base/head/body race check still protects ordinary PRs. This adds no setting,
+permission, runner, credential or migration.
+
+The **13-case** incremental budget covers six pure marker classifications
+(one valid, four malformed/duplicate, one absent) and seven workflow cases
+(two automatic modes, three explicit modes, two duplicate-marker triggers).
+All must avoid a diff, model call and body write for protected bodies. Existing
+ordinary `replace`/`append` behavior remains tested. Require the full hook,
+build, documentation/specification validators, exact-head CI and coverage, and
+Bugbot Review with no active findings. Update the release operator guide and
+catalog evidence with the implementation.

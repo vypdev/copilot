@@ -3103,9 +3103,9 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-10-30",
+      "lastVerified": "2026-12-20",
       "specs": [
         "specs/pull-request-lifecycle-and-enrichment.md"
       ],
@@ -3142,6 +3142,7 @@
         "src/infrastructure/composition/lifecycle_capability_port_binding.ts",
         "src/infrastructure/composition/shared_capability_port_binding.ts",
         "src/domain/pull_request_description.ts",
+        "src/domain/managed_pull_request.ts",
         "src/data/repository/pull_request/pull_request_lifecycle_repository.ts",
         "src/application/usecases/steps/pull_request/update_pull_request_description_workflow.ts",
         "src/application/policies/agent_task_activation_policy.ts",
@@ -3175,6 +3176,7 @@
         "src/application/usecases/steps/pull_request/__tests__/link_pull_request_project_use_case.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/link_pull_request_issue_use_case.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/update_pull_request_description_use_case.test.ts",
+        "src/domain/__tests__/managed_pull_request.test.ts",
         "src/application/policies/__tests__/pull_request_description_content_policy.test.ts",
         "src/application/policies/__tests__/agent_response_schemas.test.ts",
         "src/prompts/__tests__/update_pull_request_description.test.ts",
@@ -3215,7 +3217,8 @@
         "docs/bugbot/detection.mdx",
         "docs/pull-requests/workflow-setup.mdx",
         "docs/pull-requests/examples.mdx",
-        "docs/issues/comment-commands.mdx"
+        "docs/issues/comment-commands.mdx",
+        "docs/issues/deployment-orchestration.mdx"
       ]
     },
     {
