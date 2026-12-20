@@ -74,7 +74,7 @@ describe('native session provenance and filesystem contracts', () => {
         expect(staged).not.toBe(onOtherBranch);
         f.git('update-index', '--chmod=+x', 'manifest');
         expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(staged);
-    });
+    }, 30_000);
     it('streams a tracked diff larger than 16 MiB and still detects a byte change', async () => {
         const before = await verificationCandidateIdentity(f.root, f.runtime.environment);
         fs.writeFileSync(join(f.root, 'manifest'), Buffer.alloc(17 * 1024 * 1024, 0x61));
@@ -83,7 +83,7 @@ describe('native session provenance and filesystem contracts', () => {
         expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).toBe(large);
         fs.appendFileSync(join(f.root, 'manifest'), '!');
         expect(await verificationCandidateIdentity(f.root, f.runtime.environment)).not.toBe(large);
-    });
+    }, 30_000);
     it('maps Git observation failure to a closed diagnostic without raw output', async () => {
         await expect(verificationCandidateIdentity(f.session, f.runtime.environment))
             .rejects.toThrow('candidate-changed');

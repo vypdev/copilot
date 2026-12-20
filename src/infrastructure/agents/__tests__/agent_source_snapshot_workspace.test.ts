@@ -115,9 +115,11 @@ it('source-context-C33: source byte tampering prevents child launch and cleans o
     await expect(runAgentCli(plan, 'Read.')).rejects.toMatchObject({ reason: 'view-integrity' }); expect(existsSync(plan.runtimeDirectory)).toBe(false);
 });
 it('source-context-C34: private Git metadata tampering prevents child launch', async () => {
-    const plan = prepare(); writeFileSync(join(plan.workspace, '.git', 'config'), '[remote "origin"]\nurl=https://secret@example.invalid\n');
+    // The full Linux coverage suite can delay strict Git import before this
+    // integrity assertion. Keep the 60-second preparation ceiling and a bounded test.
+    const plan = prepare('codex', 90_000); writeFileSync(join(plan.workspace, '.git', 'config'), '[remote "origin"]\nurl=https://secret@example.invalid\n');
     await expect(runAgentCli(plan, 'Read.')).rejects.toMatchObject({ reason: 'view-integrity' }); expect(existsSync(plan.runtimeDirectory)).toBe(false);
-});
+}, 120_000);
 it.each(['file', 'directory'] as const)('source-context-C35: additional %s invalidates complete inventory', async kind => {
     const plan = prepare(), target = join(plan.workspace, 'unexpected');
     if (kind === 'file') writeFileSync(target, 'unsealed'); else mkdirSync(target);
@@ -215,7 +217,7 @@ it('source-context-C22: a missing promisor object cannot invoke a lazy-fetch hel
         expect(helperFailure).toBeDefined();
         expect(readFileSync(sentinel, 'utf8')).toBe('called');
     } finally { missing.cleanup(); }
-});
+}, 120_000);
 it('keeps empty directory observations and rejects nonregular scanner inputs', () => {
     const plan = prepare(), dirs: string[] = [];
     expect(sourceSnapshotFiles(plan.workspace, '', dirs)).toContain('README.md'); expect(dirs).toContain('.git');

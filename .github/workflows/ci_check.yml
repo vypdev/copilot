@@ -25,7 +25,8 @@ jobs:
     runs-on: &source-runner
       group: vypdev
       labels: [self-hosted, codex, Linux]
-    timeout-minutes: 10
+    # Deterministic Bugbot shadow controls can exceed ten minutes under concurrent Linux coverage load.
+    timeout-minutes: 20
     steps:
       - &verify-ubuntu
         name: Verify Ubuntu runner

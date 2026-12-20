@@ -7,6 +7,16 @@ const { validateWorkflow } = require('../../../scripts/validate-workflow-contrac
 const paths = ['.github/workflows/release_workflow.yml', '.github/workflows/hotfix_workflow.yml', 'setup/workflows/release_workflow.yml', 'setup/workflows/hotfix_workflow.yml'];
 const read = (file: string): any => load(readFileSync(resolve(file), 'utf8'));
 const runCondition = (expression: string, inputs: Record<string, unknown>, needs: any, cancelled = false) => runInNewContext(expression.slice(3, -3).replace(/needs\.([a-z-]+)/g, (_: string, name: string) => `needs['${name}']`).replace(/outputs\.([a-z-]+)/g, (_: string, name: string) => `outputs['${name}']`), { inputs, needs, cancelled: () => cancelled });
+it.each(paths)('budgets complete replacement verification and candidate commit in %s', file => {
+  const workflow = read(file);
+  const job = workflow.jobs['prepare-compiled-files'] ?? workflow.jobs['prepare-version-files'];
+  expect(job['timeout-minutes']).toBeGreaterThanOrEqual(60);
+  const verification = job.steps.findIndex((step: any) => step.id === 'replacement-verification');
+  const commit = job.steps.findIndex((step: any) => step.name === (file.startsWith('setup/') ? 'Commit prepared release files' : 'Commit compiled action') || step.name === 'Commit prepared hotfix files');
+  expect(verification).toBeGreaterThanOrEqual(0);
+  expect(commit).toBeGreaterThan(verification);
+  expect(job.steps[verification]['continue-on-error']).not.toBe(true);
+});
 it.each(paths)('runs only the correct fresh/recovery/no-op phases in %s', file => {
   const workflow = read(file); const compiled = !!workflow.jobs['prepare-compiled-files']; const last = compiled ? 'prepare-compiled-files' : 'prepare-version-files';
   for (const mode of ['prepare', 'replace', 'publish', 'resume']) for (const preflightMode of ['prepare', 'recover', 'recorded']) {

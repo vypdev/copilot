@@ -101724,6 +101724,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
         retainedState: 'Existing persisted state and completed external effects were preserved; this attempt did not create a GitHub release.',
     }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'Candidate replacement stopped because the required native preparation jobs and steps could not be verified in this workflow attempt.',
+        action: 'Inspect the exact workflow attempt and compare its successful job and step names with the installed release or hotfix workflow. Correct missing, failed or mismatched proof, then run complete preparation again against the current operation and reviewed source.',
+        retainedState: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
+    }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'The changes were rejected during workspace verification.',
         action: 'Inspect the rejected paths in the workflow and correct the workspace before retrying.',
@@ -101979,6 +101984,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
         action: 'Comprueba que single-action-issue apunta a la issue existente y restaura el contexto verificado de su operación. Reintenta el workflow compatible con el mismo single-action-operation-id y single-action-version solo cuando ese estado esté disponible.',
         retainedState: 'Se conservaron el estado persistido y los efectos externos completados; este intento no creó una release de GitHub.',
+    }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'La sustitución del candidato se detuvo porque no se pudieron verificar los jobs y pasos nativos requeridos en este intento del workflow.',
+        action: 'Inspecciona el intento exacto y compara los nombres de jobs y pasos completados con el workflow de release o hotfix instalado. Corrige las pruebas ausentes, fallidas o incompatibles y repite toda la preparación con la operación y la fuente revisada actuales.',
+        retainedState: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.',
     }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'Los cambios se rechazaron durante la verificación del espacio de trabajo.',
@@ -139894,6 +139904,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-requirement-mapping-invalid',
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
+    'native-candidate-preparation-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
@@ -140239,6 +140250,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'progress-scope-clause-limit': Object.freeze(['clauseKind', 'observed', 'limit', 'sourceLineId']),
     'progress-completion-recovery-exhausted': Object.freeze(['reportedProgress', 'requirementCount', 'supportedCount', 'missingCount', 'unknownCount']),
     'deployment-publication-context-missing': Object.freeze([]),
+    'native-candidate-preparation-unverified': Object.freeze([]),
     'workspace-changes-rejected': Object.freeze([]),
 });
 function normalizeApplicationErrorRecovery(recovery) {
@@ -145901,11 +145913,15 @@ async function requireNativeCandidatePreparation(client, parameters, command, la
     const producers = jobs.filter(job => job.name === prepared || job.name === compiled);
     if (producers.length !== 1)
         return invalid();
-    const steps = ['Verify reviewed replacement source', 'Complete fresh replacement verification', 'Confirm prepared replacement identity'];
-    successful(jobs, producers[0].name, steps);
-    if (producers[0].name === compiled) {
-        successful(jobs, `Prepare files for ${kind}`, [steps[0], steps[2]]);
+    if (producers[0].name === prepared) {
+        successful(jobs, prepared, ['Verify reviewed replacement source',
+            'Complete fresh replacement verification', 'Confirm prepared replacement identity']);
+        return;
     }
+    // Installed workflows commit version files before the separate compiled job.
+    // Both jobs must be complete on this same authenticated run and attempt.
+    successful(jobs, `Prepare files for ${kind}`, ['Verify reviewed replacement source', 'Commit version files']);
+    successful(jobs, compiled, ['Complete fresh replacement verification', 'Commit compiled action']);
 }
 async function readJobs(client, parameters, scope) {
     const jobs = [];
@@ -145951,7 +145967,7 @@ function native(value) {
     return value;
 }
 function invalid() {
-    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.');
+    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.', { recovery: { id: 'native-candidate-preparation-unverified', variables: {} } });
 }
 
 
@@ -162561,6 +162577,17 @@ const agent_cli_contracts_1 = __nccwpck_require__(48254);
 const agent_source_snapshot_1 = __nccwpck_require__(59205);
 const agent_source_snapshot_policy_1 = __nccwpck_require__(1667);
 const SHA = /^[a-f0-9]{40}$/u;
+const gitPhases = Object.freeze({
+    '--version': 'Git capability check',
+    'cat-file': 'Git object read',
+    'rev-parse': 'Git tree resolution',
+    'ls-tree': 'Git tree inventory',
+    init: 'Git private repository initialization',
+    'pack-objects': 'Git object packing',
+    'index-pack': 'Git strict object import',
+    'read-tree': 'Git private index creation',
+    config: 'Git private configuration',
+});
 /** Decodes native object metadata, never a working checkout or model-selected path list. */
 function readSourceSnapshotInventory(raw, treeSha, source) {
     const reject = (reason) => { throw new agent_source_snapshot_1.SddSourceContextFailure(reason, source); };
@@ -162608,6 +162635,7 @@ class SourceSnapshotGit {
         this.source = source;
         this.deadline = deadline;
         this.signal = signal;
+        this.startedAt = performance.now();
         const profile = (0, node_path_1.join)(runtimeDirectory, 'source-git-profile');
         this.emptyTemplate = (0, node_path_1.join)(profile, 'template');
         (0, node_fs_1.mkdirSync)(this.emptyTemplate, { recursive: true, mode: 0o700 });
@@ -162623,16 +162651,18 @@ class SourceSnapshotGit {
         // An unsupported Git must fail closed before reading any consumer objects.
         this.run(runtimeDirectory, ['--version'], undefined, 1024, 'git-unavailable');
     }
-    remaining() {
+    remaining(phase = 'workspace materialization') {
         if (this.signal?.aborted)
             throw new agent_cli_contracts_1.AgentCliError('The read-only source preparation was cancelled.', 'cancelled');
         const remaining = Math.ceil(this.deadline - performance.now());
         if (remaining <= 0)
-            throw new agent_cli_contracts_1.AgentCliError('The read-only source preparation exhausted its operation deadline.', 'timeout', true);
+            throw new agent_cli_contracts_1.AgentCliError(`The read-only source preparation exhausted its operation deadline before ${phase} after ${Math.max(0, Math.ceil(performance.now() - this.startedAt))} ms of preparation.`, 'timeout', true);
         return remaining;
     }
     run(root, args, input, maximum = agent_source_snapshot_policy_1.SOURCE_SNAPSHOT_LIMITS.inventoryBytes, failureReason = 'object-unavailable') {
-        const timeout = this.remaining();
+        // Use only fixed labels: Git arguments can include source identities or private paths.
+        const phase = Object.prototype.hasOwnProperty.call(gitPhases, args[0]) ? gitPhases[args[0]] : 'Git operation';
+        const timeout = this.remaining(phase), startedAt = performance.now();
         try {
             return (0, node_child_process_1.execFileSync)('git', ['--no-lazy-fetch', '--no-replace-objects', '-c', `core.hooksPath=${this.emptyTemplate}`,
                 '-c', 'core.fsmonitor=false', ...args], { cwd: root, env: this.environment, input,
@@ -162640,7 +162670,7 @@ class SourceSnapshotGit {
         }
         catch (error) {
             if (error?.code === 'ETIMEDOUT') {
-                throw new agent_cli_contracts_1.AgentCliError('The read-only source preparation exhausted its operation deadline.', 'timeout', true);
+                throw new agent_cli_contracts_1.AgentCliError(`The read-only source preparation exhausted its operation deadline during ${phase} after ${Math.max(0, Math.ceil(performance.now() - startedAt))} ms.`, 'timeout', true);
             }
             if (error?.code === 'ENOBUFS')
                 throw new agent_source_snapshot_1.SddSourceContextFailure('metadata-limit', this.source);
@@ -169081,13 +169111,17 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                     ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
-    let nativeObservations = 0;
     const readReview = async () => {
+        // The admission, snapshot, and final guards each need a fresh bounded
+        // observation. A prior successful read must not exhaust a later guard.
+        let nativeObservations = 0;
+        let lastReason = 'The native review observation could not be completed.';
         while (nativeObservations < nativeVisibilityAttempts) {
             nativeObservations += 1;
             const result = await readReviewOnce();
             if ('review' in result)
                 return result.review;
+            lastReason = result.reason;
             if (kind === 'progress') {
                 if (result.obsolete)
                     return undefined;
@@ -169105,9 +169139,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             }
             await pause(nativeVisibilityPollMs);
         }
-        if (kind === 'progress')
-            throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', 'The native review observation budget was exhausted for optional progress.');
-        throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', 'The native review observation budget was exhausted before the final status card write.');
+        throw new BugbotStatusCardWriterError('workflow.status-card-observation-unavailable', lastReason);
     };
     const observed = await readReview();
     if (!observed)
@@ -170880,14 +170912,30 @@ class PreBranchSddWorkspaceAdapter {
             return false;
         const remoteSha = await this.readSourceRevision(branchName);
         await this.ensureRemoteCommit(remoteSha);
+        // A depth-one checkout can have the live tip without its recorded SDD
+        // ancestor. Fetch that branch's history before asking Git for ancestry.
+        if (remoteSha !== commitSha
+            && (await this.git(['rev-parse', '--is-shallow-repository'])).trim() === 'true') {
+            await this.git(['fetch', '--no-write-fetch-head', '--unshallow', 'origin',
+                'refs/heads/' + branchName], this.repositoryRoot, this.token);
+        }
+        await this.ensureRemoteCommit(commitSha);
         if (!await this.isAncestor(commitSha, remoteSha).catch(() => false))
             return false;
-        const parents = (await this.git(['show', '-s', '--format=%P', commitSha])).trim();
-        if (parents !== baseSha)
+        // Revision walks hide parent edges at a shallow boundary. The commit
+        // object retains its actual parent header, which is the authority here.
+        const [headers] = (await this.git(['cat-file', 'commit', commitSha])).split('\n\n', 1);
+        const parents = headers.split('\n').filter(line => line.startsWith('parent '));
+        if (parents.length !== 1 || parents[0] !== `parent ${baseSha}`)
             return false;
-        const paths = (await this.git(['diff-tree', '--no-commit-id', '--name-only', '-r', commitSha])).trim().split('\n').filter(Boolean);
+        await this.ensureRemoteCommit(baseSha);
+        // A one-commit diff-tree also follows the shallow revision boundary.
+        // Compare the two verified objects explicitly instead.
+        const paths = (await this.git(['diff-tree', '--no-commit-id', '--name-only', '-r', baseSha, commitSha]))
+            .trim().split('\n').filter(Boolean);
         return paths.includes(sddPath)
-            && paths.every(candidate => [sddPath, 'specs/catalog.json', 'specs/CATALOG.md'].includes(candidate));
+            && paths.every(candidate => [sddPath, 'specs/catalog.json', 'specs/CATALOG.md'].includes(candidate))
+            && await this.readSourceRevision(branchName) === remoteSha;
     }
     async changedPaths(root) {
         const output = await this.git(['status', '--porcelain', '--untracked-files=all'], root);
