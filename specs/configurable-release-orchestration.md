@@ -2434,16 +2434,20 @@ not a retrospective assertion about that run.
 flowchart LR
   P[Published; reconciliation pending] --> C{Sync merge result}
   C -->|conflict| B[Blocked with specific retryable cause; publication retained]
-  B --> R[Reviewed sync branch correction and PR merge]
-  R --> V{Identity and ancestry verified?}
+  B --> R[Resolve sync branch conflict]
+  R --> U[Resume same operation; record managed PR]
+  U --> M[Review and merge PR]
+  M --> V{Identity and ancestry verified?}
   V -->|yes| D[Reachability, cleanup and completion]
   V -->|no| F[Blocked without republishing or closing]
 ```
 
 Text equivalent: a sync conflict keeps the published release and an actionable
-failure; after a reviewed correction merges, the existing operation verifies
-identity, ancestry and target reachability before cleanup. Missing proof stays
-blocked.
+failure. The operation retains its chosen sync branch. After resolving the
+conflict, resume the same operation so the Action creates and records its
+managed PR; review and merge that PR afterward. The existing operation then
+verifies identity, ancestry and target reachability before cleanup. Missing
+proof stays blocked.
 
 **Contract and UI.** The Git adapter MUST map a source/target conflict to a
 typed, retryable `provider.conflict` and unavailable-provider errors to their
@@ -2451,11 +2455,18 @@ semantic categories without exposing provider response text. The application
 MUST retain publication receipts and persist a reconciliation-specific blocked
 message. Example: “Release 3.19.0 is published; development reconciliation
 needs attention. GitHub reported conflicting source and target trees for the
-sync branch. Resolve them in a reviewed commit on that branch, then resume the
-same deployment.” An operator MUST NOT start another release or republish the
+sync branch. Resolve them on that branch, resume the same deployment to create
+its managed PR, then review and merge it.” An operator MUST NOT
+start another release or republish the
 version to recover this phase. This adds no user setting, permission, runner,
 credential or schema migration; the existing issue mutex and resume-only
 workflow remain in force.
+When preparation fails before PR creation, the chosen sync branch MUST be
+persisted with the blocked receipt, but no PR or cleanup SHA may be invented.
+Retry MUST keep that branch even if current merge rules would select a direct
+path. A branch inconsistent with the operation identity MUST block before a
+provider write. An unrecorded manually merged PR is not recovery evidence;
+the operator must resume first so the Action records the managed PR.
 
 For an already **merged** managed sync PR whose final head differs from its
 stored SHA, recovery MUST prove the marker, operation, issue, repository, PR
@@ -2474,12 +2485,14 @@ An **open** PR with a moved head remains blocked under the existing frozen-head
 rule. This narrow exception exists only after a merged sync PR and does not
 authorize replacing a promotion PR or an unmerged reconciliation head.
 
-**Numeric regression budget and acceptance.** Ten new distinct controls are
+**Numeric regression budget and acceptance.** Twelve new distinct controls are
 required: two adapter status/sanitization cases (HTTP 409 and 503); one
 application conflict/receipt case; one merged descendant completion case; and
 three missing-ancestry cases (stored head, published source, merge head); and
 one open moved-head rejection; one unavailable-provider ancestry case; and one
-reviewed-head cleanup SHA case.
+reviewed-head cleanup SHA case; one conflict-to-recorded-PR retry case; and one
+mismatched recorded sync branch rejection. The conflict retry must prove that a
+change in current merge rules cannot discard the recorded sync-branch choice.
 Existing PR identity, target reachability, publication receipt and
 resume workflow cases remain mandatory. Use deterministic fakes, preserve
 repository-wide coverage and full hook gates, and review exact-head CI,

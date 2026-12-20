@@ -96,6 +96,11 @@ export class ReconciliationHandler {
     if (index < 0) return await this.finishOrPresent(context, operation);
     let target = operation.reconciliationTargets[index];
     if (target.pullRequest !== undefined) return await this.resumePullRequest(context, operation, target);
+    if (target.syncBranch && target.syncBranch !== buildReconciliationTarget(
+      operation, target.targetBranch, "sync-branch").syncBranch) {
+      return await this.runtime.block(context, operation, "reconciliation",
+        `Recorded sync branch for ${target.targetBranch} no longer matches the deployment identity.`, false);
+    }
     const targetRole = reconciliationTargetRole(operation, target.targetBranch);
     const preflight = await this.runtime.inspectMergeBehavior(
       context,
@@ -119,12 +124,14 @@ export class ReconciliationHandler {
       target.sourceBranch,
       targetSha,
     ).catch(() => false);
-    const mode = selectBackmergeMode(
-      operation.backmergeMode,
-      preflight.capabilities.requiresStrictStatusChecks,
-      directUpToDate,
-      currentSourceSha === target.sourceSha,
-    );
+    const mode = target.syncBranch
+      ? { kind: "mode" as const, mode: "sync-branch" as const, reason: "Recorded sync-branch recovery remains selected." }
+      : selectBackmergeMode(
+        operation.backmergeMode,
+        preflight.capabilities.requiresStrictStatusChecks,
+        directUpToDate,
+        currentSourceSha === target.sourceSha,
+      );
     if (mode.kind === "unsupported") {
       return await this.runtime.block(context, operation, "reconciliation", mode.reason, false);
     }
@@ -135,7 +142,8 @@ export class ReconciliationHandler {
       } catch (cause) {
         const error = toApplicationError(cause, "provider.unavailable",
           `GitHub could not prepare the recorded sync branch ${target.syncBranch}. Verify the provider condition before resuming.`);
-        return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+        const recorded = replaceReconciliationTarget(operation, index, target);
+        return await this.runtime.block(context, recorded, "reconciliation", error.message, error.retryable, error);
       }
     }
     const operationWithMode = replaceReconciliationTarget(operation, index, target);

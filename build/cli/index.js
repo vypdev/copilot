@@ -79303,6 +79303,9 @@ class ReconciliationHandler {
         let target = operation.reconciliationTargets[index];
         if (target.pullRequest !== undefined)
             return await this.resumePullRequest(context, operation, target);
+        if (target.syncBranch && target.syncBranch !== (0, deployment_plan_policy_1.buildReconciliationTarget)(operation, target.targetBranch, "sync-branch").syncBranch) {
+            return await this.runtime.block(context, operation, "reconciliation", `Recorded sync branch for ${target.targetBranch} no longer matches the deployment identity.`, false);
+        }
         const targetRole = (0, deployment_orchestration_runtime_1.reconciliationTargetRole)(operation, target.targetBranch);
         const preflight = await this.runtime.inspectMergeBehavior(context, operation, target.targetBranch, targetRole, target.sourceSha);
         if (preflight.kind === "blocked") {
@@ -79313,7 +79316,9 @@ class ReconciliationHandler {
             this.runtime.dependencies.git.getBranchSha(target.sourceBranch),
         ]);
         const directUpToDate = await this.runtime.dependencies.git.isCommitReachable(target.sourceBranch, targetSha).catch(() => false);
-        const mode = (0, deployment_plan_policy_1.selectBackmergeMode)(operation.backmergeMode, preflight.capabilities.requiresStrictStatusChecks, directUpToDate, currentSourceSha === target.sourceSha);
+        const mode = target.syncBranch
+            ? { kind: "mode", mode: "sync-branch", reason: "Recorded sync-branch recovery remains selected." }
+            : (0, deployment_plan_policy_1.selectBackmergeMode)(operation.backmergeMode, preflight.capabilities.requiresStrictStatusChecks, directUpToDate, currentSourceSha === target.sourceSha);
         if (mode.kind === "unsupported") {
             return await this.runtime.block(context, operation, "reconciliation", mode.reason, false);
         }
@@ -79324,7 +79329,8 @@ class ReconciliationHandler {
             }
             catch (cause) {
                 const error = (0, application_error_1.toApplicationError)(cause, "provider.unavailable", `GitHub could not prepare the recorded sync branch ${target.syncBranch}. Verify the provider condition before resuming.`);
-                return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+                const recorded = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, index, target);
+                return await this.runtime.block(context, recorded, "reconciliation", error.message, error.retryable, error);
             }
         }
         const operationWithMode = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, index, target);
@@ -111860,7 +111866,7 @@ class GithubDeploymentGitRepository {
                 throw cause;
             const status = providerHttpStatus(cause);
             if (status === 409)
-                throw new application_error_1.ApplicationError("provider.conflict", `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve them in a reviewed commit on that branch, then resume the same deployment.`, { cause });
+                throw new application_error_1.ApplicationError("provider.conflict", `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve the conflict on that branch, then resume this deployment to create its managed PR before review and merge.`, { cause });
             const code = status === 401 || status === 403 ? "authorization.denied"
                 : status === 404 ? "provider.not-found"
                     : status === 429 ? "provider.rate-limited" : "provider.unavailable";

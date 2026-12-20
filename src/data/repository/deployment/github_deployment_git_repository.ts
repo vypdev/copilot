@@ -90,7 +90,7 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
       if (cause instanceof ApplicationError) throw cause;
       const status = providerHttpStatus(cause);
       if (status === 409) throw new ApplicationError("provider.conflict",
-        `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve them in a reviewed commit on that branch, then resume the same deployment.`, { cause });
+        `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve the conflict on that branch, then resume this deployment to create its managed PR before review and merge.`, { cause });
       const code = status === 401 || status === 403 ? "authorization.denied"
         : status === 404 ? "provider.not-found"
           : status === 429 ? "provider.rate-limited" : "provider.unavailable";

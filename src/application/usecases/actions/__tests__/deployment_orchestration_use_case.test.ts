@@ -1256,8 +1256,54 @@ describe("DeploymentOrchestrationUseCase", () => {
       lastFailure: expect.objectContaining({ category: "reconciliation", retryable: true,
         message: expect.stringContaining("conflicting source and target trees") }),
     }));
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncBranch)
+      .toBe("sync/release-3.4.0-to-develop-operatio");
     expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
     expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("resumes a prepared sync conflict into a recorded managed PR before any merge", async () => {
+    const value = harness();
+    const syncBranch = "sync/release-3.4.0-to-develop-operatio";
+    value.targetRules.getTargetCapabilities.mockResolvedValueOnce(capabilities({ requiresStrictStatusChecks: true }))
+      .mockResolvedValue(capabilities({ requiresStrictStatusChecks: false }));
+    value.git.isCommitReachable.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    value.git.mergeCommitIntoBranch.mockResolvedValueOnce("d".repeat(40))
+      .mockRejectedValueOnce(new ApplicationError("provider.conflict", "Sync merge conflict."));
+    value.pullRequests.createManagedPullRequest.mockResolvedValue(pr({
+      number: 41, body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      headBranch: syncBranch, headSha: "e".repeat(40), baseBranch: "develop",
+    }));
+    const first = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(first))[0].success).toBe(false);
+    expect(first.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncBranch).toBe(syncBranch);
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+
+    const retry = execution("published", first.currentConfiguration.deploymentOrchestration);
+    expect((await value.useCase.invoke(retry))[0].success).toBe(true);
+    expect(value.git.createOrVerifyBranch).toHaveBeenCalledTimes(2);
+    expect(value.pullRequests.createManagedPullRequest).toHaveBeenCalledTimes(1);
+    expect(retry.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0])
+      .toEqual(expect.objectContaining({ syncBranch, syncSha: "e".repeat(40), pullRequest: 41, status: "pending" }));
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("rejects a recorded sync branch that no longer matches the deployment identity", async () => {
+    const value = harness();
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/unrelated", status: "pending" }],
+    }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: false }),
+    }));
+    expect(value.git.createOrVerifyBranch).not.toHaveBeenCalled();
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
   });
 
   it("blocks explicit direct reconciliation instead of merging development back into production", async () => {

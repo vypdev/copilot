@@ -673,9 +673,12 @@ The existing dashboard remains the primary status surface; a closed launcher or
 
 If the provider reports conflicting source and target trees while preparing a
 development sync branch, publication remains intact and reconciliation records a
-specific, retryable conflict. Resolve the conflicting files in a reviewed commit
-on the existing managed sync branch, merge its PR after required checks, and
-resume the same operation. An open PR whose head moved from the recorded SHA
+specific, retryable conflict and the chosen sync branch. Resolve the conflicting
+files on that branch, then resume the same operation so the Action creates and
+records its managed PR. Review and merge that PR after required checks; the
+merge event or a later resume completes reconciliation. Do not manually merge
+an unrecorded PR after a preparation conflict. An open PR whose head moved from
+the recorded SHA
 still blocks. For an already merged sync PR, a later reviewed head can be
 accepted only when its managed identity matches and Git proves that the stored
 sync SHA and published source are ancestors of that head, that the head is in

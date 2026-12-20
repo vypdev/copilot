@@ -977,6 +977,7 @@ describe("GitHub deployment repository", () => {
       .then(() => undefined, cause => cause);
     expect(error).toMatchObject({ code, retryable });
     expect(error.message).toContain("sync/release");
+    if (status === 409) expect(error.message).toContain("create its managed PR before review and merge");
     expect(error.message).not.toContain("private provider response");
     expect(value.git.createRef).not.toHaveBeenCalled();
     expect(value.git.deleteRef).not.toHaveBeenCalled();
