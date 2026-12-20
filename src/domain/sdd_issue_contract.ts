@@ -123,7 +123,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length === 0);
     const interrogativeMinimum = active.some(clause => hasMinimum(clause)
       && (/[?¿]/u.test(clause)
-        || /^\s*(?:should|must|do|does|did|can|could|would|may|might|debemos|deberiamos|deberíamos|podemos)\b/iu.test(clause)));
+        || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern), ...sentence.matchAll(numberFirstPattern)].map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

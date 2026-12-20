@@ -68529,6 +68529,12 @@ exports.isCanonicalBudgetQuestion = isCanonicalBudgetQuestion;
 exports.isAtomicBudgetQuestion = isAtomicBudgetQuestion;
 exports.isAtomicNumericAnswerQuestion = isAtomicNumericAnswerQuestion;
 const sdd_preparation_message_catalog_1 = __nccwpck_require__(88171);
+function hasMultipleQuestionClauses(text) {
+    if ((text.match(/\?/gu) ?? []).length > 1 || (text.match(/¿/gu) ?? []).length > 1)
+        return true;
+    const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    return (normalized.match(/\b(?:what|which|how many|cuantos|cuantas|cual|cuales|que)\b/gu) ?? []).length > 1;
+}
 function isCaseBudgetQuestion(text) {
     if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text))
         return false;
@@ -68541,7 +68547,7 @@ function isCaseBudgetQuestion(text) {
 }
 /** Replace only an atomic budget question; an unknown word may name another decision. */
 function isReplaceableBudgetQuestion(text) {
-    if (!isCaseBudgetQuestion(text))
+    if (!isCaseBudgetQuestion(text) || hasMultipleQuestionClauses(text))
         return false;
     const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
     number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
@@ -68569,6 +68575,8 @@ function isAtomicBudgetQuestion(text) {
 }
 /** Numeric-only replies are accepted for one explicit numeric decision, not a mixed question. */
 function isAtomicNumericAnswerQuestion(text) {
+    if (hasMultipleQuestionClauses(text))
+        return false;
     if (isAtomicBudgetQuestion(text))
         return true;
     if (isCaseBudgetQuestion(text))
@@ -68577,8 +68585,16 @@ function isAtomicNumericAnswerQuestion(text) {
         .replace(/[^a-z0-9]+/gu, ' ').trim();
     if (/\b(?:and|or|y|o)\b/u.test(words))
         return false;
-    return /\b(?:status code|http status|http code|codigo de estado|port number|port|puerto|timeout|tiempo de espera|retry count|number of retries|how many retries|cuantos reintentos)\b/u.test(words)
-        && /\b(?:what|which|how many|should|must|cuantos|cual|que|debe|deberia)\b/u.test(words);
+    const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
+    if (interrogatives.length !== 1)
+        return false;
+    const fields = [
+        /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
+        /\b(?:port number|numero de puerto)\b/u,
+        /\b(?:timeout (?:duration|value|in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos))\b/u,
+        /\b(?:retry count|number of retries|how many retries|cuantos reintentos|numero de reintentos)\b/u,
+    ];
+    return fields.filter(field => field.test(words)).length === 1;
 }
 
 
@@ -127715,7 +127731,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length === 0);
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
-                || /^\s*(?:should|must|do|does|did|can|could|would|may|might|debemos|deberiamos|deberíamos|podemos)\b/iu.test(clause)));
+                || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern), ...sentence.matchAll(numberFirstPattern)].map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

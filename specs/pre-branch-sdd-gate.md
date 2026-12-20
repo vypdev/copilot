@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 65 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for atomic budget questions and denied replacement, exact English/Spanish canonical questions with short numeric answers through revalidation, optional, tentative or explicitly denied minima including adjacent deictic denial and no-need-to-have and negated active-requirement wording, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers and rejection of explicit relevance or risk disclaimers, separate mixed scenario-selection decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case, copular and number-first minimum phrasing and modal/contracted/obligation negation. |
+| case-budget | 68 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for atomic budget questions and denied replacement, exact English/Spanish canonical questions with short numeric answers through revalidation, optional, tentative or explicitly denied minima including adjacent deictic denial and no-need-to-have and negated active-requirement wording, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers and rejection of explicit relevance or risk disclaimers, separate mixed scenario-selection decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case, copular and number-first minimum phrasing and modal/contracted/obligation negation; declarative modal minima and behavioral or multi-value numeric-question rejection. |
 | ownership | 15 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, valid companion under a declared owning path, retained blocked status until ownership is assessed, responsibility-worded owner answers, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 82 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 85 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3093,6 +3093,9 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C80 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A standalone N/A risk rationale remains disclaimed even when it copies a complete inventory scenario; a concrete undisclaimed rationale passes. |
 | inventory4-C81 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic “How many cases should this change cover?” question reuses the bounded budget slot; a separate decision remains separate. |
 | inventory4-C82 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric HTTP-status reply answers its explicit atomic status question in the gate and read-only status query, but cannot set a case minimum or close an unrelated/mixed decision. |
+| inventory4-C83 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Must include at least 12 distinct cases” and Spanish declarative modal wording bind twelve; actual question syntax still asks for clarification. |
+| inventory4-C84 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only reply to “What happens at the port?” leaves the behavioral question unanswered; an explicit port-number question may accept one number. |
+| inventory4-C85 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only reply cannot close two numeric decisions in one question, including two separate clauses without a conjunction. |
 
 ### 15. Documentation and discoverability
 
@@ -3115,11 +3118,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73, inventory4-C75, inventory4-C76, inventory4-C79 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74, inventory4-C77, inventory4-C80, inventory4-C81, inventory4-C82 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73, inventory4-C75, inventory4-C76, inventory4-C79, inventory4-C83 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74, inventory4-C77, inventory4-C80, inventory4-C81, inventory4-C82, inventory4-C84, inventory4-C85 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39, inventory4-C64, inventory4-C65, inventory4-C67 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39, inventory4-C65 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74, inventory4-C75, inventory4-C76, inventory4-C77, inventory4-C78, inventory4-C79, inventory4-C80, inventory4-C81, inventory4-C82 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74, inventory4-C75, inventory4-C76, inventory4-C77, inventory4-C78, inventory4-C79, inventory4-C80, inventory4-C81, inventory4-C82, inventory4-C83, inventory4-C84, inventory4-C85 |
 
 ### 18. Implementation sequence
 
@@ -3654,3 +3657,19 @@ section-14 inventory to 82 cases: 65 case-budget, 15 ownership, one integration
 and one presentation. The focused controls failed before their corrections and
 passed afterward. Full hook, exact-head CI, coverage, Codecov and Review remain
 required before merge.
+
+### Twentieth Review refinement — #1253 (2026-12-20)
+
+Review on `43dfbe262` failed with three actionable findings even though its
+coverage retry passed: a declarative “Must include” clause was misread as a
+question, a number could close a behavioral port question, and one number could
+close a two-clause numeric question. Preserve that failed Review and the first
+failed coverage attempt; the successful retry does not qualify Review.
+
+The assessor now distinguishes modal statements from inverted questions. The
+shared numeric-answer policy requires one explicit numeric field and one
+question clause, retaining the already validated atomic budget and HTTP-status
+cases. C83–C85 add three distinct regressions, bringing the section-14 inventory
+to 85 cases: 68 case-budget, 15 ownership, one integration and one presentation.
+All three new controls failed before the correction and passed afterward.
+Current-head hook, CI, coverage, Codecov and Review remain required before merge.

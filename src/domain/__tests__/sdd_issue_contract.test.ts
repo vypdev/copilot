@@ -325,6 +325,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: a declarative mandatory minimum remains binding', () => {
+    expect(assessSddCaseMinimum('Must include at least 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Debemos incluir al menos 12 casos nuevos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Must we include at least 12 distinct cases', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 review: number-first minimum wording cannot disappear', () => {
     expect(assessSddCaseMinimum('12 distinct cases are the minimum.', []))
       .toEqual({ status: 'minimum', value: 12 });

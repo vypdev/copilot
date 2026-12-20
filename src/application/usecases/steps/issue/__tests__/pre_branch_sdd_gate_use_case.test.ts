@@ -388,6 +388,29 @@ describe('PreBranchSddGateUseCase', () => {
     expect(saved?.plan.minimumDistinctCases).toBeUndefined();
   });
 
+  it.each(['What happens at the port?', 'What is the HTTP status code? What is the port number?',
+    'What is the HTTP status code, port number?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
+      const h = harness();
+      h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text }], newCapability: null });
+      expect((await h.useCase.begin(context())).status).toBe('waiting');
+      h.comments.push({ id: 101, body: 'SDD Q1: 5', user: { login: 'maintainer' } });
+      expect((await h.useCase.begin(context())).status).toBe('waiting');
+      expect(readSddGateRecord(h.comments[0].body, 42)?.answers ?? []).toHaveLength(0);
+      expect(h.validateDraft).not.toHaveBeenCalled();
+    });
+
+  it('1253 review: an explicit atomic port-number question still accepts one number', async () => {
+    const h = harness();
+    const portQuestion = { ...question, text: 'What port number should the service use?' };
+    h.query.mockResolvedValueOnce({ ...plan, questions: [portQuestion], newCapability: null })
+      .mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 443', user: { login: 'maintainer' } });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.answers)
+      .toContainEqual(expect.objectContaining({ questionText: portQuestion.text, text: '443' }));
+  });
+
   it('1253 review: reports an uncombinable full question set before writing an invalid card', async () => {
     const h = harness();
     const original = Array.from({ length: 8 }, (_, index) => ({ ...question,
