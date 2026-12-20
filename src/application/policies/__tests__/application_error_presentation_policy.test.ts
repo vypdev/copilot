@@ -82,6 +82,9 @@ const RECOVERY_CASES: readonly Readonly<{
         english: 'Existing persisted state and completed external effects were preserved; this attempt did not create a GitHub release.',
         spanish: 'Se conservaron el estado persistido y los efectos externos completados; este intento no creó una release de GitHub.',
     },
+    { recovery: { id: 'native-candidate-preparation-unverified', variables: {} },
+      english: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
+      spanish: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.' },
     {
         recovery: { id: 'progress-binary-evidence-unavailable', variables: { paths: '["lib/a.dll"]', pathCount: 1 } },
         english: 'Existing progress labels and assessments were preserved; no model assessment was made. Project verification remains a separate result.',

@@ -164,9 +164,13 @@ Text equivalent: close and inspect -> preflight -> fresh preparation -> recheck
 5. The final promotion adapter additionally reads this exact native workflow run
    and attempt. It requires successful `Inspect unpublished candidate replacement`
    / `Read native candidate authority` and one complete project producer. Its
-   `Verify reviewed replacement source`, `Complete fresh replacement verification`
-   and `Confirm prepared replacement identity` steps must all succeed. A separate
-   compiled producer also requires successful version preparation. Missing,
+   generated combined producer must complete `Verify reviewed replacement source`,
+   `Complete fresh replacement verification` and `Confirm prepared replacement identity`.
+   The installed release/hotfix split producer instead requires `Prepare files for
+   release/hotfix` with successful `Verify reviewed replacement source` and `Commit
+   version files`, followed by `Build and validate prepared release/hotfix` with
+   successful `Complete fresh replacement verification` and `Commit compiled action`.
+   Both jobs must belong to the same authenticated run and attempt. Missing,
    ambiguous, skipped or unreadable proof blocks; generic JSON inputs cannot
    synthesize the replacement action or alter its declared proofs.
 6. A fixed application handler rereads authority and applies the same guards.
@@ -401,11 +405,11 @@ rewrite or publish it. No downgrade conversion or audit deletion is provided.
 |---|---:|---|
 | Domain/schema/pure eligibility | 24 | phases, receipt contradictions, bounded history and identity |
 | Application/state/replay/races | 28 | new operation, exact replay, changed facts, failure boundaries |
-| Provider adapters | 16 | native PR/ref/publication facts and unknown/absent classification |
+| Provider adapters | 22 | native PR/ref/publication facts and unknown/absent classification; installed split and generated combined producer proofs, with missing/failed/duplicate rejection |
 | Workflow/setup/input contracts | 24 | read preflight, full fresh validators, exact outputs and mode gates; four installed/template preparation budgets with verifier-before-commit order |
-| Presentation/localization/security | 19 | superseded/current/partial content and safe links; four history-limit Summary/terminal controls |
+| Presentation/localization/security | 20 | superseded/current/partial content and safe links; four history-limit Summary/terminal controls; distinct native-proof failure in English/Spanish |
 | Integration/compatibility | 12 | real entry projections, callbacks, old snapshots and native linkage |
-| **Total** | **123** | No double-counted declarations |
+| **Total** | **130** | No double-counted declarations |
 
 New pure policy requires 100% statements/branches/functions/lines. Changed modules
 retain all repository budgets. Add a failing-before regression for the exact
@@ -443,6 +447,9 @@ workflows and every generated package/bundle contract.
 11. A complete verifier followed by a required commit hook fits the installed
     release/hotfix and generated setup budgets; cancellation before the final
     candidate proof remains blocked and requires a complete new run.
+12. A completed installed release or hotfix split-job producer qualifies on its
+    exact native run/attempt, as does a generated combined producer. Missing,
+    failed, skipped or duplicate required jobs/steps block persistence.
 
 ## 17. Requirements traceability
 
@@ -452,7 +459,8 @@ workflows and every generated package/bundle contract.
 | 6/7 fresh evidence | workflow + entry projection | actual-script/YAML/integration cases | dispatch example and project validation contract |
 | 4/6 bounded preparation | workflow + contract validator | four workflow budget/order cases and timeout mutation cases | timeout recovery and setup guidance |
 | 8 native authority | credential-bound adapters | absent/conflict/unknown/foreign tests | permissions/troubleshooting |
-| 9 superseded UI | presentation catalog/policy | semantic locale/link tests | control-center examples |
+| 5 installed split producer | native candidate preparation adapter | actual release/hotfix YAML names, both completed jobs, failed/missing/duplicate step regressions | replacement workflow contract |
+| 9 superseded UI | presentation catalog/policy | semantic locale/link and native-proof failure tests | control-center examples |
 | 13 compatibility | schema/state boundary | old/future/malformed/callback tests | rollout/rollback guidance |
 
 ## 18. Implementation sequence
@@ -469,7 +477,7 @@ workflows and every generated package/bundle contract.
 - [x] All normative requirements have executable acceptance and traceability.
 - [x] No source is accepted under old evidence; history and fences remain bounded.
 - [x] Architecture, least privileges, native authority and local rejection pass.
-- [x] 112-case minimum, pure100%, all global budgets and setup/extension acceptance pass.
+- [x] 130-case minimum, pure100%, all global budgets and setup/extension acceptance pass.
 - [x] Static EN/ES/fallback Markdown, sanitization, links and noise regressions pass; no live consumer/mobile rollout is claimed.
 - [x] Configuration, migration/rollback, docs, workflows and catalog are consistent.
 - [x] Failure/replay/cancellation and stale callbacks preserve required state.
@@ -527,3 +535,15 @@ GitHub [workflow context](https://docs.github.com/en/actions/reference/workflows
 provides the workflow file commit separately from dispatch inputs. The trusted
 workflow revision is an operator-reviewed prerequisite; arbitrary dispatch values
 cannot replace that runtime checkout.
+
+### Installed split-job regression (#1276, 2026-12-20)
+
+The managed 3.19.0 replacement attempt reached its final promotion job after
+successful native preflight, version preparation, fresh compilation/validation and
+both required commits. The adapter rejected the evidence as `workflow.stale`
+because it looked for the combined producer's prepared-identity step in the
+installed split producer. No successor operation, promotion PR or publication
+was recorded. The regression fixture now reads the installed release/hotfix YAML
+job and step names, exercises successful exact-attempt split proof and preserves
+missing, failed and duplicate proof rejections. A new complete live replacement
+attempt is required before marking this incident recovered.

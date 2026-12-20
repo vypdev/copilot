@@ -32707,6 +32707,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
         retainedState: 'Existing persisted state and completed external effects were preserved; this attempt did not create a GitHub release.',
     }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'Candidate replacement stopped because the required native preparation jobs and steps could not be verified in this workflow attempt.',
+        action: 'Inspect the exact workflow attempt and compare its successful job and step names with the installed release or hotfix workflow. Correct missing, failed or mismatched proof, then run complete preparation again against the current operation and reviewed source.',
+        retainedState: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
+    }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'The changes were rejected during workspace verification.',
         action: 'Inspect the rejected paths in the workflow and correct the workspace before retrying.',
@@ -32962,6 +32967,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
         action: 'Comprueba que single-action-issue apunta a la issue existente y restaura el contexto verificado de su operación. Reintenta el workflow compatible con el mismo single-action-operation-id y single-action-version solo cuando ese estado esté disponible.',
         retainedState: 'Se conservaron el estado persistido y los efectos externos completados; este intento no creó una release de GitHub.',
+    }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'La sustitución del candidato se detuvo porque no se pudieron verificar los jobs y pasos nativos requeridos en este intento del workflow.',
+        action: 'Inspecciona el intento exacto y compara los nombres de jobs y pasos completados con el workflow de release o hotfix instalado. Corrige las pruebas ausentes, fallidas o incompatibles y repite toda la preparación con la operación y la fuente revisada actuales.',
+        retainedState: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.',
     }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'Los cambios se rechazaron durante la verificación del espacio de trabajo.',
@@ -34220,6 +34230,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-requirement-mapping-invalid',
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
+    'native-candidate-preparation-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
@@ -34565,6 +34576,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'progress-scope-clause-limit': Object.freeze(['clauseKind', 'observed', 'limit', 'sourceLineId']),
     'progress-completion-recovery-exhausted': Object.freeze(['reportedProgress', 'requirementCount', 'supportedCount', 'missingCount', 'unknownCount']),
     'deployment-publication-context-missing': Object.freeze([]),
+    'native-candidate-preparation-unverified': Object.freeze([]),
     'workspace-changes-rejected': Object.freeze([]),
 });
 function normalizeApplicationErrorRecovery(recovery) {
@@ -35184,11 +35196,15 @@ async function requireNativeCandidatePreparation(client, parameters, command, la
     const producers = jobs.filter(job => job.name === prepared || job.name === compiled);
     if (producers.length !== 1)
         return invalid();
-    const steps = ['Verify reviewed replacement source', 'Complete fresh replacement verification', 'Confirm prepared replacement identity'];
-    successful(jobs, producers[0].name, steps);
-    if (producers[0].name === compiled) {
-        successful(jobs, `Prepare files for ${kind}`, [steps[0], steps[2]]);
+    if (producers[0].name === prepared) {
+        successful(jobs, prepared, ['Verify reviewed replacement source',
+            'Complete fresh replacement verification', 'Confirm prepared replacement identity']);
+        return;
     }
+    // Installed workflows commit version files before the separate compiled job.
+    // Both jobs must be complete on this same authenticated run and attempt.
+    successful(jobs, `Prepare files for ${kind}`, ['Verify reviewed replacement source', 'Commit version files']);
+    successful(jobs, compiled, ['Complete fresh replacement verification', 'Commit compiled action']);
 }
 async function readJobs(client, parameters, scope) {
     const jobs = [];
@@ -35234,7 +35250,7 @@ function native(value) {
     return value;
 }
 function invalid() {
-    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.');
+    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.', { recovery: { id: 'native-candidate-preparation-unverified', variables: {} } });
 }
 
 
