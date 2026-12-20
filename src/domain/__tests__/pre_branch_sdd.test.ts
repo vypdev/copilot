@@ -119,6 +119,9 @@ describe('pre-branch SDD policy', () => {
     expect(parseSddAnswer('SDD Q1: 12', 'Q1', true)).toBe('12');
     expect(parseSddAnswer('SDD Q1: 174', 'Q1', true)).toBe('174');
     expect(parseSddAnswer('SDD Q1: 8191', 'Q1', true)).toBe('8191');
+    expect(parseSddAnswer('SDD Q1: 174', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 8191', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 1,000', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('SDD Q1: 0', 'Q1', true)).toBe('0');
     expect(parseSddAnswer('SDD Q1: no', 'Q1', true)).toBeUndefined();
     expect(parseSddAnswer('```md\nSDD Q1: Example only\n```', 'Q1')).toBeUndefined();

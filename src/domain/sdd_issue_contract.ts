@@ -101,7 +101,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
       && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
         || modalDenial.test(clause)
-        || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
+        || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

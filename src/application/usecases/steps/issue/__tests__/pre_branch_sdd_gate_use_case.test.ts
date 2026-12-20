@@ -256,6 +256,32 @@ describe('PreBranchSddGateUseCase', () => {
     for (const other of others) expect(stored?.plan.questions).toContainEqual(expect.objectContaining({ text: other.text }));
   });
 
+  it.each([
+    'How many cases are needed?',
+    '¿Cuántos casos nuevos necesitamos?',
+  ])('1253 review: reuses an atomic budget question with common inflection: %s', async text => {
+    const h = harness();
+    const atomic = { ...question, id: 'Q1', text };
+    const others = Array.from({ length: 7 }, (_, index) => ({ ...question,
+      id: `Q${index + 2}`, text: `Which behavior must be preserved in scenario ${index + 2}?` }));
+    h.query.mockResolvedValueOnce({ ...plan, questions: [atomic, ...others], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' })).status).toBe('waiting');
+    const stored = readSddGateRecord(h.comments[0].body, 42);
+    expect(stored?.plan.questions).toHaveLength(8);
+    expect(stored?.plan.questions[0].text).toContain('minimum number');
+  });
+
+  it('1253 review: a numeric answer cannot close an unrelated SDD decision', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 174', user: { login: 'maintainer' } });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.answers ?? []).toHaveLength(0);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: reports an uncombinable full question set before writing an invalid card', async () => {
     const h = harness();
     const original = Array.from({ length: 8 }, (_, index) => ({ ...question,

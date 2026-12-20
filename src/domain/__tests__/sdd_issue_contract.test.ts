@@ -205,6 +205,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: optional case minima require clarification rather than becoming binding', () => {
+    expect(assessSddCaseMinimum('A minimum of 12 distinct test cases is optional.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are non-mandatory.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Un mínimo de 12 casos nuevos es opcional.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('does not silently lower an explicit issue minimum through a conflicting answer', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases are required.',
       ['At least 5 distinct new cases.'])).toEqual({ status: 'ambiguous' });

@@ -86681,7 +86681,7 @@ function isCaseBudgetQuestion(text) {
     if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text))
         return true;
     return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
-        && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text);
+        && /\b(?:must|should|need|needs|needed|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|necesitamos|a[nñ]adir|agregar)\b/iu.test(text);
 }
 /** Replace only an atomic budget question; an unknown word may name another decision. */
 function isReplaceableBudgetQuestion(text) {
@@ -86689,10 +86689,10 @@ function isReplaceableBudgetQuestion(text) {
         return false;
     const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
     number of distinct new or strengthened sdd case cases test tests control controls issue should must need needs
-    require requires required apply applies applicable add added for to in be do does budget and
+    needed require requires required apply applies applicable add added for to in be do does budget and
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
     casos caso pruebas prueba controles control distintos distintas nuevos nuevas reforzados reforzadas
-    requiere requieren debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
+    requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
         .split(/\s+/u));
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -124779,8 +124779,9 @@ function parseSddAnswer(body, questionId, allowNumericCaseMinimum = false) {
     if (lines.length !== 1)
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
-    // Three- and four-digit numeric answers already satisfy the ordinary length bound;
-    // the numeric exception admits shorter answers only for a budget question.
+    // A number alone answers only an explicit current case-budget question.
+    if (!allowNumericCaseMinimum && /^[\d.,_]+$/u.test(text))
+        return undefined;
     return text.length <= 3000 && (text.length >= 3 || allowNumericCaseMinimum && /^\d{1,2}$/u.test(text))
         ? text : undefined;
 }
@@ -127641,7 +127642,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)
-                || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
+                || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
