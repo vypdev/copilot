@@ -50,6 +50,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (hasMultipleQuestionClauses(text)) return false;
   if (isAtomicBudgetQuestion(text)) return true;
   if (isCaseBudgetQuestion(text)) return false;
+  if (/\b(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\s*\/\s*(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
     .replace(/[^a-z0-9]+/gu, ' ').trim();
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|asi como|ademas de)\b/u.test(words)) return false;

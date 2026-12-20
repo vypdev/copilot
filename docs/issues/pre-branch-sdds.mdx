@@ -266,6 +266,9 @@ N cases” asks for clarification and cannot impose N.
 Explicit lower bounds such as “no fewer than 12 cases,” “no less than 12 cases,”
 and “no menos de 12 casos” set the same typed minimum and block an undersized
 draft. If such a lower bound is described as optional, Copilot asks for clarification.
+“Do not set a minimum of 12 cases” likewise asks for clarification instead of
+imposing 12. A case floor written in words, such as “at least twelve cases,”
+also requires clarification; an unrelated historical count does not.
 Atomic questions that use a singular “case” or “scenario”, or ask how many
 cases a change should cover, can also supply the budget-only slot on a full
 eight-question card. A question asking whether a numeric minimum should apply
@@ -274,6 +277,9 @@ A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
 answer that scenario selection. A standalone `N/A` risk rationale cannot justify
 a positive case allocation by copying an inventory scenario.
+For other numeric decisions, a slash-separated status/port question is mixed
+and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
+version and does not make an otherwise atomic status-code question mixed.
 Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must include

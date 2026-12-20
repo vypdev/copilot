@@ -102,6 +102,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
     const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
     const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+    const wordNumberFloor = /\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que)\s+(?:(?:of|de)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte)\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
     const matches = (clause: string): RegExpMatchArray[] =>
       [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound)];
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
@@ -111,6 +112,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || modalDenial.test(clause)
         || tentative.test(clause)
         || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
+        || /\b(?:(?:do|does|did)\s+not|(?:don['’]t|doesn['’]t|didn['’]t))\s+(?:set|establish|impose|define|apply|enforce)\b.*\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
         || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
         || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
     const hasMinimum = (clause?: string): boolean => !!clause
@@ -121,10 +123,10 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
     });
-    const unparsedMinimum = active.some(clause => /\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
-      && /[0-9][\d,._]*/u.test(clause)
-      && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
-      && matches(clause).length === 0);
+    const unparsedMinimum = active.some(clause => matches(clause).length === 0
+      && (wordNumberFloor.test(clause) || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
+        && /[0-9][\d,._]*/u.test(clause)
+        && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))));
     const interrogativeMinimum = active.some(clause => hasMinimum(clause)
       && (/[?¿]/u.test(clause)
         || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
@@ -137,7 +139,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const unique = [...new Set(values)];
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       history.test(clause) && !stillCurrent.test(clause)
-      && (historicalMinimum.test(clause) || matches(clause)
+      && (historicalMinimum.test(clause) || wordNumberFloor.test(clause) || matches(clause)
         .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
     if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)

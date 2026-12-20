@@ -460,6 +460,24 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: a denied action cannot establish a numeric minimum', () => {
+    expect(assessSddCaseMinimum('Do not set a minimum of 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("Don't impose a minimum of 12 distinct cases.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Set a minimum of 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 review: a spelled-out case floor asks for clarification instead of vanishing', () => {
+    expect(assessSddCaseMinimum('At least twelve distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Previously, at least twelve distinct cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The previous run tested twelve cases.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review: asks about a denied requirement instead of enforcing it', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases are not a requirement.', []))
       .toEqual({ status: 'ambiguous' });

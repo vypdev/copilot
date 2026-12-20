@@ -17,3 +17,9 @@ it('accepts an atomic timeout question when the unit precedes timeout in English
   expect(isAtomicNumericAnswerQuestion('¿Cuántos segundos debe durar el tiempo de espera?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('How many seconds should the timeout be, and which port?')).toBe(false);
 });
+
+it('rejects a slash-separated status and port question without rejecting an HTTP version', () => {
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP status code / port?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the port/status code?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP/2 status code?')).toBe(true);
+});
