@@ -82,5 +82,10 @@ describe('DeployAddedUseCase (label_deploy_added)', () => {
     const param = baseParam();
     const results = await useCase.invoke(param);
     expect(results.some((r) => r.success === false)).toBe(true);
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('Inspect the workflow run list before retrying')],
+      errors: [expect.objectContaining({ message: 'Unable to confirm deployment workflow dispatch.' })],
+    })]));
   });
 });

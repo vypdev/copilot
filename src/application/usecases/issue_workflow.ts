@@ -186,6 +186,26 @@ export async function runIssueWorkflow(
   if (context.started && context.branchRequired && !sddWaiting && branchReady) {
     results.push(...(await ports.workflowSteps.removeNotNeededBranches.invoke(ports.sharedContexts.steps.removeObsoleteBranches)));
     results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
+  } else {
+    const deploy = ports.sharedContexts.steps.deployAdded;
+    if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel
+      && (deploy.release.active || deploy.hotfix.active)) {
+      const reason = sddWaiting
+        ? 'The required SDD is not published on the linked branch.'
+        : !context.started
+          ? 'The issue has not been admitted for managed work.'
+          : !context.branchRequired
+            ? 'The deployment issue has no managed branch requirement.'
+            : 'The exact linked branch for this issue is not verified.';
+      const action = sddWaiting
+        ? 'Complete SDD publication and rerun the issue workflow.'
+        : 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.';
+      results.push(new Result({
+        id: ports.workflowSteps.deployAdded.taskId, success: false, executed: true,
+        steps: [`Deployment was not dispatched: ${reason} ${action}`],
+        errors: [new ApplicationError('workflow.failed', `Deployment was not dispatched: ${reason} ${action}`)],
+      }));
+    }
   }
 
   const agentAllowed = !context.membersOnly || Boolean(

@@ -2302,3 +2302,49 @@ failure from the two unresolved earlier failures. This correction is complete
 only when both internal workflows, the contract validator, these four cases,
 the SDD/catalog, and the guide agree, and a fresh preparation run proves a
 candidate without skipping the hook.
+
+### Report a blocked deploy-label dispatch — #1268 (2026-12-20)
+
+**Observed behavior.** The `deploy` event on release issue #1265 finished green
+without starting the release workflow. The remote release ref existed, but the
+issue had no verified GitHub linked branch. The Issue route correctly withheld
+dispatch because branch readiness was false, yet it emitted no deployment result.
+The exact link state at the earlier event is not archived; retain that limit.
+The later explicit preparation run and failed promotion Review are separate
+facts and must not be reclassified by this correction.
+
+```mermaid
+flowchart LR
+  L[Deploy label event] --> R{Exact linked branch and SDD ready?}
+  R -- yes --> D[Dispatch configured workflow once]
+  R -- no --> B[Fail Issue job with specific blocked result]
+  B --> H[Repair link and rerun, or use reviewed explicit dispatch]
+```
+
+**Contract and UI.** For an admitted release or hotfix deploy-label event, the
+Issue route MUST dispatch only after its existing exact branch-readiness proof.
+If the branch, required SDD, or issue admission is unready, it MUST publish a
+failed `DeployAddedUseCase` result and fail the Issue job. The result names the
+unproved prerequisite and one safe recovery path; it never claims dispatch.
+Example: “Deployment was not dispatched: The exact linked branch for this issue
+is not verified. Repair the issue branch link and rerun the issue workflow, or
+use the documented explicit dispatch after reviewing the exact source.” The
+same information must remain legible in the Issue comment and Job Summary on
+narrow screens. Ordinary non-deploy issue events remain unchanged. No branch
+link is fabricated, no duplicate release operation is started, and no new
+permission, runner, model, variable, or timeout is introduced.
+If the provider rejects dispatch or its response is lost, the result MUST name
+the intended workflow and branch, say that dispatch is unconfirmed, and direct
+the operator to inspect runs before retrying. It must not claim that no run
+started or show a generic workflow error.
+
+**Verification.** Three direct cases are required: (C1) a release deploy-label
+event with an existing remote ref but no issue-linked branch fails with the
+specific blocked result and zero dispatches; (C2) a verified branch still
+dispatches exactly once; (C3) a provider dispatch error reports an unconfirmed
+run and a read-before-retry action without generic wording. Existing no-label
+and SDD-pending cases remain in force. Run the focused Issue suite, typecheck,
+specification and documentation validators, graph update and full hook. CI, coverage and
+Bugbot Review on the final PR SHA are the merge gate. Native replay of the
+missing-link path should show a failed Issue job and no release workflow; it
+must not relabel or redispatch the active #1265 operation.

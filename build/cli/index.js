@@ -84156,6 +84156,27 @@ async function runIssueWorkflow(context, taskId, ports) {
         results.push(...(await ports.workflowSteps.removeNotNeededBranches.invoke(ports.sharedContexts.steps.removeObsoleteBranches)));
         results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
     }
+    else {
+        const deploy = ports.sharedContexts.steps.deployAdded;
+        if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel
+            && (deploy.release.active || deploy.hotfix.active)) {
+            const reason = sddWaiting
+                ? 'The required SDD is not published on the linked branch.'
+                : !context.started
+                    ? 'The issue has not been admitted for managed work.'
+                    : !context.branchRequired
+                        ? 'The deployment issue has no managed branch requirement.'
+                        : 'The exact linked branch for this issue is not verified.';
+            const action = sddWaiting
+                ? 'Complete SDD publication and rerun the issue workflow.'
+                : 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.';
+            results.push(new result_1.Result({
+                id: ports.workflowSteps.deployAdded.taskId, success: false, executed: true,
+                steps: [`Deployment was not dispatched: ${reason} ${action}`],
+                errors: [new application_error_1.ApplicationError('workflow.failed', `Deployment was not dispatched: ${reason} ${action}`)],
+            }));
+        }
+    }
     const agentAllowed = !context.membersOnly || Boolean(ports.actorAuthorizationPort
         && await ports.actorAuthorizationPort.isActorAllowedToUseMemberOnlyAutomation(context.actor));
     const recommendation = context.started && !sddWaiting && (!context.branchRequired || branchReady) && agentAllowed
@@ -98940,14 +98961,14 @@ async function runDeployAddedWorkflow(param, taskId, branchWorkflowPort, moveIss
         return result;
     }
     catch (error) {
-        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to start the deployment workflow.');
+        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to confirm deployment workflow dispatch.');
         (0, logging_ports_1.logError)(semanticError);
         return [
             new result_1.Result({
                 id: taskId,
                 success: false,
                 executed: true,
-                steps: ["Tried to work with workflows, but there was a problem."],
+                steps: [`${plan.kind} workflow ${plan.workflow} on ${plan.branch} was not confirmed as dispatched. Inspect the workflow run list before retrying the same issue; a dispatch response may have been lost.`],
                 errors: [semanticError],
             }),
         ];

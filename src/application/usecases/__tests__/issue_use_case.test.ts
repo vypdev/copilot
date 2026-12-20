@@ -43,7 +43,7 @@ const workflowSteps = {
   resumeIssueProject: { taskId: 'resume-project', invoke: mockResumeProjectInvoke },
   prepareBranches: { taskId: 'prepare-branches', invoke: mockPrepareBranchesInvoke },
   removeNotNeededBranches: { taskId: 'remove-not-needed', invoke: mockRemoveNotNeededInvoke },
-  deployAdded: { taskId: 'deploy-added', invoke: mockDeployAddedInvoke },
+  deployAdded: { taskId: 'DeployAddedUseCase', invoke: mockDeployAddedInvoke },
 };
 
 function minimalExecution(overrides: Record<string, unknown> = {}): Execution {
@@ -436,7 +436,11 @@ describe("IssueUseCase", () => {
       results: [new Result({ id: 'PrepareBranchesUseCase', success: true, executed: true })],
       configurationPatch: { workingBranch: 'feature/8-issue' },
     });
-    const param = minimalExecution({ issue: { issueManagedBranches: true } });
+    const param = minimalExecution({
+      issue: { issueManagedBranches: true, labeled: true, labelAdded: 'deploy' },
+      labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    });
     await createUseCase(undefined, undefined, reconcile).invoke(param);
     expect(reconcile).toHaveBeenCalledWith({
       issueNumber: 8, branchName: 'feature/8-issue', sddRequired: false, sddPublished: false,
@@ -451,6 +455,29 @@ describe("IssueUseCase", () => {
     await createUseCase(undefined, undefined, reconcile).invoke(param);
     expect(mockRemoveNotNeededInvoke).toHaveBeenCalledTimes(1);
     expect(mockDeployAddedInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('1268: reports a blocked deploy event when the release branch is not issue linked', async () => {
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: true, executed: false })],
+      configurationPatch: { workingBranch: 'release/3.19.0' },
+    });
+    mockReconcileBranchReadinessInvoke.mockResolvedValue([new Result({
+      id: 'ReconcileBranchReadinessUseCase', success: true, executed: false,
+      steps: ['Branch readiness is pending verification.'],
+    })]);
+    const results = await createUseCase().invoke(minimalExecution({
+      issue: { labeled: true, labelAdded: 'deploy' },
+      labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    }));
+
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('not dispatched')],
+      errors: [expect.objectContaining({ message: expect.stringContaining('linked branch') })],
+    })]));
   });
 
   it.each(['preparation failed', 'verification failed', 'verification pending', 'empty verification'])(
