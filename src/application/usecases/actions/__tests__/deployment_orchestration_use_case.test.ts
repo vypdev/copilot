@@ -1049,6 +1049,46 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.issues.closeIssue).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["continue", "merge-reachability"],
+    ["continue", "published-source"],
+    ["published", "merge-reachability"],
+    ["published", "published-source"],
+  ] as const)("keeps %s recovery retryable when %s ancestry cannot be read", async (action, missing) => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    const mergeHead = "f".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: mergeHead,
+    }));
+    value.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) => {
+      if (head === "develop" && ancestor === (missing === "merge-reachability" ? mergeHead : productionSha)) {
+        throw action === "published"
+          ? new ApplicationError("provider.unavailable", "private provider response")
+          : new Error("private provider response");
+      }
+      return true;
+    });
+    const input = execution(action, operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    if (action === "continue") input.pullRequest = { number: 41 } as never;
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(result[0].errors[0]).toMatchObject({ code: "provider.unavailable", retryable: true });
+    expect(result[0].errors[0].message).not.toContain("private provider response");
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: true }),
+    }));
+    expect(value.git.deleteBranch).not.toHaveBeenCalled();
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
   it("retains publication when the sync branch moves beyond the verified reviewed head before cleanup", async () => {
     const value = harness();
     const storedHead = "e".repeat(40);

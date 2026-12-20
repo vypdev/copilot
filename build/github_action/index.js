@@ -120330,7 +120330,7 @@ class ReconciliationHandler {
                 verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
             }
             catch (cause) {
-                const error = (0, application_error_1.toApplicationError)(cause, "provider.unavailable", `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true });
+                const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
                 return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
             }
             if (!verifiedHead) {
@@ -120344,10 +120344,19 @@ class ReconciliationHandler {
                 });
             }
         }
-        if (!(await this.isReconciliationReachable(context, target, pullRequest))) {
+        let mergeReachable;
+        let sourceReachable;
+        try {
+            mergeReachable = await this.isReconciliationReachable(context, target, pullRequest);
+            sourceReachable = mergeReachable && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, target.sourceSha);
+        }
+        catch (cause) {
+            const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify target reachability for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+            return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+        }
+        if (!mergeReachable) {
             return await this.runtime.block(context, operation, "reconciliation", "The reconciliation merge is not reachable from its target branch.", true);
         }
-        const sourceReachable = await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, target.sourceSha);
         if (!sourceReachable) {
             return await this.runtime.block(context, operation, "reconciliation", "The reconciliation target does not contain the stored release SHA.", false);
         }

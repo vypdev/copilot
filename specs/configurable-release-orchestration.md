@@ -2484,11 +2484,13 @@ boundary; neither may mark the target complete using a stale cleanup SHA.
 If the provider cannot be read during those ancestry checks, recovery MUST
 record a specific retryable provider failure with the publication receipt
 intact and no provider response text in the issue or Job Summary.
+This applies equally to the final target reachability reads for the merge
+commit and published source, on both the merge-event and resume paths.
 An **open** PR with a moved head remains blocked under the existing frozen-head
 rule. This narrow exception exists only after a merged sync PR and does not
 authorize replacing a promotion PR or an unmerged reconciliation head.
 
-**Numeric regression budget and acceptance.** Fourteen new distinct controls are
+**Numeric regression budget and acceptance.** Eighteen new distinct controls are
 required: two adapter status/sanitization cases (HTTP 409 and 503); one
 application conflict/receipt case; one merged descendant completion case; and
 three missing-ancestry cases (stored head, published source, merge head); and
@@ -2498,6 +2500,9 @@ mismatched recorded sync branch rejection. The conflict retry must prove that a
 change in current merge rules cannot discard the recorded sync-branch choice.
 Two event-path controls prove that a merged descendant is pinned before cleanup
 and an unproven descendant blocks without cleanup or issue closure.
+Four target-read controls cover merge and published-source reachability failures
+on both the merge-event and resume paths; each must retain a retryable,
+provider-specific diagnosis without exposing the provider response.
 Existing PR identity, target reachability, publication receipt and
 resume workflow cases remain mandatory. Use deterministic fakes, preserve
 repository-wide coverage and full hook gates, and review exact-head CI,

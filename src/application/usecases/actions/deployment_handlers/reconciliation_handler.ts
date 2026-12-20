@@ -61,9 +61,9 @@ export class ReconciliationHandler {
       try {
         verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
       } catch (cause) {
-        const error = toApplicationError(cause, "provider.unavailable",
+        const error = new ApplicationError("provider.unavailable",
           `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
-          { retryable: true });
+          { retryable: true, cause });
         return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
       }
       if (!verifiedHead) {
@@ -78,7 +78,21 @@ export class ReconciliationHandler {
         });
       }
     }
-    if (!(await this.isReconciliationReachable(context, target, pullRequest))) {
+    let mergeReachable: boolean;
+    let sourceReachable: boolean;
+    try {
+      mergeReachable = await this.isReconciliationReachable(context, target, pullRequest);
+      sourceReachable = mergeReachable && await this.runtime.dependencies.git.isCommitReachable(
+        target.targetBranch,
+        target.sourceSha,
+      );
+    } catch (cause) {
+      const error = new ApplicationError("provider.unavailable",
+        `GitHub could not verify target reachability for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
+        { retryable: true, cause });
+      return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+    }
+    if (!mergeReachable) {
       return await this.runtime.block(
         context,
         operation,
@@ -87,10 +101,6 @@ export class ReconciliationHandler {
         true,
       );
     }
-    const sourceReachable = await this.runtime.dependencies.git.isCommitReachable(
-      target.targetBranch,
-      target.sourceSha,
-    );
     if (!sourceReachable) {
       return await this.runtime.block(
         context,

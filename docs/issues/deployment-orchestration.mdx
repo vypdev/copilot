@@ -690,6 +690,8 @@ start another release to repair reconciliation. Provider response text is not
 included in the issue or Job Summary.
 If GitHub cannot answer an ancestry check, the same operation records a
 specific retryable provider failure while retaining the publication receipt;
+this also covers target reachability reads after the PR head is verified, for
+both the merge event and a later resume.
 inspect provider availability and retry the existing resume workflow.
 
 An issue without a current schema-v3 orchestration block is not resumable. Start
