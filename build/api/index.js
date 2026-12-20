@@ -8748,6 +8748,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-requirement-mapping-invalid',
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
+    'native-candidate-preparation-unverified',
     'deploy-dispatch-admission-blocked',
     'deploy-dispatch-issue-not-started',
     'deploy-dispatch-branch-preparation-blocked',
@@ -9107,6 +9108,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'progress-scope-clause-limit': Object.freeze(['clauseKind', 'observed', 'limit', 'sourceLineId']),
     'progress-completion-recovery-exhausted': Object.freeze(['reportedProgress', 'requirementCount', 'supportedCount', 'missingCount', 'unknownCount']),
     'deployment-publication-context-missing': Object.freeze([]),
+    'native-candidate-preparation-unverified': Object.freeze([]),
     'workspace-changes-rejected': Object.freeze([]),
 });
 function normalizeApplicationErrorRecovery(recovery) {

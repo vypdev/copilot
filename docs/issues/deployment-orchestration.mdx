@@ -700,7 +700,19 @@ candidate was prepared. Ordinary `prepare` still rejects a moved source SHA.
    workflow. These are workflow edits, not dispatch/issue inputs or a repository
    Variable. Invalid activation still cannot bypass the verifier or identity proof.
    Keep the named guard/verification/identity steps and their direct dependencies;
-   the native adapter verifies those steps in this exact run attempt.
+   the native adapter verifies those steps in this exact run attempt. The installed
+   release/hotfix workflow has two producers: `Prepare files for release/hotfix`
+   must complete `Verify reviewed replacement source` and `Commit version files`,
+   then `Build and validate prepared release/hotfix` must complete `Complete fresh
+   replacement verification` and `Commit compiled action`. Generated consumer
+   workflows use one `Prepare and validate release/hotfix` job with the reviewed
+   source, fresh verification and prepared identity steps. A green run or completed
+   verifier step alone does not qualify a candidate; every required job and commit
+   step must succeed in the same authenticated attempt.
+   If this proof is unavailable, the Job Summary names native candidate
+   preparation as the blocker. Inspect the exact attempt and installed step names
+   before repeating complete preparation; a generic stale-state retry does not
+   establish missing evidence.
    The installed release and hotfix compiled jobs, and the generated setup
    preparation jobs, allow 60 minutes for complete verification followed by the
    required candidate commit. The limit is a job budget, not evidence that a
