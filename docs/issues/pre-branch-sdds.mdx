@@ -192,6 +192,13 @@ the question gives examples in the issue language for a new number or no minimum
 If the issue has conflicting minima and other blocking questions, the card asks
 the budget question alongside those questions in the same round. Answer every
 numbered question; a reply to an unrelated question cannot settle the budget.
+An explicit “how many new cases must this issue add?” question also identifies
+a budget answer. If all eight question slots are occupied, Copilot combines
+the budget clarification with an existing maintainer question without dropping
+either requirement. If no bounded combination fits, it blocks before saving a
+card and asks the maintainer to clarify the issue. Wording such as “new
+distinct cases” counts as a minimum, while “no requirement to have at least
+N cases” asks for clarification and cannot impose N.
 Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must include

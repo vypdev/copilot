@@ -179,6 +179,42 @@ describe('PreBranchSddGateUseCase', () => {
       text: expect.stringContaining('minimum number') }));
   });
 
+  it('1253 review: keeps eight blocking questions valid while adding an ambiguous budget clarification', async () => {
+    const h = harness();
+    const original = Array.from({ length: 8 }, (_, index) => ({ ...question,
+      id: `Q${index + 1}`, text: `What is the exact owner decision for scenario ${index + 1}?` }));
+    h.query.mockResolvedValueOnce({ ...plan, questions: original, newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' })).status).toBe('waiting');
+    const stored = readSddGateRecord(h.comments[0].body, 42);
+    expect(stored?.plan.questions).toHaveLength(8);
+    for (const item of original) expect(stored?.plan.questions.some(entry => entry.text.includes(item.text))).toBe(true);
+    expect(stored?.plan.questions.some(entry => entry.text.includes('minimum number'))).toBe(true);
+  });
+
+  it('1253 review: reports an uncombinable full question set before writing an invalid card', async () => {
+    const h = harness();
+    const original = Array.from({ length: 8 }, (_, index) => ({ ...question,
+      id: `Q${index + 1}`, text: `What is the exact owner decision for scenario ${index + 1}? ${'x'.repeat(850)}` }));
+    h.query.mockResolvedValueOnce({ ...plan, questions: original, newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('all eight question slots');
+    expect(h.comments.some(comment => readSddGateRecord(comment.body, 42)?.plan.questions.length === 9)).toBe(false);
+  });
+
+  it('1253 review: enforces a numeric answer to an explicit how-many-cases question', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question,
+      text: 'How many distinct new cases must this issue add?' }], newCapability: null })
+      .mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: At least 12 distinct new cases.', user: { login: 'maintainer' } });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+  });
+
   it('1253 review: asks for explicit supersession in the issue locale', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });

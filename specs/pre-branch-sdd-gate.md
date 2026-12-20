@@ -3040,6 +3040,11 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C27 | case-budget | SDD-I1253-U4-R2 | A rationale sharing two concrete words with a scenario but omitting its full behavior phrase fails; a derived budget cites a concrete operative scenario. |
 | inventory4-C28 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A conflicting case minimum and an unrelated blocking question appear together as separately numbered questions in the first round; authorized answers to both retain the clarified minimum. |
 | inventory4-C29 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | When analysis already asks about the ambiguous case minimum, the gate replaces that text with the canonical localized question and keeps one numbered question. |
+| inventory4-C30 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Eight unrelated questions retain every question and a canonical budget clarification in at most eight valid slots. |
+| inventory4-C31 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | If all eight questions are too long to combine safely, the gate reports a specific blocked result before writing an invalid card. |
+| inventory4-C32 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized answer to an explicit how-many-new-cases question becomes the typed minimum. |
+| inventory4-C33 | case-budget | SDD-I1253-U4-R1 | An active minimum phrased as “new distinct cases” is counted in either modifier order. |
+| inventory4-C34 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “No requirement to have at least N” cannot bind N as a positive minimum and asks for clarification. |
 
 ### 15. Documentation and discoverability
 
@@ -3062,11 +3067,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34 |
 
 ### 18. Implementation sequence
 
@@ -3301,3 +3306,20 @@ attempt at `0dd2df9e5`; that failed coverage remains visible. Repeat the
 focused and workspace suites, typecheck, specification and documentation
 validation, graph update and full hook. Only final-SHA CI, coverage, Codecov
 and Bugbot Review can qualify this PR for merge.
+
+The next Review on `e40f4ea78` failed with five actionable findings while CI,
+coverage and Codecov passed. Four concern the case-budget contract: a ninth
+question could be persisted beyond the record limit; an authorized quantitative
+case question could be ignored; one valid modifier order could be missed; and
+an explicit denial could become a false minimum. The fifth found that C27–C29
+were absent from the reciprocal requirement map. Preserve those failed results.
+
+Five direct controls, C30–C34, extend the inventory to **34 cases**. When all
+eight slots are occupied, keep every original question and combine the
+canonical clarification with a bounded maintainer question. If no question
+can fit the record limit, block before writing a card and direct the maintainer
+to clarify the issue. A quantitative requirement question can authorize its
+answer as a typed minimum; historical questions remain excluded. New distinct
+case wording is recognized in either order. Explicit denial is ambiguous,
+never a positive minimum. Repeat the focused and full checks, including final
+SHA Review; neither prior failed head becomes qualified retroactively.

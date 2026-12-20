@@ -127549,10 +127549,22 @@ class PreBranchSddGateUseCase {
                 if (caseMinimum.status === 'ambiguous') {
                     const text = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion');
                     const existing = questions.findIndex(question => isCaseBudgetQuestion(question.text));
-                    if (existing < 0)
-                        questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
-                    else
+                    if (existing >= 0)
                         questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+                    else if (questions.length < 8)
+                        questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+                    else {
+                        // The persisted record accepts only Q1-Q8. Retain every existing
+                        // question while asking the maintainer to answer both parts.
+                        const target = questions.findIndex(question => question.owner === 'maintainer'
+                            && question.text.length + text.length + 2 <= 1000);
+                        const fallback = target >= 0 ? target : questions.findIndex(question => question.text.length + text.length + 2 <= 1000);
+                        if (fallback < 0)
+                            throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots and cannot add the case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
+                        const prior = questions[fallback];
+                        questions[fallback] = { ...prior, owner: 'maintainer', text: `${prior.text}\n\n${text}`,
+                            suggestion: undefined };
+                    }
                 }
                 plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
                     questions };
@@ -128099,9 +128111,13 @@ function asRecord(value) {
     return parsed;
 }
 function isCaseBudgetQuestion(text) {
-    return Boolean(text
-        && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)
-        && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text));
+    if (!text || !/\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text))
+        return false;
+    if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text))
+        return true;
+    return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
+        && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text)
+        && !/\b(?:previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text);
 }
 function parseNewCapability(value, plan) {
     const item = asRecord(value);
@@ -160838,10 +160854,10 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const historicalMinimum = /\b(?:previous|earlier|prior|last run|historical)\s+minimum\b|\bm[ií]nimo\s+(?:anterior|hist[oó]rico)\b/iu;
         const active = clauses.filter(clause => !history.test(clause) || stillCurrent.test(clause));
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo(?: de)?)\s*(?:of|de)?\s*(?:at least|al menos)?\s*([1-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-            && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+            && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {

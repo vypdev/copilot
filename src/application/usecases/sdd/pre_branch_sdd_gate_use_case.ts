@@ -296,8 +296,20 @@ export class PreBranchSddGateUseCase {
         if (caseMinimum.status === 'ambiguous') {
           const text = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion');
           const existing = questions.findIndex(question => isCaseBudgetQuestion(question.text));
-          if (existing < 0) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
-          else questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+          if (existing >= 0) questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+          else if (questions.length < 8) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+          else {
+            // The persisted record accepts only Q1-Q8. Retain every existing
+            // question while asking the maintainer to answer both parts.
+            const target = questions.findIndex(question => question.owner === 'maintainer'
+              && question.text.length + text.length + 2 <= 1000);
+            const fallback = target >= 0 ? target : questions.findIndex(question => question.text.length + text.length + 2 <= 1000);
+            if (fallback < 0) throw new ApplicationError('provider.contract-invalid',
+              'The SDD analysis filled all eight question slots and cannot add the case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
+            const prior = questions[fallback];
+            questions[fallback] = { ...prior, owner: 'maintainer', text: `${prior.text}\n\n${text}`,
+              suggestion: undefined };
+          }
         }
         plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
           questions };
@@ -825,9 +837,11 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 function isCaseBudgetQuestion(text?: string): boolean {
-  return Boolean(text
-    && /\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)
-    && /\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text));
+  if (!text || !/\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text)) return false;
+  if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;
+  return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
+    && /\b(?:must|should|need|needs|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|a[nñ]adir|agregar)\b/iu.test(text)
+    && !/\b(?:previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text);
 }
 
 function parseNewCapability(value: unknown, plan: SddPlan): SddCatalogCapability {
