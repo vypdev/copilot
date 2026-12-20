@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 13 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, risk evidence, test-case phrasing and modal/contracted negation. |
-| ownership | 10 | Unique owner, explicit conflict, ambiguous candidates, bounded paths with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
+| case-budget | 14 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, risk evidence, test-case phrasing and modal/contracted/obligation negation. |
+| ownership | 11 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 24 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 26 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3035,6 +3035,8 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C22 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized answer saying it does not replace the issue minimum cannot lower twelve to five; an affirmative replacement remains possible. |
 | inventory4-C23 | case-budget | SDD-I1253-U4-R1 | An explicit twelve-case minimum in the issue title is retained even when the body does not repeat it. |
 | inventory4-C24 | case-budget | SDD-I1253-U4-R2 | With no issue minimum, a rationale sharing only one generic subject word with a case does not justify an area; two concrete scenario terms or an exact linked requirement behavior are grounded evidence. |
+| inventory4-C25 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A stated twelve-case minimum described as not mandatory or not obligatory, including the Spanish equivalent, asks for clarification instead of binding twelve. |
+| inventory4-C26 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | When at least five owners remain credible, a four-owner diagnostic explicitly says the list is bounded and directs the maintainer to the full catalog in both locales. |
 
 ### 15. Documentation and discoverability
 
@@ -3057,11 +3059,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25 |
 | SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24 |
-| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20 |
+| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26 |
 
 ### 18. Implementation sequence
 
@@ -3239,3 +3241,29 @@ correction and passed after it. Run the broader workspace adapter suites,
 typecheck, specification and documentation validators, graph update and full
 hook before pushing, then require final-SHA CI, Codecov and Bugbot Review. The
 prior failed Reviews and the historical #975 result remain unchanged.
+
+### Fifth Review refinement — #1253 (2026-12-20)
+
+Review on `817d7d0d8` failed with two further actionable findings. Its first
+remote coverage attempt also failed in a separate durable journal fixture:
+the public diagnostic showed a file-handle synchronization still pending after
+the fixture's five-second deadline. A same-SHA coverage retry is retained; no
+host-level cause or successful coverage is inferred from that first attempt.
+The failed Review and coverage remain visible.
+
+A statement that a numeric minimum is *not mandatory* or *not obligatory*
+MUST ask for clarification instead of binding the stated value, including
+the bounded Spanish form. Ownership diagnostics show at most four credible
+catalog owners; whenever that display limit is reached, the card MUST say
+that it is bounded and direct the maintainer to the full catalog, even if
+each shown owner has fewer than 32 paths. The four-owner message does not
+claim that a fifth owner necessarily exists. No proposed owner is silently
+chosen from an incomplete list.
+
+Two distinct regressions extend the #1253 inventory from 24 to **26 cases**:
+obligation denial and bounded owner presentation. Both failed before the
+change and passed afterward. Repeat the focused and workspace suites,
+typecheck, specification and documentation validators, graph update and full
+hook; only the new exact head's CI, coverage, Codecov and Review can qualify
+for merge. Preserve the separate #1106 journal investigation and every
+earlier negative result.

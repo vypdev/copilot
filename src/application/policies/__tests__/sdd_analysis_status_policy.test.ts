@@ -13,4 +13,14 @@ describe('SDD ownership status', () => {
     expect(spanish).toContain('SDD owner: <ID nuevo>');
     expect(english).toContain('specs/owner-32.md');
   });
+
+  it('directs the maintainer to the catalog when four shown owners may omit others', () => {
+    const candidates = Array.from({ length: 4 }, (_, index) => ({
+      id: `owner-${index + 1}`, paths: [`specs/owner-${index + 1}.md`],
+    }));
+    expect(renderSddAnalysisStatus(42, 'en-US', 'behavior-owner-ambiguous', candidates))
+      .toContain('Only up to four owners are shown; inspect the full catalog.');
+    expect(renderSddAnalysisStatus(42, 'es-ES', 'behavior-owner-ambiguous', candidates))
+      .toContain('Solo se muestran hasta cuatro propietarios; consulta el catálogo completo.');
+  });
 });

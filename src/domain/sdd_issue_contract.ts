@@ -1,5 +1,5 @@
 import type { SddCatalogCapability } from './sdd_catalog_compatibility';
-import { SDD_MAX_OWNER_CANDIDATE_PATHS, type SddPlan } from './pre_branch_sdd';
+import { SDD_MAX_OWNER_CANDIDATE_PATHS, SDD_MAX_OWNER_CANDIDATES, type SddPlan } from './pre_branch_sdd';
 import { readSddCaseInventoryIds } from './sdd_draft_consistency';
 import { SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 
@@ -56,7 +56,7 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value =>
       !matches[0] || value !== matches[0].id && !matches[0].specs.includes(value))) {
       return { status: 'ambiguous', candidates: (matches.length ? matches : ranked.map(entry => entry.capability))
-        .slice(0, 4).map(capability => candidate(capability)) };
+        .slice(0, SDD_MAX_OWNER_CANDIDATES).map(capability => candidate(capability)) };
     }
     const declaredPath = declaredPaths[0];
     return matches[0].id === plan.capabilityId
@@ -68,9 +68,11 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
   const strongest = ranked[0]?.score ?? 0;
   const support = ranked[0]?.support ?? 0;
   const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-  const credible = ranked.filter(entry => strongest - entry.score <= 1).slice(0, 4).map(entry => candidate(entry.capability));
+  const credible = ranked.filter(entry => strongest - entry.score <= 1)
+    .slice(0, SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability));
   if (support < 2 || credible.length > 1) return { status: 'ambiguous',
-    candidates: credible.length ? credible : ranked.slice(0, 4).map(entry => candidate(entry.capability)) };
+    candidates: credible.length ? credible : ranked.slice(0, SDD_MAX_OWNER_CANDIDATES)
+      .map(entry => candidate(entry.capability)) };
   return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
 }
 
@@ -91,7 +93,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
       && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
-        || modalDenial.test(clause)));
+        || modalDenial.test(clause)
+        || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

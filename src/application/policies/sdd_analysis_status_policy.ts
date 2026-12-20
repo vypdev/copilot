@@ -1,4 +1,4 @@
-import { SDD_MAX_OWNER_CANDIDATE_PATHS, type SddOwnershipFailureReason } from '../../domain/pre_branch_sdd';
+import { SDD_MAX_OWNER_CANDIDATE_PATHS, SDD_MAX_OWNER_CANDIDATES, type SddOwnershipFailureReason } from '../../domain/pre_branch_sdd';
 
 export function sddAnalysisStatusMarker(issueNumber: number): string {
   return `<!-- copilot:sdd-analysis-status:v1 issue="${issueNumber}" -->`;
@@ -24,7 +24,9 @@ export function renderSddAnalysisStatus(issueNumber: number, locale: string | un
     : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
   const boundedHint = spanish ? ' (lista limitada; consulta el catálogo completo)'
     : ' (bounded list; inspect the full catalog)';
-  const choices = candidates.length ? '\n\n' + candidates.map(candidate =>
+  const choices = candidates.length ? '\n\n' + (candidates.length === SDD_MAX_OWNER_CANDIDATES
+    ? (spanish ? 'Solo se muestran hasta cuatro propietarios; consulta el catálogo completo.\n\n'
+      : 'Only up to four owners are shown; inspect the full catalog.\n\n') : '') + candidates.map(candidate =>
     `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`
       + (candidate.paths.length === SDD_MAX_OWNER_CANDIDATE_PATHS ? boundedHint : '')).join('\n') : '';
   return spanish

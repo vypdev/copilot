@@ -95,6 +95,15 @@ describe('SDD issue contract (#1253)', () => {
     ] });
   });
 
+  it('bounds five equally credible owners to four without choosing one', () => {
+    const owners = Array.from({ length: 5 }, (_, index) => capability(
+      `owner-${index + 1}`, 'Shared workflow readiness', `specs/owner-${index + 1}.md`));
+    const result = assessSddOwner('Shared workflow readiness', '',
+      plan(owners[0].id, owners[0].specs[0]), owners);
+    expect(result).toEqual({ status: 'ambiguous', candidates: owners.slice(0, 4)
+      .map(owner => ({ id: owner.id, paths: owner.specs })) });
+  });
+
   it('blocks a one-point owner margin instead of treating it as unique', () => {
     const close = [capability('guarded-approval-setup', 'Guarded approval setup', 'specs/guarded-approval-setup.md'),
       capability('guarded-deployment-approval', 'Guarded approval deployment', 'specs/guarded-deployment-approval.md')];
@@ -254,6 +263,13 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases should not be required.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('No deberían requerirse al menos 12 casos nuevos.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: a stated minimum that is not mandatory asks for clarification', () => {
+    expect(assessSddCaseMinimum('A minimum of 12 distinct test cases is not mandatory.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Un mínimo de 12 casos de prueba no es obligatorio.', []))
       .toEqual({ status: 'ambiguous' });
   });
 

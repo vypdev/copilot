@@ -114479,7 +114479,9 @@ function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
             : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
     const boundedHint = spanish ? ' (lista limitada; consulta el catálogo completo)'
         : ' (bounded list; inspect the full catalog)';
-    const choices = candidates.length ? '\n\n' + candidates.map(candidate => `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`
+    const choices = candidates.length ? '\n\n' + (candidates.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES
+        ? (spanish ? 'Solo se muestran hasta cuatro propietarios; consulta el catálogo completo.\n\n'
+            : 'Only up to four owners are shown; inspect the full catalog.\n\n') : '') + candidates.map(candidate => `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`
         + (candidate.paths.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS ? boundedHint : '')).join('\n') : '';
     return spanish
         ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; para confirmar una capacidad nueva, declara \`SDD owner: <ID nuevo>\` y su ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
@@ -157698,7 +157700,7 @@ function parsePositiveSafeInteger(value) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SDD_REQUIRED_HEADINGS = exports.SddOwnerFormatFailure = exports.SddDraftFormatFailure = exports.SddOwnershipFailure = exports.SDD_MAX_OWNER_CANDIDATE_PATHS = exports.SDD_MAX_UPDATE_CHARACTERS = exports.SDD_MAX_DRAFT_CHARACTERS = exports.SDD_MIN_DRAFT_CHARACTERS = exports.SDD_GATE_MARKER = void 0;
+exports.SDD_REQUIRED_HEADINGS = exports.SddOwnerFormatFailure = exports.SddDraftFormatFailure = exports.SddOwnershipFailure = exports.SDD_MAX_OWNER_CANDIDATES = exports.SDD_MAX_OWNER_CANDIDATE_PATHS = exports.SDD_MAX_UPDATE_CHARACTERS = exports.SDD_MAX_DRAFT_CHARACTERS = exports.SDD_MIN_DRAFT_CHARACTERS = exports.SDD_GATE_MARKER = void 0;
 exports.retainSddAnswers = retainSddAnswers;
 exports.normalizeSddIssueTitle = normalizeSddIssueTitle;
 exports.isSafeSddPath = isSafeSddPath;
@@ -157719,6 +157721,7 @@ exports.SDD_MIN_DRAFT_CHARACTERS = 1800;
 exports.SDD_MAX_DRAFT_CHARACTERS = 70000;
 exports.SDD_MAX_UPDATE_CHARACTERS = 18000;
 exports.SDD_MAX_OWNER_CANDIDATE_PATHS = 32;
+exports.SDD_MAX_OWNER_CANDIDATES = 4;
 /** Prior answers are context only; the use case must independently satisfy the current questions. */
 function retainSddAnswers(previous, current) {
     const answers = [...previous, ...current];
@@ -157748,7 +157751,7 @@ class SddOwnershipFailure extends Error {
         super(`SDD ownership analysis rejected (${reason}).`);
         this.reason = reason;
         this.candidates = candidates;
-        if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
+        if (candidates.length > exports.SDD_MAX_OWNER_CANDIDATES || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
             || candidate.paths.length < 1 || candidate.paths.length > exports.SDD_MAX_OWNER_CANDIDATE_PATHS
             || candidate.paths.some(path => !isSafeSddPath(path))
             || new Set(candidate.paths).size !== candidate.paths.length)) {
@@ -160803,7 +160806,7 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         const declaredPaths = [...named].filter(value => value.startsWith('specs/'));
         if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value => !matches[0] || value !== matches[0].id && !matches[0].specs.includes(value))) {
             return { status: 'ambiguous', candidates: (matches.length ? matches : ranked.map(entry => entry.capability))
-                    .slice(0, 4).map(capability => candidate(capability)) };
+                    .slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(capability => candidate(capability)) };
         }
         const declaredPath = declaredPaths[0];
         return matches[0].id === plan.capabilityId
@@ -160815,10 +160818,12 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
     const strongest = ranked[0]?.score ?? 0;
     const support = ranked[0]?.support ?? 0;
     const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
-    const credible = ranked.filter(entry => strongest - entry.score <= 1).slice(0, 4).map(entry => candidate(entry.capability));
+    const credible = ranked.filter(entry => strongest - entry.score <= 1)
+        .slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability));
     if (support < 2 || credible.length > 1)
         return { status: 'ambiguous',
-            candidates: credible.length ? credible : ranked.slice(0, 4).map(entry => candidate(entry.capability)) };
+            candidates: credible.length ? credible : ranked.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES)
+                .map(entry => candidate(entry.capability)) };
     return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
 }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
@@ -160834,7 +160839,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse)\b/iu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
-                || modalDenial.test(clause)));
+                || modalDenial.test(clause)
+                || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);

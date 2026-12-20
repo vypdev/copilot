@@ -63,6 +63,7 @@ export const SDD_MIN_DRAFT_CHARACTERS = 1800;
 export const SDD_MAX_DRAFT_CHARACTERS = 70_000;
 export const SDD_MAX_UPDATE_CHARACTERS = 18_000;
 export const SDD_MAX_OWNER_CANDIDATE_PATHS = 32;
+export const SDD_MAX_OWNER_CANDIDATES = 4;
 
 /** Prior answers are context only; the use case must independently satisfy the current questions. */
 export function retainSddAnswers(previous: readonly SddAnswer[], current: readonly SddAnswer[]): readonly SddAnswer[] {
@@ -99,7 +100,7 @@ export class SddOwnershipFailure extends Error {
   constructor(readonly reason: SddOwnershipFailureReason,
     readonly candidates: readonly { readonly id: string; readonly paths: readonly string[] }[] = []) {
     super(`SDD ownership analysis rejected (${reason}).`);
-    if (candidates.length > 4 || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
+    if (candidates.length > SDD_MAX_OWNER_CANDIDATES || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
       || candidate.paths.length < 1 || candidate.paths.length > SDD_MAX_OWNER_CANDIDATE_PATHS
       || candidate.paths.some(path => !isSafeSddPath(path))
       || new Set(candidate.paths).size !== candidate.paths.length)) {
