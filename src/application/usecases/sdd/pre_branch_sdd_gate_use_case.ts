@@ -303,7 +303,17 @@ export class PreBranchSddGateUseCase {
           const text = canonicalBudgetText;
           const existing = questions.findIndex(question => question.text === text
             || isReplaceableBudgetQuestion(question.text));
-          if (existing >= 0) questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+          if (existing >= 0) {
+            questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+            for (let index = questions.length - 1; index > existing; index -= 1) {
+              if (questions[index].text === text || isReplaceableBudgetQuestion(questions[index].text)) {
+                questions.splice(index, 1);
+              }
+            }
+            questions.forEach((question, index) => {
+              questions[index] = { ...question, id: `Q${index + 1}` };
+            });
+          }
           else if (questions.length < 8) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
           else {
             if (questions.some(question => isCaseBudgetQuestion(question.text)

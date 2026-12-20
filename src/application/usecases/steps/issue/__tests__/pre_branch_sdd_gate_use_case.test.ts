@@ -194,6 +194,23 @@ describe('PreBranchSddGateUseCase', () => {
       text: expect.stringContaining('minimum number') }));
   });
 
+  it('1253 review: collapses repeated budget questions into one canonical decision', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [
+      { ...question, id: 'Q1', text: 'What minimum number of distinct cases should the issue require?' },
+      { ...question, id: 'Q2', text: 'How many distinct new cases should the issue require?' },
+      { ...question, id: 'Q3', text: 'Which behavior must be preserved?' },
+    ], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions?.map(item => item.id)).toEqual(['Q1', 'Q2']);
+    expect(questions?.[0].text).toContain('minimum number');
+    expect(questions?.[1].text).toBe('Which behavior must be preserved?');
+  });
+
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {
     const h = harness();
     const singular = 'What is the current minimum number of distinct new case scenarios?';

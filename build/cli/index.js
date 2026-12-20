@@ -68593,14 +68593,14 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
-    if (/\b(?:and|or|y|o)\b/u.test(words))
+    if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|asi como|ademas de)\b/u.test(words))
         return false;
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
     if (interrogatives.length !== 1)
         return false;
     const fields = [
         /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
-        /\b(?:port number|numero de puerto)\b/u,
+        /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:is )?(?:the )?(?:port|puerto))\b/u,
         /\b(?:timeout (?:duration|value|in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos))\b/u,
         /\b(?:retry count|number of retries|how many retries|cuantos reintentos|numero de reintentos)\b/u,
     ];
@@ -86210,8 +86210,17 @@ class PreBranchSddGateUseCase {
                     const text = canonicalBudgetText;
                     const existing = questions.findIndex(question => question.text === text
                         || (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(question.text));
-                    if (existing >= 0)
+                    if (existing >= 0) {
                         questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+                        for (let index = questions.length - 1; index > existing; index -= 1) {
+                            if (questions[index].text === text || (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(questions[index].text)) {
+                                questions.splice(index, 1);
+                            }
+                        }
+                        questions.forEach((question, index) => {
+                            questions[index] = { ...question, id: `Q${index + 1}` };
+                        });
+                    }
                     else if (questions.length < 8)
                         questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
                     else {
@@ -127716,6 +127725,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const history = /\b(?:historical|previously|previous|earlier|prior|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
+        const historicalRequirement = /\b(?:required|needed|mandatory|obligatory|must|should|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
         const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
             || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
@@ -127755,7 +127765,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
         }));
         const unique = [...new Set(values)];
-        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause)
+        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
+            && (historicalMinimum.test(clause) || (hasMinimum(clause) && historicalRequirement.test(clause)))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
         if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

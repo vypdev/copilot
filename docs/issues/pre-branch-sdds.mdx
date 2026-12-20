@@ -184,16 +184,21 @@ minimum without an explicit replacement statement. A number alone answers
 an unrelated question only when it explicitly asks for one numeric decision,
 for example an HTTP status code; that answer never sets the case budget.
 A question about what happens at a port needs a behavioral answer; a numeric-only
-reply is reserved for an explicit port-number question. Two numeric fields or
-two question clauses still require a substantive answer for each decision.
+reply is reserved for a question asking which port to use or for its port number.
+Two numeric fields, including a status code joined to a port by “as well as”,
+or two question clauses still require a substantive answer for each decision.
 A mixed or nonnumeric decision still needs a substantive answer. Common forms such as “How many cases are needed?”
 and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget question,
 so the gate can reuse that question without combining it with another decision.
+When analysis repeats an ambiguous case-budget question, the gate keeps one
+canonical clarification and retains other decisions with consecutive numbers.
 The exact English and Spanish clarification questions also accept a one- or
 two-digit numeric answer; its authority is checked again before publication.
 An optional or nonmandatory case minimum prompts clarification rather than
 binding the stated number. Other SDD questions still require a substantive
 answer.
+A past requirement such as “Previously, at least 12 distinct cases were required”
+also prompts clarification; a historical count of failed cases is not a requirement.
 Phrases such as “the minimum is 12 distinct cases”, “el mínimo es de 12 casos”,
 “12 distinct cases are the minimum” and “12 casos nuevos son el mínimo”,
 “distinct test cases” and “casos de prueba” retain a stated minimum;
