@@ -263,6 +263,14 @@ export class PreBranchSddWorkspaceAdapter implements PreBranchSddWorkspacePort {
     if (!isSafeSddPath(sddPath)) return false;
     const remoteSha = await this.readSourceRevision(branchName);
     await this.ensureRemoteCommit(remoteSha);
+    // A depth-one checkout can have the live tip without its recorded SDD
+    // ancestor. Fetch that branch's history before asking Git for ancestry.
+    if (remoteSha !== commitSha
+      && (await this.git(['rev-parse', '--is-shallow-repository'])).trim() === 'true') {
+      await this.git(['fetch', '--no-write-fetch-head', '--unshallow', 'origin',
+        'refs/heads/' + branchName], this.repositoryRoot, this.token);
+    }
+    await this.ensureRemoteCommit(commitSha);
     if (!await this.isAncestor(commitSha, remoteSha).catch(() => false)) return false;
     // Revision walks hide parent edges at a shallow boundary. The commit
     // object retains its actual parent header, which is the authority here.
@@ -275,7 +283,8 @@ export class PreBranchSddWorkspaceAdapter implements PreBranchSddWorkspacePort {
     const paths = (await this.git(['diff-tree', '--no-commit-id', '--name-only', '-r', baseSha, commitSha]))
       .trim().split('\n').filter(Boolean);
     return paths.includes(sddPath)
-      && paths.every(candidate => [sddPath, 'specs/catalog.json', 'specs/CATALOG.md'].includes(candidate));
+      && paths.every(candidate => [sddPath, 'specs/catalog.json', 'specs/CATALOG.md'].includes(candidate))
+      && await this.readSourceRevision(branchName) === remoteSha;
   }
 
   private async changedPaths(root: string): Promise<string[]> {

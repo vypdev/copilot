@@ -3323,3 +3323,27 @@ answer as a typed minimum; historical questions remain excluded. New distinct
 case wording is recognized in either order. Explicit denial is ambiguous,
 never a positive minimum. Repeat the focused and full checks, including final
 SHA Review; neither prior failed head becomes qualified retroactively.
+### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
+
+The managed 3.19.0 promotion Review failed on `cc78213a7` even though Build,
+Static and coverage passed. The #1263 test proved the recorded SDD commit at
+the shallow checkout tip. It did not cover a later linked-branch tip whose
+local history omits that recorded commit. `verifyPublication` previously asked
+Git for ancestry before loading the missing history, so a valid first SDD
+could be reported absent. Preserve the failed Review and closed, unmerged
+promotion #1269 as evidence; they do not qualify the candidate.
+
+The adapter MUST obtain enough history from the exact linked remote branch
+before testing whether the recorded SDD commit is its ancestor. It MUST still
+verify the recorded commit's single parent, the allowed changed paths, and
+the exact live ref after the proof. A moved ref, unrelated commit, wrong
+parent or extra path fails closed. Fetching history never changes the working
+tree or creates a new issue branch. A remote fetch failure is reported as an
+operational error rather than proof that the SDD was absent.
+
+The incremental budget is **one** real Git integration case: a depth-one
+checkout at an advanced linked tip accepts the earlier recorded SDD commit
+and rejects a wrong recorded parent. Run the entire adapter suite and existing
+negative controls, typecheck, specification/documentation validators, the
+full hook, then exact-head CI, coverage and Review. Only after correction and
+review may #1265 use the documented unpublished-candidate replacement path.
