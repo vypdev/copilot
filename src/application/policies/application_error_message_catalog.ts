@@ -374,6 +374,31 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: 'Correct the exact headings and populated values using the installed Issue Form, or remove conflicting workflow labels. If form and profile disagree, run copilot doctor and review issueWorkflows.fieldMappings. Rerun the workflow after repair.',
     retainedState: 'No branch or planner was started. Issue configuration is unchanged; this run only reports the admission diagnostic.',
   }),
+  'deploy-dispatch-admission-blocked': Object.freeze({
+    impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
+    action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
+    retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+  }),
+  'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+    impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
+    action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
+    retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+  }),
+  'deploy-dispatch-sdd-unpublished': Object.freeze({
+    impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
+    action: 'Complete SDD publication on the verified branch and rerun the issue workflow.',
+    retainedState: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+  }),
+  'deploy-dispatch-branch-unmanaged': Object.freeze({
+    impact: 'Deployment was not dispatched because this issue has no managed branch requirement.',
+    action: 'Correct the issue workflow profile and rerun the issue event.',
+    retainedState: 'This run did not dispatch a deployment workflow or create a branch link.',
+  }),
+  'deploy-dispatch-link-unverified': Object.freeze({
+    impact: 'Deployment was not dispatched because the exact branch linked to this issue was not verified.',
+    action: 'Repair the issue-to-branch link and rerun the issue workflow, or use explicit dispatch after reviewing the exact source.',
+    retainedState: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+  }),
   'change-size-reconciliation-failed': Object.freeze({
     impact: 'Size reconciliation stopped at {operation} for target #{targetNumber} (issue #{issueNumber}, configured Project position {projectIndex}; 0 means no Project). Provider: {providerStatus}; request: {providerReference}.',
     action: 'Correct the named authorization, resource or contract error before rerunning the same workflow. For transient failures, wait for provider recovery or rate-limit reset. Reread the target: the failed operation may have applied remotely.',
@@ -631,6 +656,31 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     impact: 'La issue no fue admitida en el flujo {kind} ({reason}). Campos o etiquetas que requieren atención: {fields}.',
     action: 'Corrige los encabezados exactos y sus valores con el formulario instalado, o elimina las etiquetas de flujo incompatibles. Si formulario y perfil discrepan, ejecuta copilot doctor y revisa issueWorkflows.fieldMappings. Vuelve a ejecutar el workflow tras la corrección.',
     retainedState: 'No se inició ninguna rama ni planificador. La configuración de la issue permanece igual; esta ejecución solo informa del diagnóstico de admisión.',
+  }),
+  'deploy-dispatch-admission-blocked': Object.freeze({
+    impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
+    action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
+    retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+  }),
+  'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+    impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
+    action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+  }),
+  'deploy-dispatch-sdd-unpublished': Object.freeze({
+    impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
+    action: 'Completa la publicación del SDD en la rama verificada y repite el workflow de la issue.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.',
+  }),
+  'deploy-dispatch-branch-unmanaged': Object.freeze({
+    impact: 'No se lanzó el despliegue porque la issue no requiere una rama gestionada.',
+    action: 'Corrige el perfil del flujo de la issue y repite el evento.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.',
+  }),
+  'deploy-dispatch-link-unverified': Object.freeze({
+    impact: 'No se lanzó el despliegue porque no se verificó la rama exacta vinculada a esta issue.',
+    action: 'Repara el vínculo entre la issue y la rama y repite el workflow, o usa el lanzamiento explícito tras revisar la fuente exacta.',
+    retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.',
   }),
   'change-size-reconciliation-failed': Object.freeze({
     impact: 'La reconciliación de tamaño se detuvo en {operation} para el destino #{targetNumber} (issue #{issueNumber}, posición del Project configurado {projectIndex}; 0 indica sin Project). Proveedor: {providerStatus}; petición: {providerReference}.',

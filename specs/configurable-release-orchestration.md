@@ -2329,8 +2329,10 @@ unproved prerequisite and one safe recovery path; it never claims dispatch.
 Example: “Deployment was not dispatched: The exact linked branch for this issue
 is not verified. Repair the issue branch link and rerun the issue workflow, or
 use the documented explicit dispatch after reviewing the exact source.” The
-same information must remain legible in the Issue comment and Job Summary on
-narrow screens. Ordinary non-deploy issue events remain unchanged. No branch
+same information must remain legible in the Issue comment for admitted routes
+and in the Job Summary for every blocked event, including admission failures
+that deliberately suppress issue-comment writes. Ordinary non-deploy issue
+events remain unchanged. No branch
 link is fabricated, no duplicate release operation is started, and no new
 permission, runner, model, variable, or timeout is introduced.
 If the provider rejects dispatch or its response is lost, the result MUST name
@@ -2361,3 +2363,35 @@ dispatch. A non-deploy event retains its existing admission-only result.
 The C4 controls failed before correction and passed afterward. Repeat the
 focused suites and all final-SHA gates. The failed
 Review is not reclassified by the local correction.
+
+Review on `9f2d86990` failed with two more findings while CI, coverage and
+Codecov passed. Preserve that failed Review. Admission is decided in
+`common_action.ts` before `IssueUseCase` runs, so a deploy-label event stopped
+there MUST carry the blocked-dispatch result in the returned Job Summary and
+fail the job; a disabled durable operation MUST NOT turn that explicit event
+into a successful no-op. Do not start branch work, publish an issue comment,
+or change the durable operation from a blocked admission. The blocked result
+carries a typed recovery ID so the static English or Spanish Job Summary
+can render its specific reason and action without replaying internal result
+steps or relying on a generic `workflow.failed` message alone.
+The first local full hook rejected a provisional summary implementation that
+read `Result.steps` and `Result.id`: one architectural suite failed while the
+other 1,000 suites passed. No commit or remote push resulted from that hook.
+The typed recovery presentation replaced it; the architectural and focused
+controls then passed. Preserve that failed attempt as local negative evidence.
+An admitted SDD
+draft whose branch preparation fails MUST say to repair branch preparation,
+not to complete publication on a branch that does not exist. A drafted SDD
+with a verified branch but failed publication retains the publication
+recovery action.
+
+Three direct cases extend the incremental budget to **seven**: (C5) invalid,
+conflicting and disabled durable deploy-label admissions are blocked at the
+runtime gate with a specific dispatch result and zero route calls; (C6) a
+drafted SDD with failed or incomplete branch preparation directs the operator
+to repair that preparation before rerunning; (C7) a stopped admission renders
+the bounded dispatch reason and action in the Job Summary without an Issue
+comment or configuration write. All three regressions failed before correction
+and passed afterward. Repeat the full
+hook, documentation/specification validators, graph update and exact-head CI,
+coverage, Codecov and Bugbot Review. Neither failed Review is reclassified.

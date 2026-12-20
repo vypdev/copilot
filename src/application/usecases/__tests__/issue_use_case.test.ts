@@ -358,6 +358,28 @@ describe("IssueUseCase", () => {
     expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
   });
 
+  it('1268 review: a blocked deploy after SDD branch preparation failure names branch recovery', async () => {
+    const gate = { status: 'drafted', results: [], prepared: { plan: { path: 'specs/payments.md' } }, record: { issueNumber: 8 } };
+    const begin = jest.fn().mockResolvedValue(gate);
+    const publish = jest.fn();
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: false, executed: true })],
+      configurationPatch: {},
+    });
+    const results = await createUseCase(undefined, { begin, publish } as never).invoke(minimalExecution({
+      issueStartDecision: { started: true, branchRequired: true, sddRequired: true, helpRequired: false },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    }));
+
+    expect(publish).not.toHaveBeenCalled();
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('branch preparation')],
+    })]));
+  });
+
   it('publishes a recovered SDD draft on its existing branch without preparing another', async () => {
     const gate = {
       status: 'drafted', results: [], prepared: { plan: { path: 'specs/payments.md' } },

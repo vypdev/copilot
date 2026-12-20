@@ -54,10 +54,9 @@ export class IssueUseCase implements ParamUseCase<Execution, Result[]> {
     if (param.isIssue && admission && admission.status !== 'eligible') {
       const admissionResult = buildIssueWorkflowAdmissionResult(this.taskId, admission);
       const blockedDeploy = blockedDeployDispatchResult(
-        projectIssueWorkflowStepContexts(param).deployAdded,
+        { ...projectIssueWorkflowStepContexts(param).deployAdded, admission },
         this.workflowSteps.deployAdded.taskId,
-        `The issue workflow admission is ${admission.status}.`,
-        'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.',
+        'admission',
       );
       return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
     }

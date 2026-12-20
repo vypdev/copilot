@@ -24,6 +24,7 @@ import type {
   RecommendationStatePatch,
 } from './push_single_action_contexts';
 import type { PreBranchSddContext, PreBranchSddGateUseCase } from './sdd/pre_branch_sdd_gate_use_case';
+import type { IssueWorkflowAdmission } from '../../domain/issue_workflow_profile';
 
 export interface IssueWorkflowRouteContext {
   readonly started: boolean;
@@ -68,19 +69,51 @@ export interface IssueWorkflowPorts {
   sharedContexts: IssueSharedStepContexts;
 }
 
+type DeployDispatchBlockCause = 'admission' | 'branch-preparation' | 'sdd-unpublished'
+  | 'branch-unmanaged' | 'link-unverified';
+
+const DEPLOY_DISPATCH_BLOCKS = Object.freeze({
+  admission: { reason: 'The issue workflow admission is not ready.',
+    action: 'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.',
+    recoveryId: 'deploy-dispatch-admission-blocked', errorCode: 'configuration.invalid' },
+  'branch-preparation': { reason: 'Branch preparation did not complete, so the required SDD cannot be published.',
+    action: 'Repair branch preparation and rerun the issue workflow.',
+    recoveryId: 'deploy-dispatch-branch-preparation-blocked', errorCode: 'workflow.failed' },
+  'sdd-unpublished': { reason: 'The required SDD is not published on the linked branch.',
+    action: 'Complete SDD publication and rerun the issue workflow.',
+    recoveryId: 'deploy-dispatch-sdd-unpublished', errorCode: 'workflow.failed' },
+  'branch-unmanaged': { reason: 'The deployment issue has no managed branch requirement.',
+    action: 'Correct the issue workflow profile and rerun the issue event.',
+    recoveryId: 'deploy-dispatch-branch-unmanaged', errorCode: 'configuration.invalid' },
+  'link-unverified': { reason: 'The exact linked branch for this issue is not verified.',
+    action: 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.',
+    recoveryId: 'deploy-dispatch-link-unverified', errorCode: 'workflow.failed' },
+} as const);
+
 /** Keep a deploy-label event visibly blocked when a preceding gate prevents dispatch. */
 export function blockedDeployDispatchResult(
-  deploy: IssueWorkflowStepContexts['deployAdded'] | undefined,
+  deploy: {
+    readonly issue?: { readonly labeled?: boolean; readonly labelAdded?: string };
+    readonly deployLabel?: string;
+    readonly release?: { readonly active: boolean };
+    readonly hotfix?: { readonly active: boolean };
+    readonly admission?: IssueWorkflowAdmission;
+  } | undefined,
   taskId: string,
-  reason: string,
-  action: string,
+  cause: DeployDispatchBlockCause,
 ): Result | undefined {
-  if (!deploy?.issue?.labeled || deploy.issue.labelAdded !== deploy.deployLabel
-    || !deploy.release.active && !deploy.hotfix.active) return undefined;
-  const message = `Deployment was not dispatched: ${reason} ${action}`;
+  if (!deploy?.deployLabel || !deploy.issue?.labeled || deploy.issue.labelAdded !== deploy.deployLabel) return undefined;
+  const admission = deploy.admission;
+  const deploymentKind = admission?.status === 'conflict'
+    ? admission.kinds.some(kind => kind === 'release' || kind === 'hotfix')
+    : admission && 'kind' in admission && (admission.kind === 'release' || admission.kind === 'hotfix');
+  if (!deploy.release?.active && !deploy.hotfix?.active && !deploymentKind) return undefined;
+  const block = DEPLOY_DISPATCH_BLOCKS[cause];
+  const message = `Deployment was not dispatched: ${block.reason} ${block.action}`;
   return new Result({
     id: taskId, success: false, executed: true,
-    steps: [message], errors: [new ApplicationError('workflow.failed', message)],
+    steps: [message], errors: [new ApplicationError(block.errorCode, message,
+      { recovery: { id: block.recoveryId, variables: {} } })],
   });
 }
 
@@ -135,6 +168,7 @@ export async function runIssueWorkflow(
   results.push(...(await ports.workflowSteps.checkPriorityIssueSize.invoke(ports.sharedContexts.steps.priority)));
   let sddPublished = false;
   let sddWaiting = false;
+  let branchPreparationBlocked = false;
   if (context.started && context.sddRequired) {
     if (!ports.preBranchSddGate || !context.sddContext) {
       results.push(new Result({
@@ -163,6 +197,7 @@ export async function runIssueWorkflow(
           sddWaiting = !sddPublished;
         } else {
           sddWaiting = true;
+          branchPreparationBlocked = true;
           results.push(new Result({
             id: 'PreBranchSddGateUseCase', success: false, executed: true,
             steps: ['The validated SDD remains unpublished because branch preparation did not complete.'],
@@ -204,19 +239,17 @@ export async function runIssueWorkflow(
     results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
   } else {
     const deploy = ports.sharedContexts.steps.deployAdded;
-    if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel
-      && (deploy.release.active || deploy.hotfix.active)) {
-      const reason = sddWaiting
-        ? 'The required SDD is not published on the linked branch.'
+    if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel) {
+      const cause = branchPreparationBlocked
+        ? 'branch-preparation'
+        : sddWaiting
+          ? 'sdd-unpublished'
         : !context.started
-          ? 'The issue has not been admitted for managed work.'
+          ? 'admission'
           : !context.branchRequired
-            ? 'The deployment issue has no managed branch requirement.'
-            : 'The exact linked branch for this issue is not verified.';
-      const action = sddWaiting
-        ? 'Complete SDD publication and rerun the issue workflow.'
-        : 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.';
-      const blocked = blockedDeployDispatchResult(deploy, ports.workflowSteps.deployAdded.taskId, reason, action);
+            ? 'branch-unmanaged'
+            : 'link-unverified';
+      const blocked = blockedDeployDispatchResult(deploy, ports.workflowSteps.deployAdded.taskId, cause);
       if (blocked) results.push(blocked);
     }
   }

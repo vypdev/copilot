@@ -1569,6 +1569,22 @@ describe('admission recovery stays in the immutable run summary (#725)',()=>{
     it('names the exact configured missing field in the Job Summary',async()=>expect(await finish(blocked())).toContain('VaultStadio Version'));
     it('does not persist a minimal configuration after rejected admission',async()=>{await finish(blocked());expect(mockStoreInvoke).not.toHaveBeenCalled();});
     it('does not publish a diagnostic conversation card or reply',async()=>{await finish(blocked());expect(mockPublishInvoke).not.toHaveBeenCalled();});
+    it('1268 review: names a stopped deploy in the Job Summary without writing an admission comment',async()=>{
+      const value=blocked();
+      const message='Deployment was not dispatched: Branch preparation did not complete. Repair branch preparation and rerun.';
+      const deploy=new Result({id:'DeployAddedUseCase',success:false,executed:true,
+        steps:[message],errors:[new ApplicationError('workflow.failed',message,
+          {recovery:{id:'deploy-dispatch-branch-preparation-blocked',variables:{}}})]});
+      await finishGithubAction(value.action,[value.result,deploy],{} as never,{} as never,undefined,{publish:mockSummaryPublish});
+      const summary=mockSummaryPublish.mock.calls.at(-1)?.[0] as string;
+      expect(summary).toContain('Deployment was not dispatched');
+      expect(summary).toContain('branch preparation did not complete');
+      expect(mockPublishInvoke).not.toHaveBeenCalled();
+      expect(mockStoreInvoke).not.toHaveBeenCalled();
+      const spanish=blocked('es-ES');
+      await finishGithubAction(spanish.action,[spanish.result,deploy],{} as never,{} as never,undefined,{publish:mockSummaryPublish});
+      expect(mockSummaryPublish.mock.calls.at(-1)?.[0]).toContain('No se lanzó el despliegue porque no terminó la preparación de la rama');
+    });
     it('does not call the planner to localize a blocked diagnostic',async()=>{for(const durable of [false,true]){const value=blocked('fr-FR');if(durable){Object.assign(value.action.singleAction,{isDeploymentOrchestrationAction:true});value.action.currentConfiguration.deploymentOrchestration=deploymentOperation();}jest.spyOn(value.action.ai,'getAgentConfiguration').mockImplementation(()=>{throw Error('planner must not start');});await finish(value);expect(value.action.ai.getAgentConfiguration).not.toHaveBeenCalled();}});
     it('does not consult the dynamic catalog resolver before admission',async()=>{const resolver={resolve:jest.fn(()=>{throw Error('no translation');})};await finish(blocked('fr-FR'),resolver as never);expect(resolver.resolve).not.toHaveBeenCalled();});
     it('renders a complete Spanish diagnostic from the bundled catalog',async()=>{const text=await finish(blocked('es-ES'));expect(text).toContain('VaultStadio Version');expect(text).toContain('No se inició ninguna rama');});
