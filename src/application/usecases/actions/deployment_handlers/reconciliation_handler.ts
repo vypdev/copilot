@@ -247,7 +247,16 @@ export class ReconciliationHandler {
         "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
     }
     if (pullRequest.merged && target.syncBranch && pullRequest.headSha !== expectedHead) {
-      if (!(await this.isVerifiedMergedSyncHead(target, pullRequest))) {
+      let verifiedHead: boolean;
+      try {
+        verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
+      } catch (cause) {
+        const error = toApplicationError(cause, "provider.unavailable",
+          `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
+          { retryable: true });
+        return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+      }
+      if (!verifiedHead) {
         return await this.runtime.block(context, operation, "reconciliation",
           `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
       }
