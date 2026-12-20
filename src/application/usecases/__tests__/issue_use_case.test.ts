@@ -480,6 +480,25 @@ describe("IssueUseCase", () => {
     })]));
   });
 
+  it.each([
+    ['invalid', { status: 'invalid', kind: 'release', missingHeadings: ['Version'] }],
+    ['disabled', { status: 'disabled', kind: 'release' }],
+    ['conflict', { status: 'conflict', kinds: ['release', 'hotfix'] }],
+  ] as const)('1268 review: reports an unready %s deploy admission without dispatch', async (_kind, admission) => {
+    const results = await createUseCase().invoke(minimalExecution({
+      eventName: 'issues', inputs: { action: 'labeled' },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+      issueWorkflowAdmission: admission,
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('not dispatched')],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(mockPrepareBranchesInvoke).not.toHaveBeenCalled();
+  });
+
   it.each(['preparation failed', 'verification failed', 'verification pending', 'empty verification'])(
     'withholds implementation guidance when branch %s', async kind => {
       const failure = new Result({ id: 'PrepareBranchesUseCase', success: false, executed: true,

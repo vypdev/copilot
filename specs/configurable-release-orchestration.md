@@ -2338,13 +2338,26 @@ the intended workflow and branch, say that dispatch is unconfirmed, and direct
 the operator to inspect runs before retrying. It must not claim that no run
 started or show a generic workflow error.
 
-**Verification.** Three direct cases are required: (C1) a release deploy-label
+**Verification.** Four direct cases are required: (C1) a release deploy-label
 event with an existing remote ref but no issue-linked branch fails with the
 specific blocked result and zero dispatches; (C2) a verified branch still
 dispatches exactly once; (C3) a provider dispatch error reports an unconfirmed
-run and a read-before-retry action without generic wording. Existing no-label
+run and a read-before-retry action without generic wording; (C4) invalid,
+disabled and conflicting release admission each retain the admission error,
+add a blocked dispatch result and cause zero dispatches. Existing no-label
 and SDD-pending cases remain in force. Run the focused Issue suite, typecheck,
 specification and documentation validators, graph update and full hook. CI, coverage and
 Bugbot Review on the final PR SHA are the merge gate. Native replay of the
 missing-link path should show a failed Issue job and no release workflow; it
 must not relabel or redispatch the active #1265 operation.
+
+The first Review of [#1272](https://github.com/vypdev/copilot/pull/1272)
+on `9c2e46a7e` failed while CI, coverage and Codecov passed. Preserve that
+failure. `IssueUseCase` returns early for invalid, disabled or conflicting
+admission before the branch-readiness route; the blocked deployment result
+must also be emitted there when the event is a release/hotfix `deploy` label.
+It supplements the specific admission error, with zero branch preparation or
+dispatch. A non-deploy event retains its existing admission-only result.
+The C4 controls failed before correction and passed afterward. Repeat the
+focused suites and all final-SHA gates. The failed
+Review is not reclassified by the local correction.

@@ -6,7 +6,7 @@ import { logInfo } from "../ports/logging_ports";
 import { getTaskEmoji } from "../../utils/task_emoji";
 import { ParamUseCase } from "./base/param_usecase";
 import type { IssueWorkflowSteps } from "./issue_workflow_steps";
-import { runIssueWorkflow, type IssueWorkflowRouteContext } from "./issue_workflow";
+import { blockedDeployDispatchResult, runIssueWorkflow, type IssueWorkflowRouteContext } from "./issue_workflow";
 import type { BoundActorAuthorizationPort } from '../ports/actor_authorization_ports';
 import type { BoundIssueCommentQueryPort } from '../ports/issue_lifecycle_ports';
 import { projectCheckPermissionsContext } from './steps/common/check_permissions_workflow';
@@ -52,7 +52,14 @@ export class IssueUseCase implements ParamUseCase<Execution, Result[]> {
     }
     const admission = param.issueWorkflowAdmission;
     if (param.isIssue && admission && admission.status !== 'eligible') {
-      return [buildIssueWorkflowAdmissionResult(this.taskId, admission)];
+      const admissionResult = buildIssueWorkflowAdmissionResult(this.taskId, admission);
+      const blockedDeploy = blockedDeployDispatchResult(
+        projectIssueWorkflowStepContexts(param).deployAdded,
+        this.workflowSteps.deployAdded.taskId,
+        `The issue workflow admission is ${admission.status}.`,
+        'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.',
+      );
+      return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
     }
     if (!param.issue.issueManagedBranches && admission?.status === 'eligible'
       && (admission.kind === 'release' || admission.kind === 'hotfix')) {

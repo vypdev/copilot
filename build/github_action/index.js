@@ -125147,7 +125147,9 @@ class IssueUseCase {
         }
         const admission = param.issueWorkflowAdmission;
         if (param.isIssue && admission && admission.status !== 'eligible') {
-            return [buildIssueWorkflowAdmissionResult(this.taskId, admission)];
+            const admissionResult = buildIssueWorkflowAdmissionResult(this.taskId, admission);
+            const blockedDeploy = (0, issue_workflow_1.blockedDeployDispatchResult)((0, issue_workflow_context_1.projectIssueWorkflowStepContexts)(param).deployAdded, this.workflowSteps.deployAdded.taskId, `The issue workflow admission is ${admission.status}.`, 'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.');
+            return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
         }
         if (!param.issue.issueManagedBranches && admission?.status === 'eligible'
             && (admission.kind === 'release' || admission.kind === 'hotfix')) {
@@ -125279,12 +125281,24 @@ function applyBranchConfigurationPatch(param, patch) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.blockedDeployDispatchResult = blockedDeployDispatchResult;
 exports.runIssueWorkflow = runIssueWorkflow;
 const result_1 = __nccwpck_require__(73817);
 const logging_ports_1 = __nccwpck_require__(6152);
 const copilot_interaction_policy_1 = __nccwpck_require__(90108);
 const semantic_result_publication_policy_1 = __nccwpck_require__(81985);
 const application_error_1 = __nccwpck_require__(75999);
+/** Keep a deploy-label event visibly blocked when a preceding gate prevents dispatch. */
+function blockedDeployDispatchResult(deploy, taskId, reason, action) {
+    if (!deploy?.issue?.labeled || deploy.issue.labelAdded !== deploy.deployLabel
+        || !deploy.release.active && !deploy.hotfix.active)
+        return undefined;
+    const message = `Deployment was not dispatched: ${reason} ${action}`;
+    return new result_1.Result({
+        id: taskId, success: false, executed: true,
+        steps: [message], errors: [new application_error_1.ApplicationError('workflow.failed', message)],
+    });
+}
 /** Coordinates issue lifecycle steps in their required sequential order. */
 async function runIssueWorkflow(context, taskId, ports) {
     const results = [];
@@ -125418,11 +125432,9 @@ async function runIssueWorkflow(context, taskId, ports) {
             const action = sddWaiting
                 ? 'Complete SDD publication and rerun the issue workflow.'
                 : 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.';
-            results.push(new result_1.Result({
-                id: ports.workflowSteps.deployAdded.taskId, success: false, executed: true,
-                steps: [`Deployment was not dispatched: ${reason} ${action}`],
-                errors: [new application_error_1.ApplicationError('workflow.failed', `Deployment was not dispatched: ${reason} ${action}`)],
-            }));
+            const blocked = blockedDeployDispatchResult(deploy, ports.workflowSteps.deployAdded.taskId, reason, action);
+            if (blocked)
+                results.push(blocked);
         }
     }
     const agentAllowed = !context.membersOnly || Boolean(ports.actorAuthorizationPort

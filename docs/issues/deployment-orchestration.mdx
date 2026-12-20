@@ -184,6 +184,11 @@ SDD publication. A remote ref with the expected name is insufficient. If the
 link is missing or readiness cannot be proved, the Issue job fails with
 “Deployment was not dispatched” and names the missing prerequisite. No release
 run or candidate is implied by a green admission step alone.
+If the release or hotfix Issue Form is invalid, its workflow is disabled, or
+workflow labels conflict, the Issue job retains that admission diagnostic and
+also states that the deploy event was not dispatched. Correct the form or
+profile before rerunning; neither an admission error nor a remote branch name
+is proof of a release run.
 
 Repair the issue-to-branch link and rerun the Issue workflow on the same
 reviewed source. If that path is unavailable, use the documented explicit

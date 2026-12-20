@@ -68,6 +68,22 @@ export interface IssueWorkflowPorts {
   sharedContexts: IssueSharedStepContexts;
 }
 
+/** Keep a deploy-label event visibly blocked when a preceding gate prevents dispatch. */
+export function blockedDeployDispatchResult(
+  deploy: IssueWorkflowStepContexts['deployAdded'] | undefined,
+  taskId: string,
+  reason: string,
+  action: string,
+): Result | undefined {
+  if (!deploy?.issue?.labeled || deploy.issue.labelAdded !== deploy.deployLabel
+    || !deploy.release.active && !deploy.hotfix.active) return undefined;
+  const message = `Deployment was not dispatched: ${reason} ${action}`;
+  return new Result({
+    id: taskId, success: false, executed: true,
+    steps: [message], errors: [new ApplicationError('workflow.failed', message)],
+  });
+}
+
 /** Coordinates issue lifecycle steps in their required sequential order. */
 export async function runIssueWorkflow(
   context: IssueWorkflowRouteContext,
@@ -200,11 +216,8 @@ export async function runIssueWorkflow(
       const action = sddWaiting
         ? 'Complete SDD publication and rerun the issue workflow.'
         : 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.';
-      results.push(new Result({
-        id: ports.workflowSteps.deployAdded.taskId, success: false, executed: true,
-        steps: [`Deployment was not dispatched: ${reason} ${action}`],
-        errors: [new ApplicationError('workflow.failed', `Deployment was not dispatched: ${reason} ${action}`)],
-      }));
+      const blocked = blockedDeployDispatchResult(deploy, ports.workflowSteps.deployAdded.taskId, reason, action);
+      if (blocked) results.push(blocked);
     }
   }
 
