@@ -860,6 +860,11 @@ function isReplaceableBudgetQuestion(text: string): boolean {
     .split(/\s+/u));
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? [];
+  const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
+  const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
+    && words.some(word => scenarios.has(word)))
+    || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
+  if (asksWhichScenarios) return false;
   return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
 }
 

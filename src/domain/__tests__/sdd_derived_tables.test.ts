@@ -61,6 +61,15 @@ describe('SDD derived tables', () => {
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: an exact scenario called not a risk cannot justify its allocation', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'This is not a risk: Missing credentials return 401; valid credentials are accepted.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
+  });
+
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
     const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
     const assembled = renderSddDerivedTables(generic, true);

@@ -99,6 +99,15 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
       .rejects.toMatchObject({ reason: 'case-budget' });
   });
 
+  it('1253 review: rejects a copied scenario explicitly called not a risk in the real workspace', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const disclaimed = draft().replace('Missing credentials return 401; valid credentials are accepted.',
+      'This is not a risk: Missing credentials return 401; valid credentials are accepted.');
+    await expect(workspace.validateDraft(snapshot, plan, disclaimed))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+  });
+
   it('rejects immutable owner bytes that cannot be preserved as UTF-8', async () => {
     fs.appendFileSync(path.join(repo, plan.path), Buffer.from([0xFF]));
     git(repo, 'add', '--', plan.path);

@@ -128284,6 +128284,12 @@ function isReplaceableBudgetQuestion(text) {
         .split(/\s+/u));
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[\p{L}\p{N}]+/gu) ?? [];
+    const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
+    const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
+        && words.some(word => scenarios.has(word)))
+        || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
+    if (asksWhichScenarios)
+        return false;
     return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
 }
 const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale => (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(locale).message('sddPreparation.caseMinimumQuestion')));
@@ -160225,7 +160231,7 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale);
+        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no risk|no es un riesgo|sin riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale);
         const grounded = !disclaimed && areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
         if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
             || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
@@ -161069,6 +161075,11 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
                 || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
+        const hasMinimum = (clause) => !!clause
+            && [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern)].length > 0;
+        const adjacentDenial = active.some((clause, index) => /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
+            && /\b(?:not required|not necessary|not needed|not mandatory|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+            && (hasMinimum(active[index - 1]) || hasMinimum(active[index + 1])));
         const unparsedMinimum = active.some(clause => /\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
             && /[0-9][\d,._]*/u.test(clause)
             && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
@@ -161082,7 +161093,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const unique = [...new Set(values)];
         const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause) && historicalMinimum.test(clause)
             && !explicitlyAbsentHistoricalMinimum.test(clause));
-        if (negated || unparsedMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
+        if (negated || adjacentDenial || unparsedMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous' };
         }

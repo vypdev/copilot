@@ -211,6 +211,22 @@ describe('PreBranchSddGateUseCase', () => {
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
   });
 
+  it('1253 review: keeps scenario selection separate from a numeric case minimum', async () => {
+    const h = harness();
+    const mixed = 'How many cases are needed and which scenarios apply?';
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(saved).toHaveLength(2);
+    expect(saved?.[0]).toEqual(expect.objectContaining({ id: 'Q1', text: mixed }));
+    expect(saved?.[1]).toEqual(expect.objectContaining({ id: 'Q2', text: expect.stringContaining('minimum number') }));
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q2: 15', user: { login: 'maintainer' } });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: a number alone leaves the behavior in a mixed question unanswered', async () => {
     const h = harness();
     const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';

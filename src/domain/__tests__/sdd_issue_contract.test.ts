@@ -350,6 +350,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: an adjacent denial cannot turn the stated minimum into a requirement', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases; this is not required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos distintos; esto no es obligatorio.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases; logging is not required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 review: a denied replacement cannot lower an issue minimum', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases are required.',
       ['This does not replace the issue minimum: at least 5 distinct new cases.']))

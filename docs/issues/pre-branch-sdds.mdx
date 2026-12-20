@@ -227,6 +227,9 @@ mixed question, including when a previous run saved that answer. An affirmative
 replacement must identify the minimum it supersedes; “replaces nothing” cannot
 lower an explicit issue minimum. “Not a hard requirement” asks for clarification
 instead of binding the stated number.
+An adjacent “this is not required” or “esto no es obligatorio” contradicts
+the stated minimum and asks for clarification. A denial about another named
+subject does not cancel the minimum.
 If all eight slots are occupied, Copilot reuses a proven budget-only question
 for the canonical clarification. Otherwise it blocks before drafting and asks
 the maintainer to clarify the issue; it does not combine independent decisions
@@ -236,6 +239,9 @@ distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
 Atomic questions that use a singular “case” or “scenario” can also supply the
 budget-only slot on a full eight-question card.
+A question that also asks which scenarios apply remains a separate decision,
+even if every word resembles a case-budget question. A number alone cannot
+answer that scenario selection.
 Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must include
@@ -246,7 +252,7 @@ scenario. Two shared words or an
 unrelated requirement statement do not establish this citation. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” around the cited scenario; copying a scenario while denying its
-relevance cannot justify an area budget. The syntax
+relevance or saying “this is not a risk” cannot justify an area budget. The syntax
 check cannot replace human review of whether the cited behavior deserves the
 chosen budget.
 
