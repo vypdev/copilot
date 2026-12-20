@@ -85,9 +85,15 @@ const RECOVERY_CASES: readonly Readonly<{
     { recovery: { id: 'deploy-dispatch-admission-blocked', variables: {} },
       english: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
       spanish: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.' },
+    { recovery: { id: 'deploy-dispatch-issue-not-started', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or start issue branch work.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.' },
     { recovery: { id: 'deploy-dispatch-branch-preparation-blocked', variables: {} },
       english: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
       spanish: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.' },
+    { recovery: { id: 'deploy-dispatch-sdd-gate-unready', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.' },
     { recovery: { id: 'deploy-dispatch-sdd-unpublished', variables: {} },
       english: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
       spanish: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.' },
@@ -359,6 +365,18 @@ describe('application error presentation policy', () => {
             ).retainedState).toBe(spanish);
         },
     );
+
+    it.each([
+        ['deploy-dispatch-issue-not-started', 'Add the in-progress label', 'Añade la etiqueta in-progress'],
+        ['deploy-dispatch-sdd-gate-unready', 'Resolve the gate diagnostic', 'Resuelve el diagnóstico del gate'],
+    ] as const)('gives a specific bilingual deploy action for %s', (id, english, spanish) => {
+        const error = new ApplicationError('workflow.failed', 'Deployment was not dispatched.', {
+            recovery: { id, variables: {} },
+        });
+        expect(buildApplicationErrorPresentation(error).action).toContain(english);
+        expect(buildApplicationErrorPresentation(error, resolveStaticApplicationErrorCatalog('es-ES').message).action)
+            .toContain(spanish);
+    });
 
     it('covers every closed recovery variant exactly once', () => {
         expect(RECOVERY_CASES.map(({ recovery }) => recovery.id).sort())

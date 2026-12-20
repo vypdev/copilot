@@ -69,16 +69,22 @@ export interface IssueWorkflowPorts {
   sharedContexts: IssueSharedStepContexts;
 }
 
-type DeployDispatchBlockCause = 'admission' | 'branch-preparation' | 'sdd-unpublished'
-  | 'branch-unmanaged' | 'link-unverified';
+type DeployDispatchBlockCause = 'admission' | 'issue-not-started' | 'branch-preparation'
+  | 'sdd-gate-unready' | 'sdd-unpublished' | 'branch-unmanaged' | 'link-unverified';
 
 const DEPLOY_DISPATCH_BLOCKS = Object.freeze({
   admission: { reason: 'The issue workflow admission is not ready.',
     action: 'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.',
     recoveryId: 'deploy-dispatch-admission-blocked', errorCode: 'configuration.invalid' },
+  'issue-not-started': { reason: 'The eligible issue has not started its managed branch workflow.',
+    action: 'Add the in-progress label and rerun the issue workflow; inspect any existing release operation before dispatching manually.',
+    recoveryId: 'deploy-dispatch-issue-not-started', errorCode: 'workflow.failed' },
   'branch-preparation': { reason: 'Branch preparation did not complete, so the required SDD cannot be published.',
     action: 'Repair branch preparation and rerun the issue workflow.',
     recoveryId: 'deploy-dispatch-branch-preparation-blocked', errorCode: 'workflow.failed' },
+  'sdd-gate-unready': { reason: 'The required SDD gate is waiting or blocked before a publishable draft exists.',
+    action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow; configure the gate if it is unavailable.',
+    recoveryId: 'deploy-dispatch-sdd-gate-unready', errorCode: 'workflow.failed' },
   'sdd-unpublished': { reason: 'The required SDD is not published on the linked branch.',
     action: 'Complete SDD publication and rerun the issue workflow.',
     recoveryId: 'deploy-dispatch-sdd-unpublished', errorCode: 'workflow.failed' },
@@ -168,6 +174,7 @@ export async function runIssueWorkflow(
   results.push(...(await ports.workflowSteps.checkPriorityIssueSize.invoke(ports.sharedContexts.steps.priority)));
   let sddPublished = false;
   let sddWaiting = false;
+  let sddGateUnready = false;
   let branchPreparationBlocked = false;
   if (context.started && context.sddRequired) {
     if (!ports.preBranchSddGate || !context.sddContext) {
@@ -177,6 +184,7 @@ export async function runIssueWorkflow(
         errors: [new ApplicationError('configuration.invalid', 'The pre-branch SDD gate is not configured.')],
       }));
       sddWaiting = true;
+      sddGateUnready = true;
     } else {
       const gate = await ports.preBranchSddGate.begin(context.sddContext);
       results.push(...gate.results);
@@ -206,6 +214,7 @@ export async function runIssueWorkflow(
         }
       } else {
         sddWaiting = true;
+        sddGateUnready = true;
       }
     }
   } else if (context.started && context.branchRequired) {
@@ -242,10 +251,12 @@ export async function runIssueWorkflow(
     if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel) {
       const cause = branchPreparationBlocked
         ? 'branch-preparation'
+        : sddGateUnready
+          ? 'sdd-gate-unready'
         : sddWaiting
           ? 'sdd-unpublished'
         : !context.started
-          ? 'admission'
+          ? 'issue-not-started'
           : !context.branchRequired
             ? 'branch-unmanaged'
             : 'link-unverified';

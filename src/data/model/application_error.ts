@@ -100,7 +100,9 @@ export const APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
 
     'deployment-publication-context-missing',
     'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
     'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
     'deploy-dispatch-sdd-unpublished',
     'deploy-dispatch-branch-unmanaged',
     'deploy-dispatch-link-unverified',
@@ -194,7 +196,9 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
 
     readonly 'deployment-publication-context-missing': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-admission-blocked': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-issue-not-started': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-branch-preparation-blocked': Readonly<Record<string, never>>;
+    readonly 'deploy-dispatch-sdd-gate-unready': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-sdd-unpublished': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-branch-unmanaged': Readonly<Record<string, never>>;
     readonly 'deploy-dispatch-link-unverified': Readonly<Record<string, never>>;
@@ -521,7 +525,9 @@ const RECOVERY_VARIABLE_KEYS: Readonly<Record<ApplicationErrorRecoveryId, readon
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
     'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
     'deploy-dispatch-sdd-unpublished': Object.freeze([]),
     'deploy-dispatch-branch-unmanaged': Object.freeze([]),
     'deploy-dispatch-link-unverified': Object.freeze([]),

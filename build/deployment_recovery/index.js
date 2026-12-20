@@ -32692,10 +32692,20 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
         retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
     }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not dispatch a deployment workflow or start issue branch work.',
+    }),
     'deploy-dispatch-branch-preparation-blocked': Object.freeze({
         impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
         action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
         retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow. Configure the gate if it is unavailable.',
+        retainedState: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
     }),
     'deploy-dispatch-sdd-unpublished': Object.freeze({
         impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
@@ -32973,10 +32983,20 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
         retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
     }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
+        action: 'Añade la etiqueta in-progress y repite el workflow de la issue. Revisa cualquier operación de release existente antes de lanzarla manualmente.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.',
+    }),
     'deploy-dispatch-branch-preparation-blocked': Object.freeze({
         impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
         action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
         retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el gate del SDD requerido espera una respuesta o está bloqueado antes de disponer de un borrador publicable.',
+        action: 'Resuelve el diagnóstico del gate o responde a sus preguntas y repite el workflow de la issue. Configura el gate si no está disponible.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.',
     }),
     'deploy-dispatch-sdd-unpublished': Object.freeze({
         impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
@@ -34271,7 +34291,9 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
     'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
     'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
     'deploy-dispatch-sdd-unpublished',
     'deploy-dispatch-branch-unmanaged',
     'deploy-dispatch-link-unverified',
@@ -34574,7 +34596,9 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
     'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
     'deploy-dispatch-sdd-unpublished': Object.freeze([]),
     'deploy-dispatch-branch-unmanaged': Object.freeze([]),
     'deploy-dispatch-link-unverified': Object.freeze([]),

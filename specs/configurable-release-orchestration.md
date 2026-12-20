@@ -2395,3 +2395,25 @@ comment or configuration write. All three regressions failed before correction
 and passed afterward. Repeat the full
 hook, documentation/specification validators, graph update and exact-head CI,
 coverage, Codecov and Bugbot Review. Neither failed Review is reclassified.
+
+Review on `e24357d4a` also failed after CI, coverage and Codecov passed.
+Preserve that failed Review. A waiting or blocked SDD gate can have no draft or
+branch; its deployment diagnostic MUST ask the maintainer to resolve the gate
+or answer its questions, rather than to publish a nonexistent draft. An
+eligible release or hotfix whose `in-progress` workflow has not started MUST
+name that prerequisite, not misclassify the issue as unadmitted. If
+issue-managed branches are disabled, either early configuration guard MUST
+also emit the blocked deployment result for an explicit deploy-label event.
+All three paths withhold dispatch; only the applicable cause and recovery are
+shown in the Issue result and localized Job Summary.
+
+Five direct cases, C8–C12, extend the incremental budget to **twelve**: C8
+covers an SDD gate waiting before draft publication; C9 covers eligible but
+unstarted deploy intent; C10 covers both early unmanaged-branch guards, with
+and without the SDD gate. C11–C12 verify specific English and Spanish recovery
+actions for the new unstarted and undrafted causes. The four workflow
+executions failed before correction and passed afterward; the two presentation
+controls verify their localized recovery contract. Repeat focused Issue and presentation suites, typecheck,
+specification and documentation validation, graph update, build and the full
+hook. The final SHA still requires CI, coverage, Codecov and Bugbot Review;
+no failed Review is retroactively qualified.

@@ -380,6 +380,51 @@ describe("IssueUseCase", () => {
     })]));
   });
 
+  it('1268 review: an SDD gate waiting before drafting has its own deploy recovery', async () => {
+    const begin = jest.fn().mockResolvedValue({ status: 'waiting', results: [new Result({
+      id: 'PreBranchSddGateUseCase', success: false, executed: true,
+    })] });
+    const results = await createUseCase(undefined, { begin, publish: jest.fn() } as never).invoke(minimalExecution({
+      issueStartDecision: { started: true, branchRequired: true, sddRequired: true, helpRequired: false },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-sdd-gate-unready' }) })],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+  });
+
+  it('1268 review: an eligible deploy before the in-progress label names the start prerequisite', async () => {
+    const results = await createUseCase().invoke(minimalExecution({
+      issueStartDecision: { started: false, branchRequired: true, sddRequired: false, helpRequired: false },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+      issueWorkflowAdmission: { status: 'eligible', kind: 'release' },
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-issue-not-started' }) })],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('1268 review: unmanaged eligible deploy is visible before route (SDD=%s)', async preBranchSdd => {
+    const results = await createUseCase().invoke(minimalExecution({
+      preBranchSdd,
+      issue: { issueManagedBranches: false, labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+      issueWorkflowAdmission: { status: 'eligible', kind: 'release' },
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-branch-unmanaged' }) })],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(mockPrepareBranchesInvoke).not.toHaveBeenCalled();
+  });
+
   it('publishes a recovered SDD draft on its existing branch without preparing another', async () => {
     const gate = {
       status: 'drafted', results: [], prepared: { plan: { path: 'specs/payments.md' } },

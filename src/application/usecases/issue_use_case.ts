@@ -43,30 +43,34 @@ export class IssueUseCase implements ParamUseCase<Execution, Result[]> {
       return [new Result({ id: this.taskId, success: true, executed: false,
         steps: ['The native issue is closed; open-issue branch and SDD preparation were skipped.'] })];
     }
-    if (param.preBranchSdd && !param.issue.issueManagedBranches) {
-      const message = 'pre-branch-sdd requires issue-managed-branches; correct the Action configuration before starting work.';
-      return [new Result({
-        id: this.taskId, success: false, executed: true, steps: [message],
-        errors: [new ApplicationError('configuration.invalid', message)],
-      })];
-    }
     const admission = param.issueWorkflowAdmission;
+    const unmanagedBranchMessage = !param.issue.issueManagedBranches
+      ? param.preBranchSdd
+        ? 'pre-branch-sdd requires issue-managed-branches; correct the Action configuration before starting work.'
+        : admission?.status === 'eligible' && (admission.kind === 'release' || admission.kind === 'hotfix')
+          ? `${admission.kind} issues require issue-managed-branches before work can start.`
+          : undefined
+      : undefined;
+    if (unmanagedBranchMessage) {
+      const result = new Result({
+        id: this.taskId, success: false, executed: true, steps: [unmanagedBranchMessage],
+        errors: [new ApplicationError('configuration.invalid', unmanagedBranchMessage)],
+      });
+      const blockedDeploy = blockedDeployDispatchResult(
+        { issue: param.issue, deployLabel: param.labels.deploy, release: param.release, hotfix: param.hotfix, admission },
+        this.workflowSteps.deployAdded.taskId,
+        'branch-unmanaged',
+      );
+      return blockedDeploy ? [result, blockedDeploy] : [result];
+    }
     if (param.isIssue && admission && admission.status !== 'eligible') {
       const admissionResult = buildIssueWorkflowAdmissionResult(this.taskId, admission);
       const blockedDeploy = blockedDeployDispatchResult(
-        { ...projectIssueWorkflowStepContexts(param).deployAdded, admission },
+        { issue: param.issue, deployLabel: param.labels.deploy, release: param.release, hotfix: param.hotfix, admission },
         this.workflowSteps.deployAdded.taskId,
         'admission',
       );
       return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
-    }
-    if (!param.issue.issueManagedBranches && admission?.status === 'eligible'
-      && (admission.kind === 'release' || admission.kind === 'hotfix')) {
-      const message = `${admission.kind} issues require issue-managed-branches before work can start.`;
-      return [new Result({
-        id: this.taskId, success: false, executed: true, steps: [message],
-        errors: [new ApplicationError('configuration.invalid', message)],
-      })];
     }
     const outcome = await runIssueWorkflow(projectIssueWorkflowRouteContext(param), this.taskId, {
       recommendStepsUseCase: this.recommendStepsUseCase,
