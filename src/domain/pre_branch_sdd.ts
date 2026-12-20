@@ -311,6 +311,8 @@ export function parseSddAnswer(body: string, questionId: string, allowNumericCas
   const lines = visibleSddContract(body).split('\n').filter(candidate => prefix.test(candidate));
   if (lines.length !== 1) return undefined;
   const text = lines[0].replace(prefix, '').trim();
+  // Three- and four-digit numeric answers already satisfy the ordinary length bound;
+  // the numeric exception admits shorter answers only for a budget question.
   return text.length <= 3000 && (text.length >= 3 || allowNumericCaseMinimum && /^\d{1,2}$/u.test(text))
     ? text : undefined;
 }

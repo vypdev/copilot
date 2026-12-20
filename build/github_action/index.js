@@ -95938,6 +95938,7 @@ const main_run_lifecycle_1 = __nccwpck_require__(916);
 const issue_workflow_runtime_policy_1 = __nccwpck_require__(77734);
 const application_error_1 = __nccwpck_require__(75999);
 const issue_start_policy_1 = __nccwpck_require__(90332);
+const issue_workflow_1 = __nccwpck_require__(661);
 async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, compositionSurface, lifecycleStateUseCase, agentActivityUseCase, prepareRuntime, setupProgress, verificationAuthority, reviewProgress, statusCard) {
     (0, logging_ports_1.configureApplicationLogger)((0, logger_adapter_1.createLoggerAdapter)());
     (0, logging_ports_1.setGlobalLoggerDebug)(execution.debug, execution.inputs === undefined);
@@ -95984,10 +95985,21 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         hasManagedState: hasManagedIssueWorkflowState(execution),
         hasDurableOperation: execution.previousConfiguration?.deploymentOrchestration !== undefined,
     });
-    execution.issueWorkflowRuntimeMode = runtimeDecision.mode;
     if (runtimeDecision.mode === 'noop' || runtimeDecision.mode === 'block') {
-        return [issueWorkflowAdmissionResult(runtimeDecision.mode, runtimeDecision.message, execution.currentIssueWorkflowAdmission)];
+        const blockedDeploy = execution.isIssue && execution.eventName === 'issues'
+            ? (0, issue_workflow_1.blockedDeployDispatchResult)({
+                issue: execution.issue,
+                deployLabel: execution.labels.deploy,
+                release: execution.release,
+                hotfix: execution.hotfix,
+                admission: execution.currentIssueWorkflowAdmission,
+            }, 'DeployAddedUseCase', 'admission')
+            : undefined;
+        execution.issueWorkflowRuntimeMode = blockedDeploy ? 'block' : runtimeDecision.mode;
+        const admissionResult = issueWorkflowAdmissionResult(execution.issueWorkflowRuntimeMode, runtimeDecision.message, execution.currentIssueWorkflowAdmission);
+        return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
     }
+    execution.issueWorkflowRuntimeMode = runtimeDecision.mode;
     await prepareRuntime?.(execution);
     const routeHandlers = reviewProgress || statusCard
         ? (0, main_run_route_composition_root_1.createMainRunRouteCompositionRoot)(projectBoardCommandPort, compositionSurface, setupProgress, verificationAuthority, reviewProgress, ...(statusCard ? [statusCard] : []))
@@ -101704,6 +101716,41 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Correct the exact headings and populated values using the installed Issue Form, or remove conflicting workflow labels. If form and profile disagree, run copilot doctor and review issueWorkflows.fieldMappings. Rerun the workflow after repair.',
         retainedState: 'No branch or planner was started. Issue configuration is unchanged; this run only reports the admission diagnostic.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
+        action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not dispatch a deployment workflow or start issue branch work.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
+        action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
+        retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow. Configure the gate if it is unavailable.',
+        retainedState: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
+        action: 'Complete SDD publication on the verified branch and rerun the issue workflow.',
+        retainedState: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'Deployment was not dispatched because this issue has no managed branch requirement.',
+        action: 'Correct the issue workflow profile and rerun the issue event.',
+        retainedState: 'This run did not dispatch a deployment workflow or create a branch link.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'Deployment was not dispatched because the exact branch linked to this issue was not verified.',
+        action: 'Repair the issue-to-branch link and rerun the issue workflow, or use explicit dispatch after reviewing the exact source.',
+        retainedState: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'Size reconciliation stopped at {operation} for target #{targetNumber} (issue #{issueNumber}, configured Project position {projectIndex}; 0 means no Project). Provider: {providerStatus}; request: {providerReference}.',
         action: 'Correct the named authorization, resource or contract error before rerunning the same workflow. For transient failures, wait for provider recovery or rate-limit reset. Reread the target: the failed operation may have applied remotely.',
@@ -101959,6 +102006,41 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'La issue no fue admitida en el flujo {kind} ({reason}). Campos o etiquetas que requieren atención: {fields}.',
         action: 'Corrige los encabezados exactos y sus valores con el formulario instalado, o elimina las etiquetas de flujo incompatibles. Si formulario y perfil discrepan, ejecuta copilot doctor y revisa issueWorkflows.fieldMappings. Vuelve a ejecutar el workflow tras la corrección.',
         retainedState: 'No se inició ninguna rama ni planificador. La configuración de la issue permanece igual; esta ejecución solo informa del diagnóstico de admisión.',
+    }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
+        action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
+        retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
+        action: 'Añade la etiqueta in-progress y repite el workflow de la issue. Revisa cualquier operación de release existente antes de lanzarla manualmente.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
+        action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el gate del SDD requerido espera una respuesta o está bloqueado antes de disponer de un borrador publicable.',
+        action: 'Resuelve el diagnóstico del gate o responde a sus preguntas y repite el workflow de la issue. Configura el gate si no está disponible.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
+        action: 'Completa la publicación del SDD en la rama verificada y repite el workflow de la issue.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue no requiere una rama gestionada.',
+        action: 'Corrige el perfil del flujo de la issue y repite el evento.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no se verificó la rama exacta vinculada a esta issue.',
+        action: 'Repara el vínculo entre la issue y la rama y repite el workflow, o usa el lanzamiento explícito tras revisar la fuente exacta.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.',
     }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'La reconciliación de tamaño se detuvo en {operation} para el destino #{targetNumber} (issue #{issueNumber}, posición del Project configurado {projectIndex}; 0 indica sin Project). Proveedor: {providerStatus}; petición: {providerReference}.',
@@ -125156,24 +125238,26 @@ class IssueUseCase {
             return [new result_1.Result({ id: this.taskId, success: true, executed: false,
                     steps: ['The native issue is closed; open-issue branch and SDD preparation were skipped.'] })];
         }
-        if (param.preBranchSdd && !param.issue.issueManagedBranches) {
-            const message = 'pre-branch-sdd requires issue-managed-branches; correct the Action configuration before starting work.';
-            return [new result_1.Result({
-                    id: this.taskId, success: false, executed: true, steps: [message],
-                    errors: [new application_error_1.ApplicationError('configuration.invalid', message)],
-                })];
-        }
         const admission = param.issueWorkflowAdmission;
-        if (param.isIssue && admission && admission.status !== 'eligible') {
-            return [buildIssueWorkflowAdmissionResult(this.taskId, admission)];
+        const unmanagedBranchMessage = !param.issue.issueManagedBranches
+            ? param.preBranchSdd
+                ? 'pre-branch-sdd requires issue-managed-branches; correct the Action configuration before starting work.'
+                : admission?.status === 'eligible' && (admission.kind === 'release' || admission.kind === 'hotfix')
+                    ? `${admission.kind} issues require issue-managed-branches before work can start.`
+                    : undefined
+            : undefined;
+        if (unmanagedBranchMessage) {
+            const result = new result_1.Result({
+                id: this.taskId, success: false, executed: true, steps: [unmanagedBranchMessage],
+                errors: [new application_error_1.ApplicationError('configuration.invalid', unmanagedBranchMessage)],
+            });
+            const blockedDeploy = (0, issue_workflow_1.blockedDeployDispatchResult)({ issue: param.issue, deployLabel: param.labels.deploy, release: param.release, hotfix: param.hotfix, admission }, this.workflowSteps.deployAdded.taskId, 'branch-unmanaged');
+            return blockedDeploy ? [result, blockedDeploy] : [result];
         }
-        if (!param.issue.issueManagedBranches && admission?.status === 'eligible'
-            && (admission.kind === 'release' || admission.kind === 'hotfix')) {
-            const message = `${admission.kind} issues require issue-managed-branches before work can start.`;
-            return [new result_1.Result({
-                    id: this.taskId, success: false, executed: true, steps: [message],
-                    errors: [new application_error_1.ApplicationError('configuration.invalid', message)],
-                })];
+        if (param.isIssue && admission && admission.status !== 'eligible') {
+            const admissionResult = buildIssueWorkflowAdmissionResult(this.taskId, admission);
+            const blockedDeploy = (0, issue_workflow_1.blockedDeployDispatchResult)({ issue: param.issue, deployLabel: param.labels.deploy, release: param.release, hotfix: param.hotfix, admission }, this.workflowSteps.deployAdded.taskId, 'admission');
+            return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
         }
         const outcome = await (0, issue_workflow_1.runIssueWorkflow)(projectIssueWorkflowRouteContext(param), this.taskId, {
             recommendStepsUseCase: this.recommendStepsUseCase,
@@ -125297,12 +125381,53 @@ function applyBranchConfigurationPatch(param, patch) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.blockedDeployDispatchResult = blockedDeployDispatchResult;
 exports.runIssueWorkflow = runIssueWorkflow;
 const result_1 = __nccwpck_require__(73817);
 const logging_ports_1 = __nccwpck_require__(6152);
 const copilot_interaction_policy_1 = __nccwpck_require__(90108);
 const semantic_result_publication_policy_1 = __nccwpck_require__(81985);
 const application_error_1 = __nccwpck_require__(75999);
+const DEPLOY_DISPATCH_BLOCKS = Object.freeze({
+    admission: { reason: 'The issue workflow admission is not ready.',
+        action: 'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.',
+        recoveryId: 'deploy-dispatch-admission-blocked', errorCode: 'configuration.invalid' },
+    'issue-not-started': { reason: 'The eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow; inspect any existing release operation before dispatching manually.',
+        recoveryId: 'deploy-dispatch-issue-not-started', errorCode: 'workflow.failed' },
+    'branch-preparation': { reason: 'Branch preparation did not complete, so the required SDD cannot be published.',
+        action: 'Repair branch preparation and rerun the issue workflow.',
+        recoveryId: 'deploy-dispatch-branch-preparation-blocked', errorCode: 'workflow.failed' },
+    'sdd-gate-unready': { reason: 'The required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow; configure the gate if it is unavailable.',
+        recoveryId: 'deploy-dispatch-sdd-gate-unready', errorCode: 'workflow.failed' },
+    'sdd-unpublished': { reason: 'The required SDD is not published on the linked branch.',
+        action: 'Complete SDD publication and rerun the issue workflow.',
+        recoveryId: 'deploy-dispatch-sdd-unpublished', errorCode: 'workflow.failed' },
+    'branch-unmanaged': { reason: 'The deployment issue has no managed branch requirement.',
+        action: 'Correct the issue workflow profile and rerun the issue event.',
+        recoveryId: 'deploy-dispatch-branch-unmanaged', errorCode: 'configuration.invalid' },
+    'link-unverified': { reason: 'The exact linked branch for this issue is not verified.',
+        action: 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.',
+        recoveryId: 'deploy-dispatch-link-unverified', errorCode: 'workflow.failed' },
+});
+/** Keep a deploy-label event visibly blocked when a preceding gate prevents dispatch. */
+function blockedDeployDispatchResult(deploy, taskId, cause) {
+    if (!deploy?.deployLabel || !deploy.issue?.labeled || deploy.issue.labelAdded !== deploy.deployLabel)
+        return undefined;
+    const admission = deploy.admission;
+    const deploymentKind = admission?.status === 'conflict'
+        ? admission.kinds.some(kind => kind === 'release' || kind === 'hotfix')
+        : admission && 'kind' in admission && (admission.kind === 'release' || admission.kind === 'hotfix');
+    if (!deploy.release?.active && !deploy.hotfix?.active && !deploymentKind)
+        return undefined;
+    const block = DEPLOY_DISPATCH_BLOCKS[cause];
+    const message = `Deployment was not dispatched: ${block.reason} ${block.action}`;
+    return new result_1.Result({
+        id: taskId, success: false, executed: true,
+        steps: [message], errors: [new application_error_1.ApplicationError(block.errorCode, message, { recovery: { id: block.recoveryId, variables: {} } })],
+    });
+}
 /** Coordinates issue lifecycle steps in their required sequential order. */
 async function runIssueWorkflow(context, taskId, ports) {
     const results = [];
@@ -125348,6 +125473,8 @@ async function runIssueWorkflow(context, taskId, ports) {
     results.push(...(await ports.workflowSteps.checkPriorityIssueSize.invoke(ports.sharedContexts.steps.priority)));
     let sddPublished = false;
     let sddWaiting = false;
+    let sddGateUnready = false;
+    let branchPreparationBlocked = false;
     if (context.started && context.sddRequired) {
         if (!ports.preBranchSddGate || !context.sddContext) {
             results.push(new result_1.Result({
@@ -125356,6 +125483,7 @@ async function runIssueWorkflow(context, taskId, ports) {
                 errors: [new application_error_1.ApplicationError('configuration.invalid', 'The pre-branch SDD gate is not configured.')],
             }));
             sddWaiting = true;
+            sddGateUnready = true;
         }
         else {
             const gate = await ports.preBranchSddGate.begin(context.sddContext);
@@ -125380,6 +125508,7 @@ async function runIssueWorkflow(context, taskId, ports) {
                 }
                 else {
                     sddWaiting = true;
+                    branchPreparationBlocked = true;
                     results.push(new result_1.Result({
                         id: 'PreBranchSddGateUseCase', success: false, executed: true,
                         steps: ['The validated SDD remains unpublished because branch preparation did not complete.'],
@@ -125389,6 +125518,7 @@ async function runIssueWorkflow(context, taskId, ports) {
             }
             else {
                 sddWaiting = true;
+                sddGateUnready = true;
             }
         }
     }
@@ -125421,6 +125551,25 @@ async function runIssueWorkflow(context, taskId, ports) {
     if (context.started && context.branchRequired && !sddWaiting && branchReady) {
         results.push(...(await ports.workflowSteps.removeNotNeededBranches.invoke(ports.sharedContexts.steps.removeObsoleteBranches)));
         results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
+    }
+    else {
+        const deploy = ports.sharedContexts.steps.deployAdded;
+        if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel) {
+            const cause = branchPreparationBlocked
+                ? 'branch-preparation'
+                : sddGateUnready
+                    ? 'sdd-gate-unready'
+                    : sddWaiting
+                        ? 'sdd-unpublished'
+                        : !context.started
+                            ? 'issue-not-started'
+                            : !context.branchRequired
+                                ? 'branch-unmanaged'
+                                : 'link-unverified';
+            const blocked = blockedDeployDispatchResult(deploy, ports.workflowSteps.deployAdded.taskId, cause);
+            if (blocked)
+                results.push(blocked);
+        }
     }
     const agentAllowed = !context.membersOnly || Boolean(ports.actorAuthorizationPort
         && await ports.actorAuthorizationPort.isActorAllowedToUseMemberOnlyAutomation(context.actor));
@@ -127544,7 +127693,7 @@ class PreBranchSddGateUseCase {
                 const hasCanonicalBudgetAnswer = answers.some(answer => answer.questionText === canonicalBudgetText);
                 const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
                     ? answer.questionText === canonicalBudgetText
-                    : isCaseBudgetQuestion(answer.questionText))
+                    : isReplaceableBudgetQuestion(answer.questionText ?? ''))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
                     && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
@@ -127564,16 +127713,7 @@ class PreBranchSddGateUseCase {
                             && !isReplaceableBudgetQuestion(question.text))) {
                             throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots with a mixed budget question. Clarify the case minimum and the other decision separately in the issue, then rerun before publication.');
                         }
-                        // The persisted record accepts only Q1-Q8. Retain every existing
-                        // question while asking the maintainer to answer both parts.
-                        const target = questions.findIndex(question => question.owner === 'maintainer'
-                            && question.text.length + text.length + 2 <= 1000);
-                        const fallback = target >= 0 ? target : questions.findIndex(question => question.text.length + text.length + 2 <= 1000);
-                        if (fallback < 0)
-                            throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots and cannot add the case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
-                        const prior = questions[fallback];
-                        questions[fallback] = { ...prior, owner: 'maintainer', text: `${prior.text}\n\n${text}`,
-                            suggestion: undefined };
+                        throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots and cannot add a separate case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
                     }
                 }
                 plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
@@ -137869,14 +138009,14 @@ async function runDeployAddedWorkflow(param, taskId, branchWorkflowPort, moveIss
         return result;
     }
     catch (error) {
-        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to start the deployment workflow.');
+        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to confirm deployment workflow dispatch.');
         (0, logging_ports_1.logError)(semanticError);
         return [
             new result_1.Result({
                 id: taskId,
                 success: false,
                 executed: true,
-                steps: ["Tried to work with workflows, but there was a problem."],
+                steps: [`${plan.kind} workflow ${plan.workflow} on ${plan.branch} was not confirmed as dispatched. Inspect the workflow run list before retrying the same issue; a dispatch response may have been lost.`],
                 errors: [semanticError],
             }),
         ];
@@ -139996,6 +140136,13 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-requirement-mapping-invalid',
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
+    'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
+    'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
+    'deploy-dispatch-sdd-unpublished',
+    'deploy-dispatch-branch-unmanaged',
+    'deploy-dispatch-link-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
@@ -140294,6 +140441,13 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
+    'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
+    'deploy-dispatch-sdd-unpublished': Object.freeze([]),
+    'deploy-dispatch-branch-unmanaged': Object.freeze([]),
+    'deploy-dispatch-link-unverified': Object.freeze([]),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
     'issue-assignment-count-invalid': Object.freeze([]),
@@ -158034,6 +158188,8 @@ function parseSddAnswer(body, questionId, allowNumericCaseMinimum = false) {
     if (lines.length !== 1)
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
+    // Three- and four-digit numeric answers already satisfy the ordinary length bound;
+    // the numeric exception admits shorter answers only for a budget question.
     return text.length <= 3000 && (text.length >= 3 || allowNumericCaseMinimum && /^\d{1,2}$/u.test(text))
         ? text : undefined;
 }

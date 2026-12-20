@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 31 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification and denied replacement, unsupported zero, unresolved old minima, full-scenario risk evidence, separate mixed decisions and eight-slot failure, simultaneous ambiguity questions, canonical reuse of an atomic budget question, test-case phrasing and modal/contracted/obligation negation. |
+| case-budget | 36 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 and denied replacement, unsupported zero, unresolved old minima, full-scenario risk evidence, separate mixed decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question even on a full card, nonzero validated draft counts, test-case phrasing and modal/contracted/obligation negation. |
 | ownership | 12 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 44 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 49 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3040,8 +3040,8 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C27 | case-budget | SDD-I1253-U4-R2 | A rationale sharing two concrete words with a scenario but omitting its full behavior phrase fails; a derived budget cites a concrete operative scenario. |
 | inventory4-C28 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A conflicting case minimum and an unrelated blocking question appear together as separately numbered questions in the first round; authorized answers to both retain the clarified minimum. |
 | inventory4-C29 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | When analysis already asks about the ambiguous case minimum, the gate replaces that text with the canonical localized question and keeps one numbered question. |
-| inventory4-C30 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Eight unrelated questions retain every question and a canonical budget clarification in at most eight valid slots. |
-| inventory4-C31 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | If all eight questions are too long to combine safely, the gate reports a specific blocked result before writing an invalid card. |
+| inventory4-C30 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Eight unrelated questions block before drafting when a separate canonical budget clarification cannot fit; no unrelated decision or question owner is rewritten. |
+| inventory4-C31 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Eight long questions also report a specific blocked result before writing an invalid card. |
 | inventory4-C32 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized answer to an explicit how-many-new-cases question becomes the typed minimum. |
 | inventory4-C33 | case-budget | SDD-I1253-U4-R1 | An active minimum phrased as “new distinct cases” is counted in either modifier order. |
 | inventory4-C34 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “No requirement to have at least N” cannot bind N as a positive minimum and asks for clarification. |
@@ -3055,6 +3055,11 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C42 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “At least 12 distinct test cases should not be mandatory,” including contracted English and Spanish equivalents, asks for clarification and cannot bind twelve. |
 | inventory4-C43 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A model question asking both which behavior to preserve and the case minimum keeps the behavior decision and asks the canonical minimum separately; only the canonical answer authorizes that minimum, even when the mixed answer mentions another number. |
 | inventory4-C44 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | With all eight slots occupied and a mixed budget question, the gate blocks with a specific clarification action before drafting instead of fusing two decisions into one answer slot. |
+| inventory4-C45 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized numeric-only reply of 174 to a current minimum question is retained; the parser's ordinary three-character bound already accepts it. |
+| inventory4-C46 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized numeric-only reply of 8,191 to a current minimum question is retained; the typed range check still governs it. |
+| inventory4-C47 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A legacy card containing only a mixed budget-and-other question cannot authorize the budget from that mixed answer; the gate adds a separate canonical clarification. |
+| inventory4-C48 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated draft with exactly three distinct new case IDs fails an explicit minimum of twelve before publication; the test's mocked validation artifact contains those three IDs. |
+| inventory4-C49 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A full eight-question card with one atomic budget question reuses that slot for the canonical clarification and retains all seven other decisions. |
 
 ### 15. Documentation and discoverability
 
@@ -3077,11 +3082,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49 |
 
 ### 18. Implementation sequence
 
@@ -3328,7 +3333,9 @@ Five direct controls, C30–C34, extend the inventory to **34 cases**. When all
 eight slots are occupied, keep every original question and combine the
 canonical clarification with a bounded maintainer question. If no question
 can fit the record limit, block before writing a card and direct the maintainer
-to clarify the issue. A quantitative requirement question can authorize its
+to clarify the issue. This historical combination rule is superseded by the
+Tenth Review refinement below: a full card without an atomic budget question
+now blocks, preserving independent decisions. A quantitative requirement question can authorize its
 answer as a typed minimum; historical questions remain excluded. New distinct
 case wording is recognized in either order. Explicit denial is ambiguous,
 never a positive minimum. Repeat the focused and full checks, including final
@@ -3391,6 +3398,32 @@ existing atomic-question reuse remains covered. Repeat the workspace suites,
 typecheck, specification/documentation validation, graph update and full hook.
 Only a new final SHA with CI, coverage, Codecov and Bugbot Review passing can
 qualify for merge.
+
+### Tenth Review refinement — #1253 (2026-12-20)
+
+Review on `32391bc39` failed with five findings even though CI, coverage and
+Codecov passed. Preserve that failed Review. Two controls reproduce distinct
+decision fusion on a full eight-question card and budget authorization from a
+legacy card containing only a mixed question. The gate now blocks a full card
+unless it can reuse an atomic budget-only question, and only the canonical or
+proven atomic budget question may authorize a minimum. The undersized draft
+control now supplies three validated case IDs rather than relying on an empty
+mock count. Documentation follows these exact outcomes.
+
+The numeric-width finding does not reproduce: the existing ordinary
+three-character answer rule accepts numeric-only 174 and 8,191, and both
+values reach the typed minimum in integrated controls. The short-answer
+exception exists for one- and two-digit budget replies. Keep that evidence
+and do not alter the parser or the supported range solely to satisfy the
+finding. The Review remains failed regardless of this refutation.
+
+Five new controls, C45–C49, extend the inventory to **49 distinct cases**;
+C30 is revised to the safe full-card behavior. The full-card and legacy-card
+regressions failed before correction and passed afterward; the three-case
+artifact control failed before its fixture was fixed. Repeat focused and
+workspace suites, typecheck, specification/documentation validation, graph
+update and full hook. Only final-SHA CI, coverage, Codecov and Bugbot Review
+can qualify the PR for merge.
 
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
 

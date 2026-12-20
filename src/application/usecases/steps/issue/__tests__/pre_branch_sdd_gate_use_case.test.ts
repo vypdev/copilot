@@ -212,17 +212,48 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
-  it('1253 review: keeps eight blocking questions valid while adding an ambiguous budget clarification', async () => {
+  it('1253 review: a mixed question answer alone cannot authorize the budget', async () => {
+    const h = harness();
+    const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    // A card saved by an earlier release may have retained only the mixed question.
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan,
+      questions: prior.plan.questions.slice(0, 1) } });
+    h.comments.push({ id: 101, body: 'SDD Q1: Preserve the existing behavior; at least 100 distinct cases were discussed.',
+      user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBeUndefined();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: blocks eight unrelated questions rather than merging distinct decisions', async () => {
     const h = harness();
     const original = Array.from({ length: 8 }, (_, index) => ({ ...question,
       id: `Q${index + 1}`, text: `What is the exact owner decision for scenario ${index + 1}?` }));
     h.query.mockResolvedValueOnce({ ...plan, questions: original, newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('all eight question slots');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: a full card can reuse one atomic budget question without losing other answers', async () => {
+    const h = harness();
+    const atomic = { ...question, id: 'Q1', text: 'What minimum number of distinct cases should the issue require?' };
+    const others = Array.from({ length: 7 }, (_, index) => ({ ...question,
+      id: `Q${index + 2}`, text: `Which behavior must be preserved in scenario ${index + 2}?` }));
+    h.query.mockResolvedValueOnce({ ...plan, questions: [atomic, ...others], newCapability: null });
     expect((await h.useCase.begin({ ...context(), issueBody:
       'At least 12 distinct cases. At least 15 distinct cases.' })).status).toBe('waiting');
     const stored = readSddGateRecord(h.comments[0].body, 42);
     expect(stored?.plan.questions).toHaveLength(8);
-    for (const item of original) expect(stored?.plan.questions.some(entry => entry.text.includes(item.text))).toBe(true);
-    expect(stored?.plan.questions.some(entry => entry.text.includes('minimum number'))).toBe(true);
+    expect(stored?.plan.questions[0].text).toContain('minimum number');
+    for (const other of others) expect(stored?.plan.questions).toContainEqual(expect.objectContaining({ text: other.text }));
   });
 
   it('1253 review: reports an uncombinable full question set before writing an invalid card', async () => {
@@ -1979,6 +2010,18 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it.each([174, 8191])('1253 review: retains a numeric-only %i-case authorized minimum', async minimum => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
+      text: 'What is the current minimum number of distinct cases?' }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: `SDD Q1: ${minimum}`, user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(minimum);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: a prior-run minimum question cannot authorize a current case budget', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
@@ -2003,7 +2046,8 @@ describe('safe ownership diagnostics (#636)', () => {
   it('1253: rejects an undersized generated inventory before publication', async () => {
     const h = harness();
     h.validateDraft.mockResolvedValue({ ...prepared,
-      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update') });
+      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update'),
+      validatedDraftCaseIds: ['payments-change-C01', 'payments-change-C02', 'payments-change-C03'] });
     const threeCases = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update')
       .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
       .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
@@ -2013,6 +2057,8 @@ describe('safe ownership diagnostics (#636)', () => {
       'The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.' });
     expect(outcome.status).toBe('blocked');
     expect(h.validateDraft).toHaveBeenCalled();
+    expect((await h.validateDraft.mock.results[0].value as SddPreparedDraft).validatedDraftCaseIds)
+      .toEqual(['payments-change-C01', 'payments-change-C02', 'payments-change-C03']);
     expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('case-budget');
     expect(h.publish).not.toHaveBeenCalled();
     expect(h.labels()).not.toContain('branched');

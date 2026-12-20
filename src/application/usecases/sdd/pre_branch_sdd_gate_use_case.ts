@@ -290,7 +290,7 @@ export class PreBranchSddGateUseCase {
         const hasCanonicalBudgetAnswer = answers.some(answer => answer.questionText === canonicalBudgetText);
         const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
           ? answer.questionText === canonicalBudgetText
-          : isCaseBudgetQuestion(answer.questionText))
+          : isReplaceableBudgetQuestion(answer.questionText ?? ''))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
           && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
@@ -310,16 +310,8 @@ export class PreBranchSddGateUseCase {
               throw new ApplicationError('provider.contract-invalid',
                 'The SDD analysis filled all eight question slots with a mixed budget question. Clarify the case minimum and the other decision separately in the issue, then rerun before publication.');
             }
-            // The persisted record accepts only Q1-Q8. Retain every existing
-            // question while asking the maintainer to answer both parts.
-            const target = questions.findIndex(question => question.owner === 'maintainer'
-              && question.text.length + text.length + 2 <= 1000);
-            const fallback = target >= 0 ? target : questions.findIndex(question => question.text.length + text.length + 2 <= 1000);
-            if (fallback < 0) throw new ApplicationError('provider.contract-invalid',
-              'The SDD analysis filled all eight question slots and cannot add the case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
-            const prior = questions[fallback];
-            questions[fallback] = { ...prior, owner: 'maintainer', text: `${prior.text}\n\n${text}`,
-              suggestion: undefined };
+            throw new ApplicationError('provider.contract-invalid',
+              'The SDD analysis filled all eight question slots and cannot add a separate case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
           }
         }
         plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,

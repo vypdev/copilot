@@ -177,7 +177,7 @@ owner's headings; the published owner still remains intact. Explicit minima from
 1 through 8,191 fit the fixed row envelope. A larger or malformed stated minimum
 requires clarification and cannot silently become "no minimum".
 This includes an explicitly stated minimum of zero. A numeric-only reply such
-as `SDD Q1: 12` is accepted when Q1 asks for the current case minimum; it does
+as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks for the current case minimum; it does
 not replace a different unambiguous issue minimum without an explicit
 replacement statement. Other SDD questions still require a substantive
 answer.
@@ -209,11 +209,11 @@ An explicit “how many new cases must this issue add?” question also identifi
 a budget answer. If an existing question asks about both the minimum and
 another decision, Copilot preserves that question and asks the canonical
 minimum separately; only the answer to the canonical question sets the budget.
-If all eight slots are occupied, Copilot combines the clarification only with
-a budget-only question or a separate unrelated question when both decisions
-remain explicit. If the occupied budget question mixes decisions and no
-separate slot remains, it blocks before drafting and asks the maintainer to
-clarify the issue. Wording such as “new
+If all eight slots are occupied, Copilot reuses a proven budget-only question
+for the canonical clarification. Otherwise it blocks before drafting and asks
+the maintainer to clarify the issue; it does not combine independent decisions
+under one answer. A legacy mixed question alone cannot authorize a case
+minimum. Wording such as “new
 distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
 Without an explicit minimum, the normal positive numeric budget
