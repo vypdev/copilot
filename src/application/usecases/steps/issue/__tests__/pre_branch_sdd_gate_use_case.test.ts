@@ -2153,6 +2153,14 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
   });
 
+  it('1253 review: number-first minimum wording reaches the typed issue plan', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: '12 distinct new cases are the minimum.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+  });
+
   it('1253 review: clarifies a rejected active-verb minimum instead of binding it', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });

@@ -190,7 +190,10 @@ An optional or nonmandatory case minimum prompts clarification rather than
 binding the stated number. Other SDD questions still require a substantive
 answer.
 Phrases such as “the minimum is 12 distinct cases”, “el mínimo es de 12 casos”,
+“12 distinct cases are the minimum” and “12 casos nuevos son el mínimo”,
 “distinct test cases” and “casos de prueba” retain a stated minimum;
+an unrecognized numeric case-minimum statement asks for clarification instead
+of being treated as if no minimum existed.
 contracted, modal or obligation negations such as “isn't needed”,
 “should not be required”, “shouldn't require”, “do not require”, “may be required”,
 “should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification
@@ -241,6 +244,9 @@ case inventory. Concise protocol names, versions and error codes can provide
 specific behavior without two long English words. Derived rationales use that
 scenario. Two shared words or an
 unrelated requirement statement do not establish this citation. The syntax
+check also rejects an explicit disclaimer such as “not applicable” or
+“unrelated” around the cited scenario; copying a scenario while denying its
+relevance cannot justify an area budget. The syntax
 check cannot replace human review of whether the cited behavior deserves the
 chosen budget.
 
