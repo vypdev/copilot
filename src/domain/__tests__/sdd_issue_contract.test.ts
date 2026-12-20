@@ -250,6 +250,22 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: modal negation does not turn a rejected minimum into a requirement', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct new cases should not be required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('No deberían requerirse al menos 12 casos nuevos.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: a denied replacement cannot lower an issue minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required.',
+      ['This does not replace the issue minimum: at least 5 distinct new cases.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos nuevos.',
+      ['Esto no reemplaza el mínimo del issue: al menos 5 casos nuevos.']))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('asks whether a last-run minimum remains current without losing a separate current minimum', () => {
     expect(assessSddCaseMinimum('The last run minimum was at least 12 distinct new cases.', []))
       .toEqual({ status: 'ambiguous' });

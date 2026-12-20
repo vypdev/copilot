@@ -1847,6 +1847,16 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 review: includes an explicit issue-title minimum in the typed plan', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(),
+      issueTitle: 'At least 12 distinct new cases for the payment change',
+      issueBody: 'The payment flow must change.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+  });
+
   it('1253: rejects an undersized generated inventory before publication', async () => {
     const h = harness();
     h.validateDraft.mockResolvedValue({ ...prepared,

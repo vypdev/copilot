@@ -37,6 +37,14 @@ describe('SDD derived tables', () => {
       'Unrelated hosting capacity review.'))).toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: one shared word cannot justify an unrelated budget rationale', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Credentials unicorn latency.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
     const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
     const assembled = renderSddDerivedTables(generic, true);

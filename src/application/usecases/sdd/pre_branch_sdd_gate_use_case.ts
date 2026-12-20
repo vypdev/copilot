@@ -292,7 +292,8 @@ export class PreBranchSddGateUseCase {
         const ownerAnswers = answers.filter(answer => answer.questionText
           && /\b(?:owner|owning|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
           .map(answer => answer.text);
-        const caseMinimum = assessSddCaseMinimum(seedInput.scope, budgetAnswers);
+        const caseMinimum = assessSddCaseMinimum(
+          `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
         const questions = blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous' && questions.length === 0) questions.push({ id: 'Q1', owner: 'maintainer',
           text: resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US').message('sddPreparation.caseMinimumQuestion') });

@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 9 | Explicit and absent minima, inherited/repeated cases, historical figures, answer provenance, risk evidence, test-case phrasing and contracted negation. |
+| case-budget | 13 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures, answer provenance including denied replacement, risk evidence, test-case phrasing and modal/contracted negation. |
 | ownership | 10 | Unique owner, explicit conflict, ambiguous candidates, bounded paths with explicit selection, new-capability confirmation, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 20 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 24 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3031,6 +3031,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C18 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A contracted statement that twelve new cases are not needed asks for clarification and cannot bind twelve as an active minimum. |
 | inventory4-C19 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | A weakly supported new capability blocks before drafting until an authorized explicit new ID and optional exact path confirm ownership; a conflicting path remains blocked. |
 | inventory4-C20 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A valid owner with 33 registered SDD paths retains the explicitly selected last path in a bounded 32-path diagnostic, points to the catalog, and does not become an unclassified error. |
+| inventory4-C21 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A modal denial that twelve cases should not be required, including its Spanish equivalent, asks for clarification instead of binding twelve. |
+| inventory4-C22 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized answer saying it does not replace the issue minimum cannot lower twelve to five; an affirmative replacement remains possible. |
+| inventory4-C23 | case-budget | SDD-I1253-U4-R1 | An explicit twelve-case minimum in the issue title is retained even when the body does not repeat it. |
+| inventory4-C24 | case-budget | SDD-I1253-U4-R2 | With no issue minimum, a rationale sharing only one generic subject word with a case does not justify an area; two concrete scenario terms or an exact linked requirement behavior are grounded evidence. |
 
 ### 15. Documentation and discoverability
 
@@ -3053,11 +3057,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24 |
 | SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20 |
 | SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22 |
 
 ### 18. Implementation sequence
 
@@ -3210,3 +3214,28 @@ English/Spanish diagnostic presentation. The section-14 inventory now records
 tests, typecheck, specification and documentation validators, graph update and
 the full hook, then exact-head CI, coverage, Codecov and Bugbot Review. No
 earlier failed Review or historical #975 result is reclassified.
+
+### Fourth Review refinement — #1253 (2026-12-20)
+
+Review on `24e94d551` failed despite successful CI, coverage and Codecov
+upload. Its four findings remain negative evidence. A denied minimum with a
+modal verb, such as a statement that twelve cases should not be required,
+MUST ask for clarification instead of binding twelve. A retained answer that
+says it does not replace the issue minimum MUST NOT lower that minimum merely
+because the word “replace” appears. Assess the current issue title as well as
+the body, so an explicit title minimum is enforced. These bounded English and
+Spanish forms do not claim to parse arbitrary free prose.
+
+Without an explicit minimum, one shared subject word is insufficient to
+justify an area budget. Require at least two concrete terms from one inventory
+scenario, or the exact behavior of a linked requirement as independently
+declared in section 4. Every case scenario still needs concrete behavior terms;
+the copied requirement text does not excuse a generic inventory. This remains
+a lexical guard; human review decides semantic adequacy.
+
+The four new controls extend the #1253 inventory from 20 to **24 distinct
+cases**. Their focused domain and integrated use-case tests failed before the
+correction and passed after it. Run the broader workspace adapter suites,
+typecheck, specification and documentation validators, graph update and full
+hook before pushing, then require final-SHA CI, Codecov and Bugbot Review. The
+prior failed Reviews and the historical #975 result remain unchanged.

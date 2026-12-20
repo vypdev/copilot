@@ -100,6 +100,8 @@ export function validateSddRiskBudget(markdown: string): void {
   const source = visibleSddContract(markdown);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
+  const requirements = new Map<string, string>(table(source, 4,
+    ['Requirement', 'Behavior'], 'requirement-mapping').map(row => [row[0], row[1]] as const));
   const terms = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
     .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 5));
   const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
@@ -112,11 +114,16 @@ export function validateSddRiskBudget(markdown: string): void {
     if (area === 'Total') continue;
     const areaCases = cases.filter(row => row[1] === area);
     const scenarioTerms = areaCases.map(row => specific(row[3]));
-    const covered = new Set(scenarioTerms.flatMap(found => [...found]));
     const rationaleTerms = specific(rationale);
+    const grounded = scenarioTerms.some(found => [...rationaleTerms].filter(word => found.has(word)).length >= 2)
+      || areaCases.some(row => row[2].split(/\s*,\s*/u).some(id => {
+        const behavior = requirements.get(id);
+        return behavior !== undefined && behavior.replace(/\|/gu, ' ').slice(0, 160).trim().toLowerCase()
+          === rationale.trim().toLowerCase();
+      }));
     if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
       || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
-      || ![...rationaleTerms].some(word => covered.has(word))) {
+      || !grounded) {
       fail('case-budget', { detail: 'risk-justification', section: 14 });
     }
   }
