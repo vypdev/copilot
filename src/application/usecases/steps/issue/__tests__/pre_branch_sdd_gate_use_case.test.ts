@@ -2145,6 +2145,26 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
   });
 
+  it('1253 review: enforces a copular minimum stated in the issue', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'The minimum is 12 distinct new cases.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+  });
+
+  it('1253 review: clarifies a rejected active-verb minimum instead of binding it', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody:
+      "We shouldn't require at least 12 distinct new cases." });
+    expect(outcome.status).toBe('waiting');
+    const budget = readSddGateRecord(h.comments[0].body, 42)?.plan;
+    expect(budget?.questions[0]?.text).toContain('minimum number');
+    expect(budget?.minimumDistinctCases).toBeUndefined();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253: rejects an undersized generated inventory before publication', async () => {
     const h = harness();
     h.validateDraft.mockResolvedValue({ ...prepared,

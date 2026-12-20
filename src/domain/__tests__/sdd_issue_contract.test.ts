@@ -307,6 +307,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: copular minimum wording remains an enforceable count', () => {
+    expect(assessSddCaseMinimum('The minimum is 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('El mínimo es de 12 casos nuevos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 review: contracted negations cannot bind a case minimum', () => {
     expect(assessSddCaseMinimum("At least 12 distinct new cases isn't needed.", []))
       .toEqual({ status: 'ambiguous' });
@@ -318,6 +325,10 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases should not be required.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('No deberían requerirse al menos 12 casos nuevos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("We shouldn't require at least 12 distinct new cases.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('We should not require at least 12 distinct new cases.', []))
       .toEqual({ status: 'ambiguous' });
   });
 
