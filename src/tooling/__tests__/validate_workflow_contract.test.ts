@@ -34,6 +34,7 @@ interface ContractModule {
   DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES: number;
   PREPARE_VERSION_TIMEOUT_MINUTES: number;
   PREPARE_COMPILED_TIMEOUT_MINUTES: number;
+  SETUP_PREPARE_TIMEOUT_MINUTES: number;
   TAG_TIMEOUT_MINUTES: number;
   NPM_PUBLISH_TIMEOUT_MINUTES: number;
   FINALIZE_RELEASE_TIMEOUT_MINUTES: number;
@@ -66,6 +67,7 @@ const {
   DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES,
   PREPARE_VERSION_TIMEOUT_MINUTES,
   PREPARE_COMPILED_TIMEOUT_MINUTES,
+  SETUP_PREPARE_TIMEOUT_MINUTES,
   TAG_TIMEOUT_MINUTES,
   NPM_PUBLISH_TIMEOUT_MINUTES,
   FINALIZE_RELEASE_TIMEOUT_MINUTES,
@@ -812,8 +814,8 @@ describe('workflow contract validator', () => {
       workflow.jobs.validate['timeout-minutes'] = DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES - 1;
     }, 'validate must have timeout-minutes 5');
     expectMutationRejected(directory, fileName, (workflow) => {
-      workflow.jobs['prepare-version-files']['timeout-minutes'] = (directory === '.github/workflows' ? PREPARE_VERSION_TIMEOUT_MINUTES : 30) - 1;
-    }, `job prepare-version-files must have timeout-minutes ${directory === '.github/workflows' ? 15 : 30}`);
+      workflow.jobs['prepare-version-files']['timeout-minutes'] = (directory === '.github/workflows' ? PREPARE_VERSION_TIMEOUT_MINUTES : SETUP_PREPARE_TIMEOUT_MINUTES) - 1;
+    }, `job prepare-version-files must have timeout-minutes ${directory === '.github/workflows' ? PREPARE_VERSION_TIMEOUT_MINUTES : SETUP_PREPARE_TIMEOUT_MINUTES}`);
     if (directory === '.github/workflows') {
       expectMutationRejected(directory, fileName, (workflow) => {
         workflow.jobs.tag['timeout-minutes'] = TAG_TIMEOUT_MINUTES - 1;
@@ -839,7 +841,7 @@ describe('workflow contract validator', () => {
   it.each(mutationWorkflowNames)('enforces the active compiled-files budget for %s', (fileName) => {
     expectMutationRejected('.github/workflows', fileName, (workflow) => {
       workflow.jobs['prepare-compiled-files']['timeout-minutes'] = PREPARE_COMPILED_TIMEOUT_MINUTES - 1;
-    }, 'job prepare-compiled-files must have timeout-minutes 30');
+    }, `job prepare-compiled-files must have timeout-minutes ${PREPARE_COMPILED_TIMEOUT_MINUTES}`);
   });
 
   it.each(mutationDirectories.flatMap(directory => mutationWorkflowNames.map(fileName => [directory, fileName])))(

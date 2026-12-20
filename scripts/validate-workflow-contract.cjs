@@ -45,7 +45,8 @@ const workflowDirectories = [
 const QUEUE_WAIT_MINUTES = 90;
 const DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES = 5;
 const PREPARE_VERSION_TIMEOUT_MINUTES = 15;
-const PREPARE_COMPILED_TIMEOUT_MINUTES = 30;
+const PREPARE_COMPILED_TIMEOUT_MINUTES = 60;
+const SETUP_PREPARE_TIMEOUT_MINUTES = 60;
 const TAG_TIMEOUT_MINUTES = 10;
 const NPM_PUBLISH_TIMEOUT_MINUTES = 20;
 const FINALIZE_RELEASE_TIMEOUT_MINUTES = 15;
@@ -1385,7 +1386,7 @@ function assertMutationWorkflow(file, workflow) {
   assertResumeReconciliationJob(relativeFile, workflow.jobs['resume-reconciliation'], setup);
   assertExactNeeds(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], ['validate', 'candidate-preflight']);
   if (setup) {
-    assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], 30);
+    assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], SETUP_PREPARE_TIMEOUT_MINUTES);
     assertExactNeeds(relativeFile, 'promote', workflow.jobs.promote, ['validate', 'candidate-preflight', 'prepare-version-files']);
     assertExactNeeds(relativeFile, 'publish', workflow.jobs.publish, ['validate']);
     assertPhaseConditions(relativeFile, workflow.jobs, 'publish');
@@ -1945,6 +1946,7 @@ module.exports = {
   DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES,
   PREPARE_VERSION_TIMEOUT_MINUTES,
   PREPARE_COMPILED_TIMEOUT_MINUTES,
+  SETUP_PREPARE_TIMEOUT_MINUTES,
   TAG_TIMEOUT_MINUTES,
   NPM_PUBLISH_TIMEOUT_MINUTES,
   FINALIZE_RELEASE_TIMEOUT_MINUTES,
