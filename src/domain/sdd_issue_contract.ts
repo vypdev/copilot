@@ -61,7 +61,7 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     const declaredPath = declaredPaths[0];
     return matches[0].id === plan.capabilityId
       && (plan.action === 'companion' || matches[0].specs.includes(plan.path))
-      && (!declaredPath || plan.path === declaredPath)
+      && (plan.action === 'companion' || !declaredPath || plan.path === declaredPath)
       ? { status: 'aligned' }
       : { status: 'mismatch', candidates: [candidate(matches[0], declaredPath)] };
   }
@@ -100,7 +100,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
     const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
     const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-      && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+      && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
         || modalDenial.test(clause)
         || tentative.test(clause)
         || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)

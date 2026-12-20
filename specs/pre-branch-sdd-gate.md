@@ -3004,10 +3004,10 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| case-budget | 47 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for atomic budget questions and denied replacement, optional, tentative or explicitly denied minima, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers, separate mixed decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case phrasing and modal/contracted/obligation negation. |
-| ownership | 12 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
+| case-budget | 51 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 only for atomic budget questions and denied replacement, exact English/Spanish canonical questions with short numeric answers through revalidation, optional, tentative or explicitly denied minima including no-need-to-have wording, unsupported zero, unresolved old minima, full-scenario risk evidence including concise technical identifiers, separate mixed decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case phrasing and modal/contracted/obligation negation. |
+| ownership | 15 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, valid companion under a declared owning path, retained blocked status until ownership is assessed, responsibility-worded owner answers, new-capability confirmation, ownership-question wording, incidental SDD wording and catalog tuple. |
 | integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
-| Total | 60 | Distinct inventory cases; repeated executions do not add cases. |
+| Total | 67 | Distinct inventory cases; repeated executions do not add cases. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -3071,6 +3071,13 @@ Para este cambio se mantienen la estrategia, los casos y las evidencias del cont
 | inventory4-C58 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only reply to a mixed behavior-and-budget question leaves the behavior decision unanswered during collection. |
 | inventory4-C59 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Revalidation rejects a retained numeric-only answer to a legacy mixed question before publication. |
 | inventory4-C60 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic singular-case-scenario budget question is reused on a full eight-question card without discarding another decision. |
+| inventory4-C61 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The exact English canonical budget question accepts an authorized two-digit numeric answer and carries it into the typed plan. |
+| inventory4-C62 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The exact Spanish canonical budget question accepts the same short authorized numeric answer. |
+| inventory4-C63 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Revalidation retains an unchanged short numeric answer to the exact canonical budget question before drafting. |
+| inventory4-C64 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A pending unrelated question cannot replace a prior ownership-blocked status with a claim of validated ownership. |
+| inventory4-C65 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An explicit registered owning SDD path permits an accepted companion path under the same capability. |
+| inventory4-C66 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “There is no need to have at least 12 distinct cases” asks for clarification rather than imposing twelve. |
+| inventory4-C67 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An authorized answer to a responsibility-worded capability question reaches owner assessment and resolves the ambiguity. |
 
 ### 15. Documentation and discoverability
 
@@ -3093,11 +3100,11 @@ En una reproducción del enrutamiento de #1140, cuando el comportamiento princip
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57 |
-| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60 |
-| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39 |
-| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39 |
-| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60 |
+| SDD-I1253-U4-R1 | inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66 |
+| SDD-I1253-U4-R2 | inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63 |
+| SDD-I1253-U4-R3 | inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39, inventory4-C64, inventory4-C65, inventory4-C67 |
+| SDD-I1253-U4-R4 | inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39, inventory4-C65 |
+| SDD-I1253-U4-R5 | inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67 |
 
 ### 18. Implementation sequence
 
@@ -3489,6 +3496,28 @@ all five direct controls failed before correction and passed afterward.
 
 Repeat focused and complete tests, typecheck, specification/documentation
 validation, graph update and full hook. The next SHA requires its own CI,
+coverage, Codecov and Bugbot Review before merge.
+
+### Fourteenth Review refinement — #1253 (2026-12-20)
+
+Review on `7abe2d76e` failed with five actionable findings while Build, Static,
+full coverage, Codecov upload and aggregate CI passed. The exact English and
+Spanish canonical budget questions were not recognized as atomic when their
+answer was one or two digits. A pending question could clear an earlier
+ownership-blocked status without checking ownership. A declared registered
+owner path blocked a valid companion under that capability; “no need to have”
+could impose a denied case minimum; responsibility-worded owner questions
+could hide authorized owner answers. Keep the failed Review and any failed
+writer as negative evidence. Exact canonical questions now join the atomic
+budget classifier in collection and revalidation, including across locales.
+Ownership recovery is written only after assessment, explicit owner paths
+identify companion capability without forcing the companion's new path to
+equal the registered path, and the two wording gaps ask or route correctly.
+C61–C67 extend the #1253 delta to **67 distinct cases**; all seven controls
+failed first and passed after correction.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. The new SHA requires its own CI,
 coverage, Codecov and Bugbot Review before merge.
 
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)

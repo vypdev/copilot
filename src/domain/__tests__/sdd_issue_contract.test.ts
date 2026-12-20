@@ -168,6 +168,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'aligned' });
   });
 
+  it('1253 review: an explicit owning SDD path permits a companion under that owner', () => {
+    expect(assessSddOwner('Guarded approval setup',
+      'SDD owner: specs/guarded-pull-request-approval.md',
+      { ...plan(catalog[1].id, 'specs/guarded-approval-companion.md'), action: 'companion' }, catalog))
+      .toEqual({ status: 'aligned' });
+  });
+
   it('reads the explicit #1140 budget but not unrelated historical counts', () => {
     expect(assessSddCaseMinimum('The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.', []))
       .toEqual({ status: 'minimum', value: 12 });
@@ -241,6 +248,13 @@ describe('SDD issue contract (#1253)', () => {
 
   it('1253 review: a nonbinding minimum is a clarification, not a requirement', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases are not a hard requirement.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review: no need to have a minimum cannot bind its number', () => {
+    expect(assessSddCaseMinimum('There is no need to have at least 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('There is no need to meet at least 12 distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
   });
 

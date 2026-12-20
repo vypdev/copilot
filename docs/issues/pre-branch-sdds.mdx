@@ -166,7 +166,8 @@ lists at most 32 paths per candidate, places an explicitly selected path
 first, and directs you to the full catalog if that display is bounded. A card
 shows at most four owner candidates; when it reaches that limit, it also
 directs you to the full catalog before choosing an owner.
-An authorized answer to a question asking which capability should **own** the
+An authorized answer to a question asking which capability should **own** or be
+**responsible for** the
 behavior can declare `SDD owner: <capability ID>`; that answer is checked
 against the catalog before drafting.
 When the current issue title, body or an authorized answer sets a minimum number of
@@ -183,13 +184,15 @@ minimum without an explicit replacement statement. A number alone cannot answer
 an unrelated SDD question. Common forms such as “How many cases are needed?”
 and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget question,
 so the gate can reuse that question without combining it with another decision.
+The exact English and Spanish clarification questions also accept a one- or
+two-digit numeric answer; its authority is checked again before publication.
 An optional or nonmandatory case minimum prompts clarification rather than
 binding the stated number. Other SDD questions still require a substantive
 answer.
 Phrases such as “distinct test cases” and “casos de prueba” retain a stated
 minimum; contracted, modal or obligation negations such as “isn't needed”,
 “should not be required”, “do not require”, “may be required”,
-“should not be mandatory”, or “no deberían ser obligatorios” ask for clarification
+“should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification
 instead of turning that number into a requirement.
 Each counted scenario needs a new case ID. A
 strengthened assertion uses a new ID and traces back to its retained baseline
@@ -595,6 +598,10 @@ is weak. Candidate path lists are bounded at 32; inspect the catalog for any
 remaining registered paths. Updating a registered companion document is still an **update**; the
 document's role does not request another companion. An independently owned new
 package can use **new** even when its topic overlaps an application capability.
+An explicit registered owning SDD path can identify the capability for an
+accepted companion; the companion keeps its separate new path. If an unrelated
+question remains open, a prior ownership-blocked card stays blocked until
+ownership has actually been assessed.
 
 After authorized answers resolve the current questions, analysis receives the
 preceding unpublished proposal and its round together with the retained answers.

@@ -287,13 +287,13 @@ export class PreBranchSddGateUseCase {
         // Reused Q IDs and unrelated answers are context, never budget authority.
         const canonicalBudgetText = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US')
           .message('sddPreparation.caseMinimumQuestion');
-        const hasCanonicalBudgetAnswer = answers.some(answer => answer.questionText === canonicalBudgetText);
+        const hasCanonicalBudgetAnswer = answers.some(answer => isCanonicalBudgetQuestion(answer.questionText ?? ''));
         const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
-          ? answer.questionText === canonicalBudgetText
+          ? isCanonicalBudgetQuestion(answer.questionText ?? '')
           : isReplaceableBudgetQuestion(answer.questionText ?? ''))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
-          && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+          && /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
           .map(answer => answer.text);
         const caseMinimum = assessSddCaseMinimum(
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
@@ -322,6 +322,7 @@ export class PreBranchSddGateUseCase {
             plan, snapshot.capabilities, ownerAnswers);
           if (owner.status !== 'aligned') throw new SddOwnershipFailure(
             owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
+          await this.writeAnalysisStatus(context, allComments);
         }
       } catch (error) {
         if (!(error instanceof SddOwnershipFailure)) throw error;
@@ -333,7 +334,6 @@ export class PreBranchSddGateUseCase {
         || plan.path !== card.record.plan.path || plan.capabilityId !== card.record.plan.capabilityId)) {
         throw new Error('An existing linked branch can only revise its owning SDD on the same path.');
       }
-      await this.writeAnalysisStatus(context, allComments);
       const round = publicationRetry ? card.record.round
         : card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting
           ? card.record.round + (plan.questions.length > 0 ? 1 : 0) : 1;
@@ -606,7 +606,7 @@ export class PreBranchSddGateUseCase {
       const current = comments.find(comment => comment.id === answer.commentId);
       const author = answer.author.toLowerCase();
       if (current?.user?.login?.toLowerCase() !== author
-        || parseSddAnswer(current.body ?? '', answer.questionId, isReplaceableBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
+        || parseSddAnswer(current.body ?? '', answer.questionId, isAtomicBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
         throw new ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
       }
       if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -668,7 +668,7 @@ export class PreBranchSddGateUseCase {
         if (author.toLowerCase() === context.tokenUser.toLowerCase()) continue;
         const text = record.selection
           ? readSddSelectionAnswer(candidate.body!, record.selection)
-          : parseSddAnswer(candidate.body!, question.id, isReplaceableBudgetQuestion(question.text));
+          : parseSddAnswer(candidate.body!, question.id, isAtomicBudgetQuestion(question.text));
         if (!text) continue;
         const authorized = question.owner === 'issue-author'
           ? author.toLowerCase() === context.issueAuthor.toLowerCase()
@@ -861,6 +861,17 @@ function isReplaceableBudgetQuestion(text: string): boolean {
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? [];
   return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
+}
+
+const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale =>
+  resolveStaticSddPreparationCatalog(locale).message('sddPreparation.caseMinimumQuestion')));
+
+function isCanonicalBudgetQuestion(text: string): boolean {
+  return canonicalBudgetQuestions.has(text);
+}
+
+function isAtomicBudgetQuestion(text: string): boolean {
+  return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
 }
 
 function parseNewCapability(value: unknown, plan: SddPlan): SddCatalogCapability {

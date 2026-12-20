@@ -86102,13 +86102,13 @@ class PreBranchSddGateUseCase {
                 // Reused Q IDs and unrelated answers are context, never budget authority.
                 const canonicalBudgetText = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US')
                     .message('sddPreparation.caseMinimumQuestion');
-                const hasCanonicalBudgetAnswer = answers.some(answer => answer.questionText === canonicalBudgetText);
+                const hasCanonicalBudgetAnswer = answers.some(answer => isCanonicalBudgetQuestion(answer.questionText ?? ''));
                 const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
-                    ? answer.questionText === canonicalBudgetText
+                    ? isCanonicalBudgetQuestion(answer.questionText ?? '')
                     : isReplaceableBudgetQuestion(answer.questionText ?? ''))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
-                    && /\b(?:owner|owning|owns?|ownership|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+                    && /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
                     .map(answer => answer.text);
                 const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
@@ -86135,6 +86135,7 @@ class PreBranchSddGateUseCase {
                     const owner = (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, plan, snapshot.capabilities, ownerAnswers);
                     if (owner.status !== 'aligned')
                         throw new pre_branch_sdd_1.SddOwnershipFailure(owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
+                    await this.writeAnalysisStatus(context, allComments);
                 }
             }
             catch (error) {
@@ -86148,7 +86149,6 @@ class PreBranchSddGateUseCase {
                 || plan.path !== card.record.plan.path || plan.capabilityId !== card.record.plan.capabilityId)) {
                 throw new Error('An existing linked branch can only revise its owning SDD on the same path.');
             }
-            await this.writeAnalysisStatus(context, allComments);
             const round = publicationRetry ? card.record.round
                 : card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting
                     ? card.record.round + (plan.questions.length > 0 ? 1 : 0) : 1;
@@ -86438,7 +86438,7 @@ class PreBranchSddGateUseCase {
             const current = comments.find(comment => comment.id === answer.commentId);
             const author = answer.author.toLowerCase();
             if (current?.user?.login?.toLowerCase() !== author
-                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, isReplaceableBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
+                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, isAtomicBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
                 throw new application_error_1.ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
             }
             if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -86502,7 +86502,7 @@ class PreBranchSddGateUseCase {
                     continue;
                 const text = record.selection
                     ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(candidate.body, record.selection)
-                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, isReplaceableBudgetQuestion(question.text));
+                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, isAtomicBudgetQuestion(question.text));
                 if (!text)
                     continue;
                 const authorized = question.owner === 'issue-author'
@@ -86697,6 +86697,13 @@ function isReplaceableBudgetQuestion(text) {
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[\p{L}\p{N}]+/gu) ?? [];
     return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
+}
+const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale => (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(locale).message('sddPreparation.caseMinimumQuestion')));
+function isCanonicalBudgetQuestion(text) {
+    return canonicalBudgetQuestions.has(text);
+}
+function isAtomicBudgetQuestion(text) {
+    return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
 }
 function parseNewCapability(value, plan) {
     const item = asRecord(value);
@@ -127610,7 +127617,7 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         const declaredPath = declaredPaths[0];
         return matches[0].id === plan.capabilityId
             && (plan.action === 'companion' || matches[0].specs.includes(plan.path))
-            && (!declaredPath || plan.path === declaredPath)
+            && (plan.action === 'companion' || !declaredPath || plan.path === declaredPath)
             ? { status: 'aligned' }
             : { status: 'mismatch', candidates: [candidate(matches[0], declaredPath)] };
     }
@@ -127645,7 +127652,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
         const negated = active.some(clause => [...clause.matchAll(pattern)].length > 0
-            && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+            && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)
                 || tentative.test(clause)
                 || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)

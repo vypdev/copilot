@@ -240,6 +240,39 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.publish).not.toHaveBeenCalled();
   });
 
+  it.each(['en-US', 'es-ES'])('1253 review: accepts a short answer to the exact %s canonical budget question', async issueLocale => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody, issueLocale })).status).toBe('waiting');
+    const canonical = readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text;
+    expect(canonical).toBeTruthy();
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody, issueLocale })).status).toBe('waiting');
+    expect(h.query).toHaveBeenCalledTimes(2);
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+  });
+
+  it('1253 review: revalidation retains a short answer to the exact canonical budget question', async () => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    h.getDescription.mockResolvedValue(issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    const canonical = prior.plan.questions[0].text;
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
+      answers: [{ questionId: 'Q1', questionText: canonical, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: prior.round, text: '12' }] });
+    h.validateDraft.mockResolvedValue({ ...prepared,
+      validatedDraftCaseIds: Array.from({ length: 12 }, (_, index) => `payments-change-C${index + 1}`) });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('drafted');
+  });
+
   it('1253 review: blocks a full card rather than combining a mixed budget decision', async () => {
     const h = harness();
     const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
@@ -2200,6 +2233,33 @@ describe('safe ownership diagnostics (#636)', () => {
     expect((await h.useCase.begin(context())).status).toBe('drafted');
     expect(h.comments[0].body).toContain('validated ownership');
     expect(h.labels()).not.toContain('branched');
+  });
+  it('1253 review: an unrelated pending question does not claim ownership was validated', async () => {
+    const h = harness();
+    const issue = { ...context(), issueTitle: 'Improve workflow', issueBody: 'Change the process.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('blocked');
+    const diagnostic = h.comments.find(comment => comment.body.includes('sdd-analysis-status'));
+    expect(diagnostic).toBeDefined();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    expect(diagnostic?.body).not.toContain('validated ownership');
+  });
+  it('1253 review: responsibility wording carries an authorized owner selection', async () => {
+    const h = harness();
+    const issue = { ...context(), issueTitle: 'Improve workflow', issueBody: 'Change the process.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    const responsibility = { ...question, text: 'Which catalog capability is responsible for this behavior?' };
+    h.query.mockResolvedValueOnce({ ...plan, questions: [responsibility], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: SDD owner: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(issue)).status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
   });
   it('does not overwrite a foreign diagnostic marker', async () => {
     const h = harness();
