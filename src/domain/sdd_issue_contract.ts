@@ -82,7 +82,7 @@ export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[]): SddCaseMinimum {
   const affirmativeOverride = (answer: string): boolean => {
-    const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\b/iu.test(answer);
+    const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\s+(?:(?:the|this|that|issue|prior|previous|earlier|old|original|current|el|la|este|esta|anterior|indicado|del|de)\s+){0,5}(?:minimum|budget|requirement|m[ií]nimo|presupuesto|requisito)\b/iu.test(answer);
     const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
     return claimed && !denied;
   };
@@ -104,6 +104,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || modalDenial.test(clause)
         || tentative.test(clause)
         || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
+        || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
         || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
     const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
       const literal = match[1];

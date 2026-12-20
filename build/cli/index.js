@@ -86438,7 +86438,7 @@ class PreBranchSddGateUseCase {
             const current = comments.find(comment => comment.id === answer.commentId);
             const author = answer.author.toLowerCase();
             if (current?.user?.login?.toLowerCase() !== author
-                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, isCaseBudgetQuestion(answer.questionText)) !== answer.text) {
+                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, isReplaceableBudgetQuestion(answer.questionText ?? '')) !== answer.text) {
                 throw new application_error_1.ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
             }
             if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -86502,7 +86502,7 @@ class PreBranchSddGateUseCase {
                     continue;
                 const text = record.selection
                     ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(candidate.body, record.selection)
-                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, isCaseBudgetQuestion(question.text));
+                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, isReplaceableBudgetQuestion(question.text));
                 if (!text)
                     continue;
                 const authorized = question.owner === 'issue-author'
@@ -86674,7 +86674,7 @@ function asRecord(value) {
     return parsed;
 }
 function isCaseBudgetQuestion(text) {
-    if (!text || !/\b(?:cases|casos|tests|pruebas|controls|controles)\b/iu.test(text))
+    if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text))
         return false;
     if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text))
         return false;
@@ -86688,10 +86688,10 @@ function isReplaceableBudgetQuestion(text) {
     if (!isCaseBudgetQuestion(text))
         return false;
     const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
-    number of distinct new or strengthened sdd case cases test tests control controls issue should must need needs
+    number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
     needed require requires required apply applies applicable add added for to in be do does budget and
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
-    casos caso pruebas prueba controles control distintos distintas nuevos nuevas reforzados reforzadas
+    casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
         .split(/\s+/u));
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -127628,7 +127628,7 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const affirmativeOverride = (answer) => {
-        const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\b/iu.test(answer);
+        const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\s+(?:(?:the|this|that|issue|prior|previous|earlier|old|original|current|el|la|este|esta|anterior|indicado|del|de)\s+){0,5}(?:minimum|budget|requirement|m[ií]nimo|presupuesto|requisito)\b/iu.test(answer);
         const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
         return claimed && !denied;
     };
@@ -127649,6 +127649,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 || modalDenial.test(clause)
                 || tentative.test(clause)
                 || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
+                || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
         const values = active.flatMap(sentence => [...sentence.matchAll(pattern)].map(match => {
             const literal = match[1];

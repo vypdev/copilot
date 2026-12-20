@@ -215,6 +215,11 @@ An explicit “how many new cases must this issue add?” question also identifi
 a budget answer. If an existing question asks about both the minimum and
 another decision, Copilot preserves that question and asks the canonical
 minimum separately; only the answer to the canonical question sets the budget.
+An answer consisting only of a number cannot settle the other decision in a
+mixed question, including when a previous run saved that answer. An affirmative
+replacement must identify the minimum it supersedes; “replaces nothing” cannot
+lower an explicit issue minimum. “Not a hard requirement” asks for clarification
+instead of binding the stated number.
 If all eight slots are occupied, Copilot reuses a proven budget-only question
 for the canonical clarification. Otherwise it blocks before drafting and asks
 the maintainer to clarify the issue; it does not combine independent decisions
@@ -222,6 +227,8 @@ under one answer. A legacy mixed question alone cannot authorize a case
 minimum. Wording such as “new
 distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
+Atomic questions that use a singular “case” or “scenario” can also supply the
+budget-only slot on a full eight-question card.
 Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must include

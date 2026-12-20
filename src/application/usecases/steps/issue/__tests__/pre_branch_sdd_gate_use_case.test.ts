@@ -179,6 +179,20 @@ describe('PreBranchSddGateUseCase', () => {
       text: expect.stringContaining('minimum number') }));
   });
 
+  it('1253 review: reuses an atomic singular-case question on a full card', async () => {
+    const h = harness();
+    const singular = 'What is the current minimum number of distinct new case scenarios?';
+    const questions = [{ ...question, id: 'Q1', text: singular },
+      ...Array.from({ length: 7 }, (_, index) => ({ ...question, id: `Q${index + 2}`,
+        text: `Which behavior must be preserved in scenario ${index + 2}?` }))];
+    h.query.mockResolvedValueOnce({ ...plan, questions, newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' })).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(saved).toHaveLength(8);
+    expect(saved?.[0]).toEqual(expect.objectContaining({ id: 'Q1', text: expect.stringContaining('minimum number') }));
+  });
+
   it('1253 review: keeps the other decision in a mixed budget question', async () => {
     const h = harness();
     const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
@@ -195,6 +209,35 @@ describe('PreBranchSddGateUseCase', () => {
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
     expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
+  });
+
+  it('1253 review: a number alone leaves the behavior in a mixed question unanswered', async () => {
+    const h = harness();
+    const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q2: 15', user: { login: 'maintainer' } });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    expect(h.query).toHaveBeenCalledTimes(1);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 review: revalidation rejects a legacy numeric answer to a mixed question', async () => {
+    const h = harness();
+    const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
+      answers: [{ questionId: 'Q1', questionText: mixed, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: prior.round, text: '12' }] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(context())).status).toBe('blocked');
+    expect(h.publish).not.toHaveBeenCalled();
   });
 
   it('1253 review: blocks a full card rather than combining a mixed budget decision', async () => {
