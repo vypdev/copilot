@@ -7,7 +7,7 @@ import { FindingsAgentAdapter } from '../../data/repository/ai/findings_agent_ad
 import { sddCaseReferenceFixture, sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { PreBranchSddWorkspaceAdapter } from '../pre_branch_sdd_workspace_adapter';
 import type { SddPlan } from '../../domain/pre_branch_sdd';
 import type { SddPreparedDraft } from '../../application/ports/pre_branch_sdd_ports';
@@ -110,6 +110,25 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
       '-p', commit, '-m', 'two-parent publication');
     git(repo, 'push', 'origin', `${merge}:refs/heads/${branch}`);
     await expect(replay.verifyPublication(branch, snapshot.baseSha, merge, plan.path)).resolves.toBe(false);
+  });
+
+  it('1270: verifies the recorded SDD commit after a linked branch advances beyond a shallow checkout tip', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const prepared = await workspace.validateDraft(snapshot, plan, draft());
+    const branch = 'feature/42-shallow-advanced';
+    git(repo, 'push', 'origin', `develop:refs/heads/${branch}`);
+    const recorded = await workspace.publish(branch, prepared, async () => {});
+    const advanced = git(repo, 'commit-tree', `${recorded}^{tree}`, '-p', recorded, '-m', 'Advance the linked branch');
+    git(repo, 'push', 'origin', `${advanced}:refs/heads/${branch}`);
+    const shallow = path.join(temp, 'shallow-advanced');
+    git(temp, 'clone', '--quiet', '--depth', '1', '--branch', branch,
+      'file://' + path.join(temp, 'remote.git'), shallow);
+    expect(git(shallow, 'rev-parse', '--is-shallow-repository')).toBe('true');
+    expect(spawnSync('git', ['cat-file', '-e', `${recorded}^{commit}`], { cwd: shallow }).status).not.toBe(0);
+    const replay = new PreBranchSddWorkspaceAdapter(shallow);
+    await expect(replay.verifyPublication(branch, snapshot.baseSha, recorded, plan.path)).resolves.toBe(true);
+    await expect(replay.verifyPublication(branch, recorded, recorded, plan.path)).resolves.toBe(false);
   });
 
   it('blocks before branch creation if Git would stage different bytes from the validated artifact', async () => {
