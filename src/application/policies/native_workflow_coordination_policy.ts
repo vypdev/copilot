@@ -4,6 +4,7 @@ import trustedAck from './trusted_bugbot_ack_action.json';
 const ISSUE_GROUP = 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}';
 const PUSH_GROUP = 'copilot-push-${{ github.repository }}-${{ github.ref_name }}';
 const PR_GROUP = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}';
+export const GUARDED_PR_ANALYSIS_GROUP = `${PR_GROUP}-analysis`;
 
 /** Closed recognition of the installed contract, without evaluating expressions. */
 export function expectedNativeWorkflowGroup(query: PreviousWorkflowRunsQuery): string | undefined {
@@ -21,7 +22,7 @@ export function expectedNativeWorkflowGroup(query: PreviousWorkflowRunsQuery): s
         && Number.isSafeInteger(native.issueNumber) && native.issueNumber > 0 ? ISSUE_GROUP : undefined;
     const pullRequestNumber = native.pullRequestNumber;
     if (typeof pullRequestNumber !== 'number' || !Number.isSafeInteger(pullRequestNumber) || pullRequestNumber <= 0) return undefined;
-    if (native.eventName === 'pull_request') return `${PR_GROUP}-analysis`;
+    if (native.eventName === 'pull_request') return GUARDED_PR_ANALYSIS_GROUP;
     if (native.eventName === 'pull_request_review') return `${PR_GROUP}-review-state`;
     return undefined;
 }
@@ -67,7 +68,7 @@ function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
     const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
     return gate?.name === 'Copilot / Guarded Merge Gate'
         && Object.keys(gate).sort().join(',') === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'
-        && gate.if === '${{ always() }}' && gate['runs-on'] === 'ubuntu-latest'
+        && gate.if === "${{ always() && github.event.action != 'closed' }}" && gate['runs-on'] === 'ubuntu-latest'
         && gate['timeout-minutes'] === 10
         && Array.isArray(gate.needs) && gate.needs.length === 2
         && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'

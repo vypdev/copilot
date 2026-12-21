@@ -45,7 +45,8 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         api.rest.actions.getWorkflowRun({ ...scope, run_id: runId }),
     ]);
     const baseRef = pull.base.ref;
-    if (pull.state !== 'open' || pull.base.repo.id !== repositoryId || pull.head.repo?.id !== repositoryId
+    if (pull.state !== 'open') stop('pull-closed');
+    if (pull.base.repo.id !== repositoryId || pull.head.repo?.id !== repositoryId
         || canonicalGitObjectId(pull.head.sha) !== handoff.headSha
         || canonicalGitObjectId(pull.base.sha) !== handoff.baseSha
         || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId

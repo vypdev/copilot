@@ -1883,7 +1883,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
   if (!isDeepStrictEqual(Object.keys(gate ?? {}).sort(), ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'])
     || gate.name !== 'Copilot / Guarded Merge Gate'
     || !isDeepStrictEqual(gate.needs, ['copilot-pull-requests', 'acknowledge-bugbot-status-card'])
-    || gate.if !== '${{ always() }}' || gate['runs-on'] !== 'ubuntu-latest'
+    || gate.if !== "${{ always() && github.event.action != 'closed' }}" || gate['runs-on'] !== 'ubuntu-latest'
     || gate['timeout-minutes'] !== 10 || !isDeepStrictEqual(gate.permissions, expectedGatePermissions)
     || gate.steps?.length !== 2
     || !isDeepStrictEqual(gate.steps[0], { name: 'Checkout trusted workflow source', uses: 'actions/checkout@v5',
@@ -1895,7 +1895,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
         COPILOT_GUARDED_ACK_JOB: '${{ needs.acknowledge-bugbot-status-card.result }}',
         COPILOT_GUARDED_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
       } }) || /\bsecrets\s*(?:\.|\[)/iu.test(JSON.stringify(gate))) {
-    throw new Error(`${relativeFile} must preserve the always-running, source-pinned guarded Review gate without PAT access.`);
+    throw new Error(`${relativeFile} must preserve the source-pinned guarded Review gate on every open PR event without PAT access.`);
   }
 }
 

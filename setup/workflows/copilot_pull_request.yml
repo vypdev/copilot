@@ -160,7 +160,7 @@ jobs:
   guarded-review-merge-gate:
     name: Copilot / Guarded Merge Gate
     needs: [copilot-pull-requests, acknowledge-bugbot-status-card]
-    if: ${{ always() }}
+    if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

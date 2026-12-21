@@ -1931,6 +1931,16 @@ describe('workflow contract validator', () => {
   );
 
   it.each(['.github/workflows', 'setup/workflows'])(
+    'keeps the guarded gate mandatory for open PR events but skips post-close runs in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      const gate = workflow.jobs['guarded-review-merge-gate'];
+      expect(gate.if).toBe("${{ always() && github.event.action != 'closed' }}");
+      gate.if = '${{ always() }}';
+      expect(() => validateWorkflow(file, workflow)).toThrow('guarded Review gate on every open PR event');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
     'rejects a PR-level acknowledgment override and extra executable callbacks in %s', directory => {
       const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
       workflow.env = { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };

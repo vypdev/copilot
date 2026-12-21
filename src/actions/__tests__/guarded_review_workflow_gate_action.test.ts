@@ -119,6 +119,15 @@ describe('guarded Review terminal job', () => {
     expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
   });
 
+  it('names an in-flight PR that closed before the gate could authorize it', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockClear().mockResolvedValue({ data: { ...pull, state: 'closed' } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.pull-closed');
+    expect(api.rest.git.getRef).not.toHaveBeenCalled();
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
   it('rejects a Check with a forged run URL, despite matching native identity fields', async () => {
     const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
     const check = (await api.rest.checks.listForRef()).data.check_runs[0];

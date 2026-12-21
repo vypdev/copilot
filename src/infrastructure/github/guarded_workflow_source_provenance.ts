@@ -1,10 +1,17 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
 import { GUARDED_REVIEW_WORKFLOW_PATH } from '../../domain/guarded_required_workflow';
+import { GUARDED_PR_ANALYSIS_GROUP, hasNativeWorkflowCoordination } from '../../application/policies/native_workflow_coordination_policy';
 
 function record(value: unknown): Record<string, unknown> | undefined {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown> : undefined;
+}
+
+function continuesAfterFailure(job: unknown): boolean {
+    const definition = record(job);
+    return definition?.['continue-on-error'] !== undefined
+        || Array.isArray(definition?.steps) && definition.steps.some(step => record(step)?.['continue-on-error'] !== undefined);
 }
 
 /** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
@@ -32,35 +39,9 @@ export async function verifyGuardedWorkflowSource(
         if (!bytes) return false;
         const workflow = record(load(bytes.toString('utf8'), { schema: JSON_SCHEMA }));
         const jobs = record(workflow?.jobs);
-        const analysis = record(jobs?.['copilot-pull-requests']);
-        const acknowledgment = record(jobs?.['acknowledge-bugbot-status-card']);
-        const gate = record(jobs?.['guarded-review-merge-gate']);
-        const concurrency = record(analysis?.concurrency);
-        const steps = gate?.steps;
-        const checkout = Array.isArray(steps) ? record(steps[0]) : undefined;
-        const verifier = Array.isArray(steps) ? record(steps[1]) : undefined;
-        const checkoutWith = record(checkout?.with);
-        const verifierWith = record(verifier?.with);
-        const verifierEnv = record(verifier?.env);
-        const permissions = record(gate?.permissions);
         return record(workflow?.on)?.pull_request !== undefined
-            && analysis !== undefined && acknowledgment !== undefined
-            && concurrency !== undefined && concurrency['cancel-in-progress'] === undefined
-            && concurrency.queue === 'max'
-            && gate?.if === '${{ always() }}' && gate.name === 'Copilot / Guarded Merge Gate'
-            && Array.isArray(gate.needs) && gate.needs.length === 2
-            && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'
-            && gate['runs-on'] === 'ubuntu-latest'
-            && permissions?.actions === 'read' && permissions?.checks === 'read'
-            && permissions?.contents === 'read' && permissions?.['pull-requests'] === 'read'
-            && Array.isArray(steps) && steps.length === 2
-            && checkout?.uses === 'actions/checkout@v5' && checkoutWith?.repository === 'vypdev/copilot'
-            && checkoutWith?.ref === '${{ github.workflow_sha }}'
-            && checkoutWith?.['persist-credentials'] === false
-            && verifier?.uses === './.copilot-trusted-gate' && verifierWith?.token === '${{ github.token }}'
-            && verifierEnv?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
-            && verifierEnv?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
-            && verifierEnv?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
-            && verifierEnv?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+            && jobs !== undefined && Object.keys(jobs).length === 3
+            && hasNativeWorkflowCoordination(workflow, 'copilot-pull-requests', GUARDED_PR_ANALYSIS_GROUP)
+            && !Object.values(jobs).some(continuesAfterFailure);
     } catch { return false; }
 }

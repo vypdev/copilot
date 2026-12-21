@@ -86,7 +86,7 @@ This example is recommendation-only: it evaluates the same evidence but cannot s
 
 Guarded mode also needs an organization ruleset that requires the supplied
 `copilot_pull_request.yml` workflow from a reviewed, pinned `master` commit.
-That source must contain the always-running `Copilot / Guarded Merge Gate` job.
+That source must contain `Copilot / Guarded Merge Gate` on every open PR workflow attempt; the terminal job is skipped for a `closed` event.
 `Copilot / Review` remains an exact-head evidence check, but GitHub can accept
 its `neutral` or `skipped` conclusion as a required status. The native terminal
 job must fail for those outcomes, missing writer acknowledgment, or a stale
@@ -96,10 +96,13 @@ whether posted in the PR conversation or as an inline review comment, reruns
 the complete required PR workflow. Before requesting that rerun, Bugbot checks
 GitHub's executed-workflow file identity against the SHA pinned by the
 organization rule. A PR-controlled workflow at the same path or an unavailable
-identity stops the command with a named failure. Check the linked workflow
+identity stops the command with a named failure. The source check also rejects
+`continue-on-error` on any job or step so a failed gate cannot appear successful. Check the linked workflow
 attempt and required gate before treating the recheck as complete. A blocked
 terminal gate reports its named reason in the job log and retains a failed
-result until a valid new attempt succeeds. This contract is under controlled canary validation for
+result until a valid new attempt succeeds. A run started while the PR was open
+that sees the PR close before the gate completes fails with `pull-closed`; it
+cannot authorize a later reopening. This contract is under controlled canary validation for
 [#1140](https://github.com/vypdev/copilot/issues/1140); do not infer rollout
 readiness from the local gate tests alone.
 

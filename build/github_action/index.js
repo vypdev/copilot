@@ -97875,7 +97875,9 @@ async function runGuardedReviewWorkflowGate(token) {
         api.rest.actions.getWorkflowRun({ ...scope, run_id: runId }),
     ]);
     const baseRef = pull.base.ref;
-    if (pull.state !== 'open' || pull.base.repo.id !== repositoryId || pull.head.repo?.id !== repositoryId
+    if (pull.state !== 'open')
+        stop('pull-closed');
+    if (pull.base.repo.id !== repositoryId || pull.head.repo?.id !== repositoryId
         || (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha) !== handoff.headSha
         || (0, git_object_id_1.canonicalGitObjectId)(pull.base.sha) !== handoff.baseSha
         || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId
@@ -109886,12 +109888,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GUARDED_PR_ANALYSIS_GROUP = void 0;
 exports.expectedNativeWorkflowGroup = expectedNativeWorkflowGroup;
 exports.hasNativeWorkflowCoordination = hasNativeWorkflowCoordination;
 const trusted_bugbot_ack_action_json_1 = __importDefault(__nccwpck_require__(81345));
 const ISSUE_GROUP = 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}';
 const PUSH_GROUP = 'copilot-push-${{ github.repository }}-${{ github.ref_name }}';
 const PR_GROUP = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}';
+exports.GUARDED_PR_ANALYSIS_GROUP = `${PR_GROUP}-analysis`;
 /** Closed recognition of the installed contract, without evaluating expressions. */
 function expectedNativeWorkflowGroup(query) {
     const native = query.nativeCoordination;
@@ -109912,7 +109916,7 @@ function expectedNativeWorkflowGroup(query) {
     if (typeof pullRequestNumber !== 'number' || !Number.isSafeInteger(pullRequestNumber) || pullRequestNumber <= 0)
         return undefined;
     if (native.eventName === 'pull_request')
-        return `${PR_GROUP}-analysis`;
+        return exports.GUARDED_PR_ANALYSIS_GROUP;
     if (native.eventName === 'pull_request_review')
         return `${PR_GROUP}-review-state`;
     return undefined;
@@ -109957,7 +109961,7 @@ function hasNativeGuardedMergeGate(jobs) {
     const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
     return gate?.name === 'Copilot / Guarded Merge Gate'
         && Object.keys(gate).sort().join(',') === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'
-        && gate.if === '${{ always() }}' && gate['runs-on'] === 'ubuntu-latest'
+        && gate.if === "${{ always() && github.event.action != 'closed' }}" && gate['runs-on'] === 'ubuntu-latest'
         && gate['timeout-minutes'] === 10
         && Array.isArray(gate.needs) && gate.needs.length === 2
         && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'
@@ -170078,9 +170082,15 @@ exports.verifyGuardedWorkflowSource = verifyGuardedWorkflowSource;
 const js_yaml_1 = __nccwpck_require__(783);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
+const native_workflow_coordination_policy_1 = __nccwpck_require__(70998);
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
+}
+function continuesAfterFailure(job) {
+    const definition = record(job);
+    return definition?.['continue-on-error'] !== undefined
+        || Array.isArray(definition?.steps) && definition.steps.some(step => record(step)?.['continue-on-error'] !== undefined);
 }
 /** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
 function verifyGuardedWorkflowRunSource(value, runId, sourceSha) {
@@ -170105,36 +170115,10 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
             return false;
         const workflow = record((0, js_yaml_1.load)(bytes.toString('utf8'), { schema: js_yaml_1.JSON_SCHEMA }));
         const jobs = record(workflow?.jobs);
-        const analysis = record(jobs?.['copilot-pull-requests']);
-        const acknowledgment = record(jobs?.['acknowledge-bugbot-status-card']);
-        const gate = record(jobs?.['guarded-review-merge-gate']);
-        const concurrency = record(analysis?.concurrency);
-        const steps = gate?.steps;
-        const checkout = Array.isArray(steps) ? record(steps[0]) : undefined;
-        const verifier = Array.isArray(steps) ? record(steps[1]) : undefined;
-        const checkoutWith = record(checkout?.with);
-        const verifierWith = record(verifier?.with);
-        const verifierEnv = record(verifier?.env);
-        const permissions = record(gate?.permissions);
         return record(workflow?.on)?.pull_request !== undefined
-            && analysis !== undefined && acknowledgment !== undefined
-            && concurrency !== undefined && concurrency['cancel-in-progress'] === undefined
-            && concurrency.queue === 'max'
-            && gate?.if === '${{ always() }}' && gate.name === 'Copilot / Guarded Merge Gate'
-            && Array.isArray(gate.needs) && gate.needs.length === 2
-            && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'
-            && gate['runs-on'] === 'ubuntu-latest'
-            && permissions?.actions === 'read' && permissions?.checks === 'read'
-            && permissions?.contents === 'read' && permissions?.['pull-requests'] === 'read'
-            && Array.isArray(steps) && steps.length === 2
-            && checkout?.uses === 'actions/checkout@v5' && checkoutWith?.repository === 'vypdev/copilot'
-            && checkoutWith?.ref === '${{ github.workflow_sha }}'
-            && checkoutWith?.['persist-credentials'] === false
-            && verifier?.uses === './.copilot-trusted-gate' && verifierWith?.token === '${{ github.token }}'
-            && verifierEnv?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
-            && verifierEnv?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
-            && verifierEnv?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
-            && verifierEnv?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+            && jobs !== undefined && Object.keys(jobs).length === 3
+            && (0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP)
+            && !Object.values(jobs).some(continuesAfterFailure);
     }
     catch {
         return false;

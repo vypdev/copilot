@@ -32,8 +32,25 @@ describe('guarded workflow source provenance', () => {
     });
 
     it('rejects a trusted revision whose workflow lacks the gate', async () => {
-        const older = source.replace('if: ${{ always() }}', 'if: ${{ false }}');
+        const older = source.replace("if: ${{ always() && github.event.action != 'closed' }}", 'if: ${{ false }}');
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'identical' }), async () => file(older))).toBe(false);
+    });
+
+    it('requires the terminal gate on open PR events without running it again after closure', async () => {
+        const unconditioned = source.replace("if: ${{ always() && github.event.action != 'closed' }}", 'if: ${{ always() }}');
+        expect(unconditioned).not.toBe(source);
+        expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(unconditioned))).toBe(false);
+    });
+
+    it.each([
+        ['gate job', source.replace('  guarded-review-merge-gate:\n', '  guarded-review-merge-gate:\n    continue-on-error: true\n')],
+        ['gate verifier step', source.replace('        uses: ./.copilot-trusted-gate\n',
+            '        uses: ./.copilot-trusted-gate\n        continue-on-error: true\n')],
+        ['acknowledgment job', source.replace('  acknowledge-bugbot-status-card:\n',
+            '  acknowledge-bugbot-status-card:\n    continue-on-error: true\n')],
+    ])('rejects continue-on-error in the %s of the protected source', async (_label, weakened) => {
+        expect(weakened).not.toBe(source);
+        expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(weakened))).toBe(false);
     });
 
     it('rejects a required workflow that declares cancel-in-progress even as false', async () => {
