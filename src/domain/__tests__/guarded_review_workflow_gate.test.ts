@@ -8,8 +8,9 @@ const clean = (): GuardedReviewWorkflowGateFacts => ({
 
 describe('guarded fork exclusion', () => {
     const excluded = () => ({ analysisJob: 'skipped', acknowledgmentJob: 'skipped', forkVerified: true,
-        currentSourceValid: true, botIdentityValid: true, reviewHistoryComplete: true, activeBotApproval: false });
-    it('leaves a verified fork with no bot approval for a human decision', () => {
+        currentSourceValid: true, botIdentityValid: true, reviewHistoryComplete: true,
+        activeBotApproval: false, eligibleHumanApproval: true });
+    it('leaves a verified fork with an eligible human approval for the human decision path', () => {
         expect(decideGuardedExcludedReview(excluded())).toEqual({ state: 'human', reason: 'fork-requires-human-decision' });
     });
     it.each([
@@ -20,6 +21,7 @@ describe('guarded fork exclusion', () => {
         [{ botIdentityValid: false }, 'bot-identity-unverified'],
         [{ reviewHistoryComplete: false }, 'review-history-incomplete'],
         [{ activeBotApproval: true }, 'prior-bot-approval'],
+        [{ eligibleHumanApproval: false }, 'human-review-required'],
     ])('blocks an unproved exception or retained bot approval', (change, reason) => {
         expect(decideGuardedExcludedReview({ ...excluded(), ...change })).toEqual({ state: 'blocked', reason });
     });

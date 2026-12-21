@@ -21,11 +21,13 @@ export interface GuardedExcludedReviewFacts {
     readonly botIdentityValid: boolean;
     readonly reviewHistoryComplete: boolean;
     readonly activeBotApproval: boolean;
+    readonly eligibleHumanApproval: boolean;
 }
 
 export type GuardedExcludedReviewDecision = { readonly state: 'human'; readonly reason: 'fork-requires-human-decision' }
     | { readonly state: 'blocked'; readonly reason: 'analysis-incomplete' | 'fork-unverified'
-        | 'source-stale' | 'bot-identity-unverified' | 'review-history-incomplete' | 'prior-bot-approval' };
+        | 'source-stale' | 'bot-identity-unverified' | 'review-history-incomplete' | 'prior-bot-approval'
+        | 'human-review-required' };
 
 /** Forks cannot receive secrets or guarded bot approval; an older approval may not survive this exception. */
 export function decideGuardedExcludedReview(facts: GuardedExcludedReviewFacts): GuardedExcludedReviewDecision {
@@ -37,6 +39,7 @@ export function decideGuardedExcludedReview(facts: GuardedExcludedReviewFacts): 
     if (!facts.botIdentityValid) return { state: 'blocked', reason: 'bot-identity-unverified' };
     if (facts.activeBotApproval) return { state: 'blocked', reason: 'prior-bot-approval' };
     if (!facts.reviewHistoryComplete) return { state: 'blocked', reason: 'review-history-incomplete' };
+    if (!facts.eligibleHumanApproval) return { state: 'blocked', reason: 'human-review-required' };
     return { state: 'human', reason: 'fork-requires-human-decision' };
 }
 

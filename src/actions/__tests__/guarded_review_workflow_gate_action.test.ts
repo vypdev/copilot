@@ -8,7 +8,7 @@ import { resolveStaticApplicationErrorCatalog } from '../../application/policies
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
   serverUrl: 'https://github.com', payload: { repository: { id: 17 }, pull_request: {
-    number: 42, head: { sha: 'a'.repeat(40) }, base: { ref: 'develop', sha: 'b'.repeat(40), repo: { id: 17 } },
+    number: 42, draft: false, head: { sha: 'a'.repeat(40) }, base: { ref: 'develop', sha: 'b'.repeat(40), repo: { id: 17 } },
   } },
 } }));
 jest.mock('@actions/core', () => ({ summary: { addRaw: jest.fn().mockReturnThis(), write: jest.fn() } }));
@@ -22,6 +22,8 @@ const handoff = (conclusion: 'success' | 'failure' | 'neutral' = 'success'): Bug
   baseSha: base, baseRefSha: base, headSha: head, policyDigest: policy,
   evidence: { name: 'Copilot / Review', headSha: head, conclusion, title: 'Review complete', summary: 'Safe summary' },
 });
+const humanApproval = { id: 72, state: 'APPROVED', commit_id: head,
+  user: { id: 24, login: 'reviewer', type: 'User' } };
 
 function client(conclusion: string = 'success') {
   const check = { id: 70, name: 'Copilot / Review', head_sha: head,
@@ -29,10 +31,11 @@ function client(conclusion: string = 'success') {
     details_url: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/1',
     status: 'completed', conclusion };
   return { rest: {
-    pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42,
-      base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
+    pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42, draft: false,
+      user: { id: 31 }, base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
     } }), listReviews: jest.fn().mockResolvedValue({ data: [] }) },
     users: { getByUsername: jest.fn().mockResolvedValue({ data: { id: 23, login: 'vypbot' } }) },
+    repos: { getCollaboratorPermissionLevel: jest.fn().mockResolvedValue({ data: { permission: 'write' } }) },
     actions: { getWorkflowRun: jest.fn().mockResolvedValue({ data: { id: 50, repository: { id: 17 },
       event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
       run_attempt: 1, status: 'in_progress',
@@ -59,6 +62,21 @@ describe('guarded Review terminal job', () => {
     expect(api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head,
       check_name: 'Copilot / Review' }));
     expect(core.summary.write).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the live PR is still draft', false, true],
+    ['the event opened a draft that became ready at the same head', true, false],
+  ])('does not authorize a gate from %s', async (_label, eventDraft, liveDraft) => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, draft: liveDraft } });
+    const event = github.context.payload.pull_request as unknown as { draft: boolean };
+    event.draft = eventDraft;
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.draft-unverified');
+      expect(core.summary.write).not.toHaveBeenCalled();
+    } finally { event.draft = false; }
   });
 
   it('accepts GitHub’s source-ref suffix on the required workflow run path', async () => {
@@ -99,7 +117,7 @@ describe('guarded Review terminal job', () => {
     expect(github.getOctokit).not.toHaveBeenCalled();
   });
 
-  it('lets a verified fork without bot approval use the human decision path', async () => {
+  it('lets a verified fork with a current-head maintainer approval use the human decision path', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
@@ -107,13 +125,80 @@ describe('guarded Review terminal job', () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
     const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
     event.head.repo = { id: 18 };
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     try {
       await runGuardedReviewWorkflowGate('job-token');
       expect(core.summary.write).toHaveBeenCalled();
+      expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', username: 'reviewer' });
       expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
+  it.each([
+    ['the live fork remains draft', false, true],
+    ['the draft fork became ready without a new required attempt', true, false],
+  ])('does not authorize a fork from %s', async (_label, eventDraft, liveDraft) => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, draft: liveDraft,
+      head: { ...pull.head, repo: { id: 18 } } } });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } }; draft: boolean };
+    event.head.repo = { id: 18 }; event.draft = eventDraft;
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.draft-unverified');
+    } finally { delete event.head.repo; event.draft = false; }
+  });
+
+  it.each([
+    ['no human review', [], 'write'],
+    ['stale human review', [{ ...humanApproval, commit_id: 'c'.repeat(40) }], 'write'],
+    ['read-only reviewer', [humanApproval], 'read'],
+    ['dismissed human review', [{ ...humanApproval, state: 'DISMISSED' }], 'write'],
+    ['later changes request from the same reviewer', [humanApproval,
+      { ...humanApproval, id: 73, state: 'CHANGES_REQUESTED' }], 'write'],
+    ['PR author approval', [{ ...humanApproval, user: { ...humanApproval.user, id: 31 } }], 'write'],
+  ])('blocks a fork with %s even when branch rules require zero reviews', async (_label, reviews, permission) => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: reviews });
+    api.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission } });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.human-review-required');
+      expect(core.summary.write).not.toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
+  it('does not treat an unreadable human permission as approval', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    api.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(new Error('unavailable'));
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.human-permission-unverified');
     } finally { delete event.head.repo; }
   });
 
@@ -144,7 +229,7 @@ describe('guarded Review terminal job', () => {
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
     api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 70, state: 'DISMISSED',
-      commit_id: 'c'.repeat(40), user: { id: 23 } }] });
+      commit_id: 'c'.repeat(40), user: { id: 23 } }, humanApproval] });
     const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
     event.head.repo = { id: 18 };
     (github.getOctokit as jest.Mock).mockReturnValue(api);
@@ -182,8 +267,8 @@ describe('guarded Review terminal job', () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
-    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 71, state: 'APPROVED', user: { id: 24 },
-      body: `<!-- copilot:guarded-approval:v1 head="${head}" -->` }] });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 71, state: 'APPROVED', user: { id: 25 },
+      body: `<!-- copilot:guarded-approval:v1 head="${head}" -->` }, humanApproval] });
     const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
     event.head.repo = { id: 18 };
     (github.getOctokit as jest.Mock).mockReturnValue(api);

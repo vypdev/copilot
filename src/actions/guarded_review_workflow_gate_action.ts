@@ -14,12 +14,18 @@ function stop(reason: string): never {
         ? 'The analysis job emitted no Review handoff for this attempt.'
         : reason === 'handoff-invalid'
             ? 'The Review handoff from the analysis job could not be decoded.'
+            : reason === 'draft-unverified'
+                ? 'A gate started while this PR was draft cannot authorize a ready PR. Synchronize its branch or reopen the ready PR for a fresh required attempt.'
+                : reason === 'human-review-required'
+                    ? 'A fork needs a current-head approval from a human reviewer with repository write permission before this gate can pass.'
+                    : reason === 'human-permission-unverified'
+                        ? 'The gate could not verify repository write permission for a current-head human reviewer. Inspect the gate token and repository access, then rerun the required workflow.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
         `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 
-/** A fork has no analysis secrets. Only an authenticated skip with no surviving bot approval can finish cleanly. */
+/** A fork has no analysis secrets. Its skip needs a current-head human approval and no surviving bot approval. */
 async function runGuardedForkWorkflowGate(token: string): Promise<void> {
     const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);
     const pullNumber = parsePositiveSafeInteger(github.context.payload.pull_request?.number);
@@ -34,6 +40,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
         || !eventHead || !eventBase || typeof eventBaseRef !== 'string' || !eventBaseRef
         || !eventHeadRepositoryId || eventHeadRepositoryId === repositoryId
         || eventBaseRepositoryId !== repositoryId) stop('fork-unverified');
+    if (github.context.payload.pull_request?.draft !== false) stop('draft-unverified');
     const scope = { owner: github.context.repo.owner, repo: github.context.repo.repo };
     const api = github.getOctokit(token);
     let pull: Awaited<ReturnType<typeof api.rest.pulls.get>>['data'];
@@ -44,6 +51,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
             api.rest.actions.getWorkflowRun({ ...scope, run_id: runId }),
         ]);
     } catch { stop('source-stale'); }
+    if (pull.draft !== false) stop('draft-unverified');
     if (pull.state !== 'open' || pull.number !== pullNumber || pull.base.repo.id !== repositoryId
         || pull.base.ref !== eventBaseRef
         || pull.head.repo?.id !== eventHeadRepositoryId
@@ -67,6 +75,10 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
     if (!botId) stop('bot-identity-unverified');
     let reviewHistoryComplete = false;
     let activeBotApproval = false;
+    const authorId = parsePositiveSafeInteger(pull.user?.id);
+    if (!authorId) stop('fork-unverified');
+    const latestHumanReviews = new Map<number, { id: number; state: string; login: string;
+        commitId: string | undefined }>();
     try {
         for (let page = 1; page <= 31; page++) {
             const { data: reviews } = await api.rest.pulls.listReviews({ ...scope, pull_number: pullNumber, per_page: 100, page });
@@ -81,14 +93,44 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
                 activeBotApproval = true;
                 break;
             }
+            for (const review of reviews) {
+                const reviewerId = parsePositiveSafeInteger(review.user?.id);
+                if (!reviewerId || reviewerId === botId || reviewerId === authorId
+                    || review.user?.type !== 'User' || typeof review.user.login !== 'string') continue;
+                const previous = latestHumanReviews.get(reviewerId);
+                if (!previous || review.id > previous.id) latestHumanReviews.set(reviewerId, {
+                    id: review.id, state: review.state, login: review.user.login,
+                    commitId: canonicalGitObjectId(review.commit_id),
+                });
+            }
             if (reviews.length < 100) { reviewHistoryComplete = true; break; }
         }
     } catch { /* An incomplete inventory cannot authorize the exception. */ }
+    let eligibleHumanApproval = false;
+    let permissionUnverified = false;
+    if (reviewHistoryComplete && !activeBotApproval) {
+        const candidates = [...latestHumanReviews.values()]
+            .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
+                && /^[a-z\d][a-z\d-]{0,38}$/iu.test(review.login))
+            .sort((left, right) => right.id - left.id).slice(0, 16);
+        for (const review of candidates) {
+            try {
+                const { data: permission } = await api.rest.repos.getCollaboratorPermissionLevel({
+                    ...scope, username: review.login,
+                });
+                if (['admin', 'maintain', 'write'].includes(permission.permission)) {
+                    eligibleHumanApproval = true;
+                    break;
+                }
+            } catch { permissionUnverified = true; }
+        }
+    }
+    if (!eligibleHumanApproval && permissionUnverified) stop('human-permission-unverified');
     const decision = decideGuardedExcludedReview({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
         forkVerified: true, currentSourceValid: true, botIdentityValid: true,
-        reviewHistoryComplete, activeBotApproval });
+        reviewHistoryComplete, activeBotApproval, eligibleHumanApproval });
     if (decision.state !== 'human') stop(decision.reason);
-    await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow observed no active approval by the configured bot. A maintainer must decide under the repository's branch rules; no automatic approval was issued.`).write();
+    await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow verified a current-head approval from a human with repository write permission and no active approval by the configured bot. No automatic approval was issued.`).write();
 }
 
 /** Read-only terminal job of the organization-required PR workflow. */
@@ -117,6 +159,7 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     const eventHead = canonicalGitObjectId(github.context.payload.pull_request?.head?.sha);
     const eventBase = canonicalGitObjectId(github.context.payload.pull_request?.base?.sha);
     const eventBaseRef = github.context.payload.pull_request?.base?.ref;
+    if (github.context.payload.pull_request?.draft !== false) stop('draft-unverified');
     if (github.context.eventName !== 'pull_request' || !repositoryId || !pullNumber || !runId || !attempt
         || !eventHead || !eventBase || typeof eventBaseRef !== 'string' || !eventBaseRef
         || handoff.repositoryId !== repositoryId || handoff.pullNumber !== pullNumber
@@ -132,6 +175,7 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         api.rest.actions.getWorkflowRun({ ...scope, run_id: runId }),
     ]);
     const baseRef = pull.base.ref;
+    if (pull.draft !== false) stop('draft-unverified');
     if (pull.state !== 'open') stop('pull-closed');
     if (pull.base.repo.id !== repositoryId || pull.base.ref !== eventBaseRef
         || pull.head.repo?.id !== repositoryId
