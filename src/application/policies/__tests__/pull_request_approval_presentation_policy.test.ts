@@ -97,6 +97,15 @@ describe('approval assessment presentation', () => {
     expect(english).toContain('remove the separate Copilot / Review required status');
     expect(spanish).toContain('puede bloquear PRs de forks');
   });
+  it('names the missing pinned guarded workflow and its repair in both languages', () => {
+    const detail = 'Require the trusted, pinned Copilot guarded Review workflow on this target.';
+    const english = card('blocked', 'guarded-workflow-not-required', 'en-US', detail);
+    const spanish = card('blocked', 'guarded-workflow-not-required', 'es-ES', detail);
+    expect(english).toContain('Require the trusted guarded workflow on the target branch');
+    expect(spanish).toContain('El workflow protegido de Review no es obligatorio');
+    expect(spanish).toContain('Exige el workflow protegido de Review en la rama de destino');
+    expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
+  });
   it('distinguishes confirmed native compensation from an ambiguous change request', () => {
     const confirmed = card('blocked', 'approval-compensated', 'es-ES', 'The bot requested changes.');
     const ambiguous = card('pending', 'compensation-unknown', 'en-US', 'The change request is unconfirmed.');

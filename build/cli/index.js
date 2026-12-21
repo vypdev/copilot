@@ -67105,16 +67105,19 @@ function renderApprovalAssessment(input) {
                         : 'Rerun the observer; it reads the review before any retry.')
                         : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
                             : 'Wait for the pending producer or rerun the observer.')
-                            : decision.code === 'review-check-conflicts-with-gate'
-                                ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
-                                    : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
-                                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
-                                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
-                                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
-                                    : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                                        : 'Ask a human reviewer to decide.')
-                                        : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                                            : 'Fix the named prerequisite and rerun the observer.');
+                            : decision.code === 'guarded-workflow-not-required'
+                                ? (spanish ? 'Exige el workflow protegido de Review en la rama de destino, fijado a una revisión de confianza; después reejecuta el observador.'
+                                    : 'Require the trusted guarded workflow on the target branch, pinned to a trusted revision, then rerun the observer.')
+                                : decision.code === 'review-check-conflicts-with-gate'
+                                    ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
+                                        : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
+                                    : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                                        ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                                            : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                                        : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                            : 'Ask a human reviewer to decide.')
+                                            : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                                : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -67171,6 +67174,7 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
+    'guarded-workflow-not-required': 'El workflow protegido de Review no es obligatorio en esta rama o no está fijado a una revisión de confianza.',
     'review-check-conflicts-with-gate': 'El estado Copilot / Review sigue siendo obligatorio por separado y puede bloquear PRs de forks.',
     'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
     'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
