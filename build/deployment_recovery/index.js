@@ -32687,6 +32687,41 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Correct the exact headings and populated values using the installed Issue Form, or remove conflicting workflow labels. If form and profile disagree, run copilot doctor and review issueWorkflows.fieldMappings. Rerun the workflow after repair.',
         retainedState: 'No branch or planner was started. Issue configuration is unchanged; this run only reports the admission diagnostic.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
+        action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not dispatch a deployment workflow or start issue branch work.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
+        action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
+        retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow. Configure the gate if it is unavailable.',
+        retainedState: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
+        action: 'Complete SDD publication on the verified branch and rerun the issue workflow.',
+        retainedState: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'Deployment was not dispatched because this issue has no managed branch requirement.',
+        action: 'Correct the issue workflow profile and rerun the issue event.',
+        retainedState: 'This run did not dispatch a deployment workflow or create a branch link.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'Deployment was not dispatched because the exact branch linked to this issue was not verified.',
+        action: 'Repair the issue-to-branch link and rerun the issue workflow, or use explicit dispatch after reviewing the exact source.',
+        retainedState: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'Size reconciliation stopped at {operation} for target #{targetNumber} (issue #{issueNumber}, configured Project position {projectIndex}; 0 means no Project). Provider: {providerStatus}; request: {providerReference}.',
         action: 'Correct the named authorization, resource or contract error before rerunning the same workflow. For transient failures, wait for provider recovery or rate-limit reset. Reread the target: the failed operation may have applied remotely.',
@@ -32706,6 +32741,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
         retainedState: 'Existing persisted state and completed external effects were preserved; this attempt did not create a GitHub release.',
+    }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'Candidate replacement stopped because the required native preparation jobs and steps could not be verified in this workflow attempt.',
+        action: 'Inspect the exact workflow attempt and compare its successful job and step names with the installed release or hotfix workflow. Correct missing, failed or mismatched proof, then run complete preparation again against the current operation and reviewed source.',
+        retainedState: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
     }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'The changes were rejected during workspace verification.',
@@ -32943,6 +32983,41 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Corrige los encabezados exactos y sus valores con el formulario instalado, o elimina las etiquetas de flujo incompatibles. Si formulario y perfil discrepan, ejecuta copilot doctor y revisa issueWorkflows.fieldMappings. Vuelve a ejecutar el workflow tras la corrección.',
         retainedState: 'No se inició ninguna rama ni planificador. La configuración de la issue permanece igual; esta ejecución solo informa del diagnóstico de admisión.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
+        action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
+        retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
+        action: 'Añade la etiqueta in-progress y repite el workflow de la issue. Revisa cualquier operación de release existente antes de lanzarla manualmente.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
+        action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el gate del SDD requerido espera una respuesta o está bloqueado antes de disponer de un borrador publicable.',
+        action: 'Resuelve el diagnóstico del gate o responde a sus preguntas y repite el workflow de la issue. Configura el gate si no está disponible.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
+        action: 'Completa la publicación del SDD en la rama verificada y repite el workflow de la issue.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue no requiere una rama gestionada.',
+        action: 'Corrige el perfil del flujo de la issue y repite el evento.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no se verificó la rama exacta vinculada a esta issue.',
+        action: 'Repara el vínculo entre la issue y la rama y repite el workflow, o usa el lanzamiento explícito tras revisar la fuente exacta.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'La reconciliación de tamaño se detuvo en {operation} para el destino #{targetNumber} (issue #{issueNumber}, posición del Project configurado {projectIndex}; 0 indica sin Project). Proveedor: {providerStatus}; petición: {providerReference}.',
         action: 'Corrige el error de autorización, recurso o contrato antes de reejecutar el mismo workflow. Ante fallos transitorios, espera a la recuperación del proveedor o del límite. Relee el destino: la operación fallida puede haberse aplicado remotamente.',
@@ -32962,6 +33037,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
         action: 'Comprueba que single-action-issue apunta a la issue existente y restaura el contexto verificado de su operación. Reintenta el workflow compatible con el mismo single-action-operation-id y single-action-version solo cuando ese estado esté disponible.',
         retainedState: 'Se conservaron el estado persistido y los efectos externos completados; este intento no creó una release de GitHub.',
+    }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'La sustitución del candidato se detuvo porque no se pudieron verificar los jobs y pasos nativos requeridos en este intento del workflow.',
+        action: 'Inspecciona el intento exacto y compara los nombres de jobs y pasos completados con el workflow de release o hotfix instalado. Corrige las pruebas ausentes, fallidas o incompatibles y repite toda la preparación con la operación y la fuente revisada actuales.',
+        retainedState: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.',
     }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'Los cambios se rechazaron durante la verificación del espacio de trabajo.',
@@ -34220,6 +34300,14 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-requirement-mapping-invalid',
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
+    'native-candidate-preparation-unverified',
+    'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
+    'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
+    'deploy-dispatch-sdd-unpublished',
+    'deploy-dispatch-branch-unmanaged',
+    'deploy-dispatch-link-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
@@ -34518,6 +34606,13 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
+    'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
+    'deploy-dispatch-sdd-unpublished': Object.freeze([]),
+    'deploy-dispatch-branch-unmanaged': Object.freeze([]),
+    'deploy-dispatch-link-unverified': Object.freeze([]),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
     'issue-assignment-count-invalid': Object.freeze([]),
@@ -34565,6 +34660,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'progress-scope-clause-limit': Object.freeze(['clauseKind', 'observed', 'limit', 'sourceLineId']),
     'progress-completion-recovery-exhausted': Object.freeze(['reportedProgress', 'requirementCount', 'supportedCount', 'missingCount', 'unknownCount']),
     'deployment-publication-context-missing': Object.freeze([]),
+    'native-candidate-preparation-unverified': Object.freeze([]),
     'workspace-changes-rejected': Object.freeze([]),
 });
 function normalizeApplicationErrorRecovery(recovery) {
@@ -35184,11 +35280,15 @@ async function requireNativeCandidatePreparation(client, parameters, command, la
     const producers = jobs.filter(job => job.name === prepared || job.name === compiled);
     if (producers.length !== 1)
         return invalid();
-    const steps = ['Verify reviewed replacement source', 'Complete fresh replacement verification', 'Confirm prepared replacement identity'];
-    successful(jobs, producers[0].name, steps);
-    if (producers[0].name === compiled) {
-        successful(jobs, `Prepare files for ${kind}`, [steps[0], steps[2]]);
+    if (producers[0].name === prepared) {
+        successful(jobs, prepared, ['Verify reviewed replacement source',
+            'Complete fresh replacement verification', 'Confirm prepared replacement identity']);
+        return;
     }
+    // Installed workflows commit version files before the separate compiled job.
+    // Both jobs must be complete on this same authenticated run and attempt.
+    successful(jobs, `Prepare files for ${kind}`, ['Verify reviewed replacement source', 'Commit version files']);
+    successful(jobs, compiled, ['Complete fresh replacement verification', 'Commit compiled action']);
 }
 async function readJobs(client, parameters, scope) {
     const jobs = [];
@@ -35234,7 +35334,7 @@ function native(value) {
     return value;
 }
 function invalid() {
-    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.');
+    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.', { recovery: { id: 'native-candidate-preparation-unverified', variables: {} } });
 }
 
 
@@ -37236,6 +37336,7 @@ function optionalLocale(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
+exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
@@ -37252,6 +37353,16 @@ function parseManagedPullRequestMarker(body) {
     if (!Number.isSafeInteger(issue) || issue < 1 || !isSafeOperationId(match[1]))
         return undefined;
     return { operationId: match[1], phase: match[2], issue };
+}
+/** Fail closed when a deployment marker is malformed or repeated in a PR body. */
+function classifyManagedPullRequestMarker(body) {
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
+    if (markerCount === 0)
+        return { kind: "absent" };
+    if (markerCount !== 1)
+        return { kind: "invalid" };
+    const identity = parseManagedPullRequestMarker(body);
+    return identity ? { kind: "valid", identity } : { kind: "invalid" };
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);

@@ -53045,6 +53045,7 @@ const main_run_lifecycle_1 = __nccwpck_require__(916);
 const issue_workflow_runtime_policy_1 = __nccwpck_require__(77734);
 const application_error_1 = __nccwpck_require__(75999);
 const issue_start_policy_1 = __nccwpck_require__(90332);
+const issue_workflow_1 = __nccwpck_require__(661);
 async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, compositionSurface, lifecycleStateUseCase, agentActivityUseCase, prepareRuntime, setupProgress, verificationAuthority, reviewProgress, statusCard) {
     (0, logging_ports_1.configureApplicationLogger)((0, logger_adapter_1.createLoggerAdapter)());
     (0, logging_ports_1.setGlobalLoggerDebug)(execution.debug, execution.inputs === undefined);
@@ -53091,10 +53092,21 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         hasManagedState: hasManagedIssueWorkflowState(execution),
         hasDurableOperation: execution.previousConfiguration?.deploymentOrchestration !== undefined,
     });
-    execution.issueWorkflowRuntimeMode = runtimeDecision.mode;
     if (runtimeDecision.mode === 'noop' || runtimeDecision.mode === 'block') {
-        return [issueWorkflowAdmissionResult(runtimeDecision.mode, runtimeDecision.message, execution.currentIssueWorkflowAdmission)];
+        const blockedDeploy = execution.isIssue && execution.eventName === 'issues'
+            ? (0, issue_workflow_1.blockedDeployDispatchResult)({
+                issue: execution.issue,
+                deployLabel: execution.labels.deploy,
+                release: execution.release,
+                hotfix: execution.hotfix,
+                admission: execution.currentIssueWorkflowAdmission,
+            }, 'DeployAddedUseCase', 'admission')
+            : undefined;
+        execution.issueWorkflowRuntimeMode = blockedDeploy ? 'block' : runtimeDecision.mode;
+        const admissionResult = issueWorkflowAdmissionResult(execution.issueWorkflowRuntimeMode, runtimeDecision.message, execution.currentIssueWorkflowAdmission);
+        return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
     }
+    execution.issueWorkflowRuntimeMode = runtimeDecision.mode;
     await prepareRuntime?.(execution);
     const routeHandlers = reviewProgress || statusCard
         ? (0, main_run_route_composition_root_1.createMainRunRouteCompositionRoot)(projectBoardCommandPort, compositionSurface, setupProgress, verificationAuthority, reviewProgress, ...(statusCard ? [statusCard] : []))
@@ -56351,6 +56363,41 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Correct the exact headings and populated values using the installed Issue Form, or remove conflicting workflow labels. If form and profile disagree, run copilot doctor and review issueWorkflows.fieldMappings. Rerun the workflow after repair.',
         retainedState: 'No branch or planner was started. Issue configuration is unchanged; this run only reports the admission diagnostic.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
+        action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow. Inspect any existing release operation before dispatching manually.',
+        retainedState: 'This run did not dispatch a deployment workflow or start issue branch work.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'Deployment was not dispatched because branch preparation did not complete, so the required SDD cannot be published.',
+        action: 'Repair branch preparation and rerun the issue workflow before attempting SDD publication.',
+        retainedState: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow. Configure the gate if it is unavailable.',
+        retainedState: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'Deployment was not dispatched because the required SDD is not published on the linked branch.',
+        action: 'Complete SDD publication on the verified branch and rerun the issue workflow.',
+        retainedState: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'Deployment was not dispatched because this issue has no managed branch requirement.',
+        action: 'Correct the issue workflow profile and rerun the issue event.',
+        retainedState: 'This run did not dispatch a deployment workflow or create a branch link.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'Deployment was not dispatched because the exact branch linked to this issue was not verified.',
+        action: 'Repair the issue-to-branch link and rerun the issue workflow, or use explicit dispatch after reviewing the exact source.',
+        retainedState: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'Size reconciliation stopped at {operation} for target #{targetNumber} (issue #{issueNumber}, configured Project position {projectIndex}; 0 means no Project). Provider: {providerStatus}; request: {providerReference}.',
         action: 'Correct the named authorization, resource or contract error before rerunning the same workflow. For transient failures, wait for provider recovery or rate-limit reset. Reread the target: the failed operation may have applied remotely.',
@@ -56370,6 +56417,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
         retainedState: 'Existing persisted state and completed external effects were preserved; this attempt did not create a GitHub release.',
+    }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'Candidate replacement stopped because the required native preparation jobs and steps could not be verified in this workflow attempt.',
+        action: 'Inspect the exact workflow attempt and compare its successful job and step names with the installed release or hotfix workflow. Correct missing, failed or mismatched proof, then run complete preparation again against the current operation and reviewed source.',
+        retainedState: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
     }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'The changes were rejected during workspace verification.',
@@ -56607,6 +56659,41 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Corrige los encabezados exactos y sus valores con el formulario instalado, o elimina las etiquetas de flujo incompatibles. Si formulario y perfil discrepan, ejecuta copilot doctor y revisa issueWorkflows.fieldMappings. Vuelve a ejecutar el workflow tras la corrección.',
         retainedState: 'No se inició ninguna rama ni planificador. La configuración de la issue permanece igual; esta ejecución solo informa del diagnóstico de admisión.',
     }),
+    'deploy-dispatch-admission-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
+        action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
+        retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+    }),
+    'deploy-dispatch-issue-not-started': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
+        action: 'Añade la etiqueta in-progress y repite el workflow de la issue. Revisa cualquier operación de release existente antes de lanzarla manualmente.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.',
+    }),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no terminó la preparación de la rama y no se puede publicar el SDD requerido.',
+        action: 'Repara la preparación de la rama y repite el workflow de la issue antes de intentar publicar el SDD.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.',
+    }),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el gate del SDD requerido espera una respuesta o está bloqueado antes de disponer de un borrador publicable.',
+        action: 'Resuelve el diagnóstico del gate o responde a sus preguntas y repite el workflow de la issue. Configura el gate si no está disponible.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.',
+    }),
+    'deploy-dispatch-sdd-unpublished': Object.freeze({
+        impact: 'No se lanzó el despliegue porque el SDD requerido no está publicado en la rama vinculada.',
+        action: 'Completa la publicación del SDD en la rama verificada y repite el workflow de la issue.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.',
+    }),
+    'deploy-dispatch-branch-unmanaged': Object.freeze({
+        impact: 'No se lanzó el despliegue porque la issue no requiere una rama gestionada.',
+        action: 'Corrige el perfil del flujo de la issue y repite el evento.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.',
+    }),
+    'deploy-dispatch-link-unverified': Object.freeze({
+        impact: 'No se lanzó el despliegue porque no se verificó la rama exacta vinculada a esta issue.',
+        action: 'Repara el vínculo entre la issue y la rama y repite el workflow, o usa el lanzamiento explícito tras revisar la fuente exacta.',
+        retainedState: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.',
+    }),
     'change-size-reconciliation-failed': Object.freeze({
         impact: 'La reconciliación de tamaño se detuvo en {operation} para el destino #{targetNumber} (issue #{issueNumber}, posición del Project configurado {projectIndex}; 0 indica sin Project). Proveedor: {providerStatus}; petición: {providerReference}.',
         action: 'Corrige el error de autorización, recurso o contrato antes de reejecutar el mismo workflow. Ante fallos transitorios, espera a la recuperación del proveedor o del límite. Relee el destino: la operación fallida puede haberse aplicado remotamente.',
@@ -56626,6 +56713,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
         action: 'Comprueba que single-action-issue apunta a la issue existente y restaura el contexto verificado de su operación. Reintenta el workflow compatible con el mismo single-action-operation-id y single-action-version solo cuando ese estado esté disponible.',
         retainedState: 'Se conservaron el estado persistido y los efectos externos completados; este intento no creó una release de GitHub.',
+    }),
+    'native-candidate-preparation-unverified': Object.freeze({
+        impact: 'La sustitución del candidato se detuvo porque no se pudieron verificar los jobs y pasos nativos requeridos en este intento del workflow.',
+        action: 'Inspecciona el intento exacto y compara los nombres de jobs y pasos completados con el workflow de release o hotfix instalado. Corrige las pruebas ausentes, fallidas o incompatibles y repite toda la preparación con la operación y la fuente revisada actuales.',
+        retainedState: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.',
     }),
     'workspace-changes-rejected': Object.freeze({
         impact: 'Los cambios se rechazaron durante la verificación del espacio de trabajo.',
@@ -79189,14 +79281,44 @@ class ReconciliationHandler {
             || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)) {
             return await this.runtime.block(context, operation, "reconciliation", "Reconciliation PR branches do not match durable state.", false);
         }
-        if (!(await this.isReconciliationReachable(context, target, pullRequest))) {
+        let verifiedOperation = operation;
+        if (target.syncBranch) {
+            let verifiedHead;
+            try {
+                verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
+            }
+            catch (cause) {
+                const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+                return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+            }
+            if (!verifiedHead) {
+                return await this.runtime.block(context, operation, "reconciliation", `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
+            }
+            if (pullRequest.headSha !== target.syncSha) {
+                const targetIndex = operation.reconciliationTargets.indexOf(target);
+                verifiedOperation = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, targetIndex, {
+                    ...target,
+                    syncSha: pullRequest.headSha,
+                });
+            }
+        }
+        let mergeReachable;
+        let sourceReachable;
+        try {
+            mergeReachable = await this.isReconciliationReachable(context, target, pullRequest);
+            sourceReachable = mergeReachable && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, target.sourceSha);
+        }
+        catch (cause) {
+            const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify target reachability for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+            return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+        }
+        if (!mergeReachable) {
             return await this.runtime.block(context, operation, "reconciliation", "The reconciliation merge is not reachable from its target branch.", true);
         }
-        const sourceReachable = await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, target.sourceSha);
         if (!sourceReachable) {
             return await this.runtime.block(context, operation, "reconciliation", "The reconciliation target does not contain the stored release SHA.", false);
         }
-        const updated = (0, deployment_operation_1.completeReconciliationTarget)(operation, pullRequest.number);
+        const updated = (0, deployment_operation_1.completeReconciliationTarget)(verifiedOperation, pullRequest.number);
         await this.runtime.persist(context, updated);
         if (!updated.reconciliationTargets.every((item) => item.status === "completed")) {
             return await this.plan(context, updated)
@@ -79211,6 +79333,9 @@ class ReconciliationHandler {
         let target = operation.reconciliationTargets[index];
         if (target.pullRequest !== undefined)
             return await this.resumePullRequest(context, operation, target);
+        if (target.syncBranch && target.syncBranch !== (0, deployment_plan_policy_1.buildReconciliationTarget)(operation, target.targetBranch, "sync-branch").syncBranch) {
+            return await this.runtime.block(context, operation, "reconciliation", `Recorded sync branch for ${target.targetBranch} no longer matches the deployment identity.`, false);
+        }
         const targetRole = (0, deployment_orchestration_runtime_1.reconciliationTargetRole)(operation, target.targetBranch);
         const preflight = await this.runtime.inspectMergeBehavior(context, operation, target.targetBranch, targetRole, target.sourceSha);
         if (preflight.kind === "blocked") {
@@ -79221,13 +79346,22 @@ class ReconciliationHandler {
             this.runtime.dependencies.git.getBranchSha(target.sourceBranch),
         ]);
         const directUpToDate = await this.runtime.dependencies.git.isCommitReachable(target.sourceBranch, targetSha).catch(() => false);
-        const mode = (0, deployment_plan_policy_1.selectBackmergeMode)(operation.backmergeMode, preflight.capabilities.requiresStrictStatusChecks, directUpToDate, currentSourceSha === target.sourceSha);
+        const mode = target.syncBranch
+            ? { kind: "mode", mode: "sync-branch", reason: "Recorded sync-branch recovery remains selected." }
+            : (0, deployment_plan_policy_1.selectBackmergeMode)(operation.backmergeMode, preflight.capabilities.requiresStrictStatusChecks, directUpToDate, currentSourceSha === target.sourceSha);
         if (mode.kind === "unsupported") {
             return await this.runtime.block(context, operation, "reconciliation", mode.reason, false);
         }
         if (mode.mode === "sync-branch") {
             target = (0, deployment_plan_policy_1.buildReconciliationTarget)(operation, target.targetBranch, "sync-branch");
-            await this.prepareSyncBranch(context, target.syncBranch, targetSha, target.sourceSha);
+            try {
+                await this.prepareSyncBranch(context, target.syncBranch, targetSha, target.sourceSha);
+            }
+            catch (cause) {
+                const error = (0, application_error_1.toApplicationError)(cause, "provider.unavailable", `GitHub could not prepare the recorded sync branch ${target.syncBranch}. Verify the provider condition before resuming.`);
+                const recorded = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, index, target);
+                return await this.runtime.block(context, recorded, "reconciliation", error.message, error.retryable, error);
+            }
         }
         const operationWithMode = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, index, target);
         const pullRequest = await this.runtime.createOrReusePullRequest(context, operationWithMode, "reconciliation", target);
@@ -79304,7 +79438,10 @@ class ReconciliationHandler {
             || pullRequest.repositoryFullName.toLowerCase() !== `${context.owner}/${context.repo}`.toLowerCase()
             || pullRequest.baseBranch !== target.targetBranch
             || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)
-            || !expectedHead || pullRequest.headSha !== expectedHead) {
+            || !expectedHead) {
+            return await this.runtime.block(context, operation, "reconciliation", "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
+        }
+        if (!pullRequest.merged && pullRequest.headSha !== expectedHead) {
             return await this.runtime.block(context, operation, "reconciliation", "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
         }
         if (pullRequest.merged)
@@ -79352,6 +79489,16 @@ class ReconciliationHandler {
     async isReconciliationReachable(context, target, pullRequest) {
         return Boolean(pullRequest.mergeCommitSha)
             && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, pullRequest.mergeCommitSha);
+    }
+    async isVerifiedMergedSyncHead(target, pullRequest) {
+        if (!target.syncSha || !pullRequest.mergeCommitSha)
+            return false;
+        const [recordedHeadRetained, publishedSourceRetained, reviewedHeadMerged] = await Promise.all([
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.syncSha),
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha),
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.mergeCommitSha, pullRequest.headSha),
+        ]);
+        return recordedHeadRetained && publishedSourceRetained && reviewedHeadMerged;
     }
 }
 exports.ReconciliationHandler = ReconciliationHandler;
@@ -83890,24 +84037,26 @@ class IssueUseCase {
             return [new result_1.Result({ id: this.taskId, success: true, executed: false,
                     steps: ['The native issue is closed; open-issue branch and SDD preparation were skipped.'] })];
         }
-        if (param.preBranchSdd && !param.issue.issueManagedBranches) {
-            const message = 'pre-branch-sdd requires issue-managed-branches; correct the Action configuration before starting work.';
-            return [new result_1.Result({
-                    id: this.taskId, success: false, executed: true, steps: [message],
-                    errors: [new application_error_1.ApplicationError('configuration.invalid', message)],
-                })];
-        }
         const admission = param.issueWorkflowAdmission;
-        if (param.isIssue && admission && admission.status !== 'eligible') {
-            return [buildIssueWorkflowAdmissionResult(this.taskId, admission)];
+        const unmanagedBranchMessage = !param.issue.issueManagedBranches
+            ? param.preBranchSdd
+                ? 'pre-branch-sdd requires issue-managed-branches; correct the Action configuration before starting work.'
+                : admission?.status === 'eligible' && (admission.kind === 'release' || admission.kind === 'hotfix')
+                    ? `${admission.kind} issues require issue-managed-branches before work can start.`
+                    : undefined
+            : undefined;
+        if (unmanagedBranchMessage) {
+            const result = new result_1.Result({
+                id: this.taskId, success: false, executed: true, steps: [unmanagedBranchMessage],
+                errors: [new application_error_1.ApplicationError('configuration.invalid', unmanagedBranchMessage)],
+            });
+            const blockedDeploy = (0, issue_workflow_1.blockedDeployDispatchResult)({ issue: param.issue, deployLabel: param.labels.deploy, release: param.release, hotfix: param.hotfix, admission }, this.workflowSteps.deployAdded.taskId, 'branch-unmanaged');
+            return blockedDeploy ? [result, blockedDeploy] : [result];
         }
-        if (!param.issue.issueManagedBranches && admission?.status === 'eligible'
-            && (admission.kind === 'release' || admission.kind === 'hotfix')) {
-            const message = `${admission.kind} issues require issue-managed-branches before work can start.`;
-            return [new result_1.Result({
-                    id: this.taskId, success: false, executed: true, steps: [message],
-                    errors: [new application_error_1.ApplicationError('configuration.invalid', message)],
-                })];
+        if (param.isIssue && admission && admission.status !== 'eligible') {
+            const admissionResult = buildIssueWorkflowAdmissionResult(this.taskId, admission);
+            const blockedDeploy = (0, issue_workflow_1.blockedDeployDispatchResult)({ issue: param.issue, deployLabel: param.labels.deploy, release: param.release, hotfix: param.hotfix, admission }, this.workflowSteps.deployAdded.taskId, 'admission');
+            return blockedDeploy ? [admissionResult, blockedDeploy] : [admissionResult];
         }
         const outcome = await (0, issue_workflow_1.runIssueWorkflow)(projectIssueWorkflowRouteContext(param), this.taskId, {
             recommendStepsUseCase: this.recommendStepsUseCase,
@@ -84031,12 +84180,53 @@ function applyBranchConfigurationPatch(param, patch) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.blockedDeployDispatchResult = blockedDeployDispatchResult;
 exports.runIssueWorkflow = runIssueWorkflow;
 const result_1 = __nccwpck_require__(73817);
 const logging_ports_1 = __nccwpck_require__(6152);
 const copilot_interaction_policy_1 = __nccwpck_require__(90108);
 const semantic_result_publication_policy_1 = __nccwpck_require__(81985);
 const application_error_1 = __nccwpck_require__(75999);
+const DEPLOY_DISPATCH_BLOCKS = Object.freeze({
+    admission: { reason: 'The issue workflow admission is not ready.',
+        action: 'Correct the issue form or profile and rerun the issue event; inspect any existing release operation before dispatching manually.',
+        recoveryId: 'deploy-dispatch-admission-blocked', errorCode: 'configuration.invalid' },
+    'issue-not-started': { reason: 'The eligible issue has not started its managed branch workflow.',
+        action: 'Add the in-progress label and rerun the issue workflow; inspect any existing release operation before dispatching manually.',
+        recoveryId: 'deploy-dispatch-issue-not-started', errorCode: 'workflow.failed' },
+    'branch-preparation': { reason: 'Branch preparation did not complete, so the required SDD cannot be published.',
+        action: 'Repair branch preparation and rerun the issue workflow.',
+        recoveryId: 'deploy-dispatch-branch-preparation-blocked', errorCode: 'workflow.failed' },
+    'sdd-gate-unready': { reason: 'The required SDD gate is waiting or blocked before a publishable draft exists.',
+        action: 'Resolve the gate diagnostic or answer its questions, then rerun the issue workflow; configure the gate if it is unavailable.',
+        recoveryId: 'deploy-dispatch-sdd-gate-unready', errorCode: 'workflow.failed' },
+    'sdd-unpublished': { reason: 'The required SDD is not published on the linked branch.',
+        action: 'Complete SDD publication and rerun the issue workflow.',
+        recoveryId: 'deploy-dispatch-sdd-unpublished', errorCode: 'workflow.failed' },
+    'branch-unmanaged': { reason: 'The deployment issue has no managed branch requirement.',
+        action: 'Correct the issue workflow profile and rerun the issue event.',
+        recoveryId: 'deploy-dispatch-branch-unmanaged', errorCode: 'configuration.invalid' },
+    'link-unverified': { reason: 'The exact linked branch for this issue is not verified.',
+        action: 'Repair the issue branch link and rerun the issue workflow, or use the documented explicit dispatch after reviewing the exact source.',
+        recoveryId: 'deploy-dispatch-link-unverified', errorCode: 'workflow.failed' },
+});
+/** Keep a deploy-label event visibly blocked when a preceding gate prevents dispatch. */
+function blockedDeployDispatchResult(deploy, taskId, cause) {
+    if (!deploy?.deployLabel || !deploy.issue?.labeled || deploy.issue.labelAdded !== deploy.deployLabel)
+        return undefined;
+    const admission = deploy.admission;
+    const deploymentKind = admission?.status === 'conflict'
+        ? admission.kinds.some(kind => kind === 'release' || kind === 'hotfix')
+        : admission && 'kind' in admission && (admission.kind === 'release' || admission.kind === 'hotfix');
+    if (!deploy.release?.active && !deploy.hotfix?.active && !deploymentKind)
+        return undefined;
+    const block = DEPLOY_DISPATCH_BLOCKS[cause];
+    const message = `Deployment was not dispatched: ${block.reason} ${block.action}`;
+    return new result_1.Result({
+        id: taskId, success: false, executed: true,
+        steps: [message], errors: [new application_error_1.ApplicationError(block.errorCode, message, { recovery: { id: block.recoveryId, variables: {} } })],
+    });
+}
 /** Coordinates issue lifecycle steps in their required sequential order. */
 async function runIssueWorkflow(context, taskId, ports) {
     const results = [];
@@ -84082,6 +84272,8 @@ async function runIssueWorkflow(context, taskId, ports) {
     results.push(...(await ports.workflowSteps.checkPriorityIssueSize.invoke(ports.sharedContexts.steps.priority)));
     let sddPublished = false;
     let sddWaiting = false;
+    let sddGateUnready = false;
+    let branchPreparationBlocked = false;
     if (context.started && context.sddRequired) {
         if (!ports.preBranchSddGate || !context.sddContext) {
             results.push(new result_1.Result({
@@ -84090,6 +84282,7 @@ async function runIssueWorkflow(context, taskId, ports) {
                 errors: [new application_error_1.ApplicationError('configuration.invalid', 'The pre-branch SDD gate is not configured.')],
             }));
             sddWaiting = true;
+            sddGateUnready = true;
         }
         else {
             const gate = await ports.preBranchSddGate.begin(context.sddContext);
@@ -84114,6 +84307,7 @@ async function runIssueWorkflow(context, taskId, ports) {
                 }
                 else {
                     sddWaiting = true;
+                    branchPreparationBlocked = true;
                     results.push(new result_1.Result({
                         id: 'PreBranchSddGateUseCase', success: false, executed: true,
                         steps: ['The validated SDD remains unpublished because branch preparation did not complete.'],
@@ -84123,6 +84317,7 @@ async function runIssueWorkflow(context, taskId, ports) {
             }
             else {
                 sddWaiting = true;
+                sddGateUnready = true;
             }
         }
     }
@@ -84155,6 +84350,25 @@ async function runIssueWorkflow(context, taskId, ports) {
     if (context.started && context.branchRequired && !sddWaiting && branchReady) {
         results.push(...(await ports.workflowSteps.removeNotNeededBranches.invoke(ports.sharedContexts.steps.removeObsoleteBranches)));
         results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
+    }
+    else {
+        const deploy = ports.sharedContexts.steps.deployAdded;
+        if (deploy?.issue?.labeled && deploy.issue.labelAdded === deploy.deployLabel) {
+            const cause = branchPreparationBlocked
+                ? 'branch-preparation'
+                : sddGateUnready
+                    ? 'sdd-gate-unready'
+                    : sddWaiting
+                        ? 'sdd-unpublished'
+                        : !context.started
+                            ? 'issue-not-started'
+                            : !context.branchRequired
+                                ? 'branch-unmanaged'
+                                : 'link-unverified';
+            const blocked = blockedDeployDispatchResult(deploy, ports.workflowSteps.deployAdded.taskId, cause);
+            if (blocked)
+                results.push(blocked);
+        }
     }
     const agentAllowed = !context.membersOnly || Boolean(ports.actorAuthorizationPort
         && await ports.actorAuthorizationPort.isActorAllowedToUseMemberOnlyAutomation(context.actor));
@@ -98940,14 +99154,14 @@ async function runDeployAddedWorkflow(param, taskId, branchWorkflowPort, moveIss
         return result;
     }
     catch (error) {
-        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to start the deployment workflow.');
+        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to confirm deployment workflow dispatch.');
         (0, logging_ports_1.logError)(semanticError);
         return [
             new result_1.Result({
                 id: taskId,
                 success: false,
                 executed: true,
-                steps: ["Tried to work with workflows, but there was a problem."],
+                steps: [`${plan.kind} workflow ${plan.workflow} on ${plan.branch} was not confirmed as dispatched. Inspect the workflow run list before retrying the same issue; a dispatch response may have been lost.`],
                 errors: [semanticError],
             }),
         ];
@@ -100506,6 +100720,7 @@ const agent_response_schemas_1 = __nccwpck_require__(25603);
 const agent_output_locale_policy_1 = __nccwpck_require__(30601);
 const pull_request_description_content_policy_1 = __nccwpck_require__(43268);
 const pull_request_closing_reference_1 = __nccwpck_require__(21390);
+const managed_pull_request_1 = __nccwpck_require__(95914);
 /** Generates and publishes a PR description from an immutable, capability-scoped request. */
 async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependencies) {
     (0, logging_ports_1.logInfo)(`${(0, task_emoji_1.getTaskEmoji)(taskId)} Executing ${taskId} (AI PR description).`);
@@ -100535,6 +100750,16 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
         const pendingParent = (0, pull_request_issue_link_state_1.pendingPullRequestParent)(details.body, context.pullRequest.number, context.issueNumber);
         if (pendingParent && details.baseBranch !== pendingParent)
             throw staleDescription();
+        const managedDeployment = (0, managed_pull_request_1.classifyManagedPullRequestMarker)(details.body);
+        if (managedDeployment.kind === 'invalid') {
+            throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
+        }
+        if (managedDeployment.kind === 'valid') {
+            const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
+            if (request.trigger === 'automatic')
+                return skipped(taskId, retained);
+            throw new application_error_1.ApplicationError('workflow.stale', retained);
+        }
         const branches = resolveBranches(context, details);
         if (!branches) {
             return [new result_1.Result({
@@ -106849,6 +107074,14 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'sdd-draft-requirement-mapping-invalid',
     'sdd-draft-repository-path-invalid',
     'deployment-publication-context-missing',
+    'native-candidate-preparation-unverified',
+    'deploy-dispatch-admission-blocked',
+    'deploy-dispatch-issue-not-started',
+    'deploy-dispatch-branch-preparation-blocked',
+    'deploy-dispatch-sdd-gate-unready',
+    'deploy-dispatch-sdd-unpublished',
+    'deploy-dispatch-branch-unmanaged',
+    'deploy-dispatch-link-unverified',
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
@@ -107147,6 +107380,13 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
+    'deploy-dispatch-admission-blocked': Object.freeze([]),
+    'deploy-dispatch-issue-not-started': Object.freeze([]),
+    'deploy-dispatch-branch-preparation-blocked': Object.freeze([]),
+    'deploy-dispatch-sdd-gate-unready': Object.freeze([]),
+    'deploy-dispatch-sdd-unpublished': Object.freeze([]),
+    'deploy-dispatch-branch-unmanaged': Object.freeze([]),
+    'deploy-dispatch-link-unverified': Object.freeze([]),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),
     'issue-assignment-failed': Object.freeze(['targetNumber', 'desiredCount', 'stage', 'operation', 'providerStatus', 'assigneeRead', 'observedAssignees', 'confirmedAssignments', 'remainingAssignments', 'mutation']),
     'issue-assignment-count-invalid': Object.freeze([]),
@@ -107194,6 +107434,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'progress-scope-clause-limit': Object.freeze(['clauseKind', 'observed', 'limit', 'sourceLineId']),
     'progress-completion-recovery-exhausted': Object.freeze(['reportedProgress', 'requirementCount', 'supportedCount', 'missingCount', 'unknownCount']),
     'deployment-publication-context-missing': Object.freeze([]),
+    'native-candidate-preparation-unverified': Object.freeze([]),
     'workspace-changes-rejected': Object.freeze([]),
 });
 function normalizeApplicationErrorRecovery(recovery) {
@@ -111606,7 +111847,7 @@ class GithubDeploymentGitRepository {
                     head: branch,
                 });
                 if (comparison.merge_base_commit?.sha !== sha) {
-                    throw new Error(`Branch ${branch} already exists at a different SHA.`);
+                    throw new application_error_1.ApplicationError("provider.conflict", `Branch ${branch} already exists at a different SHA; verify its recorded base before retrying.`);
                 }
             }
         }
@@ -111627,16 +111868,29 @@ class GithubDeploymentGitRepository {
         if (comparison.merge_base_commit?.sha === sourceSha) {
             return await this.getBranchSha(owner, repository, branch, token);
         }
-        const { data } = await client.rest.repos.merge({
-            owner,
-            repo: repository,
-            base: branch,
-            head: sourceSha,
-            commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
-        });
-        if (!data.sha)
-            throw new Error(data.message ?? `Could not reconcile ${sourceSha} into ${branch}.`);
-        return data.sha;
+        try {
+            const { data } = await client.rest.repos.merge({
+                owner,
+                repo: repository,
+                base: branch,
+                head: sourceSha,
+                commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
+            });
+            if (!data.sha)
+                throw new application_error_1.ApplicationError("provider.contract-invalid", `Could not reconcile ${sourceSha} into ${branch}: GitHub returned no merge commit SHA.`);
+            return data.sha;
+        }
+        catch (cause) {
+            if (cause instanceof application_error_1.ApplicationError)
+                throw cause;
+            const status = providerHttpStatus(cause);
+            if (status === 409)
+                throw new application_error_1.ApplicationError("provider.conflict", `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve the conflict on that branch, then resume this deployment to create its managed PR before review and merge.`, { cause });
+            const code = status === 401 || status === 403 ? "authorization.denied"
+                : status === 404 ? "provider.not-found"
+                    : status === 429 ? "provider.rate-limited" : "provider.unavailable";
+            throw new application_error_1.ApplicationError(code, `GitHub could not merge the published commit into sync branch ${branch}${status ? ` (HTTP ${status})` : " (no HTTP status)"}. Verify the provider condition before resuming.`, { cause });
+        }
     }
     async deleteBranch(owner, repository, branch, expectedSha, token) {
         const client = this.clientProvider.getClient(token);
@@ -111664,10 +111918,13 @@ class GithubDeploymentGitRepository {
 }
 exports.GithubDeploymentGitRepository = GithubDeploymentGitRepository;
 function isNotFound(error) {
-    return typeof error === "object"
-        && error !== null
-        && "status" in error
-        && error.status === 404;
+    return providerHttpStatus(error) === 404;
+}
+function providerHttpStatus(error) {
+    if (typeof error !== "object" || error === null || !("status" in error))
+        return undefined;
+    const status = error.status;
+    return typeof status === "number" && Number.isInteger(status) ? status : undefined;
 }
 
 
@@ -112639,11 +112896,15 @@ async function requireNativeCandidatePreparation(client, parameters, command, la
     const producers = jobs.filter(job => job.name === prepared || job.name === compiled);
     if (producers.length !== 1)
         return invalid();
-    const steps = ['Verify reviewed replacement source', 'Complete fresh replacement verification', 'Confirm prepared replacement identity'];
-    successful(jobs, producers[0].name, steps);
-    if (producers[0].name === compiled) {
-        successful(jobs, `Prepare files for ${kind}`, [steps[0], steps[2]]);
+    if (producers[0].name === prepared) {
+        successful(jobs, prepared, ['Verify reviewed replacement source',
+            'Complete fresh replacement verification', 'Confirm prepared replacement identity']);
+        return;
     }
+    // Installed workflows commit version files before the separate compiled job.
+    // Both jobs must be complete on this same authenticated run and attempt.
+    successful(jobs, `Prepare files for ${kind}`, ['Verify reviewed replacement source', 'Commit version files']);
+    successful(jobs, compiled, ['Complete fresh replacement verification', 'Commit compiled action']);
 }
 async function readJobs(client, parameters, scope) {
     const jobs = [];
@@ -112689,7 +112950,7 @@ function native(value) {
     return value;
 }
 function invalid() {
-    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.');
+    throw new application_error_1.ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.', { recovery: { id: 'native-candidate-preparation-unverified', variables: {} } });
 }
 
 
@@ -123737,6 +123998,7 @@ function optionalLocale(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
+exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
@@ -123753,6 +124015,16 @@ function parseManagedPullRequestMarker(body) {
     if (!Number.isSafeInteger(issue) || issue < 1 || !isSafeOperationId(match[1]))
         return undefined;
     return { operationId: match[1], phase: match[2], issue };
+}
+/** Fail closed when a deployment marker is malformed or repeated in a PR body. */
+function classifyManagedPullRequestMarker(body) {
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
+    if (markerCount === 0)
+        return { kind: "absent" };
+    if (markerCount !== 1)
+        return { kind: "invalid" };
+    const identity = parseManagedPullRequestMarker(body);
+    return identity ? { kind: "valid", identity } : { kind: "invalid" };
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
@@ -135429,6 +135701,14 @@ class PreBranchSddWorkspaceAdapter {
             return false;
         const remoteSha = await this.readSourceRevision(branchName);
         await this.ensureRemoteCommit(remoteSha);
+        // A depth-one checkout can have the live tip without its recorded SDD
+        // ancestor. Fetch that branch's history before asking Git for ancestry.
+        if (remoteSha !== commitSha
+            && (await this.git(['rev-parse', '--is-shallow-repository'])).trim() === 'true') {
+            await this.git(['fetch', '--no-write-fetch-head', '--unshallow', 'origin',
+                'refs/heads/' + branchName], this.repositoryRoot, this.token);
+        }
+        await this.ensureRemoteCommit(commitSha);
         if (!await this.isAncestor(commitSha, remoteSha).catch(() => false))
             return false;
         // Revision walks hide parent edges at a shallow boundary. The commit
@@ -135443,7 +135723,8 @@ class PreBranchSddWorkspaceAdapter {
         const paths = (await this.git(['diff-tree', '--no-commit-id', '--name-only', '-r', baseSha, commitSha]))
             .trim().split('\n').filter(Boolean);
         return paths.includes(sddPath)
-            && paths.every(candidate => [sddPath, 'specs/catalog.json', 'specs/CATALOG.md'].includes(candidate));
+            && paths.every(candidate => [sddPath, 'specs/catalog.json', 'specs/CATALOG.md'].includes(candidate))
+            && await this.readSourceRevision(branchName) === remoteSha;
     }
     async changedPaths(root) {
         const output = await this.git(['status', '--porcelain', '--untracked-files=all'], root);

@@ -170,11 +170,45 @@ purpose and consequence without repeating the dashboard. The Job Summary shows
 the durable revision, branch/publication facts, retryability, and descriptive
 links; it does not replay internal workflow step logs such as “created” or
 “reused”.
+Managed promotion and reconciliation PR descriptions retain their deployment
+identity marker. Automatic description refresh skips these PRs; `/copilot
+description` reports that the reviewed body is protected. If the marker is
+malformed or repeated, repair the PR identity before continuing the deployment.
+Publication, dashboard and milestone markers have separate purposes and do not
+turn an ordinary PR into a managed promotion or reconciliation PR.
 
 New operations snapshot the complete canonical locale profile when they start,
 so a later Variable change cannot switch an in-flight release between languages.
 An operation without that snapshot is invalid and stops before continuation or
 provider mutation. Start a new deployment from valid current configuration.
+
+## Deploy label and branch readiness
+
+Adding `deploy` to a release or hotfix issue starts the configured workflow only
+after Copilot verifies the exact branch linked to that issue and any required
+SDD publication. A remote ref with the expected name is insufficient. If the
+link is missing or readiness cannot be proved, the Issue job fails with
+“Deployment was not dispatched” and names the missing prerequisite. No release
+run or candidate is implied by a green admission step alone.
+If the release or hotfix Issue Form is invalid, its workflow is disabled, or
+workflow labels conflict, the Issue job retains that admission diagnostic and
+also states in its Job Summary that the deploy event was not dispatched;
+blocked admission does not write an Issue comment. Correct the form or
+profile before rerunning; neither an admission error nor a remote branch name
+is proof of a release run.
+If SDD drafting succeeded but preparing its managed branch failed, repair
+branch preparation before retrying publication. The blocked result must not
+suggest completing SDD publication on a branch that is not ready.
+
+Repair the issue-to-branch link and rerun the Issue workflow on the same
+reviewed source. If that path is unavailable, use the documented explicit
+`workflow_dispatch` route only after checking the exact source and current
+operation state. Do not remove and re-add `deploy` while an operation is
+active; that could initiate another attempt. The failed Issue job and any
+earlier promotion Review remain visible as historical evidence.
+If the provider rejects dispatch or its response is lost, the Issue result
+names the intended workflow and branch and says dispatch is unconfirmed.
+Inspect the run list before retrying; a run may exist despite that error.
 
 ## Serialization, durable revisions, and safe retries
 
@@ -643,6 +677,29 @@ receipt fails safely. No PR is duplicated and no publication phase is replayed.
 The existing dashboard remains the primary status surface; a closed launcher or
 `100%` label alone does not prove that its operation reached `completed`.
 
+If the provider reports conflicting source and target trees while preparing a
+development sync branch, publication remains intact and reconciliation records a
+specific, retryable conflict and the chosen sync branch. Resolve the conflicting
+files on that branch, then resume the same operation so the Action creates and
+records its managed PR. Review and merge that PR after required checks; the
+merge event or a later resume completes reconciliation. Do not manually merge
+an unrecorded PR after a preparation conflict. An open PR whose head moved from
+the recorded SHA still blocks. For an already merged sync PR, a later reviewed head can be
+accepted only when its managed identity matches and Git proves that the stored
+sync SHA and published source are ancestors of that head, that the head is in
+the merge commit, and that the merge and published source reached the target.
+The verified final head becomes the expected SHA for sync branch cleanup;
+this applies to both the merge event and a later resume. Cleanup still stops
+if that branch changes again.
+Unproved ancestry or a missing marker leaves the operation blocked; do not
+start another release to repair reconciliation. Provider response text is not
+included in the issue or Job Summary.
+If GitHub cannot answer an ancestry check, the same operation records a
+specific retryable provider failure while retaining the publication receipt;
+this also covers target reachability reads after the PR head is verified, for
+both the merge event and a later resume.
+inspect provider availability and retry the existing resume workflow.
+
 An issue without a current schema-v3 orchestration block is not resumable. Start
 a fresh deployment operation after confirming that no version tag, npm package,
 or GitHub Release was published manually. Copilot never guesses state from
@@ -672,7 +729,23 @@ candidate was prepared. Ordinary `prepare` still rejects a moved source SHA.
    workflow. These are workflow edits, not dispatch/issue inputs or a repository
    Variable. Invalid activation still cannot bypass the verifier or identity proof.
    Keep the named guard/verification/identity steps and their direct dependencies;
-   the native adapter verifies those steps in this exact run attempt.
+   the native adapter verifies those steps in this exact run attempt. The installed
+   release/hotfix workflow has two producers: `Prepare files for release/hotfix`
+   must complete `Verify reviewed replacement source` and `Commit version files`,
+   then `Build and validate prepared release/hotfix` must complete `Complete fresh
+   replacement verification` and `Commit compiled action`. Generated consumer
+   workflows use one `Prepare and validate release/hotfix` job with the reviewed
+   source, fresh verification and prepared identity steps. A green run or completed
+   verifier step alone does not qualify a candidate; every required job and commit
+   step must succeed in the same authenticated attempt.
+   If this proof is unavailable, the Job Summary names native candidate
+   preparation as the blocker. Inspect the exact attempt and installed step names
+   before repeating complete preparation; a generic stale-state retry does not
+   establish missing evidence.
+   The installed release and hotfix compiled jobs, and the generated setup
+   preparation jobs, allow 60 minutes for complete verification followed by the
+   required candidate commit. The limit is a job budget, not evidence that a
+   verifier or commit completed. A timeout leaves the candidate unqualified.
 4. Dispatch the installed release/hotfix workflow on the reviewed managed ref,
    supplying its **initial corrected commit**, not an old candidate hash. Leave
    title and changelog empty; both are preserved.
@@ -739,6 +812,10 @@ If cancellation occurred before a successor was recorded and preparation moved t
 branch, review the current corrected SHA and start complete replacement preparation
 again against the still-current old operation/revision. Never edit hidden JSON,
 move a tag, force-push or reuse evidence from an earlier candidate.
+For example, if fresh verification passes but the commit hook reaches the
+preparation job limit, inspect the current branch SHA and old operation before
+retrying `replace`. The passed verifier step does not qualify the candidate;
+the new run must complete verification and the commit under its own exact source.
 
 ## External platform references
 
