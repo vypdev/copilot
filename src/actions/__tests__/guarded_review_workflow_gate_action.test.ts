@@ -59,6 +59,26 @@ describe('guarded Review terminal job', () => {
     expect(core.summary.write).toHaveBeenCalled();
   });
 
+  it('accepts GitHub’s source-ref suffix on the required workflow run path', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockClear().mockResolvedValue({ data: {
+      ...run, path: '.github/workflows/copilot_pull_request.yml@refs/heads/master',
+    } });
+    await runGuardedReviewWorkflowGate('job-token');
+    expect(api.rest.checks.listForRef).toHaveBeenCalled();
+  });
+
+  it('rejects another workflow even when its run path carries a source-ref suffix', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockClear().mockResolvedValue({ data: {
+      ...run, path: '.github/workflows/other.yml@refs/heads/master',
+    } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.source-stale');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['skipped analysis', 'COPILOT_GUARDED_ANALYSIS_JOB', 'skipped', 'analysis-incomplete'],
     ['missing writer', 'COPILOT_GUARDED_ACK_JOB', 'skipped', 'writer-unconfirmed'],

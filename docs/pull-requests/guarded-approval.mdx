@@ -86,7 +86,7 @@ This example is recommendation-only: it evaluates the same evidence but cannot s
 
 Guarded mode also needs an organization ruleset that requires the supplied
 `copilot_pull_request.yml` workflow from a reviewed, pinned `master` commit.
-That source must contain an always-running `Copilot / Guarded Merge Gate`, including on a `closed` event. Closure produces a named failed gate so an old run cannot authorize a reopened PR.
+That source must contain an always-running `Copilot / Guarded Merge Gate`, including on a `closed` event. Closure produces a named failed gate so an old run cannot authorize a reopened PR. A skipped source analysis, including a fork PR or an event excluded by the configured bot guard, also fails the gate. Guarded rollout currently supports only PR events for which the trusted source analysis can run; fork and excluded-bot PRs need a separate reviewed analysis lane before they can merge under the required workflow rule.
 `Copilot / Review` remains an exact-head evidence check, but GitHub can accept
 its `neutral` or `skipped` conclusion as a required status. The native terminal
 job must fail for those outcomes, missing writer acknowledgment, or a stale
@@ -96,7 +96,9 @@ whether posted in the PR conversation or as an inline review comment, reruns
 the complete required PR workflow. Before requesting that rerun, Bugbot checks
 GitHub's executed-workflow file identity against the SHA pinned by the
 organization rule. A PR-controlled workflow at the same path, an unavailable identity, or a
-malformed workflow rule stops the command with a named failure. An ambiguous
+malformed workflow rule stops the command with a named failure. GitHub may
+append `@ref` to a workflow run path; the gate compares its canonical path
+while retaining the separate source identity checks. An ambiguous
 rule cannot route the command to an ordinary comment Review. The source check rejects enabled or dynamic `continue-on-error` on protected jobs and steps; a literal `false` is safe. Check the linked workflow
 attempt and required gate before treating the recheck as complete. A blocked
 terminal gate reports its named reason in the job log and retains a failed

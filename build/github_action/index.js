@@ -97883,7 +97883,8 @@ async function runGuardedReviewWorkflowGate(token) {
         || (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha) !== handoff.headSha
         || (0, git_object_id_1.canonicalGitObjectId)(pull.base.sha) !== handoff.baseSha
         || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId
-        || sourceRun.event !== 'pull_request' || sourceRun.path !== workflowPath
+        || sourceRun.event !== 'pull_request' || typeof sourceRun.path !== 'string'
+        || sourceRun.path.split('@', 1)[0] !== workflowPath
         || sourceRun.run_attempt !== attempt || sourceRun.status !== 'in_progress')
         stop('source-stale');
     const { data: ref } = await api.rest.git.getRef({ ...scope, ref: `heads/${baseRef}` });
