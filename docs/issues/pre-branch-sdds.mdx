@@ -195,6 +195,8 @@ and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget quest
 so the gate can reuse that question without combining it with another decision.
 When analysis repeats an ambiguous case-budget question, the gate keeps one
 canonical clarification and retains other decisions with consecutive numbers.
+A question asking for both the case minimum and a separate test budget is mixed;
+its other decision remains open instead of being replaced by the clarification.
 The exact English and Spanish clarification questions also accept a one- or
 two-digit numeric answer; its authority is checked again before publication.
 An optional or nonmandatory case minimum prompts clarification rather than
@@ -211,15 +213,18 @@ also bind the count. Question syntax about whether that minimum should apply
 requires an authorized clarification instead.
 An authorized answer that explicitly removes the minimum also closes only the
 atomic case-budget question; a mixed question still needs its other answer.
-an unrecognized numeric case-minimum statement asks for clarification instead
+An unrecognized numeric case-minimum statement, such as “more than 5 distinct
+new cases”, asks for clarification instead
 of being treated as if no minimum existed.
-contracted, modal or obligation negations such as “isn't needed”,
+Contracted, modal or obligation negations such as “isn't needed”,
 “should not be required”, “shouldn't require”, “do not require”, “may be required”,
 “should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification
 instead of turning that number into a requirement.
 The same applies when a sentence says the count “isn't a requirement”,
 “aren't an obligation”, or “wasn't a hard requirement”. An affirmative
 requirement still binds the stated minimum.
+The same applies when the next sentence denies the requirement, as in “At
+least 12 distinct cases. It isn't required.”
 Each counted scenario needs a new case ID. A
 strengthened assertion uses a new ID and traces back to its retained baseline
 case, because published owning SDD content cannot be redefined. Reviewers assess
@@ -296,8 +301,8 @@ A comma-separated second numeric field is also mixed even when the second
 field is a bare label such as “port” without the word “number”.
 An explicit number-first requirement such as “12 distinct cases must be included”
 binds twelve new cases; a denied inclusion asks for clarification.
-Without an explicit minimum, the normal positive numeric budget
-and risk justification still apply, with no universal case threshold. Every
+Without an explicit minimum, the positive numeric budget and risk
+justification apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must cite a concrete operative scenario, either with
 its full behavior phrase or with at least three specific terms shared with the
 area inventory, including two from one scenario. Concise protocol names, versions and error codes can provide
@@ -306,14 +311,17 @@ scenario. Two shared words, or an
 identifier plus one topic word, do not establish this citation. The lexical
 check is bounded evidence; review confirms the risk relationship. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
-“unrelated” around the cited scenario; copying a scenario while denying its
+“unrelated” or “no longer relevant” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget. The syntax
 check also rejects “no risk is associated with this allocation” even if the
 remainder quotes an inventory scenario. Plural contractions such as “aren't a
 risk” and causal denials such as “no risk arises from” also reject an area
-allocation even when they share scenario terms. Inherited case IDs do not satisfy a
-minimum for newly defined cases, including when that minimum equals the old
-inventory count. The syntax
+allocation even when they share scenario terms. The publication consistency
+gate applies the risk check when no explicit minimum is present, even when a
+complete budget table is supplied without assembly slots. With an explicit
+minimum, publication checks the distinct new case count against that minimum.
+Inherited case IDs do not satisfy a minimum for newly defined
+cases, including when that minimum equals the old inventory count. The syntax
 check does not treat a domain term such as “no risk score” as a disclaimer.
 It cannot replace human review of whether the cited behavior deserves the chosen
 budget.

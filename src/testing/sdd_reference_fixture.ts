@@ -20,5 +20,5 @@ export function sddReferenceFixture(notation: string, paths = [
   };
   return renderSddDerivedTables('# Reference control\n\n- Status: Draft\n- Owners: Maintainers\n\n'
     + headings.map(({ number, heading }) => heading + '\n'
-      + (sections[number] ?? 'Not applicable to this isolated validator control; product acceptance remains independent.') + '\n').join('\n'));
+      + (sections[number] ?? 'Not applicable to this isolated validator control; product acceptance remains independent.') + '\n').join('\n'), true);
 }

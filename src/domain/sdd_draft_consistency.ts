@@ -120,7 +120,7 @@ export function validateSddRiskBudget(markdown: string): void {
     const scenarioTerms = areaCases.map(row => specific(row[3]));
     const rationaleTerms = specific(rationale);
     const normalizedRationale = ` ${phrase(rationale)} `;
-    const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
+    const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
       || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
     const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
@@ -407,6 +407,7 @@ export function validateSddDraftConsistency(
   owners: readonly SddOwnerDocument[],
   inventory: SddRepositoryInventory,
   sddPath: string,
+  requireRiskJustification = false,
 ): void {
   const source = visibleSddContract(markdown);
   const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
@@ -448,6 +449,7 @@ export function validateSddDraftConsistency(
     const observed = observedCounts.get(area) ?? 0;
     if (observed !== count) fail('case-budget', { detail: 'budget-distribution', section: 14, expected: count, observed });
   }
+  if (requireRiskJustification) validateSddRiskBudget(source);
 
   const edges = sddRequirementCaseEdges(requirementIds, cases);
   const traceability = table(source, 17, ['Requirement', 'Cases'], 'requirement-mapping');

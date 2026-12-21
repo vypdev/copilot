@@ -284,6 +284,18 @@ describe('PreBranchSddGateUseCase', () => {
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(15);
   });
 
+  it('1253 review: preserves a separate test-budget decision in one mixed question', async () => {
+    const h = harness();
+    const mixed = 'What is the minimum number of cases and the test budget?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases. At least 15 distinct cases.' })).status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions?.[0]).toEqual(expect.objectContaining({ id: 'Q1', text: mixed }));
+    expect(questions?.[1]).toEqual(expect.objectContaining({ id: 'Q2', text: expect.stringContaining('minimum number') }));
+  });
+
   it('1253 review: keeps scenario selection separate from a numeric case minimum', async () => {
     const h = harness();
     const mixed = 'How many cases are needed and which scenarios apply?';

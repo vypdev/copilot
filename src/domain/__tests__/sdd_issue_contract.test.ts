@@ -526,6 +526,24 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: a contracted denial in the next sentence cancels a stated minimum', () => {
+    expect(assessSddCaseMinimum("At least 12 distinct cases. It isn't required.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases. It is not required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases. It is required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 review: an unparsed comparative case floor requires clarification', () => {
+    expect(assessSddCaseMinimum('More than 5 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Más de 5 casos nuevos distintos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Previously more than 5 cases failed.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('counts only the validated section-14 inventory and excludes inherited cases', () => {
     const markdown = '## 13. Prior examples\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| example-C01 | Policy | G-01 | An example outside the inventory. |\n\n'

@@ -15,7 +15,7 @@ import type {
   SddPreparedDraft,
 } from '../application/ports/pre_branch_sdd_ports';
 import { composeSddUpdate, isSafeSddPath, validateSddMarkdown, type SddPlan } from '../domain/pre_branch_sdd';
-import { readSddCaseInventoryIds, validateSddDraftConsistency, validateSddRiskBudget, type SddRepositoryInventory, type SddOwnerDocument } from '../domain/sdd_draft_consistency';
+import { readSddCaseInventoryIds, validateSddDraftConsistency, type SddRepositoryInventory, type SddOwnerDocument } from '../domain/sdd_draft_consistency';
 import { buildGitAuthenticationEnvironment } from './git_authentication_environment';
 import { withoutGitHooks } from './git_hook_isolation';
 
@@ -154,9 +154,8 @@ export class PreBranchSddWorkspaceAdapter implements PreBranchSddWorkspacePort {
         requireSddCapacity('owner', 'bytes', SDD_RESOURCES.sourceBytes, ownerBytes += sddBytes(owner));
         owners.push({ path: file, markdown: owner });
       }
-      validateSddDraftConsistency(markdown, owners, inventory, plan.path);
+      validateSddDraftConsistency(markdown, owners, inventory, plan.path, plan.minimumDistinctCases === undefined);
       const validatedDraftCaseIds = readSddCaseInventoryIds(markdown);
-      if (plan.minimumDistinctCases === undefined) validateSddRiskBudget(markdown);
       if (plan.action === 'update') {
         assertRegularSpecFile(target);
         const owner = owners.find(file => file.path === plan.path)?.markdown;

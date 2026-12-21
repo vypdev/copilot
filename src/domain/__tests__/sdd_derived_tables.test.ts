@@ -23,9 +23,10 @@ describe('SDD derived tables', () => {
     expect(markdown).toContain('| G-02 | payments-change-C03 |');
     expect(markdown).toContain('| payments-change-C03 | Adapter | G-02 | Publishing preserves the principal. |');
     expect(markdown).not.toContain('{{SDD_');
-    expect(() => validate(markdown)).not.toThrow();
+    expect(() => validateSddDraftConsistency(markdown, [], inventory, 'specs/change.md', true))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
     expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({ reason: 'case-budget' }));
-    expect(() => validateSddRiskBudget(renderSddDerivedTables(draft(), true))).not.toThrow();
+    expect(() => validate(renderSddDerivedTables(draft(), true))).not.toThrow();
   });
 
   it('1253: rejects a positive but generic or ungrounded area budget', () => {
@@ -126,6 +127,24 @@ describe('SDD derived tables', () => {
     expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
   });
 
+  it('1253 review: a rationale cannot deny that its cited scenario is still relevant', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No longer relevant: Missing credentials return 401; valid credentials are accepted.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
+  });
+
+  it('1253 review: the publication consistency gate enforces risk grounding', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Observable scenarios in the case inventory.');
+    expect(() => validateSddDraftConsistency(markdown, [], inventory, 'specs/change.md', true))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddDraftConsistency(sddConsistencyFixture(), [], inventory, 'specs/change.md', true)).not.toThrow();
+  });
+
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
     const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
     const assembled = renderSddDerivedTables(generic, true);
@@ -153,7 +172,7 @@ describe('SDD derived tables', () => {
     for (const newline of ['\n', '\r\n']) {
       const source = draft().replace(budgetSlot, '`' + budgetSlot + '`')
         .replace(traceabilitySlot, '`' + traceabilitySlot + '`').replace(/\n/gu, newline);
-      const markdown = renderSddDerivedTables(source);
+      const markdown = renderSddDerivedTables(source, true);
       expect(markdown).toContain('| Total | 3 |');
       expect(markdown).toContain('| G-01 | payments-change-C01, payments-change-C02 |');
       expect(markdown).not.toContain('`|');
@@ -169,9 +188,9 @@ describe('SDD derived tables', () => {
   it('compiles the 96-case seven-area distribution from #694 without independent arithmetic or reverse edges', () => {
     const areas = [['F', 12], ['N', 14], ['A', 12], ['I', 16], ['V', 14], ['S', 16], ['E', 12]] as const;
     const rows = areas.flatMap(([area, count]) => Array.from({ length: count }, (_, index) =>
-      `| browser694-${area}-C${String(index + 1).padStart(2, '0')} | ${area} | G-01, G-02 | Observable ${area} behavior ${index + 1}. |`));
+      `| browser694-${area}-C${String(index + 1).padStart(2, '0')} | ${area} | G-01, G-02 | Reject invalid ${area} credential with status ${index + 400}. |`));
     const source = draft().replace(/\| payments-change-C01[\s\S]*?(?=\n## 15\.)/u, `${rows.join('\n')}\n`);
-    const markdown = renderSddDerivedTables(source);
+    const markdown = renderSddDerivedTables(source, true);
     for (const [area, count] of areas) expect(markdown).toContain(`| ${area} | ${count} |`);
     expect(markdown).toContain('| Total | 96 |');
     const expectedIds = areas.flatMap(([area, count]) => Array.from({ length: count }, (_, index) =>
@@ -182,14 +201,14 @@ describe('SDD derived tables', () => {
   });
 
   it('keeps a multi-requirement case in each reverse mapping and counts it only once', () => {
-    const markdown = renderSddDerivedTables(draft().replace('| Adapter | G-02 |', '| Adapter | G-01, G-02 |'));
+    const markdown = renderSddDerivedTables(draft().replace('| Adapter | G-02 |', '| Adapter | G-01, G-02 |'), true);
     expect(markdown).toContain('| G-01 | payments-change-C01, payments-change-C02, payments-change-C03 |');
     expect(markdown).toContain('| Total | 3 |');
     expect(() => validate(markdown)).not.toThrow();
   });
 
   it('handles CRLF and emphasized definition cells through the same visible-table parser', () => {
-    const markdown = renderSddDerivedTables(draft().replace('| Policy | G-01 |', '| **Policy** | `G-01` |').replace(/\n/gu, '\r\n'));
+    const markdown = renderSddDerivedTables(draft().replace('| Policy | G-01 |', '| **Policy** | `G-01` |').replace(/\n/gu, '\r\n'), true);
     expect(markdown).toContain('| Policy | 2 |');
     expect(() => validate(markdown)).not.toThrow();
   });
@@ -235,7 +254,7 @@ describe('SDD derived tables', () => {
     ['missing immutable path', (s: string) => s.replace('docs/payments.mdx', 'docs/absent.mdx'), 'repository-path'],
     ['bare case alias in prose', (s: string) => `${s}\nSee C03.`, 'case-identity'],
   ] as const)('preserves the writer rejection for %s', (_name, mutate, reason) => {
-    expect(() => validate(renderSddDerivedTables(mutate(draft())))).toThrow(expect.objectContaining({ reason }));
+    expect(() => validate(renderSddDerivedTables(mutate(draft()), true))).toThrow(expect.objectContaining({ reason }));
   });
 
   it('does not authorize a case identity reserved by an immutable owner', () => {

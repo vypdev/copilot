@@ -68570,6 +68570,8 @@ function isReplaceableBudgetQuestion(text) {
         .split(/\s+/u));
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
+        return false;
     const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
     const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
         && words.some(word => scenarios.has(word)))
@@ -127003,7 +127005,7 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
+        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
             || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
         const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
@@ -127321,7 +127323,7 @@ function validateSddCaseReferences(source, defined, reserved) {
             fail('case-identity', { detail: 'case-reference', section: 0 });
     }
 }
-function validateSddDraftConsistency(markdown, owners, inventory, sddPath) {
+function validateSddDraftConsistency(markdown, owners, inventory, sddPath, requireRiskJustification = false) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
     const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
     const requirementIds = requirements.map(row => row[0]);
@@ -127373,6 +127375,8 @@ function validateSddDraftConsistency(markdown, owners, inventory, sddPath) {
         if (observed !== count)
             fail('case-budget', { detail: 'budget-distribution', section: 14, expected: count, observed });
     }
+    if (requireRiskJustification)
+        validateSddRiskBudget(source);
     const edges = sddRequirementCaseEdges(requirementIds, cases);
     const traceability = table(source, 17, ['Requirement', 'Cases'], 'requirement-mapping');
     const seen = new Set();
@@ -127867,13 +127871,15 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const adjacentDenial = activeIndices.some(index => {
             const clause = clauses[index];
             return /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
-                && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+                && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
                 && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
         });
         const unparsedMinimum = active.some(clause => matches(clause).length === 0
-            && (wordNumberFloor.test(clause) || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
-                && /[0-9][\d,._]*/u.test(clause)
-                && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
+            && (wordNumberFloor.test(clause)
+                || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
+                || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
+                    && /[0-9][\d,._]*/u.test(clause)
+                    && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)));
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
@@ -136006,10 +136012,8 @@ class PreBranchSddWorkspaceAdapter {
                 (0, sdd_resource_budget_1.requireSddCapacity)('owner', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.sourceBytes, ownerBytes += (0, sdd_resource_budget_1.sddBytes)(owner));
                 owners.push({ path: file, markdown: owner });
             }
-            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path);
+            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path, plan.minimumDistinctCases === undefined);
             const validatedDraftCaseIds = (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown);
-            if (plan.minimumDistinctCases === undefined)
-                (0, sdd_draft_consistency_1.validateSddRiskBudget)(markdown);
             if (plan.action === 'update') {
                 assertRegularSpecFile(target);
                 const owner = owners.find(file => file.path === plan.path)?.markdown;

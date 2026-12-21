@@ -124,11 +124,13 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const adjacentDenial = activeIndices.some(index => {
       const clause = clauses[index];
       return /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
-        && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+        && /\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
     });
     const unparsedMinimum = active.some(clause => matches(clause).length === 0
-      && (wordNumberFloor.test(clause) || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
+      && (wordNumberFloor.test(clause)
+        || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
+        || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
         && /[0-9][\d,._]*/u.test(clause)
         && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
         || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)));

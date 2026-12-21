@@ -27,6 +27,7 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
     .split(/\s+/u));
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
   const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
     && words.some(word => scenarios.has(word)))

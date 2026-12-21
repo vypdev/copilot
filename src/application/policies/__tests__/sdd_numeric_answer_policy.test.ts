@@ -14,6 +14,12 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isReplaceableBudgetQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
 });
 
+it('retains a separate test-budget decision in a case-minimum question', () => {
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of distinct new cases?')).toBe(true);
+});
+
 it('accepts an atomic timeout question when the unit precedes timeout in English or Spanish', () => {
   expect(isAtomicNumericAnswerQuestion('How many seconds should the timeout be?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuántos segundos debe durar el tiempo de espera?')).toBe(true);

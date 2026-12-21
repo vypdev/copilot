@@ -99,6 +99,17 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
       .rejects.toMatchObject({ reason: 'case-budget' });
   });
 
+  it('1253 review: applies risk grounding only when publication has no explicit case minimum', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const generic = draft().replace('Missing credentials return 401; valid credentials are accepted.',
+      'Observable scenarios in the case inventory.');
+    await expect(workspace.validateDraft(snapshot, plan, generic))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+    await expect(workspace.validateDraft(snapshot, { ...plan, minimumDistinctCases: 3 }, generic))
+      .resolves.toMatchObject({ baseSha: snapshot.baseSha });
+  });
+
   it('1253 review: rejects a copied scenario explicitly called not a risk in the real workspace', async () => {
     const workspace = new PreBranchSddWorkspaceAdapter(repo);
     const snapshot = await workspace.loadSnapshot('develop');

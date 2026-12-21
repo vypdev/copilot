@@ -297,7 +297,7 @@ describe('Technical prose with literal48-case consistency', () => {
     const source = sddCaseReferenceFixture(original)
       .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
       .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
-    const assembled = renderSddDerivedTables(source);
+    const assembled = renderSddDerivedTables(source, true);
     expect(assembled).toContain(original); expect(assembled.match(/^\| entry-prose-C\d+ \|/gm)).toHaveLength(48);
     expect(() => validate(assembled)).not.toThrow();
   });

@@ -168,7 +168,7 @@ describe('bounded incremental SDD drafting (#763)', () => {
     const unit = (id: (n: number) => string) => ({
       unitId: 'inventory-1',
       requirements: Array.from({ length: 8 }, (_, i) => [id(i + 1), 'Verify distinct behavior ' + (i + 1)]),
-      cases: Array.from({ length: 8 }, (_, i) => ['inventory-C' + (i + 1), 'Functional', id(i + 1), 'Observe result ' + (i + 1)]),
+      cases: Array.from({ length: 8 }, (_, i) => ['inventory-C' + (i + 1), 'Functional', id(i + 1), 'Reject invalid credential with status 401 for variant ' + (i + 1)]),
       paths: [],
     });
     const query = jest.fn(async ({ prompt }) => reply(prompt))
