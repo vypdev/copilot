@@ -44,15 +44,23 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             || !latest.pull_requests?.some(pull => pull.number === target.pullNumber
                 && pull.head?.sha === head && pull.base?.sha === base && pull.base?.ref === baseRef))
             throw fail('fork-gate-association-unverified');
+        const jobLink = latest.details_url?.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)$/iu);
+        const linkedRunId = Number(jobLink?.[3]);
+        const linkedJobId = Number(jobLink?.[4]);
+        if (!jobLink || jobLink[1].toLowerCase() !== scope.owner.toLowerCase()
+            || jobLink[2].toLowerCase() !== scope.repo.toLowerCase()
+            || !Number.isSafeInteger(linkedRunId) || !Number.isSafeInteger(linkedJobId))
+            throw fail('fork-gate-job-unverified');
         let job: Awaited<ReturnType<typeof this.api.rest.actions.getJobForWorkflowRun>>['data'];
-        try { ({ data: job } = await this.api.rest.actions.getJobForWorkflowRun({ ...scope, job_id: latest.id })); }
+        try { ({ data: job } = await this.api.rest.actions.getJobForWorkflowRun({ ...scope, job_id: linkedJobId })); }
         catch { throw fail('fork-gate-job-unverified'); }
-        if (job.id !== latest.id || job.name !== 'Copilot / Guarded Merge Gate'
+        if (job.id !== linkedJobId || job.run_id !== linkedRunId
+            || job.check_run_url?.toLowerCase() !== `https://api.github.com/repos/${scope.owner}/${scope.repo}/check-runs/${latest.id}`.toLowerCase()
+            || job.name !== 'Copilot / Guarded Merge Gate'
             || job.head_sha !== head || job.status !== 'completed'
-            || !Number.isSafeInteger(job.run_id) || typeof job.run_attempt !== 'number'
-            || !Number.isSafeInteger(job.run_attempt)
-            || job.run_id <= 0 || job.run_attempt <= 0) throw fail('fork-gate-job-unverified');
-        return { runId: job.run_id, attempt: job.run_attempt, gateJobId: job.id };
+            || typeof job.run_attempt !== 'number' || !Number.isSafeInteger(job.run_attempt)
+            || job.run_attempt <= 0) throw fail('fork-gate-job-unverified');
+        return { runId: linkedRunId, attempt: job.run_attempt, gateJobId: linkedJobId };
     }
 
     async inspect(target: GuardedReviewRecheckTarget): Promise<'ordinary' | 'guarded'> {

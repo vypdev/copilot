@@ -102,7 +102,9 @@ the runtime workflow PAT needs repository Actions write for this rerun. A denied
 request names that grant and preserves existing checks and reviews; after an
 uncertain API response, inspect the workflow attempt before retrying. Fork
 rechecks use the prior native merge-gate Check associated with that exact PR,
-base revision and head because fork analysis produces no Review Check. Missing association,
+base revision and head because fork analysis produces no Review Check. The Check's
+Actions details URL identifies the job and run; the job's `check_run_url` must point
+back to that Check. Their numeric IDs may differ. Missing association,
 wrong fork repository or unverified source stops the rerun and calls for a
 maintainer to inspect the gate. The live fork canary is required to establish
 that the provider supplies this association. Before requesting the rerun, Bugbot checks
