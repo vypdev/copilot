@@ -2919,3 +2919,56 @@ specification/catalog validation, the complete hook, and exact-head PR CI,
 coverage, and review. A real #1214 retry is required to prove live recovery;
 the tests alone do not claim it. Rollback removes the prompt and narrow filter
 together while retaining every SDD commit, answer, and failed run.
+
+### Verify the first SDD commit in a shallow checkout — #1263 (2026-12-19)
+
+The first-commit replay in #1262 was blocked by the safe diagnostic “The
+recorded first SDD commit is absent from the linked remote branch.” The exact
+remote ref pointed to the recorded commit, whose sole actual parent was the
+recorded base and whose only changed path was the owning SDD. A depth-one local
+clone reproduced the false negative: Git's revision display omits the parent
+at the shallow boundary, and a one-commit `diff-tree` omits its changed paths.
+The first failed run and its blocked labels remain part of the record.
+
+The Git adapter MUST continue to verify the exact linked ref and ancestry.
+It reads the parent header from the immutable commit object, requires exactly
+one parent equal to the recorded base, obtains that base object from the same
+remote, and compares the two trees explicitly. Missing objects, a different
+parent, a merge commit, an unrelated recorded commit, or any changed path
+outside the owning SDD and permitted catalog outputs fail closed. No issue,
+catalog, branch, permission, runner, or model configuration changes.
+
+The incremental budget is one real shallow-repository integration case with
+three independent assertions: the valid first commit is accepted, a wrong
+recorded parent is rejected, and a two-parent commit on the same linked branch
+is rejected. Existing adapter cases retain the missing commit, unrelated
+commit, path allowlist, and normal publication controls. Run the full adapter
+suite, typecheck, specification and documentation validators, full hook, and
+exact-head CI, coverage and Review. After installation on the Issue workflow's
+trusted branch, retry #1262 and require the Action's `branched` evidence before
+implementation. A local pass alone does not establish that live recovery.
+
+### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
+
+The managed 3.19.0 promotion Review failed on `cc78213a7` even though Build,
+Static and coverage passed. The #1263 test proved the recorded SDD commit at
+the shallow checkout tip. It did not cover a later linked-branch tip whose
+local history omits that recorded commit. `verifyPublication` previously asked
+Git for ancestry before loading the missing history, so a valid first SDD
+could be reported absent. Preserve the failed Review and closed, unmerged
+promotion #1269 as evidence; they do not qualify the candidate.
+
+The adapter MUST obtain enough history from the exact linked remote branch
+before testing whether the recorded SDD commit is its ancestor. It MUST still
+verify the recorded commit's single parent, the allowed changed paths, and
+the exact live ref after the proof. A moved ref, unrelated commit, wrong
+parent or extra path fails closed. Fetching history never changes the working
+tree or creates a new issue branch. A remote fetch failure is reported as an
+operational error rather than proof that the SDD was absent.
+
+The incremental budget is **one** real Git integration case: a depth-one
+checkout at an advanced linked tip accepts the earlier recorded SDD commit
+and rejects a wrong recorded parent. Run the entire adapter suite and existing
+negative controls, typecheck, specification/documentation validators, the
+full hook, then exact-head CI, coverage and Review. Only after correction and
+review may #1265 use the documented unpublished-candidate replacement path.

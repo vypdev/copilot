@@ -43,14 +43,14 @@ export async function runDeployAddedWorkflow(
     );
     return result;
   } catch (error) {
-    const semanticError = toApplicationError(error, 'provider.unavailable', 'Unable to start the deployment workflow.');
+    const semanticError = toApplicationError(error, 'provider.unavailable', 'Unable to confirm deployment workflow dispatch.');
     logError(semanticError);
     return [
       new Result({
         id: taskId,
         success: false,
         executed: true,
-        steps: ["Tried to work with workflows, but there was a problem."],
+        steps: [`${plan.kind} workflow ${plan.workflow} on ${plan.branch} was not confirmed as dispatched. Inspect the workflow run list before retrying the same issue; a dispatch response may have been lost.`],
         errors: [semanticError],
       }),
     ];

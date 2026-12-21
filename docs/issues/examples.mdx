@@ -95,7 +95,10 @@ Assuming defaults (`feature-tree: feature`, `development-branch: develop`):
 
 ## Deploy workflow filenames
 
-If you use **release** or **hotfix** and the **`deploy`** label, the action **dispatches** a workflow by **filename**. Defaults:
+If you use **release** or **hotfix** and the **`deploy`** label, the action
+dispatches a workflow by **filename** after admission, `in-progress`, any
+required SDD publication, and exact linked-branch verification. Otherwise
+the Issue job reports the missing prerequisite without dispatching. Defaults:
 
 - **`release-workflow`**: `release_workflow.yml`
 - **`hotfix-workflow`**: `hotfix_workflow.yml`
