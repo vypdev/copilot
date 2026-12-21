@@ -13,6 +13,8 @@ const ownerRepo = 'fixture/producer-trust';
 const pr = 42;
 const repositoryId = 27;
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'c'.repeat(40);
+const guardedSourceSha = 'd'.repeat(40);
+const guardedSourceWorkflow = fs.readFileSync(path.join(__dirname, '../../../../.github/workflows/copilot_pull_request.yml')).toString('base64');
 const authority = { mode: 'disabled', generation: 2, policyDigest: '2'.repeat(64), workflowId: 31, sourceAppId: 15368 };
 
 function receiptZip(value, file = 'copilot-bugbot-verification.json') {
@@ -92,6 +94,11 @@ function fixture(scenario) {
             throw new Error('Unexpected mutation');
         }
         if (resource === prefix + '/actions/variables/PR_APPROVAL_POLICY') return reply({ value: JSON.stringify(policy) });
+        if (resource === '/repos/vypdev/copilot/compare/' + guardedSourceSha + '...master') return reply({ status: 'ahead' });
+        if (resource === '/repos/vypdev/copilot/contents/.github/workflows/copilot_pull_request.yml'
+            && url.searchParams.get('ref') === guardedSourceSha) {
+            return reply({ type: 'file', encoding: 'base64', content: guardedSourceWorkflow });
+        }
         if (resource === prefix) return reply({ id: repositoryId, default_branch: 'develop' });
         if (resource === prefix + '/contents/.github/workflows/copilot_pull_request.yml'
             && [base, head, 'develop'].includes(url.searchParams.get('ref'))) {
@@ -137,6 +144,10 @@ function fixture(scenario) {
             { type: 'required_status_checks', parameters: { required_status_checks: [
                 { context: 'Copilot / Review', integration_id: 15368 },
             ] } },
+            { type: 'workflows', parameters: { workflows: [{
+                path: '.github/workflows/copilot_pull_request.yml', repository_id: 891781467,
+                ref: 'refs/heads/master', sha: guardedSourceSha,
+            }] } },
         ]);
         if (resource === prefix + '/branches/develop/protection') return reply({ message: 'Not found' }, 404);
         if (resource === '/user') return reply({ id: 10 });
