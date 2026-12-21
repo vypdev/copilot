@@ -170,6 +170,12 @@ purpose and consequence without repeating the dashboard. The Job Summary shows
 the durable revision, branch/publication facts, retryability, and descriptive
 links; it does not replay internal workflow step logs such as “created” or
 “reused”.
+Managed promotion and reconciliation PR descriptions retain their deployment
+identity marker. Automatic description refresh skips these PRs; `/copilot
+description` reports that the reviewed body is protected. If the marker is
+malformed or repeated, repair the PR identity before continuing the deployment.
+Publication, dashboard and milestone markers have separate purposes and do not
+turn an ordinary PR into a managed promotion or reconciliation PR.
 
 New operations snapshot the complete canonical locale profile when they start,
 so a later Variable change cannot switch an in-flight release between languages.
@@ -670,6 +676,29 @@ unmerged PR remains blocked until corrected; a changed identity/head or conflict
 receipt fails safely. No PR is duplicated and no publication phase is replayed.
 The existing dashboard remains the primary status surface; a closed launcher or
 `100%` label alone does not prove that its operation reached `completed`.
+
+If the provider reports conflicting source and target trees while preparing a
+development sync branch, publication remains intact and reconciliation records a
+specific, retryable conflict and the chosen sync branch. Resolve the conflicting
+files on that branch, then resume the same operation so the Action creates and
+records its managed PR. Review and merge that PR after required checks; the
+merge event or a later resume completes reconciliation. Do not manually merge
+an unrecorded PR after a preparation conflict. An open PR whose head moved from
+the recorded SHA still blocks. For an already merged sync PR, a later reviewed head can be
+accepted only when its managed identity matches and Git proves that the stored
+sync SHA and published source are ancestors of that head, that the head is in
+the merge commit, and that the merge and published source reached the target.
+The verified final head becomes the expected SHA for sync branch cleanup;
+this applies to both the merge event and a later resume. Cleanup still stops
+if that branch changes again.
+Unproved ancestry or a missing marker leaves the operation blocked; do not
+start another release to repair reconciliation. Provider response text is not
+included in the issue or Job Summary.
+If GitHub cannot answer an ancestry check, the same operation records a
+specific retryable provider failure while retaining the publication receipt;
+this also covers target reachability reads after the PR head is verified, for
+both the merge event and a later resume.
+inspect provider availability and retry the existing resume workflow.
 
 An issue without a current schema-v3 orchestration block is not resumable. Start
 a fresh deployment operation after confirming that no version tag, npm package,

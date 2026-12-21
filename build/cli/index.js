@@ -79394,14 +79394,44 @@ class ReconciliationHandler {
             || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)) {
             return await this.runtime.block(context, operation, "reconciliation", "Reconciliation PR branches do not match durable state.", false);
         }
-        if (!(await this.isReconciliationReachable(context, target, pullRequest))) {
+        let verifiedOperation = operation;
+        if (target.syncBranch) {
+            let verifiedHead;
+            try {
+                verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
+            }
+            catch (cause) {
+                const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+                return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+            }
+            if (!verifiedHead) {
+                return await this.runtime.block(context, operation, "reconciliation", `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
+            }
+            if (pullRequest.headSha !== target.syncSha) {
+                const targetIndex = operation.reconciliationTargets.indexOf(target);
+                verifiedOperation = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, targetIndex, {
+                    ...target,
+                    syncSha: pullRequest.headSha,
+                });
+            }
+        }
+        let mergeReachable;
+        let sourceReachable;
+        try {
+            mergeReachable = await this.isReconciliationReachable(context, target, pullRequest);
+            sourceReachable = mergeReachable && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, target.sourceSha);
+        }
+        catch (cause) {
+            const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify target reachability for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+            return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+        }
+        if (!mergeReachable) {
             return await this.runtime.block(context, operation, "reconciliation", "The reconciliation merge is not reachable from its target branch.", true);
         }
-        const sourceReachable = await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, target.sourceSha);
         if (!sourceReachable) {
             return await this.runtime.block(context, operation, "reconciliation", "The reconciliation target does not contain the stored release SHA.", false);
         }
-        const updated = (0, deployment_operation_1.completeReconciliationTarget)(operation, pullRequest.number);
+        const updated = (0, deployment_operation_1.completeReconciliationTarget)(verifiedOperation, pullRequest.number);
         await this.runtime.persist(context, updated);
         if (!updated.reconciliationTargets.every((item) => item.status === "completed")) {
             return await this.plan(context, updated)
@@ -79416,6 +79446,9 @@ class ReconciliationHandler {
         let target = operation.reconciliationTargets[index];
         if (target.pullRequest !== undefined)
             return await this.resumePullRequest(context, operation, target);
+        if (target.syncBranch && target.syncBranch !== (0, deployment_plan_policy_1.buildReconciliationTarget)(operation, target.targetBranch, "sync-branch").syncBranch) {
+            return await this.runtime.block(context, operation, "reconciliation", `Recorded sync branch for ${target.targetBranch} no longer matches the deployment identity.`, false);
+        }
         const targetRole = (0, deployment_orchestration_runtime_1.reconciliationTargetRole)(operation, target.targetBranch);
         const preflight = await this.runtime.inspectMergeBehavior(context, operation, target.targetBranch, targetRole, target.sourceSha);
         if (preflight.kind === "blocked") {
@@ -79426,13 +79459,22 @@ class ReconciliationHandler {
             this.runtime.dependencies.git.getBranchSha(target.sourceBranch),
         ]);
         const directUpToDate = await this.runtime.dependencies.git.isCommitReachable(target.sourceBranch, targetSha).catch(() => false);
-        const mode = (0, deployment_plan_policy_1.selectBackmergeMode)(operation.backmergeMode, preflight.capabilities.requiresStrictStatusChecks, directUpToDate, currentSourceSha === target.sourceSha);
+        const mode = target.syncBranch
+            ? { kind: "mode", mode: "sync-branch", reason: "Recorded sync-branch recovery remains selected." }
+            : (0, deployment_plan_policy_1.selectBackmergeMode)(operation.backmergeMode, preflight.capabilities.requiresStrictStatusChecks, directUpToDate, currentSourceSha === target.sourceSha);
         if (mode.kind === "unsupported") {
             return await this.runtime.block(context, operation, "reconciliation", mode.reason, false);
         }
         if (mode.mode === "sync-branch") {
             target = (0, deployment_plan_policy_1.buildReconciliationTarget)(operation, target.targetBranch, "sync-branch");
-            await this.prepareSyncBranch(context, target.syncBranch, targetSha, target.sourceSha);
+            try {
+                await this.prepareSyncBranch(context, target.syncBranch, targetSha, target.sourceSha);
+            }
+            catch (cause) {
+                const error = (0, application_error_1.toApplicationError)(cause, "provider.unavailable", `GitHub could not prepare the recorded sync branch ${target.syncBranch}. Verify the provider condition before resuming.`);
+                const recorded = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, index, target);
+                return await this.runtime.block(context, recorded, "reconciliation", error.message, error.retryable, error);
+            }
         }
         const operationWithMode = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, index, target);
         const pullRequest = await this.runtime.createOrReusePullRequest(context, operationWithMode, "reconciliation", target);
@@ -79509,7 +79551,10 @@ class ReconciliationHandler {
             || pullRequest.repositoryFullName.toLowerCase() !== `${context.owner}/${context.repo}`.toLowerCase()
             || pullRequest.baseBranch !== target.targetBranch
             || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)
-            || !expectedHead || pullRequest.headSha !== expectedHead) {
+            || !expectedHead) {
+            return await this.runtime.block(context, operation, "reconciliation", "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
+        }
+        if (!pullRequest.merged && pullRequest.headSha !== expectedHead) {
             return await this.runtime.block(context, operation, "reconciliation", "The recorded reconciliation PR no longer matches its durable identity and head SHA.", false);
         }
         if (pullRequest.merged)
@@ -79557,6 +79602,16 @@ class ReconciliationHandler {
     async isReconciliationReachable(context, target, pullRequest) {
         return Boolean(pullRequest.mergeCommitSha)
             && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, pullRequest.mergeCommitSha);
+    }
+    async isVerifiedMergedSyncHead(target, pullRequest) {
+        if (!target.syncSha || !pullRequest.mergeCommitSha)
+            return false;
+        const [recordedHeadRetained, publishedSourceRetained, reviewedHeadMerged] = await Promise.all([
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.syncSha),
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha),
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.mergeCommitSha, pullRequest.headSha),
+        ]);
+        return recordedHeadRetained && publishedSourceRetained && reviewedHeadMerged;
     }
 }
 exports.ReconciliationHandler = ReconciliationHandler;
@@ -100843,6 +100898,7 @@ const agent_response_schemas_1 = __nccwpck_require__(25603);
 const agent_output_locale_policy_1 = __nccwpck_require__(30601);
 const pull_request_description_content_policy_1 = __nccwpck_require__(43268);
 const pull_request_closing_reference_1 = __nccwpck_require__(21390);
+const managed_pull_request_1 = __nccwpck_require__(95914);
 /** Generates and publishes a PR description from an immutable, capability-scoped request. */
 async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependencies) {
     (0, logging_ports_1.logInfo)(`${(0, task_emoji_1.getTaskEmoji)(taskId)} Executing ${taskId} (AI PR description).`);
@@ -100872,6 +100928,16 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
         const pendingParent = (0, pull_request_issue_link_state_1.pendingPullRequestParent)(details.body, context.pullRequest.number, context.issueNumber);
         if (pendingParent && details.baseBranch !== pendingParent)
             throw staleDescription();
+        const managedDeployment = (0, managed_pull_request_1.classifyManagedPullRequestMarker)(details.body);
+        if (managedDeployment.kind === 'invalid') {
+            throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
+        }
+        if (managedDeployment.kind === 'valid') {
+            const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
+            if (request.trigger === 'automatic')
+                return skipped(taskId, retained);
+            throw new application_error_1.ApplicationError('workflow.stale', retained);
+        }
         const branches = resolveBranches(context, details);
         if (!branches) {
             return [new result_1.Result({
@@ -111959,7 +112025,7 @@ class GithubDeploymentGitRepository {
                     head: branch,
                 });
                 if (comparison.merge_base_commit?.sha !== sha) {
-                    throw new Error(`Branch ${branch} already exists at a different SHA.`);
+                    throw new application_error_1.ApplicationError("provider.conflict", `Branch ${branch} already exists at a different SHA; verify its recorded base before retrying.`);
                 }
             }
         }
@@ -111980,16 +112046,29 @@ class GithubDeploymentGitRepository {
         if (comparison.merge_base_commit?.sha === sourceSha) {
             return await this.getBranchSha(owner, repository, branch, token);
         }
-        const { data } = await client.rest.repos.merge({
-            owner,
-            repo: repository,
-            base: branch,
-            head: sourceSha,
-            commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
-        });
-        if (!data.sha)
-            throw new Error(data.message ?? `Could not reconcile ${sourceSha} into ${branch}.`);
-        return data.sha;
+        try {
+            const { data } = await client.rest.repos.merge({
+                owner,
+                repo: repository,
+                base: branch,
+                head: sourceSha,
+                commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
+            });
+            if (!data.sha)
+                throw new application_error_1.ApplicationError("provider.contract-invalid", `Could not reconcile ${sourceSha} into ${branch}: GitHub returned no merge commit SHA.`);
+            return data.sha;
+        }
+        catch (cause) {
+            if (cause instanceof application_error_1.ApplicationError)
+                throw cause;
+            const status = providerHttpStatus(cause);
+            if (status === 409)
+                throw new application_error_1.ApplicationError("provider.conflict", `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve the conflict on that branch, then resume this deployment to create its managed PR before review and merge.`, { cause });
+            const code = status === 401 || status === 403 ? "authorization.denied"
+                : status === 404 ? "provider.not-found"
+                    : status === 429 ? "provider.rate-limited" : "provider.unavailable";
+            throw new application_error_1.ApplicationError(code, `GitHub could not merge the published commit into sync branch ${branch}${status ? ` (HTTP ${status})` : " (no HTTP status)"}. Verify the provider condition before resuming.`, { cause });
+        }
     }
     async deleteBranch(owner, repository, branch, expectedSha, token) {
         const client = this.clientProvider.getClient(token);
@@ -112017,10 +112096,13 @@ class GithubDeploymentGitRepository {
 }
 exports.GithubDeploymentGitRepository = GithubDeploymentGitRepository;
 function isNotFound(error) {
-    return typeof error === "object"
-        && error !== null
-        && "status" in error
-        && error.status === 404;
+    return providerHttpStatus(error) === 404;
+}
+function providerHttpStatus(error) {
+    if (typeof error !== "object" || error === null || !("status" in error))
+        return undefined;
+    const status = error.status;
+    return typeof status === "number" && Number.isInteger(status) ? status : undefined;
 }
 
 
@@ -124094,6 +124176,7 @@ function optionalLocale(value) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
+exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
@@ -124110,6 +124193,16 @@ function parseManagedPullRequestMarker(body) {
     if (!Number.isSafeInteger(issue) || issue < 1 || !isSafeOperationId(match[1]))
         return undefined;
     return { operationId: match[1], phase: match[2], issue };
+}
+/** Fail closed when a deployment marker is malformed or repeated in a PR body. */
+function classifyManagedPullRequestMarker(body) {
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
+    if (markerCount === 0)
+        return { kind: "absent" };
+    if (markerCount !== 1)
+        return { kind: "invalid" };
+    const identity = parseManagedPullRequestMarker(body);
+    return identity ? { kind: "valid", identity } : { kind: "invalid" };
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);

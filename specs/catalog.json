@@ -502,7 +502,7 @@
       "id": "release-orchestration",
       "title": "Configurable production-first release orchestration",
       "status": "implemented",
-      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit",
+      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit; typed sync-conflict diagnostics and ancestry-verified completion of an already merged reviewed sync PR with a later head pinned as its cleanup SHA; retain a failed sync preparation branch and require ordered resume to record the managed PR before review and merge",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-20",
       "specs": [
@@ -3107,9 +3107,9 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-10-30",
+      "lastVerified": "2026-12-20",
       "specs": [
         "specs/pull-request-lifecycle-and-enrichment.md"
       ],
@@ -3146,6 +3146,7 @@
         "src/infrastructure/composition/lifecycle_capability_port_binding.ts",
         "src/infrastructure/composition/shared_capability_port_binding.ts",
         "src/domain/pull_request_description.ts",
+        "src/domain/managed_pull_request.ts",
         "src/data/repository/pull_request/pull_request_lifecycle_repository.ts",
         "src/application/usecases/steps/pull_request/update_pull_request_description_workflow.ts",
         "src/application/policies/agent_task_activation_policy.ts",
@@ -3179,6 +3180,7 @@
         "src/application/usecases/steps/pull_request/__tests__/link_pull_request_project_use_case.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/link_pull_request_issue_use_case.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/update_pull_request_description_use_case.test.ts",
+        "src/domain/__tests__/managed_pull_request.test.ts",
         "src/application/policies/__tests__/pull_request_description_content_policy.test.ts",
         "src/application/policies/__tests__/agent_response_schemas.test.ts",
         "src/prompts/__tests__/update_pull_request_description.test.ts",
@@ -3219,7 +3221,8 @@
         "docs/bugbot/detection.mdx",
         "docs/pull-requests/workflow-setup.mdx",
         "docs/pull-requests/examples.mdx",
-        "docs/issues/comment-commands.mdx"
+        "docs/issues/comment-commands.mdx",
+        "docs/issues/deployment-orchestration.mdx"
       ]
     },
     {

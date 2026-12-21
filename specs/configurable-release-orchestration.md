@@ -652,6 +652,10 @@ sole authorization mechanism, for example:
 
 The operation ID, issue configuration, exact source/base pair, and live GitHub
 PR data MUST all agree.
+The PR description updater MUST preserve a valid managed deployment marker and
+its reviewed body for both automatic and command-triggered generation. A
+malformed or repeated deployment marker blocks the update with a specific
+identity diagnostic before any model call or body write.
 
 PR creation is idempotent:
 
@@ -2417,3 +2421,96 @@ controls verify their localized recovery contract. Repeat focused Issue and pres
 specification and documentation validation, graph update, build and the full
 hook. The final SHA still requires CI, coverage, Codecov and Bugbot Review;
 no failed Review is retroactively qualified.
+
+### Preserve a published release through sync conflicts and reviewed recovery — #1279 (2026-12-20)
+
+**Observed behavior.** Release #1265 published version 3.19.0 and entered
+`reconciliation_pending`. Its first development sync could not be completed
+automatically and the workflow gave a generic failure. A reviewed sync PR was
+later merged into `develop`, but its final head advanced beyond the SHA stored
+when the PR was created. The deployment close event was skipped after its PR
+description lost the managed marker (tracked separately in #1281). The exact
+provider status behind the original sync failure is not established by the
+archived workflow; the HTTP 409 mapping below is a deterministic contract test,
+not a retrospective assertion about that run.
+
+```mermaid
+flowchart LR
+  P[Published; reconciliation pending] --> C{Sync merge result}
+  C -->|conflict| B[Blocked with specific retryable cause; publication retained]
+  B --> R[Resolve sync branch conflict]
+  R --> U[Resume same operation; record managed PR]
+  U --> M[Review and merge PR]
+  M --> V{Identity and ancestry verified?}
+  V -->|yes| D[Reachability, cleanup and completion]
+  V -->|no| F[Blocked without republishing or closing]
+```
+
+Text equivalent: a sync conflict keeps the published release and an actionable
+failure. The operation retains its chosen sync branch. After resolving the
+conflict, resume the same operation so the Action creates and records its
+managed PR; review and merge that PR afterward. The existing operation then
+verifies identity, ancestry and target reachability before cleanup. Missing
+proof stays blocked.
+
+**Contract and UI.** The Git adapter MUST map a source/target conflict to a
+typed, retryable `provider.conflict` and unavailable-provider errors to their
+semantic categories without exposing provider response text. The application
+MUST retain publication receipts and persist a reconciliation-specific blocked
+message. Example: “Release 3.19.0 is published; development reconciliation
+needs attention. GitHub reported conflicting source and target trees for the
+sync branch. Resolve them on that branch, resume the same deployment to create
+its managed PR, then review and merge it.” An operator MUST NOT
+start another release or republish the
+version to recover this phase. This adds no user setting, permission, runner,
+credential or schema migration; the existing issue mutex and resume-only
+workflow remain in force.
+When preparation fails before PR creation, the chosen sync branch MUST be
+persisted with the blocked receipt, but no PR or cleanup SHA may be invented.
+Retry MUST keep that branch even if current merge rules would select a direct
+path. A branch inconsistent with the operation identity MUST block before a
+provider write. An unrecorded manually merged PR is not recovery evidence;
+the operator must resume first so the Action records the managed PR.
+
+For an already **merged** managed sync PR whose final head differs from its
+stored SHA, recovery MUST prove the marker, operation, issue, repository, PR
+number and branches; prove that both the stored sync SHA and published source
+are ancestors of the final head; prove that the final head is in the PR merge
+commit; and prove the merge commit and published source are reachable from the
+target. The last two checks use the existing acceptance path. If any proof
+fails, recovery MUST block without closing the issue or repeating publication.
+Once the later head is proven, recovery MUST record that reviewed head as the
+sync branch cleanup SHA before completing the target. Cleanup MUST compare the
+branch with this verified SHA, so a moved or unexpected branch still blocks.
+The same proof and SHA update MUST run when the merged PR event arrives before
+an operator resume. Both event and resume paths converge on the acceptance
+boundary; neither may mark the target complete using a stale cleanup SHA.
+If the provider cannot be read during those ancestry checks, recovery MUST
+record a specific retryable provider failure with the publication receipt
+intact and no provider response text in the issue or Job Summary.
+This applies equally to the final target reachability reads for the merge
+commit and published source, on both the merge-event and resume paths.
+An **open** PR with a moved head remains blocked under the existing frozen-head
+rule. This narrow exception exists only after a merged sync PR and does not
+authorize replacing a promotion PR or an unmerged reconciliation head.
+
+**Numeric regression budget and acceptance.** Eighteen new distinct controls are
+required: two adapter status/sanitization cases (HTTP 409 and 503); one
+application conflict/receipt case; one merged descendant completion case; and
+three missing-ancestry cases (stored head, published source, merge head); and
+one open moved-head rejection; one unavailable-provider ancestry case; and one
+reviewed-head cleanup SHA case; one conflict-to-recorded-PR retry case; and one
+mismatched recorded sync branch rejection. The conflict retry must prove that a
+change in current merge rules cannot discard the recorded sync-branch choice.
+Two event-path controls prove that a merged descendant is pinned before cleanup
+and an unproven descendant blocks without cleanup or issue closure.
+Four target-read controls cover merge and published-source reachability failures
+on both the merge-event and resume paths; each must retain a retryable,
+provider-specific diagnosis without exposing the provider response.
+Existing PR identity, target reachability, publication receipt and
+resume workflow cases remain mandatory. Use deterministic fakes, preserve
+repository-wide coverage and full hook gates, and review exact-head CI,
+coverage and Bugbot Review. Live recovery of #1265 MUST verify the existing
+published tag/package/Release, complete its durable phase and issue without
+republishing, and retain the prior failed attempts as audit evidence. The
+operator guide and traceability ledger MUST agree with these rules.
