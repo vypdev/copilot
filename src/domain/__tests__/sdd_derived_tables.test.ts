@@ -123,6 +123,17 @@ describe('SDD derived tables', () => {
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: no-risk-for disclaimer cannot borrow an exact scenario', () => {
+    for (const rationale of [
+      'No risk for missing credentials; Missing credentials return 401.',
+      'Sin riesgo para credenciales ausentes; Missing credentials return 401.',
+    ]) {
+      expect(() => validateSddRiskBudget(sddConsistencyFixture().replace(
+        'Missing credentials return 401; valid credentials are accepted.', rationale)))
+        .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    }
+  });
+
   it('1253 review: plural and causal risk denials cannot ground an allocated area', () => {
     for (const rationale of [
       "Missing credentials aren't a risk; valid credentials are accepted.",

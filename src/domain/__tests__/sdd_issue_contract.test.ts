@@ -306,6 +306,28 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 15 });
   });
 
+  it('1253 review: an explicit replacement excludes only the superseded minimum', () => {
+    const issue = 'At least 12 distinct cases are required.';
+    expect(assessSddCaseMinimum(issue,
+      ['This replaces the issue minimum of 12 distinct cases with at least 15 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum(issue,
+      ['This replaces the issue minimum of 12 distinct cases with no minimum.']))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum(issue,
+      ['This replaces the issue minimum of 12 distinct cases with a new count to be decided.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue,
+      ['Esta respuesta reemplaza el mínimo indicado de 12 casos por al menos 15 casos.']))
+      .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum(issue,
+      ['This replaces the issue minimum of 12 distinct cases with at least 15 distinct cases or at least 20 distinct cases.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue,
+      ['The issue minimum of 12 distinct cases and at least 15 distinct cases both apply.']))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('accepts supported four-digit minima and asks when the explicit value exceeds the row envelope', () => {
     expect(assessSddCaseMinimum('At least 1,000 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 1000 });

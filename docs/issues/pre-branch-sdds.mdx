@@ -182,8 +182,11 @@ requires clarification and cannot silently become "no minimum".
 This includes an explicitly stated minimum of zero. A numeric-only reply such
 as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks
 for the current case minimum; it does not replace a different unambiguous issue
-minimum without an explicit replacement statement. A number alone answers
-an unrelated question only when it explicitly asks for one numeric decision,
+minimum without an explicit replacement statement.
+When a replacement explicitly names both the superseded minimum and the new
+minimum, the old count does not compete with the new one; conflicting or
+unspecified new counts still require clarification.
+A number alone answers an unrelated question only when it explicitly asks for one numeric decision,
 for example an HTTP status code; that answer never sets the case budget.
 A question about what happens at a port needs a behavioral answer; a numeric-only
 reply is reserved for a question asking which port to use or for its port number.
@@ -321,6 +324,8 @@ check is bounded evidence; review confirms the risk relationship. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” or “no longer relevant” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget.
+“No risk for” and “sin riesgo para” also deny the cited risk even when the
+same rationale quotes an inventory scenario.
 The Spanish disclaimer “no es relevante” also invalidates an otherwise exact
 inventory citation. The syntax check rejects “no risk is associated with this allocation” even if the
 remainder quotes an inventory scenario. Plural contractions such as “aren't a

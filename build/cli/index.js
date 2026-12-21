@@ -127012,7 +127012,8 @@ function validateSddRiskBudget(markdown) {
         const normalizedRationale = ` ${phrase(rationale)} `;
         const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
-            || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
+            || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
+            || /\b(?:no risks? (?:for|from|to)|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
         const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
         const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
             || (sharedAreaTerms.size >= 3 && scenarioTerms.some(found => [...found].filter(word => rationaleTerms.has(word)).length >= 2)));
@@ -127880,6 +127881,26 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
         const wordNumberFloor = /\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que)\s+(?:(?:of|de)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte)\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
         const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(verbFirstRequired)];
+        const operativeMatches = (clause) => {
+            const found = matches(clause);
+            if (!allowHistoricalOverride || !affirmativeOverride(clause))
+                return { found, unresolved: false };
+            const replacement = clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza|corrige)\b[\s\S]*?\b(?:with|by|por)\b/iu);
+            if (!replacement || replacement.index === undefined)
+                return { found, unresolved: false };
+            const oldStart = replacement.index;
+            const currentStart = oldStart + replacement[0].length;
+            const oldMatches = found.filter(match => (match.index ?? -1) >= oldStart && (match.index ?? -1) < currentStart);
+            if (!oldMatches.length)
+                return { found, unresolved: false };
+            const target = clause.slice(currentStart);
+            if (!found.some(match => (match.index ?? -1) >= currentStart)
+                && !/\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(target)) {
+                return { found, unresolved: true };
+            }
+            return { found: found.filter(match => (match.index ?? -1) < oldStart
+                    || (match.index ?? -1) >= currentStart), unresolved: false };
+        };
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
@@ -127909,7 +127930,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
-        const values = active.flatMap(sentence => matches(sentence).map(match => {
+        const operative = active.map(operativeMatches);
+        const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
             const plain = /^[1-9]\d*$/u.test(literal);
@@ -127920,7 +127942,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             && (historicalMinimum.test(clause) || wordNumberFloor.test(clause) || matches(clause)
                 .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
-        if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory || unique.some(value => !Number.isSafeInteger(value)
+        if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
+            || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous' };
         }
