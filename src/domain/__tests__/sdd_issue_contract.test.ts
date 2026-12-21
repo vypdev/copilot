@@ -448,6 +448,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: an unrelated coordinated denial does not revoke a current case minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required, and test case logging is not required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required, and this is not required.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 review: a separate not-a-requirement sentence denies only its adjacent minimum', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases. This is not a requirement.', []))
       .toEqual({ status: 'ambiguous' });

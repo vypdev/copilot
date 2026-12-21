@@ -161270,7 +161270,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         return claimed && !denied;
     };
     const minimum = (input, allowHistoricalOverride = false) => {
-        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
+        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+(?:but|pero|now|ahora)\s+/iu);
         const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;

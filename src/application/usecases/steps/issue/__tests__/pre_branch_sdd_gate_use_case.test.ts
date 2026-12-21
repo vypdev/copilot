@@ -2342,11 +2342,13 @@ describe('safe ownership diagnostics (#636)', () => {
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
       .mockResolvedValue({ markdown: writerDraft(draft) });
     h.validateDraft.mockResolvedValue({ ...prepared,
-      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update') });
+      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update'),
+      validatedDraftCaseIds: ['payments-change-C01', 'payments-change-C02', 'payments-change-C03'] });
     h.getDescription.mockResolvedValue('At least 12 distinct new cases.');
     const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases.' });
     expect(outcome.status).toBe('blocked');
-    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n'))
+      .toContain('"detail":"minimum-distinct-cases","section":14,"expected":12,"observed":3');
     expect(h.publish).not.toHaveBeenCalled();
   });
 
