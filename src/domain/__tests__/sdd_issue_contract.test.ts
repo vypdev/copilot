@@ -489,6 +489,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: contracted copular denial cannot turn a case count into a requirement', () => {
+    expect(assessSddCaseMinimum("Having at least 12 distinct cases isn't a requirement.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("At least 12 distinct cases aren't an obligation.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("At least 12 distinct cases wasn't a hard requirement.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are a requirement.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 review: asks about a denied requirement instead of enforcing it', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases are not a requirement.', []))
       .toEqual({ status: 'ambiguous' });

@@ -127753,6 +127753,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
                 || /\b(?:(?:do|does|did)\s+not|(?:don['’]t|doesn['’]t|didn['’]t))\s+(?:set|establish|impose|define|apply|enforce)\b.*\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
                 || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
+                || /\b(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:(?:hard|strict|binding)\s+)?(?:requirement|obligation|minimum)\b/iu.test(clause)
                 || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
         const hasMinimum = (clause) => !!clause
             && matches(clause).length > 0;
