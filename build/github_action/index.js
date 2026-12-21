@@ -97965,7 +97965,7 @@ async function runGuardedForkWorkflowGate(token) {
         const candidates = [...latestHumanReviews.values()]
             .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
             && /^[a-z\d][a-z\d-]{0,38}$/iu.test(review.login))
-            .sort((left, right) => right.id - left.id).slice(0, 16);
+            .sort((left, right) => right.id - left.id);
         for (const review of candidates) {
             try {
                 const { data: permission } = await api.rest.repos.getCollaboratorPermissionLevel({
@@ -110125,6 +110125,8 @@ function hasNativeGuardedMergeGate(jobs) {
     const input = record(verifier?.with);
     const environment = record(verifier?.env);
     const permissions = record(gate?.permissions);
+    // The collaborator-permission endpoint needs Metadata read, which GITHUB_TOKEN grants implicitly;
+    // workflow permissions have no administration key. See GitHub's REST collaborators documentation.
     const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
     return gate?.name === 'Copilot / Guarded Merge Gate'
         && keysWithoutDisabledContinuation(gate) === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'

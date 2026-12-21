@@ -140,6 +140,29 @@ describe('guarded Review terminal job', () => {
     } finally { delete event.head.repo; }
   });
 
+  it('finds an eligible fork approval after sixteen newer read-only reviewers', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval,
+      ...Array.from({ length: 16 }, (_, index) => ({ ...humanApproval, id: 73 + index,
+        user: { id: 100 + index, login: `reader-${index + 1}`, type: 'User' } }))] });
+    api.rest.repos.getCollaboratorPermissionLevel.mockImplementation(({ username }: { username: string }) =>
+      Promise.resolve({ data: { permission: username === 'reviewer' ? 'write' : 'read' } }));
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await runGuardedReviewWorkflowGate('job-token');
+      expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', username: 'reviewer' });
+      expect(core.summary.write).toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
   it.each([
     ['the live fork remains draft', false, true],
     ['the draft fork became ready without a new required attempt', true, false],

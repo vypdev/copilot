@@ -66,6 +66,8 @@ function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
     const input = record(verifier?.with);
     const environment = record(verifier?.env);
     const permissions = record(gate?.permissions);
+    // The collaborator-permission endpoint needs Metadata read, which GITHUB_TOKEN grants implicitly;
+    // workflow permissions have no administration key. See GitHub's REST collaborators documentation.
     const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
     return gate?.name === 'Copilot / Guarded Merge Gate'
         && keysWithoutDisabledContinuation(gate) === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'

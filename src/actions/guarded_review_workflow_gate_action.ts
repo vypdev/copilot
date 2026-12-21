@@ -112,7 +112,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
         const candidates = [...latestHumanReviews.values()]
             .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
                 && /^[a-z\d][a-z\d-]{0,38}$/iu.test(review.login))
-            .sort((left, right) => right.id - left.id).slice(0, 16);
+            .sort((left, right) => right.id - left.id);
         for (const review of candidates) {
             try {
                 const { data: permission } = await api.rest.repos.getCollaboratorPermissionLevel({
