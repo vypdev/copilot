@@ -98,7 +98,15 @@ doctor, and native approval report a blocker. An authorized `/copilot recheck` o
 whether posted in the PR conversation or as an inline review comment, reruns
 the complete required PR workflow. With guarded issue-comment automation for
 the PR conversation or PR review-comment automation for inline comments enabled,
-the runtime workflow PAT needs repository Actions write for this rerun. A denied
+the runtime workflow PAT needs repository Actions write, Administration read and
+Variables read even if setup currently selects approval `off` or `recommend`:
+every comment Review first inspects the live policy and effective target rules.
+Organization Variables read is also needed when the policy is organization-scoped.
+The gate's job-local `GITHUB_TOKEN` has implicit Metadata read, which permits
+its collaborator-permission lookup for an eligible fork reviewer; the [protected
+job's token permissions](https://github.com/vypdev/copilot/actions/runs/50890279798/job/157126452613)
+record `Metadata: read`. If that lookup is denied, the gate keeps the fork blocked
+with `human-permission-unverified`. A denied
 request names that grant and preserves existing checks and reviews; after an
 uncertain API response, inspect the workflow attempt before retrying. Fork
 rechecks use the prior native merge-gate Check associated with that exact PR,
