@@ -77,6 +77,29 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', run_id: 50 });
   });
 
+  it('accepts a source workflow path qualified by its trusted ref', async () => {
+    const api = client();
+    const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: {
+      ...run, path: '.github/workflows/copilot_pull_request.yml@refs/heads/master',
+    } }).mockResolvedValue({ data: { ...run, run_attempt: 2, status: 'in_progress' } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    expect(await new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
+  });
+
+  it('rejects a different source workflow even with a trusted ref suffix', async () => {
+    const api = client();
+    const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValue({ data: {
+      ...run, path: '.github/workflows/other.yml@refs/heads/master',
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('source-run-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it('keeps recommendation mode on the ordinary comment Review path when no required workflow exists', async () => {
     const api = client(); api.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({
       ...JSON.parse(policy), mode: 'recommend',

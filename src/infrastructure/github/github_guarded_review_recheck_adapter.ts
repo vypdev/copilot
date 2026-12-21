@@ -79,7 +79,8 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         const { data: run } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId });
         if (run.id !== identity.runId || run.repository.id !== repositoryId
             || run.head_repository?.id !== repositoryId || run.event !== 'pull_request'
-            || run.path !== GUARDED_REVIEW_WORKFLOW_PATH || run.head_sha !== head
+            || typeof run.path !== 'string' || run.path.split('@', 1)[0] !== GUARDED_REVIEW_WORKFLOW_PATH
+            || run.head_sha !== head
             || run.head_branch !== pull.head.ref || run.run_attempt !== identity.attempt
             || run.status !== 'completed' || identity.attempt >= 50
             || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000) throw fail('source-run-unverified');
