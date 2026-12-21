@@ -66,6 +66,10 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
     && !/\b(?:current|actual|vigente)\b/u.test(words)
     && /\b(?:(?:(?:minimum|total)\s+)?(?:number|count)\s+of\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:case|test|control)\s+count|how many\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:numero|cantidad)\s+de\s+(?:casos|pruebas|controles)|cuantos\s+(?:casos|pruebas|controles))\b/u.test(words);
   if (historicalCaseCount) return true;
+  // Mentioning a numeric field is insufficient: "Which endpoint returns status 404?"
+  // asks for an endpoint, while a number-only reply would discard that decision.
+  if (!/^(?:what|which|que|cual)(?: is| es)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
+    && !/^(?:how many|cuantos|cuantas) (?:seconds|minutes|milliseconds|times|retries|segundos|minutos|milisegundos|veces|reintentos)\b/u.test(words)) return false;
   const mentionedFields = [
     /\b(?:status|codigo de estado)\b/u,
     /\b(?:ports?|puertos?)\b/u,

@@ -247,6 +247,12 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('Un mínimo de 12 casos nuevos es opcional.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases, but this lower bound is optional.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases; this minimum is optional.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases, but optional audit logs may be added.', []))
+      .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('At least 12 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
   });
@@ -311,6 +317,15 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum(issue,
       ['This replaces the issue minimum of 12 distinct cases with at least 15 distinct cases.']))
       .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum(issue,
+      ['At least 15 distinct cases instead of the issue minimum of 12 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum(issue,
+      ['At least 15 distinct cases rather than the issue minimum of 12 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 15 });
+    expect(assessSddCaseMinimum(issue,
+      ['At least 15 distinct cases instead of the issue minimum of 12 distinct cases or at least 20 distinct cases.']))
+      .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum(issue,
       ['This replaces the issue minimum of 12 distinct cases with no minimum.']))
       .toEqual({ status: 'none' });
@@ -564,6 +579,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('The previous run tested twelve cases.', []))
       .toEqual({ status: 'none' });
+  });
+
+  it('1253 review: recognizes modal-first numeric case requirements', () => {
+    expect(assessSddCaseMinimum('Must include 12 distinct new cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The change must include at least 12 distinct new cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Must not include 12 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('May include 12 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
   });
 
   it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {

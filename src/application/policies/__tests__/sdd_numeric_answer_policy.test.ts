@@ -18,6 +18,8 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
 
 it('keeps a case-selection question open even when it mentions an HTTP status code', () => {
   expect(isAtomicNumericAnswerQuestion('Which cases use HTTP status code 503?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('Which endpoint returns HTTP status code 404?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('Which service uses port number 8080?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for invalid cases?')).toBe(true);
 });
 

@@ -284,7 +284,9 @@ distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
 Explicit lower bounds such as “no fewer than 12 cases,” “no less than 12 cases,”
 and “no menos de 12 casos” set the same typed minimum and block an undersized
-draft. If such a lower bound is described as optional, Copilot asks for clarification.
+draft. If such a lower bound is described as optional, even in a following
+referential clause such as “but this lower bound is optional,” Copilot asks for
+clarification.
 The compact notation “12+ distinct new test cases” also binds a minimum of twelve.
 “Do not set a minimum of 12 cases” likewise asks for clarification instead of
 imposing 12. A case floor written in words, such as “at least twelve cases,”
@@ -307,7 +309,8 @@ a positive case allocation by copying an inventory scenario.
 Only an actual atomic budget question may be replaced by the canonical budget
 question. Declarative minimum prose remains issue evidence, and one numeric reply
 cannot close it. Likewise, a question asking which cases use a status or what a
-status means or what its purpose is requires a substantive answer; asking what status value to return
+status means, what its purpose is, or which endpoint returns it requires a
+substantive answer; asking what status value to return
 for invalid cases can accept one number.
 For other numeric decisions, a slash-separated status/port question is mixed
 and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
@@ -322,6 +325,10 @@ A comma-separated second numeric field is also mixed even when the second
 field is a bare label such as “port” without the word “number”.
 An explicit number-first requirement such as “12 distinct cases must be included”
 binds twelve new cases; a denied inclusion asks for clarification.
+A modal-first numeric requirement such as “Must include 12 distinct new cases”
+also binds twelve. An authorized answer saying “at least 15 distinct cases
+instead of the issue minimum of 12” or “rather than the issue minimum of 12”
+keeps 15 as the operative minimum.
 A verb-first requirement such as “We need 12 distinct cases” also binds the floor;
 a supported spelled-out value such as “We need twelve distinct cases” asks for
 numeric clarification. Its denied or interrogative form also asks for clarification. A single question
