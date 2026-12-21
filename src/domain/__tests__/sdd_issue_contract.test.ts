@@ -433,6 +433,10 @@ describe('SDD issue contract (#1253)', () => {
   });
 
   it('1253 review: does not bind an explicitly old minimum', () => {
+    expect(assessSddCaseMinimum('In the past, at least 12 distinct cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('In the past, at least 12 distinct cases were required. Now at least 6 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 6 });
     expect(assessSddCaseMinimum('Previously, at least 12 distinct cases were required.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The old minimum was at least 12 distinct new cases.', []))

@@ -29,3 +29,8 @@ it('rejects versus alternatives as two numeric decisions', () => {
   expect(isAtomicNumericAnswerQuestion('What timeout duration should be used for mobile vs desktop clients?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What timeout duration should be used?')).toBe(true);
 });
+
+it('accepts one retry count phrased as how many times while rejecting a mixed decision', () => {
+  expect(isAtomicNumericAnswerQuestion('How many times should the API retry?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('How many times should the API retry, and which HTTP status code?')).toBe(false);
+});

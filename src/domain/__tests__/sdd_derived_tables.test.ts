@@ -37,10 +37,25 @@ describe('SDD derived tables', () => {
       'Unrelated hosting capacity review.'))).toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: accepts a concrete paraphrase grounded in inventory outcomes', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Reject unauthenticated requests with 401; accept requests with valid credentials.');
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+  });
+
   it('1253 review: one shared word cannot justify an unrelated budget rationale', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',
       'Credentials unicorn latency.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
+  it('1253 review: an identifier and one topic word cannot justify an unrelated budget', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Credentials 401 unicorn latency.');
     expect(() => validateSddRiskBudget(markdown))
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });

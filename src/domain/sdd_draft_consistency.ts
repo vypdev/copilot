@@ -123,7 +123,9 @@ export function validateSddRiskBudget(markdown: string): void {
     const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no risk applies|no risks apply|no es un riesgo|no aplica|no corresponde|sin relacion|irrelevante|ajeno)\b/u.test(normalizedRationale)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
       || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
-    const grounded = !disclaimed && areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `));
+    const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
+    const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
+      || (sharedAreaTerms.size >= 3 && scenarioTerms.some(found => [...found].filter(word => rationaleTerms.has(word)).length >= 2)));
     if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
       || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
       || !grounded) {

@@ -88,7 +88,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
   };
   const minimum = (input: string, allowHistoricalOverride = false): SddCaseMinimum => {
     const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|\s+(?:but|pero|now|ahora)\s+/iu);
-    const history = /\b(?:historical|previously|previous|earlier|prior|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|anterior(?:es)?)\b/iu;
+    const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
     const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
     const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
