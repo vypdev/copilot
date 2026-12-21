@@ -82984,7 +82984,7 @@ async function runReviewCommand(param, options, command, actorAuthorizationPort)
     const parsedOptions = (0, review_command_1.parseBugbotReviewCommandOptions)(command.arguments);
     if (!parsedOptions.valid)
         return [invalidCommentCommandResult(options.taskId, parsedOptions.reason, { reason: parsedOptions.validationReason, command: command.name })];
-    if (param.bugbot.review.target.isPullRequest && options.guardedReviewRecheckPort) {
+    if (command.name === 'recheck' && param.bugbot.review.target.isPullRequest && options.guardedReviewRecheckPort) {
         const target = { owner: param.bugbot.review.repository.owner,
             repository: param.bugbot.review.repository.name,
             pullNumber: param.bugbot.review.target.pullRequestNumber,

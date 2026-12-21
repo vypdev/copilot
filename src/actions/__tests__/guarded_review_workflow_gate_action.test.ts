@@ -125,7 +125,10 @@ describe('guarded Review terminal job', () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
-    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [
+      { ...humanApproval, id: 71, user: { id: 25, login: 'other-reviewer', type: 'User' } },
+      humanApproval,
+    ] });
     const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
     event.head.repo = { id: 18 };
     (github.getOctokit as jest.Mock).mockReturnValue(api);
@@ -280,6 +283,12 @@ describe('guarded Review terminal job', () => {
 
   it.each([
     ['missing bot identity', () => { delete process.env.COPILOT_BOT_LOGIN; }, 'bot-identity-unverified'],
+    ['unavailable source metadata', (api: ReturnType<typeof client>) => {
+      api.rest.actions.getWorkflowRun.mockRejectedValue(new Error('unavailable'));
+    }, 'source-stale'],
+    ['unavailable bot identity', (api: ReturnType<typeof client>) => {
+      api.rest.users.getByUsername.mockRejectedValue(new Error('unavailable'));
+    }, 'bot-identity-unverified'],
     ['unavailable review history', (api: ReturnType<typeof client>) => {
       api.rest.pulls.listReviews.mockRejectedValue(new Error('denied'));
     }, 'review-history-incomplete'],

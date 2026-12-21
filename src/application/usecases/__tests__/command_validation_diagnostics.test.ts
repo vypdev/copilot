@@ -115,6 +115,22 @@ describe('validation at the actual command boundary', () => {
     expect(h.review.invoke).not.toHaveBeenCalled();
   });
 
+  it.each(['/copilot analyze', '/copilot review effort=high', '/copilot findings'])(
+    'keeps %s on its explicit review route when guarded approval is configured', async command => {
+      const h = harness();
+      const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+      Object.assign(h.options, { guardedReviewRecheckPort: port });
+      const results = await h.run(command);
+      expect(results).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: 'review', success: true, executed: true }),
+      ]));
+      expect(port.inspect).not.toHaveBeenCalled();
+      expect(port.rerun).not.toHaveBeenCalled();
+      expect(h.authorization.isActorAllowedToModifyFiles).not.toHaveBeenCalled();
+      expect(h.review.invoke).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('keeps ordinary PR review commands on the normal Review path', async () => {
     const h = harness();
     const port = { inspect: jest.fn().mockResolvedValue('ordinary'), rerun: jest.fn() };

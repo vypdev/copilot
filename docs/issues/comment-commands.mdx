@@ -65,6 +65,11 @@ Commands are recognized at the beginning of a comment, case-insensitively. The c
 | `/copilot remember <rule...>` | Save a learned Bugbot rule. | Yes, if authorized |
 | `/copilot sync-branch [--dry-run] [--no-agent] [--from <branch>]` | Merge the issue/PR parent into its working branch; use the fixer only if eligible conflicts occur. | Yes, if authorized |
 
+On a PR governed by guarded approval, `/copilot recheck` reruns the trusted
+required Review workflow. `/copilot analyze`, `/copilot review`, and
+`/copilot findings` keep their explicit review route; they do not rerun that
+workflow or replace its required gate result.
+
 `/copilot fix`, `/copilot dismiss`, `/copilot implement`, and `/copilot remember`
 require at least one argument. Give `fix` and `dismiss` one or more finding IDs;
 give `implement` a concrete request and `remember` the rule text. For
