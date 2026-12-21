@@ -102891,6 +102891,63 @@ function unrelatedBranchSyncCards(comments, current, trustedBotLogin) {
 
 /***/ }),
 
+/***/ 72753:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.BUGBOT_ACTIONABLE_REVIEW_MARKER = void 0;
+exports.buildBugbotActionableReviewMarker = buildBugbotActionableReviewMarker;
+exports.readBugbotActionableReviewMarker = readBugbotActionableReviewMarker;
+const git_object_id_1 = __nccwpck_require__(88623);
+exports.BUGBOT_ACTIONABLE_REVIEW_MARKER = 'copilot-bugbot-actionable-review:v1';
+const prefix = `<!-- ${exports.BUGBOT_ACTIONABLE_REVIEW_MARKER} `;
+const marker = /<!-- copilot-bugbot-actionable-review:v1 ([A-Za-z0-9_-]{1,1200}) -->/gu;
+const keys = ['version', 'repositoryId', 'pullNumber', 'baseSha', 'headSha', 'runId', 'attempt', 'actionableCount'];
+const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const positive = (value) => Number.isSafeInteger(value) && Number(value) > 0;
+const exactKeys = (value) => Object.keys(value).length === keys.length
+    && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
+function valid(value) {
+    return record(value) && exactKeys(value) && value.version === 1
+        && [value.repositoryId, value.pullNumber, value.runId, value.attempt, value.actionableCount].every(positive)
+        && (0, git_object_id_1.canonicalGitObjectId)(value.baseSha) === value.baseSha
+        && (0, git_object_id_1.canonicalGitObjectId)(value.headSha) === value.headSha;
+}
+/** Issued only after a complete review with actionable findings and no technical failure. */
+function buildBugbotActionableReviewMarker(native, headSha, actionableCount) {
+    const value = { version: 1, ...native, headSha, actionableCount };
+    if (!valid(value))
+        return undefined;
+    const encoded = Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+    return `${prefix}${encoded} -->`;
+}
+/** The caller authenticates the exact GitHub Actions Check before reading this marker. */
+function readBugbotActionableReviewMarker(summary, native, headSha) {
+    if (summary.length > 25000 || summary.split(prefix).length !== 2)
+        return undefined;
+    const found = [...summary.matchAll(marker)];
+    if (found.length !== 1)
+        return undefined;
+    try {
+        const bytes = Buffer.from(found[0][1], 'base64url');
+        if (bytes.toString('base64url') !== found[0][1])
+            return undefined;
+        const value = JSON.parse(bytes.toString('utf8'));
+        return valid(value) && value.repositoryId === native.repositoryId && value.pullNumber === native.pullNumber
+            && value.baseSha === native.baseSha && value.headSha === headSha
+            && value.runId === native.runId && value.attempt === native.attempt
+            ? value.actionableCount : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+
+
+/***/ }),
+
 /***/ 36011:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -106768,6 +106825,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildCopilotEvidence = buildCopilotEvidence;
 const verification_receipt_1 = __nccwpck_require__(86791);
 const bugbot_verification_receipt_policy_1 = __nccwpck_require__(76113);
+const bugbot_actionable_review_marker_policy_1 = __nccwpck_require__(72753);
 const result_1 = __nccwpck_require__(73817);
 const bugbot_telemetry_projection_policy_1 = __nccwpck_require__(43244);
 const bugbot_result_finding_state_projection_policy_1 = __nccwpck_require__(98117);
@@ -106812,13 +106870,19 @@ function buildCopilotEvidence(context) {
     const verifiedOutcome = bugbotTelemetry?.outcome === 'completed' || bugbotTelemetry?.outcome === 'no-findings';
     const receipt = isReviewEvent && verifiedOutcome && failures === 0 && receipts.length === 1
         ? (0, bugbot_verification_receipt_policy_1.renderBugbotApprovalReceipt)(receipts[0], context.bugbotNativeAttempt, headSha) : undefined;
-    const safeSummary = context.summary.split(verification_receipt_1.BUGBOT_VERIFICATION_RECEIPT_MARKER).join('copilot-bugbot-verification');
+    const actionableMarker = isReviewEvent && conclusion === 'failure' && failures === 0
+        && hasActionableFindings && context.failOnUnresolvedFindings === true && bugbotTelemetry?.outcome === 'completed'
+        && findingStates && context.bugbotNativeAttempt
+        ? (0, bugbot_actionable_review_marker_policy_1.buildBugbotActionableReviewMarker)(context.bugbotNativeAttempt, headSha, (0, review_state_1.countActionableBugbotFindings)(findingStates)) : undefined;
+    const safeSummary = context.summary.split(verification_receipt_1.BUGBOT_VERIFICATION_RECEIPT_MARKER).join('copilot-bugbot-verification')
+        .split(bugbot_actionable_review_marker_policy_1.BUGBOT_ACTIONABLE_REVIEW_MARKER).join('copilot-bugbot-actionable-review');
     return {
         name: resolveEvidenceName(context.eventName, isReviewEvent),
         headSha,
         conclusion,
         title: safeEvidenceTitle(resolveEvidenceTitle(conclusion, failures, hasActionableFindings, bugbotTelemetry, catalog)),
-        summary: safeSummary.slice(0, 20000) + (receipt ? '\n\n' + receipt : ''),
+        summary: safeSummary.slice(0, 20000) + (receipt ? '\n\n' + receipt : '')
+            + (actionableMarker ? '\n\n' + actionableMarker : ''),
         ...(receipt && context.bugbotNativeAttempt ? { verification: {
                 runId: context.bugbotNativeAttempt.runId,
                 attempt: context.bugbotNativeAttempt.attempt,
@@ -168882,16 +168946,18 @@ function runAdmittedGithubBugbotStatusCardJob(wakeup, job, onSkip) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.nativeBugbotAnalysisPath = void 0;
+exports.readNativeBugbotCompletedFindingCheckId = readNativeBugbotCompletedFindingCheckId;
 exports.readNativeBugbotStatusCardReview = readNativeBugbotStatusCardReview;
 exports.readNativeBugbotSourceReviewCheckId = readNativeBugbotSourceReviewCheckId;
 const bugbot_progress_check_observation_policy_1 = __nccwpck_require__(60202);
+const bugbot_actionable_review_marker_policy_1 = __nccwpck_require__(72753);
 exports.nativeBugbotAnalysisPath = '.github/workflows/copilot_pull_request.yml';
 const reviewSourceEvents = new Map([
     [exports.nativeBugbotAnalysisPath, 'pull_request'],
     ['.github/workflows/copilot_issue_comment.yml', 'issue_comment'],
     ['.github/workflows/copilot_pull_request_comment.yml', 'pull_request_review_comment'],
 ]);
-function readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks) {
+function readExactNativeCheck(wakeup, repositoryUrl, run, checks) {
     const { source, runId, attempt } = wakeup;
     const expectedEvent = reviewSourceEvents.get(run.path ?? '');
     if (!expectedEvent || run.id !== runId || run.run_attempt !== attempt || expectedEvent !== run.event
@@ -168912,7 +168978,14 @@ function readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks) {
         && (check.details_url === runUrl || check.details_url === repositoryUrl + '/runs/' + check.id));
     if (matches.length !== 1 || !Number.isSafeInteger(matches[0].id) || matches[0].id < 1)
         return undefined;
-    const [check] = matches;
+    return matches[0];
+}
+function readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks) {
+    const check = readExactNativeCheck(wakeup, repositoryUrl, run, checks);
+    if (!check)
+        return undefined;
+    const { source, runId, attempt } = wakeup;
+    const externalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, runId, attempt].join(':');
     const details = [check.output?.summary, check.output?.text].flatMap(text => {
         if (!text)
             return [];
@@ -168924,6 +168997,21 @@ function readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks) {
         return undefined;
     const [{ text: checkDetails, observation }] = details;
     return { check, checkDetails, observation };
+}
+/** A completed failed Check is eligible only with the trusted producer's exact finding marker. */
+function readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, run, checks) {
+    if (run.path !== exports.nativeBugbotAnalysisPath)
+        return undefined;
+    const check = readExactNativeCheck(wakeup, repositoryUrl, run, checks);
+    if (!check || check.status !== 'completed' || check.conclusion !== 'failure'
+        || typeof check.output?.summary !== 'string')
+        return undefined;
+    const { source, runId, attempt } = wakeup;
+    const count = (0, bugbot_actionable_review_marker_policy_1.readBugbotActionableReviewMarker)(check.output.summary, {
+        repositoryId: source.repositoryId, pullNumber: source.pullNumber,
+        baseSha: source.base, runId, attempt,
+    }, source.head);
+    return count === undefined ? undefined : check.id;
 }
 /** Read after job admission, using the exact native PR run and a complete check list. */
 function readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, checks) {
@@ -169221,16 +169309,40 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                     retryable: false };
             }
         }
+        const readChecks = () => (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
+            const { data } = await api.rest.checks.listForRef({
+                ...scope, ref: source.head, check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page,
+            });
+            return { total: data.total_count, items: data.check_runs };
+        });
+        const findingChecks = kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+            ? await readChecks() : undefined;
+        if (kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath && !findingChecks) {
+            return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        }
+        const findingCheckRunId = findingChecks ? (0, github_bugbot_status_card_observation_1.readNativeBugbotCompletedFindingCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, origin, { total_count: findingChecks.length, check_runs: findingChecks }) : undefined;
+        const completedFinding = findingCheckRunId !== undefined;
+        if (kind === 'analysis-result' && origin.status === 'completed'
+            && origin.conclusion === 'failure' && !completedFinding) {
+            return { reason: 'The failed native Review has no authenticated completed actionable Check for this attempt.',
+                retryable: false };
+        }
+        if (completedFinding && !(origin.status === 'in_progress' && origin.conclusion == null
+            || origin.status === 'completed' && origin.conclusion === 'failure')) {
+            return { reason: 'The native run outcome contradicts the completed actionable Review Check.', retryable: false };
+        }
         let observedOrigin = origin;
-        if (kind !== 'progress' && origin.status !== 'in_progress') {
+        if (kind !== 'progress' && (origin.status !== 'in_progress' || completedFinding)) {
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
             // originEvent above has already established that the path is present.
             const jobNames = deferredJobNames.get(origin.path);
             if (!jobNames
-                || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
-                || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
+                || origin.status === 'completed' && origin.conclusion !== 'success' && !completedFinding
+                    && origin.conclusion !== null
+                || origin.status !== 'in_progress'
+                    && !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
                 return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
             }
             const jobs = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
@@ -169260,9 +169372,11 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 const [producer] = jobs ?? [];
                 const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
                     && producer.head_sha === jobHead && producer.run_attempt === attempt
-                    && producer.status === 'completed' && producer.conclusion === 'success';
+                    && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');
                 return { reason: missingAcknowledgment
-                        ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
+                        ? completedFinding
+                            ? 'The completed actionable Review has no visible dependent acknowledgment job for this handoff.'
+                            : 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
                         : 'The native producer and acknowledgment jobs are not yet visible together.',
                     retryable: true, missingAcknowledgment };
             }
@@ -169271,8 +169385,10 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
                 if (jobs.length !== 2 || !producer || !acknowledgment
                     || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
-                    || producer.status !== 'completed' || producer.conclusion !== 'success') {
-                    return { reason: 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
+                    || producer.status !== 'completed' || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: completedFinding
+                            ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
+                            : 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
                 }
                 if (acknowledgment.status !== 'in_progress' || acknowledgment.conclusion !== null) {
                     return { reason: acknowledgment.status === 'completed'
@@ -169300,14 +169416,14 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         }
         if (!active && kind !== 'state-refresh')
             return { reason: 'The native review run is not yet visible.', retryable: true };
-        const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
-            const { data } = await api.rest.checks.listForRef({
-                ...scope, ref: source.head, check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page,
-            });
-            return { total: data.total_count, items: data.check_runs };
-        });
+        const checks = findingChecks ?? await readChecks();
         if (!checks)
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        if (completedFinding) {
+            return active?.run_attempt === attempt
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
+                : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
+        }
         const sourceCheckRunId = kind === 'state-refresh'
             ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         const commentRefresh = kind === 'state-refresh'

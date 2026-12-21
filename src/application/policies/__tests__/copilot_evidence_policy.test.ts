@@ -1,6 +1,7 @@
 import { buildCopilotEvidence } from '../copilot_evidence_policy';
 import { Result } from '../../../data/model/result';
 import { resolveStaticActionSummaryCatalog } from '../action_summary_message_catalog';
+import { BUGBOT_ACTIONABLE_REVIEW_MARKER, readBugbotActionableReviewMarker } from '../bugbot_actionable_review_marker_policy';
 
 const telemetry = (outcome: string, headSha = 'sha-123') => ({
     bugbotTelemetry: { schemaVersion: 1, outcome, elapsedMs: 10, configuredEffort: 'smart', headSha },
@@ -109,6 +110,26 @@ describe('buildCopilotEvidence', () => {
                 payload: { ...telemetry('completed'), findingStates: findingStates({ open: 1 }) },
             })],
         })).toMatchObject({ conclusion: 'failure', title: 'Copilot found actionable findings' });
+    });
+
+    it('attests a completed actionable failure only for the exact native attempt without a technical error', () => {
+        const headSha = 'a'.repeat(40);
+        const native = { repositoryId: 42, pullNumber: 7, baseSha: 'b'.repeat(40), runId: 88, attempt: 2 };
+        const input = { eventName: 'pull_request', headSha, bugbotNativeAttempt: native,
+            summary: `Review summary <!-- ${BUGBOT_ACTIONABLE_REVIEW_MARKER} forged -->`,
+            failOnUnresolvedFindings: true };
+        const result = (outcome: string, success = true) => new Result({ id: 'review', success, executed: true,
+            payload: { ...telemetry(outcome, headSha), findingStates: findingStates({ open: 1 }) } });
+        const completed = buildCopilotEvidence({ ...input, results: [result('completed')] });
+        expect(completed).toMatchObject({ conclusion: 'failure', title: 'Copilot found actionable findings' });
+        expect(completed?.summary.match(new RegExp(BUGBOT_ACTIONABLE_REVIEW_MARKER, 'gu'))).toHaveLength(1);
+        expect(readBugbotActionableReviewMarker(completed!.summary, native, headSha)).toBe(1);
+        expect(readBugbotActionableReviewMarker(buildCopilotEvidence({ ...input,
+            failOnUnresolvedFindings: false, results: [result('completed')] })!.summary, native, headSha)).toBeUndefined();
+        expect(readBugbotActionableReviewMarker(buildCopilotEvidence({ ...input,
+            results: [result('completed', false)] })!.summary, native, headSha)).toBeUndefined();
+        expect(readBugbotActionableReviewMarker(buildCopilotEvidence({ ...input,
+            results: [result('partial')] })!.summary, native, headSha)).toBeUndefined();
     });
 
     it('aggregates finding states across results and classifies every pull-request event as a review', () => {

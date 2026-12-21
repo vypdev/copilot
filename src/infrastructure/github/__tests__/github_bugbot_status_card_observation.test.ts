@@ -1,5 +1,6 @@
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
-import { nativeBugbotAnalysisPath, readNativeBugbotSourceReviewCheckId,
+import { buildBugbotActionableReviewMarker } from '../../../application/policies/bugbot_actionable_review_marker_policy';
+import { nativeBugbotAnalysisPath, readNativeBugbotCompletedFindingCheckId, readNativeBugbotSourceReviewCheckId,
     readNativeBugbotStatusCardReview } from '../github_bugbot_status_card_observation';
 
 const repositoryUrl = 'https://github.com/vypdev/copilot';
@@ -21,6 +22,25 @@ const observation = {
 const summary = buildBugbotProgressCheckMarker(observation, externalId);
 const check = { id: 44, name: 'Copilot / Review', head_sha: source.head, external_id: externalId,
     details_url: runUrl, status: 'in_progress', app: { slug: 'github-actions' }, output: { summary } };
+
+it('binds a completed actionable failure to the exact native Check and attempt', () => {
+    const finding = buildBugbotActionableReviewMarker({ repositoryId: 19, pullNumber: 11,
+        baseSha: source.base, runId: 23, attempt: 2 }, source.head, 2)!;
+    const finalCheck = { ...check, status: 'completed', conclusion: 'failure', output: { summary: finding } };
+    const complete = { ...run, status: 'completed', conclusion: 'failure' };
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, complete,
+        { total_count: 1, check_runs: [finalCheck] })).toBe(44);
+    for (const other of [
+        { ...finalCheck, conclusion: 'success' },
+        { ...finalCheck, app: { slug: 'other-app' } },
+        { ...finalCheck, output: { summary: summary! } },
+        { ...finalCheck, output: { summary: buildBugbotActionableReviewMarker({ repositoryId: 19, pullNumber: 11,
+            baseSha: source.base, runId: 23, attempt: 3 }, source.head, 2)! } },
+    ]) {
+        expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, complete,
+            { total_count: 1, check_runs: [other] })).toBeUndefined();
+    }
+});
 
 it('loads the exact current native check with the matching workflow and repository', () => {
     expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, { total_count: 1, check_runs: [check] }))

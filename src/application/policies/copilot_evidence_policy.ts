@@ -1,5 +1,6 @@
 import { BUGBOT_VERIFICATION_RECEIPT_MARKER, type BugbotVerificationPublication } from '../../domain/bugbot/verification_receipt';
 import { renderBugbotApprovalReceipt, type BugbotNativeAttempt } from './bugbot_verification_receipt_policy';
+import { BUGBOT_ACTIONABLE_REVIEW_MARKER, buildBugbotActionableReviewMarker } from './bugbot_actionable_review_marker_policy';
 import { getResultPayload, type Result } from '../../data/model/result';
 import type { CopilotEvidence } from '../ports/copilot_evidence_ports';
 import { projectBugbotResultTelemetry, type BugbotTelemetryProjection } from './bugbot_telemetry_projection_policy';
@@ -58,7 +59,13 @@ export function buildCopilotEvidence(context: CopilotEvidenceContext): CopilotEv
     const verifiedOutcome = bugbotTelemetry?.outcome === 'completed' || bugbotTelemetry?.outcome === 'no-findings';
     const receipt = isReviewEvent && verifiedOutcome && failures === 0 && receipts.length === 1
         ? renderBugbotApprovalReceipt(receipts[0], context.bugbotNativeAttempt, headSha) : undefined;
-    const safeSummary = context.summary.split(BUGBOT_VERIFICATION_RECEIPT_MARKER).join('copilot-bugbot-verification');
+    const actionableMarker = isReviewEvent && conclusion === 'failure' && failures === 0
+        && hasActionableFindings && context.failOnUnresolvedFindings === true && bugbotTelemetry?.outcome === 'completed'
+        && findingStates && context.bugbotNativeAttempt
+        ? buildBugbotActionableReviewMarker(context.bugbotNativeAttempt, headSha,
+            countActionableBugbotFindings(findingStates)) : undefined;
+    const safeSummary = context.summary.split(BUGBOT_VERIFICATION_RECEIPT_MARKER).join('copilot-bugbot-verification')
+        .split(BUGBOT_ACTIONABLE_REVIEW_MARKER).join('copilot-bugbot-actionable-review');
     return {
         name: resolveEvidenceName(context.eventName, isReviewEvent),
         headSha,
@@ -70,7 +77,8 @@ export function buildCopilotEvidence(context: CopilotEvidenceContext): CopilotEv
             bugbotTelemetry,
             catalog,
         )),
-        summary: safeSummary.slice(0, 20_000) + (receipt ? '\n\n' + receipt : ''),
+        summary: safeSummary.slice(0, 20_000) + (receipt ? '\n\n' + receipt : '')
+            + (actionableMarker ? '\n\n' + actionableMarker : ''),
         ...(receipt && context.bugbotNativeAttempt ? { verification: {
             runId: context.bugbotNativeAttempt.runId,
             attempt: context.bugbotNativeAttempt.attempt,
