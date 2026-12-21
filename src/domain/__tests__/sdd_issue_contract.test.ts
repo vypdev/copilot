@@ -554,8 +554,14 @@ describe('SDD issue contract (#1253)', () => {
   it('1253 review: a spelled-out case floor asks for clarification instead of vanishing', () => {
     expect(assessSddCaseMinimum('At least twelve distinct cases are required.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('We need twelve distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('This change requires twelve distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('Previously, at least twelve distinct cases were required.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The previous run needed twelve distinct cases.', []))
+      .toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('The previous run tested twelve cases.', []))
       .toEqual({ status: 'none' });
   });

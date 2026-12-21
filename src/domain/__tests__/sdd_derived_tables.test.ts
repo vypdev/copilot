@@ -45,6 +45,13 @@ describe('SDD derived tables', () => {
     expect(() => validateSddRiskBudget(markdown)).not.toThrow();
   });
 
+  it('1253 review: accepts a same-area three-term citation without the complete scenario phrase', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials are refused; valid credentials receive an accepted principal.');
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+  });
+
   it('1253 review: one shared word cannot justify an unrelated budget rationale', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

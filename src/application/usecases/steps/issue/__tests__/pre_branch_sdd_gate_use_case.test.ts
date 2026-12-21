@@ -2263,6 +2263,21 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 review: rejects a case minimum that cannot fit beside two explicit requirement rows before drafting', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: `SDD owner: payments.
+At least 8191 distinct new cases are required.
+| Requirement | Behavior |
+|---|---|
+| P-01 | Preserve payment authorization. |
+| P-02 | Preserve payment receipts. |` });
+    expect(outcome.status).toBe('blocked');
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-row-capacity');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('1253 review: retains a prior-run count without authorizing a current case budget', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',

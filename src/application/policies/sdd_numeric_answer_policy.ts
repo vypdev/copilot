@@ -54,7 +54,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (isAtomicBudgetQuestion(text)) return true;
   if (isCaseBudgetQuestion(text)) return false;
   if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text)) return false;
-  if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|significado|significa|explicar|describir)\b/iu.test(text)) return false;
+  if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text)) return false;
   if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text)) return false;
   if (/\b(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\s*\/\s*(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')

@@ -177,8 +177,11 @@ When the current issue title, body or an authorized answer sets a minimum number
 and checked against the validated draft's section-14 case IDs before publication.
 For an update, this check runs before the new draft is appended under the retained
 owner's headings; the published owner still remains intact. Explicit minima from
-1 through 8,191 fit the fixed row envelope. A larger or malformed stated minimum
-requires clarification and cannot silently become "no minimum".
+1 through 8,191 are syntactically supported; the effective maximum is 8,192
+minus the number of requirement rows. If the issue supplies two requirement rows,
+8,191 cases cannot fit, and the gate reports `minimum-row-capacity` before drafting.
+A generated draft with additional requirement rows is checked again. A larger or
+malformed stated minimum requires clarification and cannot silently become "no minimum".
 This includes an explicitly stated minimum of zero. A numeric-only reply such
 as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks
 for the current case minimum; it does not replace a different unambiguous issue
@@ -304,7 +307,7 @@ a positive case allocation by copying an inventory scenario.
 Only an actual atomic budget question may be replaced by the canonical budget
 question. Declarative minimum prose remains issue evidence, and one numeric reply
 cannot close it. Likewise, a question asking which cases use a status or what a
-status means requires a substantive answer; asking what status value to return
+status means or what its purpose is requires a substantive answer; asking what status value to return
 for invalid cases can accept one number.
 For other numeric decisions, a slash-separated status/port question is mixed
 and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
@@ -320,7 +323,8 @@ field is a bare label such as “port” without the word “number”.
 An explicit number-first requirement such as “12 distinct cases must be included”
 binds twelve new cases; a denied inclusion asks for clarification.
 A verb-first requirement such as “We need 12 distinct cases” also binds the floor;
-its denied or interrogative form asks for clarification. A single question
+a supported spelled-out value such as “We need twelve distinct cases” asks for
+numeric clarification. Its denied or interrogative form also asks for clarification. A single question
 asking which TCP port to use, or a separate single question asking which UDP
 port to use, accepts an authorized numeric answer. A question asking for both
 ports remains mixed.

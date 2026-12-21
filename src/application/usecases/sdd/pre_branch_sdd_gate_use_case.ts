@@ -41,7 +41,8 @@ import { logError } from '../../ports/logging_ports';
 import { renderSddAnalysisStatus, sddAnalysisStatusMarker } from '../../policies/sdd_analysis_status_policy';
 import { ApplicationError, toApplicationError } from '../../errors/application_error';
 import { draftSddMarkdown } from './pre_branch_sdd_draft_workflow';
-import { reservedSddCaseIds, reservedSddRequirements, suppliedSddCaseIds, validateSuppliedSddCaseIds, type SddOwnerDocument } from '../../../domain/sdd_draft_consistency';
+import { assertSddCaseMinimumCapacity, reservedSddCaseIds, reservedSddRequirements,
+  suppliedSddCaseIds, validateSuppliedSddCaseIds, type SddOwnerDocument } from '../../../domain/sdd_draft_consistency';
 import { renderSddOwnershipInstructions, resolveRetainedSddMergeQuestion, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
 
 import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_incremental_workflow';
@@ -414,6 +415,7 @@ export class PreBranchSddGateUseCase {
       requireSddCapacity('input', 'bytes', SDD_RESOURCES.inputBytes, inputs.reduce((bytes, input) => bytes + sddBytes(input), 0));
       const suppliedCases = suppliedSddCaseIds(inputs, ownerDocuments);
       const explicit = explicitSddObligations(inputs);
+      assertSddCaseMinimumCapacity(plan.minimumDistinctCases, explicit.requirements.length);
       let prepared: SddPreparedDraft | undefined;
       const validate = async (markdown: string) => {
         const previousPhase = failurePhase;

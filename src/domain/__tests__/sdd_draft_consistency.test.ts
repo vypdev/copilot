@@ -1,4 +1,5 @@
-import { renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds, validateSuppliedSddCaseIds, validateSddDraftConsistency, type SddConsistencyReason } from '../sdd_draft_consistency';
+import { assertSddCaseMinimumCapacity, renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds,
+  validateSuppliedSddCaseIds, validateSddDraftConsistency, type SddConsistencyReason } from '../sdd_draft_consistency';
 import { sddCaseReferenceFixture, sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
 
 const inventory = {
@@ -10,6 +11,18 @@ const owners = [{ path: 'specs/payments.md', markdown: 'payments-C01: Missing be
 const validate = (markdown: string) => validateSddDraftConsistency(markdown, owners, inventory, 'specs/change.md');
 
 describe('generated SDD consistency', () => {
+  it('reserves every operative requirement row before admitting an explicit case minimum', () => {
+    expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
+    expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'minimum-row-capacity', expected: 8190, observed: 8191 })],
+      }),
+    }));
+    const markdown = sddConsistencyFixture();
+    expect(() => validateSddDraftConsistency(markdown, owners, inventory, 'specs/change.md', false, 8191))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
   it('retains explicit case definitions from request and answers, deduplicating them and excluding immutable owner identities', () => {
     expect(suppliedSddCaseIds([
       'payments-C01: Retained owning acceptance.\npayments-change-C01: Missing credentials return 401.\n- `payments-change-C02`: Valid credentials succeed.',

@@ -24,6 +24,9 @@ it('keeps a case-selection question open even when it mentions an HTTP status co
 it('requires prose when a status-code question asks for its meaning', () => {
   expect(isAtomicNumericAnswerQuestion("What is the HTTP status code's meaning?")).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What does HTTP status code 404 mean?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the purpose of the HTTP status code?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el propósito del código de estado HTTP?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP status code used for?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return?')).toBe(true);
 });
 

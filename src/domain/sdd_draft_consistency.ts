@@ -253,8 +253,17 @@ export function readSddAcceptanceRows(markdown: string) {
   }));
 }
 
+/** Reserve the requirement rows before a case minimum can be admitted or drafted. */
+export function assertSddCaseMinimumCapacity(minimumDistinctCases: number | undefined, requirementRows: number): void {
+  if (minimumDistinctCases === undefined) return;
+  const maximum = SDD_RESOURCES.rows - Math.max(1, requirementRows);
+  if (minimumDistinctCases > maximum) fail('case-budget', {
+    detail: 'minimum-row-capacity', section: 14, expected: maximum, observed: minimumDistinctCases,
+  });
+}
+
 /** Never repairs definitions or contradictory supplied tables; the writer independently revalidates. */
-export function renderSddDerivedTables(markdown: string, groundRiskBudget = false): string {
+export function renderSddDerivedTables(markdown: string, groundRiskBudget = false, minimumDistinctCases?: number): string {
   if (!markdown.includes(BUDGET_SLOT) && !markdown.includes(TRACEABILITY_SLOT)) return markdown;
   const source = visibleSddContract(markdown);
   let normalized = markdown;
@@ -271,6 +280,7 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
   const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
   const requirements = requirementRows.map(row => row[0]);
   uniqueIdentifiers(requirements, SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
+  assertSddCaseMinimumCapacity(minimumDistinctCases, requirements.length);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   requireSddCapacity('assembly', 'rows', SDD_RESOURCES.rows, cases.length + requirements.length);
   const caseIds = cases.map(row => row[0]);
@@ -409,12 +419,14 @@ export function validateSddDraftConsistency(
   inventory: SddRepositoryInventory,
   sddPath: string,
   requireRiskJustification = false,
+  minimumDistinctCases?: number,
 ): void {
   const source = visibleSddContract(markdown);
   const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
   const requirementIds = requirements.map(row => row[0]);
   uniqueIdentifiers(requirementIds, SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
   validateSddRequirementReservations(requirements, reservedSddRequirements(owners));
+  assertSddCaseMinimumCapacity(minimumDistinctCases, requirements.length);
   const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   requireSddCapacity('assembly', 'rows', SDD_RESOURCES.rows, cases.length + requirements.length);
   const caseIds = cases.map(row => row[0]);

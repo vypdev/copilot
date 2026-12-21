@@ -231,7 +231,8 @@ function findInventoryRepair(error: SddDraftFormatFailure, inventory: SddInvento
 export async function assembleAndValidateSdd(markdown: string, plan: SddPlan, explicit: SddObligations,
   validate: (markdown: string) => Promise<void>, groundRiskBudget = false): Promise<string> {
   admitSddArtifact(markdown);
-  const tables = renderSddDerivedTables(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined);
+  const tables = renderSddDerivedTables(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined,
+    plan.minimumDistinctCases);
   admitSddArtifact(tables);
   const links = renderSddFileLinks(tables, plan.path);
   admitSddArtifact(links);

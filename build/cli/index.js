@@ -68599,7 +68599,7 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text))
         return false;
-    if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|significado|significa|explicar|describir)\b/iu.test(text))
+    if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text))
         return false;
     if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text))
         return false;
@@ -68776,6 +68776,7 @@ const FACTS = Object.freeze({
     "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."],
     "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."],
     "minimum-distinct-cases": ["Newly defined distinct cases fall below the current issue's explicit minimum.", "Los casos nuevos distintos no alcanzan el mínimo explícito de la issue actual."],
+    "minimum-row-capacity": ["The explicit case minimum cannot fit alongside the required requirement rows.", "El mínimo explícito de casos no cabe junto a las filas de requisitos obligatorias."],
     "risk-justification": ["An area budget is not grounded in a concrete inventory scenario.", "El presupuesto de un área no se fundamenta en un escenario concreto del inventario."],
     "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."],
     "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."],
@@ -86000,7 +86001,7 @@ async function draftSddMarkdown(agent, configuration, plan, prompt, validate, so
             throw minimumFailure(attempt, observedLength);
         let assembledCandidate = false;
         try {
-            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, plan.minimumDistinctCases === undefined), plan.path), plan.path);
+            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, plan.minimumDistinctCases === undefined, plan.minimumDistinctCases), plan.path), plan.path);
             if (assembled.length > maximum || (replaceOversized && (0, sdd_resource_budget_1.sddBytes)(assembled) > maximum)) {
                 if (attempt === 0 && replaceOversized)
                     return replaceOversized();
@@ -86403,6 +86404,7 @@ class PreBranchSddGateUseCase {
             (0, sdd_resource_budget_1.requireSddCapacity)('input', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.inputBytes, inputs.reduce((bytes, input) => bytes + (0, sdd_resource_budget_1.sddBytes)(input), 0));
             const suppliedCases = (0, sdd_draft_consistency_1.suppliedSddCaseIds)(inputs, ownerDocuments);
             const explicit = (0, sdd_incremental_plan_1.explicitSddObligations)(inputs);
+            (0, sdd_draft_consistency_1.assertSddCaseMinimumCapacity)(plan.minimumDistinctCases, explicit.requirements.length);
             let prepared;
             const validate = async (markdown) => {
                 const previousPhase = failurePhase;
@@ -87144,7 +87146,7 @@ function findInventoryRepair(error, inventory, units, source) {
 }
 async function assembleAndValidateSdd(markdown, plan, explicit, validate, groundRiskBudget = false) {
     (0, sdd_resource_budget_1.admitSddArtifact)(markdown);
-    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined);
+    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined, plan.minimumDistinctCases);
     (0, sdd_resource_budget_1.admitSddArtifact)(tables);
     const links = (0, sdd_draft_consistency_1.renderSddFileLinks)(tables, plan.path);
     (0, sdd_resource_budget_1.admitSddArtifact)(links);
@@ -126901,6 +126903,7 @@ exports.renderSddNavigation = renderSddNavigation;
 exports.renderSddFileLinks = renderSddFileLinks;
 exports.sddRequirementCaseEdges = sddRequirementCaseEdges;
 exports.readSddAcceptanceRows = readSddAcceptanceRows;
+exports.assertSddCaseMinimumCapacity = assertSddCaseMinimumCapacity;
 exports.renderSddDerivedTables = renderSddDerivedTables;
 exports.reservedSddRequirements = reservedSddRequirements;
 exports.reservedSddCaseIds = reservedSddCaseIds;
@@ -127173,8 +127176,18 @@ function readSddAcceptanceRows(markdown) {
         behavior, line: requirementLines[index], cases: [...edges.get(id)].map(caseId => lineByCase.get(caseId)),
     }));
 }
+/** Reserve the requirement rows before a case minimum can be admitted or drafted. */
+function assertSddCaseMinimumCapacity(minimumDistinctCases, requirementRows) {
+    if (minimumDistinctCases === undefined)
+        return;
+    const maximum = sdd_resource_budget_1.SDD_RESOURCES.rows - Math.max(1, requirementRows);
+    if (minimumDistinctCases > maximum)
+        fail('case-budget', {
+            detail: 'minimum-row-capacity', section: 14, expected: maximum, observed: minimumDistinctCases,
+        });
+}
 /** Never repairs definitions or contradictory supplied tables; the writer independently revalidates. */
-function renderSddDerivedTables(markdown, groundRiskBudget = false) {
+function renderSddDerivedTables(markdown, groundRiskBudget = false, minimumDistinctCases) {
     if (!markdown.includes(BUDGET_SLOT) && !markdown.includes(TRACEABILITY_SLOT))
         return markdown;
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
@@ -127194,6 +127207,7 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false) {
     const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
     const requirements = requirementRows.map(row => row[0]);
     uniqueIdentifiers(requirements, sdd_requirement_identity_1.SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
+    assertSddCaseMinimumCapacity(minimumDistinctCases, requirements.length);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
     const caseIds = cases.map(row => row[0]);
@@ -127337,12 +127351,13 @@ function validateSddCaseReferences(source, defined, reserved) {
             fail('case-identity', { detail: 'case-reference', section: 0 });
     }
 }
-function validateSddDraftConsistency(markdown, owners, inventory, sddPath, requireRiskJustification = false) {
+function validateSddDraftConsistency(markdown, owners, inventory, sddPath, requireRiskJustification = false, minimumDistinctCases) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
     const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
     const requirementIds = requirements.map(row => row[0]);
     uniqueIdentifiers(requirementIds, sdd_requirement_identity_1.SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
     (0, sdd_requirement_identity_1.validateSddRequirementReservations)(requirements, reservedSddRequirements(owners));
+    assertSddCaseMinimumCapacity(minimumDistinctCases, requirements.length);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
     const caseIds = cases.map(row => row[0]);
@@ -127889,7 +127904,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const numberFirstRequired = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b(?=\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:not\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b)/giu;
         const numberFirstMandatoryAction = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b(?=\s+(?:must|should|needs? to|has to|have to)\s+be\s+(?:included|added|covered|implemented)\b)/giu;
         const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
-        const wordNumberFloor = /\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que)\s+(?:(?:of|de)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte)\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
+        const wordNumberFloor = /\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o))\s+(?:(?:of|de)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte)\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
         const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(verbFirstRequired)];
         const operativeMatches = (clause) => {
             const found = matches(clause);
@@ -128232,7 +128247,7 @@ exports.SDD_VALIDATION_DETAILS = Object.freeze([
     'section-count', 'table-count', 'table-separator', 'table-columns', 'table-empty-cell', 'table-empty',
     'derived-slot-count', 'derived-slot-placement',
     'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'case-reference', 'case-shorthand',
-    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases', 'risk-justification',
+    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases', 'minimum-row-capacity', 'risk-justification',
     'requirement-reference', 'requirement-coverage', 'traceability-links', 'traceability-membership', 'traceability-requirement',
     'owner-path', 'path-identity', 'create-existing-path', 'create-path-overlap', 'create-path-parent',
     'path-operation', 'path-reference', 'path-link',
@@ -136070,7 +136085,7 @@ class PreBranchSddWorkspaceAdapter {
                 (0, sdd_resource_budget_1.requireSddCapacity)('owner', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.sourceBytes, ownerBytes += (0, sdd_resource_budget_1.sddBytes)(owner));
                 owners.push({ path: file, markdown: owner });
             }
-            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path, plan.minimumDistinctCases === undefined);
+            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path, plan.minimumDistinctCases === undefined, plan.minimumDistinctCases);
             const validatedDraftCaseIds = (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown);
             if (plan.action === 'update') {
                 assertRegularSpecFile(target);
