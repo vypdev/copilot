@@ -166588,6 +166588,7 @@ const sdd_diff_composition_root_1 = __nccwpck_require__(83434);
 const pull_request_status_composition_root_1 = __nccwpck_require__(49891);
 const github_runtime_doctor_composition_root_1 = __nccwpck_require__(36459);
 const github_guarded_review_recheck_adapter_1 = __nccwpck_require__(59669);
+const github_action_input_1 = __nccwpck_require__(57581);
 const reply_request_composition_root_1 = __nccwpck_require__(99065);
 const retire_branch_sync_use_case_1 = __nccwpck_require__(74111);
 const retire_progress_use_case_1 = __nccwpck_require__(17025);
@@ -166709,6 +166710,12 @@ function createDeploymentOrchestrationUseCase(issueDescriptionQueryPort, publica
 const copilot_history_port_factory_1 = __nccwpck_require__(86416);
 const verification_setup_snapshot_1 = __nccwpck_require__(62148);
 const verification_setup_ports_1 = __nccwpck_require__(26509);
+function createGuardedReviewRecheckAdapter(token) {
+    return new github_guarded_review_recheck_adapter_1.GithubGuardedReviewRecheckAdapter(token, undefined, {
+        mainBranch: (0, github_action_input_1.getGithubActionInput)('main-branch') || 'master',
+        developmentBranch: (0, github_action_input_1.getGithubActionInput)('development-branch') || 'develop',
+    });
+}
 function createIssueCommentUseCaseCompositionRoot(binding, setup = verification_setup_ports_1.DISABLED_VERIFICATION_SETUP) {
     const bugbot = (0, bugbot_composition_root_1.createBugbotCompositionRoot)(binding);
     const findings = (0, agent_capability_composition_root_1.createFindingsQueryPort)();
@@ -166723,7 +166730,7 @@ function createIssueCommentUseCaseCompositionRoot(binding, setup = verification_
         contextPorts: bugbot.scm.context,
         resolutionPorts: bugbot.scm.resolution,
         catalogResolver: new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language),
-    }), new detect_potential_problems_use_case_1.DetectPotentialProblemsUseCase(findings, bugbot.scm, bugbot.telemetry, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language), bugbot.shadowVerification, undefined, binding.verificationAuthority, bugbot.sourceFreshness, binding.reviewCancellation), pullRequestDescription, new remember_bugbot_rule_use_case_1.RememberBugbotRuleUseCase(bugbot.rules), branchSync, (0, issue_use_case_composition_root_1.createIssueUseCaseCompositionRoot)(binding), rememberBranchPorts(binding, bugbot.scm.context), (0, pull_request_status_composition_root_1.createPullRequestStatusReadPorts)(binding, bugbot.scm.context), (0, copilot_history_port_factory_1.createCopilotHistoryReadPort)(bugbot.scm.context, process.env.GITHUB_SERVER_URL ?? 'https://github.com'), (0, sdd_evidence_composition_root_1.createSddEvidenceQueryPort)(binding, bugbot.scm.context), (0, sdd_diff_composition_root_1.createSddDiffQueryPort)(binding, bugbot.scm.context), (0, issue_completion_composition_root_2.createNativeStatusReadPort)(binding), (0, github_runtime_doctor_composition_root_1.createGithubRuntimeDoctorPorts)(binding, bugbot.scm.context), createDescriptionLinkRecovery(binding), new github_guarded_review_recheck_adapter_1.GithubGuardedReviewRecheckAdapter(binding.token));
+    }), new detect_potential_problems_use_case_1.DetectPotentialProblemsUseCase(findings, bugbot.scm, bugbot.telemetry, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language), bugbot.shadowVerification, undefined, binding.verificationAuthority, bugbot.sourceFreshness, binding.reviewCancellation), pullRequestDescription, new remember_bugbot_rule_use_case_1.RememberBugbotRuleUseCase(bugbot.rules), branchSync, (0, issue_use_case_composition_root_1.createIssueUseCaseCompositionRoot)(binding), rememberBranchPorts(binding, bugbot.scm.context), (0, pull_request_status_composition_root_1.createPullRequestStatusReadPorts)(binding, bugbot.scm.context), (0, copilot_history_port_factory_1.createCopilotHistoryReadPort)(bugbot.scm.context, process.env.GITHUB_SERVER_URL ?? 'https://github.com'), (0, sdd_evidence_composition_root_1.createSddEvidenceQueryPort)(binding, bugbot.scm.context), (0, sdd_diff_composition_root_1.createSddDiffQueryPort)(binding, bugbot.scm.context), (0, issue_completion_composition_root_2.createNativeStatusReadPort)(binding), (0, github_runtime_doctor_composition_root_1.createGithubRuntimeDoctorPorts)(binding, bugbot.scm.context), createDescriptionLinkRecovery(binding), createGuardedReviewRecheckAdapter(binding.token));
 }
 function createPullRequestReviewCommentUseCaseCompositionRoot(binding, setup = verification_setup_ports_1.DISABLED_VERIFICATION_SETUP) {
     const bugbot = (0, bugbot_composition_root_1.createBugbotCompositionRoot)(binding);
@@ -166739,7 +166746,7 @@ function createPullRequestReviewCommentUseCaseCompositionRoot(binding, setup = v
         contextPorts: bugbot.scm.context,
         resolutionPorts: bugbot.scm.resolution,
         catalogResolver: new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language),
-    }), new detect_potential_problems_use_case_1.DetectPotentialProblemsUseCase(findings, bugbot.scm, bugbot.telemetry, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language), bugbot.shadowVerification, undefined, binding.verificationAuthority, bugbot.sourceFreshness, binding.reviewCancellation), pullRequestDescription, new remember_bugbot_rule_use_case_1.RememberBugbotRuleUseCase(bugbot.rules), branchSync, rememberBranchPorts(binding, bugbot.scm.context), (0, pull_request_status_composition_root_1.createPullRequestStatusReadPorts)(binding, bugbot.scm.context), (0, copilot_history_port_factory_1.createCopilotHistoryReadPort)(bugbot.scm.context, process.env.GITHUB_SERVER_URL ?? 'https://github.com'), (0, sdd_diff_composition_root_1.createSddDiffQueryPort)(binding, bugbot.scm.context), (0, issue_completion_composition_root_2.createNativeStatusReadPort)(binding), (0, github_runtime_doctor_composition_root_1.createGithubRuntimeDoctorPorts)(binding, bugbot.scm.context), createDescriptionLinkRecovery(binding), new github_guarded_review_recheck_adapter_1.GithubGuardedReviewRecheckAdapter(binding.token));
+    }), new detect_potential_problems_use_case_1.DetectPotentialProblemsUseCase(findings, bugbot.scm, bugbot.telemetry, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language), bugbot.shadowVerification, undefined, binding.verificationAuthority, bugbot.sourceFreshness, binding.reviewCancellation), pullRequestDescription, new remember_bugbot_rule_use_case_1.RememberBugbotRuleUseCase(bugbot.rules), branchSync, rememberBranchPorts(binding, bugbot.scm.context), (0, pull_request_status_composition_root_1.createPullRequestStatusReadPorts)(binding, bugbot.scm.context), (0, copilot_history_port_factory_1.createCopilotHistoryReadPort)(bugbot.scm.context, process.env.GITHUB_SERVER_URL ?? 'https://github.com'), (0, sdd_diff_composition_root_1.createSddDiffQueryPort)(binding, bugbot.scm.context), (0, issue_completion_composition_root_2.createNativeStatusReadPort)(binding), (0, github_runtime_doctor_composition_root_1.createGithubRuntimeDoctorPorts)(binding, bugbot.scm.context), createDescriptionLinkRecovery(binding), createGuardedReviewRecheckAdapter(binding.token));
 }
 function createCommitUseCaseCompositionRoot(projectBoardCommandPort, binding) {
     const labels = (0, issue_labels_composition_root_1.createIssueLabelRepository)();
@@ -170087,21 +170094,27 @@ const application_error_1 = __nccwpck_require__(75999);
 const pull_request_approval_repository_1 = __nccwpck_require__(23001);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
 const native_list_pagination_1 = __nccwpck_require__(60666);
-const fail = (reason) => new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+const fail = (reason) => new application_error_1.ApplicationError('workflow.invalid-event', reason === 'required-workflow-missing'
+    ? 'Guarded Review recheck stopped (required-workflow-missing). Restore the pinned required PR workflow on this protected target branch before retrying; an ordinary comment Review cannot replace its merge gate.'
+    : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const workflowRunFileQuery = `query($id: ID!) {
   node(id: $id) {
     ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
   }
 }`;
 class GithubGuardedReviewRecheckAdapter {
-    constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms)), branches = {
+        mainBranch: 'master', developmentBranch: 'develop',
+    }) {
         this.pause = pause;
+        this.branches = branches;
         this.api = github.getOctokit(token);
     }
     async inspect(target) {
         const scope = { owner: target.owner, repo: target.repository };
+        let policy;
         try {
-            (0, pull_request_approval_policy_1.parsePullRequestApprovalPolicy)((await (0, pull_request_approval_repository_1.readEffectiveApprovalPolicy)(this.api, target))?.value);
+            policy = (0, pull_request_approval_policy_1.parsePullRequestApprovalPolicy)((await (0, pull_request_approval_repository_1.readEffectiveApprovalPolicy)(this.api, target))?.value);
         }
         catch {
             throw fail('policy-unavailable');
@@ -170120,7 +170133,13 @@ class GithubGuardedReviewRecheckAdapter {
         }
         if (!Array.isArray(effective))
             throw fail('rules-unavailable');
-        return (0, guarded_required_workflow_1.inspectGuardedRequiredWorkflow)(effective).required ? 'guarded' : 'ordinary';
+        if ((0, guarded_required_workflow_1.inspectGuardedRequiredWorkflow)(effective).required)
+            return 'guarded';
+        const selectedTarget = policy.mode === 'guarded' && (policy.targetRoles.includes('main') && pull.base.ref === this.branches.mainBranch
+            || policy.targetRoles.includes('development') && pull.base.ref === this.branches.developmentBranch);
+        if (selectedTarget)
+            throw fail('required-workflow-missing');
+        return 'ordinary';
     }
     async rerun(target) {
         const scope = { owner: target.owner, repo: target.repository };

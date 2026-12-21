@@ -127,6 +127,26 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
+  it('blocks a guarded target whose effective branch rule lost the required workflow', async () => {
+    const api = client();
+    api.request.mockResolvedValue({ data: [] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').inspect(target))
+      .rejects.toThrow('required-workflow-missing');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('uses configured branch names when deciding whether a missing rule is guarded', async () => {
+    const api = client();
+    api.rest.pulls.get.mockResolvedValue({ data: { state: 'open', base: { ref: 'integration' } } });
+    api.request.mockResolvedValue({ data: [] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const adapter = new GithubGuardedReviewRecheckAdapter('pat', undefined, {
+      mainBranch: 'main', developmentBranch: 'integration',
+    });
+    await expect(adapter.inspect(target)).rejects.toThrow('required-workflow-missing');
+  });
+
   it('does not send an ordinary comment Review when a workflow rule contains a malformed entry', async () => {
     const api = client(); recommend(api);
     api.request.mockResolvedValue({ data: [{ type: 'workflows', parameters: { workflows: [{}] } }] });

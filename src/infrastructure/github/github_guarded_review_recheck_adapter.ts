@@ -10,7 +10,9 @@ import { verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from './g
 import { readCompleteNativeList, nativePageSize } from './native_list_pagination';
 
 const fail = (reason: string): ApplicationError => new ApplicationError('workflow.invalid-event',
-    `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+    reason === 'required-workflow-missing'
+        ? 'Guarded Review recheck stopped (required-workflow-missing). Restore the pinned required PR workflow on this protected target branch before retrying; an ordinary comment Review cannot replace its merge gate.'
+        : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 
 const workflowRunFileQuery = `query($id: ID!) {
   node(id: $id) {
@@ -20,13 +22,17 @@ const workflowRunFileQuery = `query($id: ID!) {
 
 export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPort {
     private readonly api: ReturnType<typeof github.getOctokit>;
-    constructor(token: string, private readonly pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    constructor(token: string, private readonly pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
+        private readonly branches: { readonly mainBranch: string; readonly developmentBranch: string } = {
+            mainBranch: 'master', developmentBranch: 'develop',
+        }) {
         this.api = github.getOctokit(token);
     }
 
     async inspect(target: GuardedReviewRecheckTarget): Promise<'ordinary' | 'guarded'> {
         const scope = { owner: target.owner, repo: target.repository };
-        try { parsePullRequestApprovalPolicy((await readEffectiveApprovalPolicy(this.api, target))?.value); }
+        let policy: ReturnType<typeof parsePullRequestApprovalPolicy>;
+        try { policy = parsePullRequestApprovalPolicy((await readEffectiveApprovalPolicy(this.api, target))?.value); }
         catch { throw fail('policy-unavailable'); }
         const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
         if (pull.state !== 'open') throw fail('pull-not-open');
@@ -37,7 +43,13 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             }));
         } catch { throw fail('rules-unavailable'); }
         if (!Array.isArray(effective)) throw fail('rules-unavailable');
-        return inspectGuardedRequiredWorkflow(effective).required ? 'guarded' : 'ordinary';
+        if (inspectGuardedRequiredWorkflow(effective).required) return 'guarded';
+        const selectedTarget = policy.mode === 'guarded' && (
+            policy.targetRoles.includes('main') && pull.base.ref === this.branches.mainBranch
+            || policy.targetRoles.includes('development') && pull.base.ref === this.branches.developmentBranch
+        );
+        if (selectedTarget) throw fail('required-workflow-missing');
+        return 'ordinary';
     }
 
     async rerun(target: GuardedReviewRecheckTarget): Promise<{ readonly runUrl: string }> {
