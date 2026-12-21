@@ -154,6 +154,26 @@ describe('guarded Review terminal job', () => {
     } finally { delete event.head.repo; }
   });
 
+  it('still blocks a separate active bot approval when another bot review was dismissed', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [
+      { id: 69, state: 'DISMISSED', commit_id: 'c'.repeat(40), user: { id: 23 } },
+      { id: 70, state: 'APPROVED', commit_id: 'c'.repeat(40), user: { id: 23 } },
+    ] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.prior-bot-approval');
+    } finally { delete event.head.repo; }
+  });
+
   it('does not trust a forged bot approval marker in another reviewer\'s body', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';

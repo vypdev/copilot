@@ -170110,6 +170110,36 @@ class GithubGuardedReviewRecheckAdapter {
         this.branches = branches;
         this.api = github.getOctokit(token);
     }
+    async readForkGateIdentity(scope, target, head, base, baseRef) {
+        const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
+            const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+                check_name: 'Copilot / Guarded Merge Gate', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page });
+            return { total: data.total_count, items: data.check_runs };
+        }).catch(() => undefined);
+        if (!checks)
+            throw fail('fork-gate-inventory-unavailable');
+        const latest = checks.filter(check => check.name === 'Copilot / Guarded Merge Gate'
+            && check.app?.slug === 'github-actions' && check.head_sha === head)
+            .sort((a, b) => b.id - a.id)[0];
+        if (!latest || latest.status !== 'completed'
+            || !latest.pull_requests?.some(pull => pull.number === target.pullNumber
+                && pull.head?.sha === head && pull.base?.sha === base && pull.base?.ref === baseRef))
+            throw fail('fork-gate-association-unverified');
+        let job;
+        try {
+            ({ data: job } = await this.api.rest.actions.getJobForWorkflowRun({ ...scope, job_id: latest.id }));
+        }
+        catch {
+            throw fail('fork-gate-job-unverified');
+        }
+        if (job.id !== latest.id || job.name !== 'Copilot / Guarded Merge Gate'
+            || job.head_sha !== head || job.status !== 'completed'
+            || !Number.isSafeInteger(job.run_id) || typeof job.run_attempt !== 'number'
+            || !Number.isSafeInteger(job.run_attempt)
+            || job.run_id <= 0 || job.run_attempt <= 0)
+            throw fail('fork-gate-job-unverified');
+        return { runId: job.run_id, attempt: job.run_attempt, gateJobId: job.id };
+    }
     async inspect(target) {
         const scope = { owner: target.owner, repo: target.repository };
         let policy;
@@ -170145,9 +170175,11 @@ class GithubGuardedReviewRecheckAdapter {
         const scope = { owner: target.owner, repo: target.repository };
         const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
         const repositoryId = pull.base.repo.id;
+        const headRepositoryId = pull.head.repo?.id;
         const head = (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha);
         const base = (0, git_object_id_1.canonicalGitObjectId)(pull.base.sha);
-        if (pull.state !== 'open' || !head || !base || pull.head.repo?.id !== repositoryId
+        if (pull.state !== 'open' || !head || !base || typeof headRepositoryId !== 'number'
+            || !Number.isSafeInteger(headRepositoryId) || headRepositoryId <= 0
             || target.expectedHeadSha && target.expectedHeadSha !== head)
             throw fail('source-stale');
         let effective;
@@ -170166,27 +170198,38 @@ class GithubGuardedReviewRecheckAdapter {
             base: sha, head: 'master' })).data, async (sha) => (await this.api.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
             path: guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data))
             throw fail('required-workflow-unverified');
-        const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
-            const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
-                check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page });
-            return { total: data.total_count, items: data.check_runs };
-        });
-        if (!checks)
-            throw fail('review-inventory-incomplete');
-        const latest = checks.filter(check => check.name === 'Copilot / Review'
-            && !(0, pull_request_approval_1.isApprovalReviewCheckForOtherPull)(check.external_id, check.app?.slug, check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id)[0];
-        const identity = (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latest?.external_id ?? '');
-        if (!latest || !identity || latest.app?.slug !== 'github-actions' || latest.head_sha !== head
-            || latest.status !== 'completed' || identity.pullNumber !== target.pullNumber
-            || identity.headSha !== head || identity.baseSha !== base)
-            throw fail('review-source-unverified');
+        let identity;
+        if (headRepositoryId !== repositoryId) {
+            identity = await this.readForkGateIdentity(scope, target, head, base, pull.base.ref);
+        }
+        else {
+            const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
+                const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+                    check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page });
+                return { total: data.total_count, items: data.check_runs };
+            });
+            if (!checks)
+                throw fail('review-inventory-incomplete');
+            const latest = checks.filter(check => check.name === 'Copilot / Review'
+                && !(0, pull_request_approval_1.isApprovalReviewCheckForOtherPull)(check.external_id, check.app?.slug, check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id)[0];
+            const review = (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latest?.external_id ?? '');
+            if (!latest || !review || latest.app?.slug !== 'github-actions' || latest.head_sha !== head
+                || latest.status !== 'completed' || review.pullNumber !== target.pullNumber
+                || review.headSha !== head || review.baseSha !== base)
+                throw fail('review-source-unverified');
+            identity = review;
+        }
         const { data: run } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId });
         if (run.id !== identity.runId || run.repository.id !== repositoryId
-            || run.head_repository?.id !== repositoryId || run.event !== 'pull_request'
+            || run.head_repository?.id !== headRepositoryId || run.event !== 'pull_request'
             || typeof run.path !== 'string' || run.path.split('@', 1)[0] !== guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH
             || run.head_sha !== head
             || run.head_branch !== pull.head.ref || run.run_attempt !== identity.attempt
             || run.status !== 'completed' || identity.attempt >= 50
+            || (headRepositoryId !== repositoryId && (run.pull_requests?.length ?? 0) > 0
+                && !run.pull_requests?.some(associated => associated.number === target.pullNumber
+                    && associated.head?.sha === head && associated.base?.sha === base
+                    && associated.base?.ref === pull.base.ref))
             || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000)
             throw fail('source-run-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
@@ -170201,7 +170244,7 @@ class GithubGuardedReviewRecheckAdapter {
         });
         const gates = jobs?.filter(job => job.name === 'Copilot / Guarded Merge Gate'
             && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
-        if (gates.length !== 1)
+        if (gates.length !== 1 || (identity.gateJobId !== undefined && gates[0].id !== identity.gateJobId))
             throw fail('source-gate-unverified');
         try {
             await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });

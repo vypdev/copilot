@@ -41,6 +41,7 @@ function client() {
       getWorkflowRun: jest.fn().mockResolvedValueOnce({ data: run }).mockResolvedValue({ data: {
         ...run, run_attempt: 2, status: 'in_progress', conclusion: null,
       } }),
+      getJobForWorkflowRun: jest.fn().mockResolvedValue({ data: { ...gate, run_id: 50 } }),
       listJobsForWorkflowRunAttempt: jest.fn().mockImplementation(async ({ attempt_number }: { attempt_number: number }) => ({ data: {
         total_count: 1, jobs: attempt_number === 1 ? [gate] : [{ ...gate, id: 92, run_attempt: 2,
           status: 'queued', conclusion: null }],
@@ -75,6 +76,107 @@ describe('guarded Review comment rerun', () => {
     expect(await adapter.rerun(target)).toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
     expect(api.graphql).toHaveBeenCalledWith(expect.stringContaining('WorkflowRun'), { id: 'workflow-run-50' });
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', run_id: 50 });
+  });
+
+  it('reruns the trusted human-decision workflow for an associated fork PR without a Review Check', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: {
+      ...run, head_repository: { id: 18 },
+    } }).mockResolvedValue({ data: { ...run, head_repository: { id: 18 },
+      run_attempt: 2, status: 'in_progress' } });
+    const gateCheck = { id: 91, name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      app: { slug: 'github-actions' }, status: 'completed',
+      pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base, ref: 'develop' } }] };
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [gateCheck] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const adapter = new GithubGuardedReviewRecheckAdapter('pat');
+    expect(await adapter.inspect(target)).toBe('guarded');
+    expect(await adapter.rerun(target))
+      .toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
+    expect(api.rest.actions.getJobForWorkflowRun).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', job_id: 91 });
+  });
+
+  it('blocks a fork gate Check without the target PR association', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+      id: 91, name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      app: { slug: 'github-actions' }, status: 'completed', pull_requests: [],
+    }] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('fork-gate-association-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('blocks a fork gate Check bound to an older base commit', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+      id: 91, name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      app: { slug: 'github-actions' }, status: 'completed',
+      pull_requests: [{ number: 42, head: { sha: head },
+        base: { sha: 'c'.repeat(40), ref: 'develop' } }],
+    }] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('fork-gate-association-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to an older associated gate when the newest fork gate has stale evidence', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    const check = { name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      app: { slug: 'github-actions' }, status: 'completed',
+      pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base, ref: 'develop' } }] };
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [
+      { ...check, id: 91 }, { ...check, id: 92, pull_requests: [] },
+    ] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('fork-gate-association-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('rejects a fork gate run whose head repository differs from the PR', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+      id: 91, name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      app: { slug: 'github-actions' }, status: 'completed',
+      pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base, ref: 'develop' } }],
+    }] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('source-run-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('rejects a fork gate Check that does not map to the reported Actions job', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [{
+      id: 91, name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      app: { slug: 'github-actions' }, status: 'completed',
+      pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base, ref: 'develop' } }],
+    }] } });
+    api.rest.actions.getJobForWorkflowRun.mockResolvedValue({ data: {
+      id: 92, name: 'Copilot / Guarded Merge Gate', head_sha: head,
+      status: 'completed', run_id: 50, run_attempt: 1,
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('fork-gate-job-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
   it('names the missing Actions write grant when GitHub denies the guarded rerun', async () => {
