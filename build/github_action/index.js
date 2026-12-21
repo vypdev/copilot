@@ -97856,10 +97856,12 @@ async function runGuardedForkWorkflowGate(token) {
     const attempt = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.runAttempt);
     const eventHead = (0, git_object_id_1.canonicalGitObjectId)(github.context.payload.pull_request?.head?.sha);
     const eventBase = (0, git_object_id_1.canonicalGitObjectId)(github.context.payload.pull_request?.base?.sha);
+    const eventBaseRef = github.context.payload.pull_request?.base?.ref;
     const eventHeadRepositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.head?.repo?.id);
     const eventBaseRepositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.base?.repo?.id);
     if (github.context.eventName !== 'pull_request' || !repositoryId || !pullNumber || !runId || !attempt
-        || !eventHead || !eventBase || !eventHeadRepositoryId || eventHeadRepositoryId === repositoryId
+        || !eventHead || !eventBase || typeof eventBaseRef !== 'string' || !eventBaseRef
+        || !eventHeadRepositoryId || eventHeadRepositoryId === repositoryId
         || eventBaseRepositoryId !== repositoryId)
         stop('fork-unverified');
     const scope = { owner: github.context.repo.owner, repo: github.context.repo.repo };
@@ -97876,6 +97878,7 @@ async function runGuardedForkWorkflowGate(token) {
         stop('source-stale');
     }
     if (pull.state !== 'open' || pull.number !== pullNumber || pull.base.repo.id !== repositoryId
+        || pull.base.ref !== eventBaseRef
         || pull.head.repo?.id !== eventHeadRepositoryId
         || (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha) !== eventHead || (0, git_object_id_1.canonicalGitObjectId)(pull.base.sha) !== eventBase
         || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId
@@ -97966,8 +97969,10 @@ async function runGuardedReviewWorkflowGate(token) {
     const attempt = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.runAttempt);
     const eventHead = (0, git_object_id_1.canonicalGitObjectId)(github.context.payload.pull_request?.head?.sha);
     const eventBase = (0, git_object_id_1.canonicalGitObjectId)(github.context.payload.pull_request?.base?.sha);
+    const eventBaseRef = github.context.payload.pull_request?.base?.ref;
     if (github.context.eventName !== 'pull_request' || !repositoryId || !pullNumber || !runId || !attempt
-        || !eventHead || !eventBase || handoff.repositoryId !== repositoryId || handoff.pullNumber !== pullNumber
+        || !eventHead || !eventBase || typeof eventBaseRef !== 'string' || !eventBaseRef
+        || handoff.repositoryId !== repositoryId || handoff.pullNumber !== pullNumber
         || handoff.sourceRunId !== runId || handoff.sourceAttempt !== attempt
         || handoff.headSha !== eventHead || handoff.baseSha !== eventBase)
         stop('source-stale');
@@ -97982,7 +97987,8 @@ async function runGuardedReviewWorkflowGate(token) {
     const baseRef = pull.base.ref;
     if (pull.state !== 'open')
         stop('pull-closed');
-    if (pull.base.repo.id !== repositoryId || pull.head.repo?.id !== repositoryId
+    if (pull.base.repo.id !== repositoryId || pull.base.ref !== eventBaseRef
+        || pull.head.repo?.id !== repositoryId
         || (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha) !== handoff.headSha
         || (0, git_object_id_1.canonicalGitObjectId)(pull.base.sha) !== handoff.baseSha
         || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId

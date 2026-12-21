@@ -8,7 +8,7 @@ import { resolveStaticApplicationErrorCatalog } from '../../application/policies
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
   serverUrl: 'https://github.com', payload: { repository: { id: 17 }, pull_request: {
-    number: 42, head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40), repo: { id: 17 } },
+    number: 42, head: { sha: 'a'.repeat(40) }, base: { ref: 'develop', sha: 'b'.repeat(40), repo: { id: 17 } },
   } },
 } }));
 jest.mock('@actions/core', () => ({ summary: { addRaw: jest.fn().mockReturnThis(), write: jest.fn() } }));
@@ -205,6 +205,12 @@ describe('guarded Review terminal job', () => {
       api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/develop',
         object: { type: 'commit', sha: 'e'.repeat(40) } } });
     }, 'source-stale'],
+    ['retargeted base branch at the same commit', async (api: ReturnType<typeof client>) => {
+      const pull = (await api.rest.pulls.get()).data;
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, base: { ...pull.base, ref: 'release' } } });
+      api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/release',
+        object: { type: 'commit', sha: base } } });
+    }, 'source-stale'],
     ['changed live head', async (api: ReturnType<typeof client>) => {
       const pull = (await api.rest.pulls.get()).data;
       api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, sha: 'e'.repeat(40) } } });
@@ -301,6 +307,17 @@ describe('guarded Review terminal job', () => {
     api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/develop',
       object: { type: 'commit', sha: 'e'.repeat(40) } } });
     await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.source-stale');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it('rejects a retargeted PR base branch even when both refs point to the same commit', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, base: { ...pull.base, ref: 'release' } } });
+    api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/release',
+      object: { type: 'commit', sha: base } } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.source-stale');
+    expect(api.rest.git.getRef).not.toHaveBeenCalled();
     expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
   });
 
