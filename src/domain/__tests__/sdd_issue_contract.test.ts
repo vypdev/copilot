@@ -193,6 +193,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: recognizes a verb-first case floor without treating a denial as binding', () => {
+    expect(assessSddCaseMinimum('We need 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('We do not need 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Could we need 12 distinct cases?', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('asks on conflicting current minima and lets a later authorized answer resolve them', () => {
     const issue = 'At least 12 distinct cases. At least 15 distinct cases.';
     expect(assessSddCaseMinimum(issue, [])).toEqual({ status: 'ambiguous' });

@@ -67,7 +67,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (mentionedFields.filter(field => field.test(words)).length !== 1) return false;
   const fields = [
     /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
-    /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:is )?(?:the )?(?:port|puerto))\b/u,
+    /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:is )?(?:the )?(?:(?:tcp|udp) )?(?:port|puerto))\b/u,
     /\b(?:timeout (?:duration|value|in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
     /\b(?:retry count|number of retries|how many retries|how many times(?:\s+[a-z0-9]+){0,5}\s+(?:retry|retries|retried)|cuantos reintentos|numero de reintentos)\b/u,
   ];
