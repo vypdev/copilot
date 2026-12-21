@@ -992,6 +992,26 @@ describe('PullRequestApprovalRepository', () => {
       guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
     });
   });
+  it('verifies the protected workflow source for a guarded PR targeting main', async () => {
+    const f = evidenceFixture();
+    const pull = await f.pat.rest.pulls.get();
+    f.pat.rest.pulls.get.mockResolvedValue({ data: { ...pull.data,
+      base: { ...pull.data.base, ref: 'main' },
+    } });
+    f.pat.rest.git.getRef.mockResolvedValue({ data: {
+      ref: 'refs/heads/main', object: { type: 'commit', sha: base },
+    } });
+    const variable = await f.pat.rest.actions.getRepoVariable();
+    f.pat.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({
+      ...JSON.parse(variable.data.value), targetRoles: ['main'],
+    }) } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+    });
+    expect(f.pat.rest.repos.compareCommits).toHaveBeenCalledWith(expect.objectContaining({
+      owner: 'vypdev', repo: 'copilot', base: 'a'.repeat(40), head: 'master',
+    }));
+  });
   it('does not trust an unpinned Review rule even when another rule pins the same context', async () => {
     const f = evidenceFixture();
     f.pat.request.mockResolvedValue({ data: [

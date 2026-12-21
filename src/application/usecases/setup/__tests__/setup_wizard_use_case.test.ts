@@ -227,6 +227,28 @@ describe('SetupWizardUseCase', () => {
     expect(deps.planPresenter.present).not.toHaveBeenCalled();
     });
 
+  it('accepts guarded setup when the required Review workflow is pinned to trusted source', async () => {
+    const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
+      defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
+        role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
+        approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+      }],
+    }) };
+    const result = await new SetupWizardUseCase(dependencies({ approvalReadiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } })).execute({
+      mode: 'non-interactive', previewOnly: true,
+      remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: {
+        mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' },
+      } },
+    });
+    expect(result.status).toBe('completed');
+    expect(approvalReadiness.inspect).toHaveBeenCalledTimes(1);
+  });
+
   it('turns the suggested approval mode off when PR automation was disabled before its stage', async () => {
     const result = await new SetupWizardUseCase(dependencies()).execute({
       mode: 'non-interactive', overrides: { features: { pullRequests: false } },
