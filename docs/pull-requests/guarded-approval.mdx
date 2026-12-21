@@ -95,8 +95,9 @@ approval report a blocker. An authorized `/copilot recheck` on the same head,
 whether posted in the PR conversation or as an inline review comment, reruns
 the complete required PR workflow. Before requesting that rerun, Bugbot checks
 GitHub's executed-workflow file identity against the SHA pinned by the
-organization rule. A PR-controlled workflow at the same path or an unavailable
-identity stops the command with a named failure. The source check also rejects
+organization rule. A PR-controlled workflow at the same path, an unavailable identity, or a
+malformed workflow rule stops the command with a named failure. An ambiguous
+rule cannot route the command to an ordinary comment Review. The source check also rejects
 `continue-on-error` on any job or step so a failed gate cannot appear successful. Check the linked workflow
 attempt and required gate before treating the recheck as complete. A blocked
 terminal gate reports its named reason in the job log and retains a failed

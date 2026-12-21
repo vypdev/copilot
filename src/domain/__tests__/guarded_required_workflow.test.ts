@@ -23,6 +23,10 @@ describe('guarded required workflow rules', () => {
         [[rule([{ ...trusted, repository_id: 1 }])], true],
         [[rule([{ ...trusted, sha: 'not-a-commit' }])], true],
         [[rule('invalid')], true],
+        [[rule([])], true],
+        [[rule([{}])], true],
+        [[rule([{ path: 42 }])], true],
+        [[rule([{ ...trusted, path: '.github/workflows/other.yml' }, {}])], true],
     ])('does not trust an absent, ambiguous, or candidate-owned rule', (rules, required) => {
         expect(inspectGuardedRequiredWorkflow(rules as unknown[])).toEqual({
             required, pinnedToTrustedSource: false,

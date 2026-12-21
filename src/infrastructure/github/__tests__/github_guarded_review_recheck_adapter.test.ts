@@ -87,6 +87,16 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
+  it('does not send an ordinary comment Review when a workflow rule contains a malformed entry', async () => {
+    const api = client(); recommend(api);
+    api.request.mockResolvedValue({ data: [{ type: 'workflows', parameters: { workflows: [{}] } }] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const adapter = new GithubGuardedReviewRecheckAdapter('pat');
+    expect(await adapter.inspect(target)).toBe('guarded');
+    await expect(adapter.rerun(target)).rejects.toThrow('required-workflow-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it('does not start a model call when the required source cannot be proved', async () => {
     const api = client(); api.rest.repos.compareCommits.mockResolvedValue({ data: { status: 'diverged' } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);

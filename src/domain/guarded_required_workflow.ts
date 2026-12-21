@@ -19,10 +19,12 @@ export function inspectGuardedRequiredWorkflow(rules: readonly unknown[]): Guard
     const entries = rules.filter(rule => record(rule)?.type === 'workflows')
         .flatMap(rule => {
             const workflows = record(record(rule)?.parameters)?.workflows;
-            return Array.isArray(workflows) ? workflows : [undefined];
+            return Array.isArray(workflows) && workflows.length > 0 ? workflows : [undefined];
         })
         .map(record)
-        .filter(entry => entry?.path === GUARDED_REVIEW_WORKFLOW_PATH || entry === undefined);
+        .filter(entry => entry?.path === GUARDED_REVIEW_WORKFLOW_PATH
+            || typeof entry?.path !== 'string'
+            || !/^\.github\/workflows\/[a-z\d._-]+\.ya?ml$/iu.test(entry.path));
     if (entries.length === 0) return { required: false, pinnedToTrustedSource: false };
     const pinnedToTrustedSource = entries.length === 1
         && entries[0]?.repository_id === GUARDED_REVIEW_SOURCE_REPOSITORY_ID
