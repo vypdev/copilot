@@ -476,14 +476,14 @@ For comment-driven assistance, read-only commands are available to anyone who ca
     instead: Metadata read is the only unconditional grant. For example, a
     repository using only PR review needs Pull requests write, Contents read
     for repository/commit inspection, and Actions read for the previous-run
-    queue check; release/hotfix dispatch and guarded PR comment rechecks upgrade Actions to write, and
+    queue check; release/hotfix dispatch and guarded rechecks from PR conversations or inline review comments upgrade Actions to write, and
     file-editing routes or managed branches add Contents write. An issue
     workflow that remains selected while the issue route is disabled does not
     grant runtime authority.
 
     For the default installation, set these permissions for the repository:
 
-    - **Actions**: Read-only for the previous-run queue check when any runtime route is enabled; read and write for release/hotfix dispatch or guarded PR comment rechecks. Guarded rechecks rerun the trusted required PR workflow and require PR comment automation to be enabled.
+    - **Actions**: Read-only for the previous-run queue check when any runtime route is enabled; read and write for release/hotfix dispatch or guarded rechecks. Guarded rechecks rerun the trusted required PR workflow when issue-comment automation handles a PR conversation or PR review-comment automation handles an inline comment.
     - **Administration**: Read-only when release/hotfix orchestration or PR approval assessment (`recommend` or `guarded`) is enabled, so runtime can inspect classic branch protection alongside effective rulesets.
     - **Checks**: Read-only when PR approval assessment (`recommend` or `guarded`) is enabled, to verify current-head check runs and their producer App IDs. For ordinary pull-request automation, Checks is not required on the PAT: the supplied workflow grants job-local `checks: write` to its short-lived `GITHUB_TOKEN` for its own Check Run.
     - **Contents**: Read for enabled runtime routes; read and write for managed issue branches, file-editing comment routes, or release/hotfix operations

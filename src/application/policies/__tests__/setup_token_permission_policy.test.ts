@@ -407,7 +407,7 @@ describe('setup token permission policy', () => {
         expect(requirements.filter(item => item.level === 'write').map(item => item.permission)).toEqual(['Pull requests']);
     });
 
-    it('requires Actions write only when guarded PR comment rechecks can rerun a workflow', () => {
+    it('requires Actions write when guarded rechecks arrive through either PR comment route', () => {
         const configuration = disabledRuntimeConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'guarded' };
         configuration.features.pullRequestComments = true;
@@ -416,8 +416,15 @@ describe('setup token permission policy', () => {
         expect(actions()).toBe('write');
         configuration.features.pullRequestComments = false;
         expect(actions()).toBe('read');
+        configuration.features.issueComments = true;
+        expect(actions()).toBe('write');
+        configuration.features.issueComments = false;
+        expect(actions()).toBe('read');
         configuration.features.pullRequestComments = true;
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'recommend' };
+        expect(actions()).toBe('read');
+        configuration.features.pullRequestComments = false;
+        configuration.features.issueComments = true;
         expect(actions()).toBe('read');
     });
 

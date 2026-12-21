@@ -86,7 +86,7 @@ This example is recommendation-only: it evaluates the same evidence but cannot s
 
 Guarded mode also needs an organization ruleset that requires the supplied
 `copilot_pull_request.yml` workflow from a reviewed, pinned `master` commit.
-That source must contain an always-running `Copilot / Guarded Merge Gate`, including on a `closed` event. Closure produces a named failed gate so an old run cannot authorize a reopened PR. Same-repository PRs, including bot-authored PRs and their `ready_for_review` event, run analysis; a failed or skipped same-repository analysis fails the terminal gate. Fork PRs skip secret-bearing analysis. Their gate may complete for human decision only after authenticating the fork, current head/base and source run, configured bot identity, and complete native review history with no active bot approval. An older bot review still in `APPROVED` state blocks this path even when it names an older commit, because branch rules can retain it; a provider-`DISMISSED` review does not block. An unreadable or ambiguous fact fails the gate. A fork never receives native bot approval. `COPILOT_BOT_LOGIN` must identify the runtime bot for this exception; an absent or invalid value blocks it.
+That source must contain an always-running `Copilot / Guarded Merge Gate`, including on a `closed` event. Closure produces a named failed gate so an old run cannot authorize a reopened PR. Same-repository PRs, including bot-authored PRs and their `ready_for_review` event, run analysis; a failed or skipped same-repository analysis fails the terminal gate. Fork PRs skip secret-bearing analysis. Their gate may complete for human decision only after authenticating the fork, current head/base and source run, configured bot identity, and complete native review history with no active bot approval. An older `APPROVED` review by the authenticated configured bot blocks this path even when it names an older commit, because branch rules can retain it; a provider-`DISMISSED` review does not block. A marker copied into another reviewer's body cannot impersonate the bot. Before rotating the bot account or migrating from a policy that could have approved forks, audit surviving native approvals. An unreadable or ambiguous fact fails the gate. A fork never receives native bot approval. `COPILOT_BOT_LOGIN` must identify the runtime bot for this exception; an absent or invalid value blocks it.
 `Copilot / Review` remains an exact-head approval evidence check. GitHub can accept
 its `neutral` or `skipped` conclusion as a required status, which is why the
 separate required status must be replaced by the trusted workflow gate. The terminal
@@ -94,7 +94,8 @@ job fails for inconclusive analysis, missing writer acknowledgment, or a stale
 same-repository PR. If the workflow rule or pinned source is unavailable, setup,
 doctor, and native approval report a blocker. An authorized `/copilot recheck` on the same head,
 whether posted in the PR conversation or as an inline review comment, reruns
-the complete required PR workflow. With guarded PR comment automation enabled,
+the complete required PR workflow. With guarded issue-comment automation for
+the PR conversation or PR review-comment automation for inline comments enabled,
 the runtime workflow PAT needs repository Actions write for this rerun. A denied
 request names that grant and preserves existing checks and reviews; after an
 uncertain API response, inspect the workflow attempt before retrying. Before

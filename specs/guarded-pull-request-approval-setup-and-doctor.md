@@ -168,10 +168,11 @@ or preserved inherited Variable. An approval-only installation MUST NOT request
 Actions, Contents or Issues write. `off` contributes no approval permissions.
 These grants enable the observer's reads and card; only the runtime policy can
 authorize a native approval, and `recommend` never does so.
-When guarded mode is combined with PR comment automation, `/copilot recheck`
-reruns the trusted required workflow and the workflow PAT additionally needs
-repository Actions write. Recommendation mode and guarded approval without
-PR comment automation retain Actions read. Setup audits this conditional grant
+When guarded mode is combined with issue-comment automation for PR conversations
+or PR review-comment automation for inline comments, `/copilot recheck` reruns
+the trusted required workflow and the workflow PAT additionally needs repository
+Actions write. Recommendation mode and guarded approval without either comment
+route retain Actions read. Setup audits this conditional grant
 before installing the runtime PAT; a denied rerun reports the grant by name.
 
 ### 6.2 Doctor sequence

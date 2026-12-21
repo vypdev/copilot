@@ -97916,9 +97916,10 @@ async function runGuardedForkWorkflowGate(token) {
                 || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id) || typeof review.state !== 'string'))
                 break;
             // An older APPROVED review can still satisfy branch rules when stale dismissal is off.
-            // Only a provider-dismissed review proves that approval cannot survive this exception.
+            // Review bodies are user-controlled: a copied marker cannot identify a previous bot.
+            // Only the authenticated configured bot ID is evidence of its active approval.
             if (reviews.some(review => review.state === 'APPROVED'
-                && (review.user?.id === botId || /<!-- copilot:guarded-approval:v1 head="[0-9a-f]{40,64}" -->/u.test(review.body ?? '')))) {
+                && review.user?.id === botId)) {
                 activeBotApproval = true;
                 break;
             }

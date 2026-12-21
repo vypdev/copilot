@@ -307,7 +307,8 @@ export function buildWorkflowPatPermissionRequirements(
     const releaseOrHotfix = configuration.features.release
         || configuration.features.hotfix
         || enabledIssueWorkflows.some(kind => kind === 'release' || kind === 'hotfix');
-    const guardedCommentRecheck = configuration.pullRequestApproval.mode === 'guarded' && pullRequestComments;
+    const guardedCommentRecheck = configuration.pullRequestApproval.mode === 'guarded'
+        && (issueComments || pullRequestComments);
     // Recommendation runs read the same evidence and publish a PR assessment.
     // Only the runtime policy decides whether a native approval may be submitted.
     const approvalEnabled = configuration.pullRequestApproval.mode !== 'off';

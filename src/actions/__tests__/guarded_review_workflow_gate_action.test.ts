@@ -154,7 +154,7 @@ describe('guarded Review terminal job', () => {
     } finally { delete event.head.repo; }
   });
 
-  it('blocks a marked prior guarded approval even if the configured bot identity changed', async () => {
+  it('does not trust a forged bot approval marker in another reviewer\'s body', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
@@ -168,7 +168,8 @@ describe('guarded Review terminal job', () => {
     event.head.repo = { id: 18 };
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     try {
-      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.prior-bot-approval');
+      await runGuardedReviewWorkflowGate('job-token');
+      expect(core.summary.write).toHaveBeenCalled();
     } finally { delete event.head.repo; }
   });
 
