@@ -253,6 +253,14 @@ describe('read-only SDD authority and publication query', () => {
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });
     });
+    it.each(['Which cases use HTTP status code 503?', "What is the HTTP status code's meaning?"])(
+      'keeps a numeric reply pending when the question asks for prose: %s', async text => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+          questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 503', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+      });
     it.each(['human', 'vypbot'])('does not consume a pending answer by %s', author => {
         const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan, questions: [{ id: 'Q1', text: 'What should this behavior be?', owner: 'issue-author' }] } });
         return f.comments().then(async current => {

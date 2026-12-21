@@ -16,6 +16,28 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isReplaceableBudgetQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
 });
 
+it('keeps a case-selection question open even when it mentions an HTTP status code', () => {
+  expect(isAtomicNumericAnswerQuestion('Which cases use HTTP status code 503?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for invalid cases?')).toBe(true);
+});
+
+it('requires prose when a status-code question asks for its meaning', () => {
+  expect(isAtomicNumericAnswerQuestion("What is the HTTP status code's meaning?")).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What does HTTP status code 404 mean?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return?')).toBe(true);
+});
+
+it('does not use one number for slash-separated response classes', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should success/error responses return?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP/2 status code?')).toBe(true);
+});
+
+it('requires an actual question before treating case-budget prose as replaceable', () => {
+  expect(isReplaceableBudgetQuestion('The minimum number of cases should be 12.')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('The minimum number of cases should be 12.')).toBe(false);
+  expect(isReplaceableBudgetQuestion('What minimum number of cases should this change include?')).toBe(true);
+});
+
 it('accepts a single historical case count without admitting a mixed or current budget decision', () => {
   expect(isAtomicNumericAnswerQuestion('What was the minimum number of cases in the previous run?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('How many cases were in the prior run?')).toBe(true);

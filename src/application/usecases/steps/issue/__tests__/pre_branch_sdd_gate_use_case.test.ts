@@ -474,7 +474,8 @@ describe('PreBranchSddGateUseCase', () => {
   });
 
   it.each(['What happens at the port?', 'What is the HTTP status code? What is the port number?',
-    'What is the HTTP status code, port number?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
+    'What is the HTTP status code, port number?', 'Which cases use HTTP status code 503?',
+    "What is the HTTP status code's meaning?", 'What HTTP status code should success/error responses return?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
       const h = harness();
       h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text }], newCapability: null });
       expect((await h.useCase.begin(context())).status).toBe('waiting');

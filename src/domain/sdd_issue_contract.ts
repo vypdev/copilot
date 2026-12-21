@@ -104,14 +104,16 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     return claimed && !denied;
   };
   const minimum = (input: string, allowHistoricalOverride = false): SddCaseMinimum => {
-    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+(?:but|pero|now|ahora)\s+/iu);
+    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)\s+not\b)|\s+(?:but|pero|now|ahora)\s+/iu);
     const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
     const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
     const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
     const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
-    const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
-      || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
+    const futureConditional = /^\s*(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
+    const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
+      && (!history.test(clause) || stillCurrent.test(clause)
+        || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
     const active = activeIndices.map(index => clauses[index]);
     const activeIndexSet = new Set(activeIndices);
     const explicitlyNone = active.some(clause =>

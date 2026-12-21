@@ -77,6 +77,15 @@ describe('SDD derived tables', () => {
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: a case explicitly excluded from coverage cannot justify its budget', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Not covered: Missing credentials return 401; valid credentials are accepted.');
+    expect(() => validateSddRiskBudget(markdown))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
+  });
+
   it('1253 review: a Spanish relevance denial cannot justify an exact copied scenario', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

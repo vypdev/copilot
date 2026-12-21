@@ -18,9 +18,10 @@ export function isCaseBudgetQuestion(text?: string): boolean {
 /** Replace only an atomic budget question; an unknown word may name another decision. */
 export function isReplaceableBudgetQuestion(text: string): boolean {
   if (!isCaseBudgetQuestion(text) || hasMultipleQuestionClauses(text)) return false;
+  if (!/^\s*¿?\s*(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text)) return false;
   const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
     number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
-    needed require requires required apply applies applicable add added for to in be do does budget and change cover
+    needed require requires required apply applies applicable add added include for to in be do does budget and change cover
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
     casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
@@ -52,6 +53,9 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (hasMultipleQuestionClauses(text)) return false;
   if (isAtomicBudgetQuestion(text)) return true;
   if (isCaseBudgetQuestion(text)) return false;
+  if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text)) return false;
+  if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|significado|significa|explicar|describir)\b/iu.test(text)) return false;
+  if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text)) return false;
   if (/\b(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\s*\/\s*(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
     .replace(/[^a-z0-9]+/gu, ' ').trim();

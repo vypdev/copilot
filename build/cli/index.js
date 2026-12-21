@@ -68561,9 +68561,11 @@ function isCaseBudgetQuestion(text) {
 function isReplaceableBudgetQuestion(text) {
     if (!isCaseBudgetQuestion(text) || hasMultipleQuestionClauses(text))
         return false;
+    if (!/^\s*¿?\s*(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text))
+        return false;
     const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
     number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
-    needed require requires required apply applies applicable add added for to in be do does budget and change cover
+    needed require requires required apply applies applicable add added include for to in be do does budget and change cover
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
     casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
@@ -68594,6 +68596,12 @@ function isAtomicNumericAnswerQuestion(text) {
     if (isAtomicBudgetQuestion(text))
         return true;
     if (isCaseBudgetQuestion(text))
+        return false;
+    if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text))
+        return false;
+    if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|significado|significa|explicar|describir)\b/iu.test(text))
+        return false;
+    if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text))
         return false;
     if (/\b(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\s*\/\s*(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\b/iu.test(text))
         return false;
@@ -127010,7 +127018,7 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
+        const disclaimed = /\b(?:not applicable|not covered|not tested|not included|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
             || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
             || /\b(?:no risks? (?:for|from|to)|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
@@ -127861,14 +127869,16 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         return claimed && !denied;
     };
     const minimum = (input, allowHistoricalOverride = false) => {
-        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+(?:but|pero|now|ahora)\s+/iu);
+        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)\s+not\b)|\s+(?:but|pero|now|ahora)\s+/iu);
         const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
         const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
-        const activeIndices = clauses.flatMap((clause, index) => !history.test(clause) || stillCurrent.test(clause)
-            || (allowHistoricalOverride && affirmativeOverride(clause)) ? [index] : []);
+        const futureConditional = /^\s*(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
+        const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
+            && (!history.test(clause) || stillCurrent.test(clause)
+                || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
         const active = activeIndices.map(index => clauses[index]);
         const activeIndexSet = new Set(activeIndices);
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));

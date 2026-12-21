@@ -289,6 +289,10 @@ also requires clarification; an unrelated historical count does not.
 “12 cases are required” and “12 casos son obligatorios” bind the same minimum;
 historical or denied forms ask for clarification. This includes “In the past,
 at least 12 distinct cases were required”; a later current minimum remains binding.
+A minimum conditional on broader coverage added later does not bind the current
+issue; a separately stated current minimum does. An unrelated denial about
+test-case logging leaves a current minimum intact even without a comma before
+“and”. A denial referring back to that same minimum still needs clarification.
 Atomic questions that use a singular “case” or “scenario”, or ask how many
 cases a change should cover, can also supply the budget-only slot on a full
 eight-question card. A question asking whether a numeric minimum should apply
@@ -297,9 +301,15 @@ A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
 answer that scenario selection. A standalone `N/A` risk rationale cannot justify
 a positive case allocation by copying an inventory scenario.
+Only an actual atomic budget question may be replaced by the canonical budget
+question. Declarative minimum prose remains issue evidence, and one numeric reply
+cannot close it. Likewise, a question asking which cases use a status or what a
+status means requires a substantive answer; asking what status value to return
+for invalid cases can accept one number.
 For other numeric decisions, a slash-separated status/port question is mixed
 and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
 version and does not make an otherwise atomic status-code question mixed.
+Separate success/error response classes are also mixed when separated by `/`.
 A timeout question comparing mobile versus desktop clients likewise needs
 separate answers; one bare number cannot resolve both alternatives. A single
 “How many times should the API retry?” question accepts an authorized number.
@@ -326,6 +336,7 @@ check is bounded evidence; review confirms the risk relationship. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” or “no longer relevant” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget.
+Calling a cited scenario “not covered” likewise cannot justify its allocation.
 “No risk for” and “sin riesgo para” also deny the cited risk even when the
 same rationale quotes an inventory scenario.
 The Spanish disclaimer “no es relevante” also invalidates an otherwise exact
