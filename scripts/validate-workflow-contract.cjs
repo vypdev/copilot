@@ -99,7 +99,7 @@ const BUGBOT_CONCURRENCY_JOBS = Object.freeze({
   'copilot_pull_request.yml': Object.freeze({
     jobId: 'copilot-pull-requests',
     group: PULL_REQUEST_ANALYSIS_CONCURRENCY_GROUP,
-    cancelInProgress: false,
+    cancelInProgress: undefined,
   }),
   'copilot_pull_request_review_state.yml': Object.freeze({
     jobId: 'copilot-pull-request-review-state',

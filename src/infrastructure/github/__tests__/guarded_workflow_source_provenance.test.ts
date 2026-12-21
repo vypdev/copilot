@@ -17,6 +17,11 @@ describe('guarded workflow source provenance', () => {
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'identical' }), async () => file(older))).toBe(false);
     });
 
+    it('rejects a required workflow that declares cancel-in-progress even as false', async () => {
+        const cancel = source.replace('      queue: max', '      cancel-in-progress: false\n      queue: max');
+        expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(cancel))).toBe(false);
+    });
+
     it('rejects malformed or unavailable source evidence', async () => {
         expect(await verifyGuardedWorkflowSource('invalid', async () => ({ status: 'ahead' }), async () => file(source))).toBe(false);
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => ({ type: 'dir' }))).toBe(false);

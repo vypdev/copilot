@@ -50,7 +50,7 @@ export function hasNativeWorkflowCoordination(workflow: unknown, jobId: string, 
         && Array.isArray(job?.steps)
         && job?.uses === undefined && concurrency?.group === expectedGroup
         && (guarded
-            ? concurrency?.['cancel-in-progress'] === false && concurrency.queue === 'max'
+            ? concurrency?.['cancel-in-progress'] === undefined && concurrency.queue === 'max'
             : concurrency?.['cancel-in-progress'] === true
                 && (concurrency.queue === undefined || concurrency.queue === 'single'));
 }

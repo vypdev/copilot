@@ -109935,7 +109935,7 @@ function hasNativeWorkflowCoordination(workflow, jobId, expectedGroup) {
         && Array.isArray(job?.steps)
         && job?.uses === undefined && concurrency?.group === expectedGroup
         && (guarded
-            ? concurrency?.['cancel-in-progress'] === false && concurrency.queue === 'max'
+            ? concurrency?.['cancel-in-progress'] === undefined && concurrency.queue === 'max'
             : concurrency?.['cancel-in-progress'] === true
                 && (concurrency.queue === undefined || concurrency.queue === 'single'));
 }
@@ -170079,7 +170079,8 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
         const permissions = record(gate?.permissions);
         return record(workflow?.on)?.pull_request !== undefined
             && analysis !== undefined && acknowledgment !== undefined
-            && concurrency?.['cancel-in-progress'] === false && concurrency.queue === 'max'
+            && concurrency !== undefined && concurrency['cancel-in-progress'] === undefined
+            && concurrency.queue === 'max'
             && gate?.if === '${{ always() }}' && gate.name === 'Copilot / Guarded Merge Gate'
             && Array.isArray(gate.needs) && gate.needs.length === 2
             && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'

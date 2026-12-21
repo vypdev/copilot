@@ -21,7 +21,6 @@ jobs:
       bugbot-status-card-head: ${{ steps.copilot.outputs.bugbot-status-card-head }}
     concurrency:
       group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      cancel-in-progress: false
       queue: max
     permissions:
       actions: read

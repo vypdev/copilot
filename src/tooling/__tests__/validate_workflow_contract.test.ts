@@ -372,7 +372,7 @@ describe('workflow contract validator', () => {
             : `copilot-pr-${'${{ github.repository }}'}-${'${{ github.event.pull_request.number }}'}-${manifest.file === 'copilot_pull_request.yml' ? 'analysis' : 'review-state'}`;
           expect(workflow.jobs[manifest.jobId].concurrency).toEqual({
             group: expectedGroup,
-            'cancel-in-progress': manifest.file !== 'copilot_pull_request.yml',
+            ...(manifest.file === 'copilot_pull_request.yml' ? {} : { 'cancel-in-progress': true }),
             ...(manifest.file === 'copilot_pull_request.yml' ? { queue: 'max' } : {}),
           });
         } else {
@@ -423,6 +423,15 @@ describe('workflow contract validator', () => {
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
       workflow.jobs[jobId].concurrency['cancel-in-progress'] = fileName === 'copilot_pull_request.yml';
 
+      expect(() => validateWorkflow(file, workflow)).toThrow('cancellation policy');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects even a false cancel-in-progress setting in the required PR workflow in %s', directory => {
+      const file = path.join(process.cwd(), directory, 'copilot_pull_request.yml');
+      const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+      workflow.jobs['copilot-pull-requests'].concurrency['cancel-in-progress'] = false;
       expect(() => validateWorkflow(file, workflow)).toThrow('cancellation policy');
     },
   );
@@ -1884,7 +1893,7 @@ describe('workflow contract validator', () => {
     const job = workflow.jobs['copilot-pull-requests'];
     expect(job['runs-on']).toEqual(['self-hosted', 'codex', 'Linux']);
     expect(job['timeout-minutes']).toBe(300);
-    expect(job.concurrency['cancel-in-progress']).toBe(false);
+    expect(job.concurrency['cancel-in-progress']).toBeUndefined();
     expect(job.concurrency.queue).toBe('max');
   });
 
