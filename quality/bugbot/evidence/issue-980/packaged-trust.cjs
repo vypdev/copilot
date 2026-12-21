@@ -141,9 +141,6 @@ function fixture(scenario) {
         if (resource === prefix + '/actions/runs/83/attempts/1/jobs') return reply({ total_count: 1, jobs: [{ check_run_url: 'https://api.github.com/repos/' + ownerRepo + '/check-runs/102' }] });
         if (resource === prefix + '/rules/branches/develop') return reply([
             { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
-            { type: 'required_status_checks', parameters: { required_status_checks: [
-                { context: 'Copilot / Review', integration_id: 15368 },
-            ] } },
             { type: 'workflows', parameters: { workflows: [{
                 path: '.github/workflows/copilot_pull_request.yml', repository_id: 891781467,
                 ref: 'refs/heads/master', sha: guardedSourceSha,
