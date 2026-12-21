@@ -102,7 +102,9 @@ while retaining the separate source identity checks. An ambiguous
 rule cannot route the command to an ordinary comment Review. The source check rejects enabled or dynamic `continue-on-error` on protected jobs and steps; a literal `false` is safe. Check the linked workflow
 attempt and required gate before treating the recheck as complete. A blocked
 terminal gate reports its named reason in the job log and retains a failed
-result until a valid new attempt succeeds. A run started while the PR was open
+result until a valid new attempt succeeds. A missing Review handoff, which can
+follow a superseded analysis, reports `handoff-missing`; a nonempty malformed
+handoff reports `handoff-invalid`. Neither releases the gate. A run started while the PR was open
 that sees the PR close before the gate completes also fails with `pull-closed`;
 it cannot authorize a later reopening. This contract is under controlled canary validation for
 [#1140](https://github.com/vypdev/copilot/issues/1140); do not infer rollout

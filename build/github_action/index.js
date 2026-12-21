@@ -97841,7 +97841,12 @@ const native_list_pagination_1 = __nccwpck_require__(60666);
 const application_error_1 = __nccwpck_require__(75999);
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
 function stop(reason) {
-    throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: The required Review workflow cannot authorize this revision. Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+    const cause = reason === 'handoff-missing'
+        ? 'The analysis job emitted no Review handoff for this attempt.'
+        : reason === 'handoff-invalid'
+            ? 'The Review handoff from the analysis job could not be decoded.'
+            : 'The required Review workflow cannot authorize this revision.';
+    throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 /** Read-only terminal job of the organization-required PR workflow. */
 async function runGuardedReviewWorkflowGate(token) {
@@ -97849,7 +97854,10 @@ async function runGuardedReviewWorkflowGate(token) {
         stop('pull-closed');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
-    const handoff = (0, bugbot_deferred_status_card_handoff_policy_1.readBugbotDeferredStatusCardHandoff)(process.env.COPILOT_GUARDED_HANDOFF);
+    const encodedHandoff = process.env.COPILOT_GUARDED_HANDOFF;
+    if (!encodedHandoff)
+        stop('handoff-missing');
+    const handoff = (0, bugbot_deferred_status_card_handoff_policy_1.readBugbotDeferredStatusCardHandoff)(encodedHandoff);
     if (!handoff)
         stop('handoff-invalid');
     const preliminary = (0, guarded_review_workflow_gate_1.decideGuardedReviewWorkflowGate)({ analysisJob, acknowledgmentJob,

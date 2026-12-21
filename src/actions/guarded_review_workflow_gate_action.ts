@@ -10,8 +10,13 @@ import { ApplicationError } from '../application/errors/application_error';
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
 
 function stop(reason: string): never {
+    const cause = reason === 'handoff-missing'
+        ? 'The analysis job emitted no Review handoff for this attempt.'
+        : reason === 'handoff-invalid'
+            ? 'The Review handoff from the analysis job could not be decoded.'
+            : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
-        `guarded-review-gate.${reason}: The required Review workflow cannot authorize this revision. Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+        `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 
 /** Read-only terminal job of the organization-required PR workflow. */
@@ -19,7 +24,9 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     if (github.context.payload.action === 'closed') stop('pull-closed');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
-    const handoff = readBugbotDeferredStatusCardHandoff(process.env.COPILOT_GUARDED_HANDOFF);
+    const encodedHandoff = process.env.COPILOT_GUARDED_HANDOFF;
+    if (!encodedHandoff) stop('handoff-missing');
+    const handoff = readBugbotDeferredStatusCardHandoff(encodedHandoff);
     if (!handoff) stop('handoff-invalid');
     const preliminary = decideGuardedReviewWorkflowGate({ analysisJob, acknowledgmentJob,
         handoffValid: true, handoffConclusion: handoff.evidence.conclusion,

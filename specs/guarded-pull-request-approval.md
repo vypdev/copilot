@@ -898,6 +898,8 @@ stateDiagram-v2
 
 Text equivalent: a new Review must remove the prior success from the **actual required merge gate before work begins**. Its trusted terminal writer reports failure for every outcome other than a complete clean Review. A later trusted clean attempt may reopen the gate. If GitHub cannot order or expose these transitions, `guarded` is not ready for activation on that target. The observer's native review is supplemental evidence, not the clock that closes the gate.
 
+When a source attempt emits no deferred Review handoff, including a superseded analysis, the terminal gate fails with `handoff-missing`. A nonempty handoff that cannot be decoded fails with `handoff-invalid`. These are distinct diagnostics and neither can restore an older success.
+
 Pure domain policy decides whether the terminal job's evidence is clean and current. The read-only terminal action validates the exact source run, PR/base/head, handoff and native Review Check; its nonzero exit is the required workflow's blocking result. The guarded comment use case asks a semantic rerun port to authenticate the rule, prior run and author before requesting a complete workflow rerun. Runtime approval and setup/doctor read the effective workflow rule and pinned source. No PR-controlled result, event timing or older Check may reauthorize a gate after a newer attempt begins. The required workflow's native result, rather than a custom Check written by the analysis job, is the merge authority; C14–C17 must prove GitHub enforces that distinction.
 
 #### Configuration, UX and recovery

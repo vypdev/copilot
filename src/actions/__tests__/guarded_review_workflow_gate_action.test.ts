@@ -99,6 +99,12 @@ describe('guarded Review terminal job', () => {
 
   it('names a missing handoff before reading GitHub', async () => {
     delete process.env.COPILOT_GUARDED_HANDOFF;
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.handoff-missing');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a malformed handoff from an absent one', async () => {
+    process.env.COPILOT_GUARDED_HANDOFF = 'malformed';
     await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.handoff-invalid');
     expect(github.getOctokit).not.toHaveBeenCalled();
   });
@@ -120,7 +126,8 @@ describe('guarded Review terminal job', () => {
       .toContain('The required Bugbot Review gate rejected');
     expect(renderApplicationErrorText(failure, resolveStaticApplicationErrorCatalog('es-ES').message))
       .toContain('El gate obligatorio de Bugbot Review rechazó');
-    expect(failure.message).toContain('guarded-review-gate.handoff-invalid');
+    expect(failure.message).toContain('guarded-review-gate.handoff-missing');
+    expect(failure.message).toContain('emitted no Review handoff');
   });
 
   it('blocks when the workflow omits both source-job results', async () => {
