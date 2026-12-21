@@ -33,4 +33,7 @@ it('rejects versus alternatives as two numeric decisions', () => {
 it('accepts one retry count phrased as how many times while rejecting a mixed decision', () => {
   expect(isAtomicNumericAnswerQuestion('How many times should the API retry?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('How many times should the API retry, and which HTTP status code?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the port number; where should it run?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What port number should we use and when should it open?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto y dónde debe ejecutarse?')).toBe(false);
 });

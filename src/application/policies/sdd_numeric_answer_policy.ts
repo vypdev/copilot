@@ -3,7 +3,8 @@ import { resolveStaticSddPreparationCatalog } from './sdd_preparation_message_ca
 function hasMultipleQuestionClauses(text: string): boolean {
   if ((text.match(/\?/gu) ?? []).length > 1 || (text.match(/¿/gu) ?? []).length > 1) return true;
   const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-  return (normalized.match(/\b(?:what|which|how many|cuantos|cuantas|cual|cuales|que)\b/gu) ?? []).length > 1;
+  if (normalized.includes(';')) return true;
+  return (normalized.match(/\b(?:what|which|where|when|why|who|how many|how much|how long|how often|cuantos|cuantas|cual|cuales|que|donde|cuando|por que|quien)\b/gu) ?? []).length > 1;
 }
 
 export function isCaseBudgetQuestion(text?: string): boolean {

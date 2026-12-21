@@ -269,6 +269,7 @@ N cases” asks for clarification and cannot impose N.
 Explicit lower bounds such as “no fewer than 12 cases,” “no less than 12 cases,”
 and “no menos de 12 casos” set the same typed minimum and block an undersized
 draft. If such a lower bound is described as optional, Copilot asks for clarification.
+The compact notation “12+ distinct new test cases” also binds a minimum of twelve.
 “Do not set a minimum of 12 cases” likewise asks for clarification instead of
 imposing 12. A case floor written in words, such as “at least twelve cases,”
 also requires clarification; an unrelated historical count does not.
@@ -289,6 +290,8 @@ version and does not make an otherwise atomic status-code question mixed.
 A timeout question comparing mobile versus desktop clients likewise needs
 separate answers; one bare number cannot resolve both alternatives. A single
 “How many times should the API retry?” question accepts an authorized number.
+A semicolon or a second interrogative such as “where” or “when” makes a port
+question mixed, so one number cannot close its separate placement decision.
 Without an explicit minimum, the normal positive numeric budget
 and risk justification still apply, with no universal case threshold. Every
 case scenario must contain specific behavior; each area rationale must cite a concrete operative scenario, either with
@@ -301,6 +304,10 @@ check is bounded evidence; review confirms the risk relationship. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget. The syntax
+check also rejects “no risk is associated with this allocation” even if the
+remainder quotes an inventory scenario. Inherited case IDs do not satisfy a
+minimum for newly defined cases, including when that minimum equals the old
+inventory count. The syntax
 check does not treat a domain term such as “no risk score” as a disclaimer.
 It cannot replace human review of whether the cited behavior deserves the chosen
 budget.

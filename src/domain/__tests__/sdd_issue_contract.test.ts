@@ -352,6 +352,10 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('No fewer than 12 distinct cases are optional.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('12+ distinct new test cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('12 + casos de prueba nuevos son obligatorios.', []))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('1253 review: contracted negations cannot bind a case minimum', () => {

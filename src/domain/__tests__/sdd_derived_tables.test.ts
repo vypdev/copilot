@@ -108,6 +108,10 @@ describe('SDD derived tables', () => {
       'Missing credentials return 401; valid credentials are accepted.',
       'No risk score is returned: Missing credentials return 401; valid credentials are accepted.')))
       .not.toThrow();
+    expect(() => validateSddRiskBudget(sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risk is associated with this allocation: Missing credentials return 401; valid credentials are accepted.')))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {

@@ -8,7 +8,7 @@ import { composeSddUpdate, readSddGateRecord, renderSddGateRecord, parseSddPlan,
 import { PreBranchSddGateUseCase, type PreBranchSddContext } from '../../../sdd/pre_branch_sdd_gate_use_case';
 import type { SddCatalogSnapshot, SddPreparedDraft } from '../../../../ports/pre_branch_sdd_ports';
 import { sddConsistencyFixture } from '../../../../../testing/sdd_consistency_fixture';
-import { validateSddDraftConsistency } from '../../../../../domain/sdd_draft_consistency';
+import { readSddCaseInventoryIds, validateSddDraftConsistency } from '../../../../../domain/sdd_draft_consistency';
 
 // Synthetic writer fixtures satisfy the response minimum so these cases exercise later gates.
 const writerDraft = (markdown: string): string => markdown.padEnd(SDD_MIN_DRAFT_CHARACTERS, ' ');
@@ -126,13 +126,16 @@ describe('PreBranchSddGateUseCase', () => {
   it('1253: excludes inherited owner cases from the current minimum', async () => {
     const h = harness();
     const oldOwner = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update');
+    const inheritedCaseIds = readSddCaseInventoryIds(oldOwner);
+    expect(inheritedCaseIds).toHaveLength(3);
     h.readSdd.mockResolvedValue(oldOwner);
-    h.validateDraft.mockResolvedValue({ ...prepared, markdown: oldOwner });
+    h.validateDraft.mockResolvedValue({ ...prepared, markdown: oldOwner,
+      validatedDraftCaseIds: inheritedCaseIds });
     const draft = oldOwner.replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
       .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
       .mockResolvedValue({ markdown: writerDraft(draft) });
-    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct new cases.' });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 3 distinct new cases.' });
     expect(outcome.status).toBe('blocked');
     expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('minimum-distinct-cases');
     expect(h.publish).not.toHaveBeenCalled();
