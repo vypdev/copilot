@@ -1,4 +1,5 @@
 import { assertSddCaseMinimumCapacity, renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds,
+  validateSddRiskBudget,
   validateSuppliedSddCaseIds, validateSddDraftConsistency, type SddConsistencyReason } from '../sdd_draft_consistency';
 import { sddCaseReferenceFixture, sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
 
@@ -11,6 +12,26 @@ const owners = [{ path: 'specs/payments.md', markdown: 'payments-C01: Missing be
 const validate = (markdown: string) => validateSddDraftConsistency(markdown, owners, inventory, 'specs/change.md');
 
 describe('generated SDD consistency', () => {
+  it('accepts a risk budget grounded in multiple concrete case behaviors without copying a whole scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials and valid credentials preserve the accepted principal.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+  });
+
+  it('rejects a budget rationale that disclaims the very risk assigned to its cases', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risk applies to the assigned Policy cases.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
   it('reserves every operative requirement row before admitting an explicit case minimum', () => {
     expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
     expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({

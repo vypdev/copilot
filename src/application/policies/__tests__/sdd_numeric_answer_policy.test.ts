@@ -54,6 +54,8 @@ it('retains a separate test-budget decision in a case-minimum question', () => {
   expect(isReplaceableBudgetQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
   expect(isReplaceableBudgetQuestion('What is the minimum number of distinct new cases?')).toBe(true);
+  expect(isReplaceableBudgetQuestion('Which scenarios should the minimum cases include?')).toBe(false);
+  expect(isReplaceableBudgetQuestion('¿Cuáles escenarios debe incluir el mínimo de casos?')).toBe(false);
 });
 
 it('accepts an atomic timeout question when the unit precedes timeout in English or Spanish', () => {

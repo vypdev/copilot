@@ -158,6 +158,10 @@ match, preparation stops before drafting and names the catalogued candidate.
 An explicit SDD path selects that document even when its capability owns
 several SDDs. A unique strong title match cannot be overridden by a weaker
 provisional owner; tied strong matches require a maintainer choice.
+An existing catalog owner may have a nested path such as
+`specs/group/feature.md`; that registered path is valid in an ownership
+diagnostic. A newly proposed SDD path still follows the separate flat-path
+rule.
 When a proposed capability is genuinely new and catalog evidence is weak,
 declare `SDD owner: <new capability ID>` in the issue or an authorized owner
 answer. The ID and proposed SDD path must be unregistered. Without that
@@ -224,6 +228,9 @@ atomic case-budget question; a mixed question still needs its other answer.
 An unrecognized numeric case-minimum statement, such as “more than 5 distinct
 new cases”, asks for clarification instead
 of being treated as if no minimum existed.
+A minimum written in words, such as “at least thirty distinct cases” or
+“al menos treinta y dos casos”, also asks for a numeric clarification rather
+than silently dropping the floor.
 Contracted, modal or obligation negations such as “isn't needed”,
 “should not be required”, “shouldn't require”, “do not require”, “may be required”,
 “should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification

@@ -102,7 +102,7 @@ export class SddOwnershipFailure extends Error {
     super(`SDD ownership analysis rejected (${reason}).`);
     if (candidates.length > SDD_MAX_OWNER_CANDIDATES || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
       || candidate.paths.length < 1 || candidate.paths.length > SDD_MAX_OWNER_CANDIDATE_PATHS
-      || candidate.paths.some(path => !isSafeSddPath(path))
+      || candidate.paths.some(path => !isSddCatalogOwnerPath(path))
       || new Set(candidate.paths).size !== candidate.paths.length)) {
       throw new TypeError('Invalid trusted SDD owner candidates.');
     }

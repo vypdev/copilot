@@ -306,3 +306,19 @@ it.each([
   try { parseSddPlan({ ...plan, ...(change as object) }, catalog); throw new Error('expected rejection'); }
   catch (error) { expect(error).toBeInstanceOf(SddOwnershipFailure); expect(error).toMatchObject({ reason }); }
 });
+
+it.each([
+  ['invalid capability ID', [{ id: 'bad id', paths: ['specs/payments.md'] }]],
+  ['missing owner path', [{ id: 'payments', paths: [] }]],
+  ['unsafe owner path', [{ id: 'payments', paths: ['../private.md'] }]],
+  ['duplicate owner path', [{ id: 'payments', paths: ['specs/payments.md', 'specs/payments.md'] }]],
+])('rejects %s from a trusted owner candidate list before publication', (_label, candidates) => {
+  expect(() => new SddOwnershipFailure('behavior-owner-ambiguous', candidates))
+    .toThrow('Invalid trusted SDD owner candidates.');
+});
+
+it('accepts a nested SDD path already admitted by the catalog as an ownership diagnostic candidate', () => {
+  expect(() => new SddOwnershipFailure('behavior-owner-mismatch', [
+    { id: 'payments', paths: ['specs/group/feature.md'] },
+  ])).not.toThrow();
+});
