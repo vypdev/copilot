@@ -201,12 +201,15 @@ describe('SetupWizardUseCase', () => {
     ['approval cycle', { approvalCheckCycle: true }, 'develop: Copilot / Approval is required by its own branch rule.'],
     ['missing Review', { reviewCheckRequired: false }, 'develop: Copilot / Review is not required by branch rules.'],
     ['unpinned Review', { reviewCheckPinnedToActions: false }, 'develop: Copilot / Review is not pinned to the GitHub Actions App.'],
+    ['missing guarded workflow', { guardedWorkflowRequired: false }, 'develop: the guarded Review workflow is not required by branch rules.'],
+    ['untrusted guarded workflow', { guardedWorkflowPinnedToTrustedSource: false }, 'develop: the guarded Review workflow is not pinned to the trusted source.'],
   ])('names the specific unsafe branch rule when guarded setup is %s',
     async (_label, ruleOverride, expected) => {
     const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
       defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
         ...ruleOverride,
       }],
     }) };

@@ -54,7 +54,7 @@ export async function runExplicitCommentCommand(
     if (command.name === 'sync-branch') {
         return runBranchSyncCommand(param, options, command.arguments, actorAuthorizationPort);
     }
-    if (['analyze', 'review', 'findings', 'recheck'].includes(command.name)) return runReviewCommand(param, options, command);
+    if (['analyze', 'review', 'findings', 'recheck'].includes(command.name)) return runReviewCommand(param, options, command, actorAuthorizationPort);
     if (command.name === 'fix' || command.name === 'implement') return undefined;
     return runThinkCommand(param, options, command);
 }
@@ -209,9 +209,35 @@ async function runReviewCommand(
     param: CommentAutomationContext,
     options: CommentAutomationOptions,
     command: ParsedCopilotCommand,
+    actorAuthorizationPort: BoundActorAuthorizationPort,
 ): Promise<Result[]> {
     const parsedOptions = parseBugbotReviewCommandOptions(command.arguments);
     if (!parsedOptions.valid) return [invalidCommentCommandResult(options.taskId, parsedOptions.reason, { reason: parsedOptions.validationReason, command: command.name })];
+    if (param.bugbot.review.target.isPullRequest && options.guardedReviewRecheckPort) {
+        const target = { owner: param.bugbot.review.repository.owner,
+            repository: param.bugbot.review.repository.name,
+            pullNumber: param.bugbot.review.target.pullRequestNumber,
+            expectedHeadSha: param.bugbot.review.trigger.expectedHeadSha };
+        const mode = await options.guardedReviewRecheckPort.inspect(target);
+        if (mode === 'guarded') {
+            if (Object.keys(parsedOptions.overrides).length > 0) {
+                return [new Result({ id: `${options.taskId}.GuardedReview`, success: false, executed: false,
+                    errors: [new ApplicationError('configuration.unsupported',
+                        'Guarded Review reruns use the installed project configuration; remove comment-level review overrides.')],
+                })];
+            }
+            if (!await actorAuthorizationPort.isActorAllowedToModifyFiles(param.actor)) {
+                return [new Result({ id: `${options.taskId}.GuardedReview`, success: false, executed: false,
+                    errors: [new ApplicationError('workflow.invalid-event',
+                        'Guarded Review reruns require repository write permission for the comment author.')],
+                })];
+            }
+            const gate = await options.guardedReviewRecheckPort.rerun(target);
+            return [new Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
+                steps: [`The complete required Bugbot Review workflow is rerunning on this PR head: ${gate.runUrl}`],
+            })];
+        }
+    }
     const results = [new Result({
         id: `${options.taskId}.ExplicitCommand`,
         success: true,

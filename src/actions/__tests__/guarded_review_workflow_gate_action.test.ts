@@ -1,0 +1,88 @@
+import * as github from '@actions/github';
+import * as core from '@actions/core';
+import { encodeBugbotDeferredStatusCardHandoff, type BugbotDeferredStatusCardHandoff } from '../../application/policies/bugbot_deferred_status_card_handoff_policy';
+import { runGuardedReviewWorkflowGate } from '../guarded_review_workflow_gate_action';
+
+jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
+  eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
+  serverUrl: 'https://github.com', payload: { repository: { id: 17 }, pull_request: {
+    number: 42, head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40) },
+  } },
+} }));
+jest.mock('@actions/core', () => ({ summary: { addRaw: jest.fn().mockReturnThis(), write: jest.fn() } }));
+
+const head = 'a'.repeat(40);
+const base = 'b'.repeat(40);
+const policy = 'c'.repeat(64);
+const handoff = (conclusion: 'success' | 'failure' | 'neutral' = 'success'): BugbotDeferredStatusCardHandoff => ({
+  version: 1, repositoryId: 17, pullNumber: 42, sourceRunId: 50, sourceAttempt: 1,
+  writerRunId: 60, writerTitle: `Bugbot status · PR 42 · ${'d'.repeat(64)}`,
+  baseSha: base, baseRefSha: base, headSha: head, policyDigest: policy,
+  evidence: { name: 'Copilot / Review', headSha: head, conclusion, title: 'Review complete', summary: 'Safe summary' },
+});
+
+function client(conclusion: string = 'success') {
+  const check = { id: 70, name: 'Copilot / Review', head_sha: head,
+    external_id: `bugbot:42:${base}:${head}:${policy}:50:1`, app: { slug: 'github-actions' },
+    details_url: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/1',
+    status: 'completed', conclusion };
+  return { rest: {
+    pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42,
+      base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
+    } }) },
+    actions: { getWorkflowRun: jest.fn().mockResolvedValue({ data: { id: 50, repository: { id: 17 },
+      event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
+      run_attempt: 1, status: 'in_progress',
+    } }) },
+    git: { getRef: jest.fn().mockResolvedValue({ data: { ref: 'refs/heads/develop', object: { type: 'commit', sha: base } } }) },
+    checks: { listForRef: jest.fn().mockResolvedValue({ data: { total_count: 1, check_runs: [check] } }) },
+  } };
+}
+
+describe('guarded Review terminal job', () => {
+  const old = { ...process.env };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'success';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'success';
+    process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff(handoff());
+  });
+  afterAll(() => { process.env = old; });
+
+  it('passes only the exact current successful Review after writer acknowledgment', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await runGuardedReviewWorkflowGate('job-token');
+    expect(api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head,
+      check_name: 'Copilot / Review' }));
+    expect(core.summary.write).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['skipped analysis', 'COPILOT_GUARDED_ANALYSIS_JOB', 'skipped', 'analysis-incomplete'],
+    ['missing writer', 'COPILOT_GUARDED_ACK_JOB', 'skipped', 'writer-unconfirmed'],
+  ])('blocks %s before reading provider state', async (_label, key, value, reason) => {
+    process.env[key] = value;
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow(`guarded-review-gate.${reason}`);
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('blocks a neutral result even if the native Check is later altered', async () => {
+    process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff(handoff('neutral'));
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.review-inconclusive');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('blocks an obsolete source run and an ambiguous native Check', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.actions.getWorkflowRun.mockResolvedValueOnce({ data: { id: 50, repository: { id: 17 },
+      event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
+      run_attempt: 1, status: 'completed',
+    } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.source-stale');
+    const duplicate = client(); (github.getOctokit as jest.Mock).mockReturnValue(duplicate);
+    const check = (await duplicate.rest.checks.listForRef()).data.check_runs[0];
+    duplicate.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2,
+      check_runs: [check, { ...check, id: 71 }] } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.review-unverified');
+  });
+});

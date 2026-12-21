@@ -33,6 +33,8 @@ import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from 
 import { isBoundStatusCardReviewReceipt, statusCardReviewReceiptName } from '../../../domain/bugbot/status_card_review_receipt';
 import { readApprovalStatusCardReviewReceipt } from './approval_status_card_review_receipt';
 import { canonicalGitObjectId } from '../../../domain/git_object_id';
+import { GUARDED_REVIEW_WORKFLOW_PATH, inspectGuardedRequiredWorkflow } from '../../../domain/guarded_required_workflow';
+import { verifyGuardedWorkflowSource } from '../../../infrastructure/github/guarded_workflow_source_provenance';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -129,7 +131,10 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             testedMergeSha ? this.allPages<ApprovalGithubCheck>('merge-checks', checkClient.rest.checks.listForRef, { owner: target.owner, repo: target.repository, ref: testedMergeSha, filter: 'all' as const }, checkClient) : Promise.resolve([]),
             this.allPages<ApprovalGithubRun>('head-runs', this.octokit.rest.actions.listWorkflowRunsForRepo, { owner: target.owner, repo: target.repository, head_sha: headSha }),
             testedMergeSha ? this.allPages<ApprovalGithubRun>('merge-runs', this.octokit.rest.actions.listWorkflowRunsForRepo, { owner: target.owner, repo: target.repository, head_sha: testedMergeSha }) : Promise.resolve([]),
-            this.effectiveRules(target.owner, target.repository, pull.base.ref, diagnostics),
+            this.effectiveRules(target.owner, target.repository, pull.base.ref, diagnostics,
+                policy.mode === 'guarded' && (pull.base.ref === this.settings.developmentBranch
+                    && policy.targetRoles.includes('development') || pull.base.ref === this.settings.mainBranch
+                    && policy.targetRoles.includes('main'))),
             readApprovalEvidence('authenticated-user', async () => {
                 const response = await this.octokit.rest.users.getAuthenticated();
                 if (!Number.isSafeInteger(response.data?.id) || response.data.id < 1) throw approvalEvidenceError('authenticated-user', 'invalid-response');
@@ -286,6 +291,8 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             dismissesStaleReviews: rules.dismissesStaleReviews,
             requiredChecks: rules.requiredChecks,
             reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
+            guardedWorkflowRequired: rules.guardedWorkflowRequired,
+            guardedWorkflowPinnedToTrustedSource: rules.guardedWorkflowPinnedToTrustedSource,
             checks: checkFacts,
             ...(latestReviewCheck ? { reviewCheck: {
                 id: latestReviewCheck.id,
@@ -546,9 +553,11 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
         return readApprovalEvidence('base-ref', () => readCurrentBaseRevision(this.octokit.rest.git, target, baseRef));
     }
 
-    private async effectiveRules(owner: string, repo: string, branch: string, diagnostics: ApprovalEvidenceDiagnostic[]): Promise<{
+    private async effectiveRules(owner: string, repo: string, branch: string, diagnostics: ApprovalEvidenceDiagnostic[],
+        verifyGuardedSource: boolean): Promise<{
         readable: boolean; dismissesStaleReviews: boolean; requiredChecks: string[];
-        reviewCheckPinnedToActions: boolean;
+        reviewCheckPinnedToActions: boolean; guardedWorkflowRequired: boolean;
+        guardedWorkflowPinnedToTrustedSource: boolean;
     }> {
         try {
             const rulesResponse = await readApprovalEvidence('rules', async () => this.octokit.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', { owner, repo, branch }));
@@ -557,6 +566,14 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                 throw approvalEvidenceError('rules', 'invalid-response');
             }
             const rules = rulesResponse.data as Array<Record<string, unknown>>;
+            const guardedWorkflow = inspectGuardedRequiredWorkflow(rules);
+            const trustedWorkflow = verifyGuardedSource && guardedWorkflow.sourceSha !== undefined && await verifyGuardedWorkflowSource(
+                guardedWorkflow.sourceSha,
+                async sha => (await this.octokit.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
+                    base: sha, head: 'master' })).data,
+                async sha => (await this.octokit.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
+                    path: GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data,
+            );
             let classic: Record<string, unknown> | undefined;
             try {
                 const response = await this.octokit.rest.repos.getBranchProtection({ owner, repo, branch });
@@ -597,10 +614,13 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             }
             return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
                 reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
-                    && reviewSourceAppIds.every(id => id === 15368) };
+                    && reviewSourceAppIds.every(id => id === 15368),
+                guardedWorkflowRequired: guardedWorkflow.required,
+                guardedWorkflowPinnedToTrustedSource: trustedWorkflow };
         } catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false };
+            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false,
+                guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false };
         }
     }
 

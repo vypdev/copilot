@@ -99,7 +99,7 @@ const BUGBOT_CONCURRENCY_JOBS = Object.freeze({
   'copilot_pull_request.yml': Object.freeze({
     jobId: 'copilot-pull-requests',
     group: PULL_REQUEST_ANALYSIS_CONCURRENCY_GROUP,
-    cancelInProgress: true,
+    cancelInProgress: false,
   }),
   'copilot_pull_request_review_state.yml': Object.freeze({
     jobId: 'copilot-pull-request-review-state',
@@ -207,6 +207,10 @@ function relativeWorkflow(file) {
 function isDeferredAcknowledgmentJob(relativeFile, jobId) {
   return ['copilot_pull_request.yml', commentContract.RUNTIME].includes(path.basename(relativeFile))
     && jobId === 'acknowledge-bugbot-status-card';
+}
+
+function isGuardedReviewGateJob(relativeFile, jobId) {
+  return path.basename(relativeFile) === 'copilot_pull_request.yml' && jobId === 'guarded-review-merge-gate';
 }
 
 function expectedCopilotAction(relativeFile) {
@@ -611,7 +615,8 @@ function assertRunner(file, workflow) {
       continue;
     }
     let expected = ['self-hosted', 'codex'];
-    if ((path.basename(file) === 'copilot_pull_request.yml' && jobId === 'acknowledge-bugbot-status-card')
+    if ((path.basename(file) === 'copilot_pull_request.yml'
+      && (jobId === 'acknowledge-bugbot-status-card' || isGuardedReviewGateJob(relativeFile, jobId)))
       || (path.basename(file) === 'copilot_issue.yml' && jobId === 'issue-admission')
       || relativeFile.startsWith('setup/workflows/')
       || (/^\.github\/workflows\/(?:release|hotfix)_workflow\.yml$/.test(relativeFile) && jobId === 'publish-npm')) {
@@ -752,7 +757,9 @@ function assertAgentWorkflowPermissions(file, workflow) {
     ? { actions: 'read', checks: 'write', contents: 'read' }
     : { contents: 'read' };
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    const expectedPermissions = isDeferredAcknowledgmentJob(relativeFile, jobId)
+    const expectedPermissions = isGuardedReviewGateJob(relativeFile, jobId)
+      ? { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' }
+      : isDeferredAcknowledgmentJob(relativeFile, jobId)
       || commentContract.CALLBACKS.includes(path.basename(file))
       || path.basename(file) === commentContract.RUNTIME
       ? { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' }
@@ -770,7 +777,8 @@ function assertAgentWorkflowPermissions(file, workflow) {
       assertCommentWorkflowCaller(file, workflow);
       continue;
     }
-    if (nativeEvidenceWorkflow && !isDeferredAcknowledgmentJob(relativeFile, jobId) && !(job.steps ?? []).some(step =>
+    if (nativeEvidenceWorkflow && !isDeferredAcknowledgmentJob(relativeFile, jobId)
+      && !isGuardedReviewGateJob(relativeFile, jobId) && !(job.steps ?? []).some(step =>
       isCopilotAction(step) && step?.env?.COPILOT_EVIDENCE_TOKEN === '${{ github.token }}')) {
       throw new Error(`${relativeFile} job ${jobId} must scope COPILOT_EVIDENCE_TOKEN to the Action step for exact-head native Checks.`);
     }
@@ -878,8 +886,9 @@ function assertReviewConcurrency(relativeFile, workflow) {
       continue;
     }
     if (job.concurrency?.group !== group
-      || job.concurrency?.['cancel-in-progress'] !== cancelInProgress) {
-      throw new Error(`${relativeFile} job ${jobId} must use its workflow- and event-specific group (PR number for pull requests), avoid cross-canceling another event owner, and cancel superseded runs within its lane.`);
+      || job.concurrency?.['cancel-in-progress'] !== cancelInProgress
+      || (path.basename(relativeFile) === 'copilot_pull_request.yml' && job.concurrency?.queue !== 'max')) {
+      throw new Error(`${relativeFile} job ${jobId} must use its workflow- and event-specific group (PR number for pull requests), avoid cross-canceling another event owner, and retain the lane's cancellation policy.`);
     }
   }
 }
@@ -1841,7 +1850,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
   const expectedPermissions = { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' };
   const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
   const allowedAckStepFields = ['env', 'name', 'uses', 'with'];
-  if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
+  if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests,guarded-review-merge-gate'
     || actionSteps.length !== 2 || actionSteps[0]?.uses !== 'actions/checkout@v5'
     || actionSteps[1] !== producer || producer?.uses !== action
     || workflow.env !== undefined
@@ -1868,6 +1877,25 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
     })
     || /\bsecrets\s*(?:\.|\[)/iu.test(JSON.stringify(ack))) {
     throw new Error(`${relativeFile} must preserve the exact credential-free deferred Bugbot acknowledgment dependency and handoff.`);
+  }
+  const gate = workflow.jobs['guarded-review-merge-gate'];
+  const expectedGatePermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
+  if (!isDeepStrictEqual(Object.keys(gate ?? {}).sort(), ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'])
+    || gate.name !== 'Copilot / Guarded Merge Gate'
+    || !isDeepStrictEqual(gate.needs, ['copilot-pull-requests', 'acknowledge-bugbot-status-card'])
+    || gate.if !== '${{ always() }}' || gate['runs-on'] !== 'ubuntu-latest'
+    || gate['timeout-minutes'] !== 10 || !isDeepStrictEqual(gate.permissions, expectedGatePermissions)
+    || gate.steps?.length !== 2
+    || !isDeepStrictEqual(gate.steps[0], { name: 'Checkout trusted workflow source', uses: 'actions/checkout@v5',
+      with: { repository: 'vypdev/copilot', ref: '${{ github.workflow_sha }}', 'persist-credentials': false, path: '.copilot-trusted-gate' } })
+    || !isDeepStrictEqual(gate.steps[1], { name: 'Verify the current Review and writer acknowledgment',
+      uses: './.copilot-trusted-gate', with: { token: '${{ github.token }}' }, env: {
+        COPILOT_GUARDED_REVIEW_GATE: 'verify-v1',
+        COPILOT_GUARDED_ANALYSIS_JOB: '${{ needs.copilot-pull-requests.result }}',
+        COPILOT_GUARDED_ACK_JOB: '${{ needs.acknowledge-bugbot-status-card.result }}',
+        COPILOT_GUARDED_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+      } }) || /\bsecrets\s*(?:\.|\[)/iu.test(JSON.stringify(gate))) {
+    throw new Error(`${relativeFile} must preserve the always-running, source-pinned guarded Review gate without PAT access.`);
   }
 }
 

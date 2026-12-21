@@ -21,7 +21,8 @@ jobs:
       bugbot-status-card-head: ${{ steps.copilot.outputs.bugbot-status-card-head }}
     concurrency:
       group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      cancel-in-progress: true
+      cancel-in-progress: false
+      queue: max
     permissions:
       actions: read
       checks: write
@@ -138,3 +139,31 @@ jobs:
           COPILOT_BUGBOT_STATUS_CARD_HANDOFF: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}
           COPILOT_BUGBOT_STATUS_CARD_HEAD: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}
           COPILOT_BUGBOT_SOURCE_JOB_RESULT: ${{ needs.copilot-pull-requests.result }}
+  guarded-review-merge-gate:
+    name: Copilot / Guarded Merge Gate
+    needs: [copilot-pull-requests, acknowledge-bugbot-status-card]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted workflow source
+        uses: actions/checkout@v5
+        with:
+          repository: vypdev/copilot
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: .copilot-trusted-gate
+      - name: Verify the current Review and writer acknowledgment
+        uses: ./.copilot-trusted-gate
+        with:
+          token: ${{ github.token }}
+        env:
+          COPILOT_GUARDED_REVIEW_GATE: verify-v1
+          COPILOT_GUARDED_ANALYSIS_JOB: ${{ needs.copilot-pull-requests.result }}
+          COPILOT_GUARDED_ACK_JOB: ${{ needs.acknowledge-bugbot-status-card.result }}
+          COPILOT_GUARDED_HANDOFF: ${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}

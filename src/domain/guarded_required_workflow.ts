@@ -1,0 +1,37 @@
+/** The workflow source is pinned by an organization ruleset, never by PR content. */
+export const GUARDED_REVIEW_WORKFLOW_PATH = '.github/workflows/copilot_pull_request.yml';
+export const GUARDED_REVIEW_SOURCE_REPOSITORY_ID = 891781467;
+export const GUARDED_REVIEW_SOURCE_REF = 'refs/heads/master';
+
+export interface GuardedRequiredWorkflowRule {
+    readonly required: boolean;
+    readonly pinnedToTrustedSource: boolean;
+    readonly sourceSha?: string;
+}
+
+function record(value: unknown): Record<string, unknown> | undefined {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown> : undefined;
+}
+
+/** Fail closed on ambiguous or malformed entries for the protected workflow path. */
+export function inspectGuardedRequiredWorkflow(rules: readonly unknown[]): GuardedRequiredWorkflowRule {
+    const entries = rules.filter(rule => record(rule)?.type === 'workflows')
+        .flatMap(rule => {
+            const workflows = record(record(rule)?.parameters)?.workflows;
+            return Array.isArray(workflows) ? workflows : [undefined];
+        })
+        .map(record)
+        .filter(entry => entry?.path === GUARDED_REVIEW_WORKFLOW_PATH || entry === undefined);
+    if (entries.length === 0) return { required: false, pinnedToTrustedSource: false };
+    const pinnedToTrustedSource = entries.length === 1
+        && entries[0]?.repository_id === GUARDED_REVIEW_SOURCE_REPOSITORY_ID
+        && entries[0]?.ref === GUARDED_REVIEW_SOURCE_REF
+        && typeof entries[0]?.sha === 'string'
+        && /^[a-f0-9]{40}$/iu.test(entries[0].sha);
+    return {
+        required: true,
+        pinnedToTrustedSource,
+        ...(pinnedToTrustedSource ? { sourceSha: entries[0]!.sha as string } : {}),
+    };
+}

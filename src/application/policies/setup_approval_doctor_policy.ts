@@ -57,7 +57,8 @@ export function buildApprovalDoctorChecks(input: {
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
         : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle
-            || policy.mode === 'guarded' && (!rule.reviewCheckRequired || !rule.reviewCheckPinnedToActions)) ? 'fail' : 'pass';
+            || policy.mode === 'guarded' && (!rule.reviewCheckRequired || !rule.reviewCheckPinnedToActions
+                || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource)) ? 'fail' : 'pass';
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
         : message('doctor.approval.rulesUnsafe'),

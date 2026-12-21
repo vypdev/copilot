@@ -1,0 +1,105 @@
+import * as github from '@actions/github';
+import { parsePullRequestApprovalPolicy } from '../../domain/pull_request_approval_policy';
+import { inspectGuardedRequiredWorkflow, GUARDED_REVIEW_WORKFLOW_PATH } from '../../domain/guarded_required_workflow';
+import { readApprovalReviewCheckIdentity, isApprovalReviewCheckForOtherPull } from '../../domain/pull_request_approval';
+import { canonicalGitObjectId } from '../../domain/git_object_id';
+import { ApplicationError } from '../../application/errors/application_error';
+import type { GuardedReviewRecheckPort, GuardedReviewRecheckTarget } from '../../application/ports/guarded_review_recheck_port';
+import { readEffectiveApprovalPolicy } from '../../data/repository/pull_request/pull_request_approval_repository';
+import { verifyGuardedWorkflowSource } from './guarded_workflow_source_provenance';
+import { readCompleteNativeList, nativePageSize } from './native_list_pagination';
+
+const fail = (reason: string): ApplicationError => new ApplicationError('workflow.invalid-event',
+    `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+
+export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPort {
+    private readonly api: ReturnType<typeof github.getOctokit>;
+    constructor(token: string) { this.api = github.getOctokit(token); }
+
+    async inspect(target: GuardedReviewRecheckTarget): Promise<'ordinary' | 'guarded'> {
+        const scope = { owner: target.owner, repo: target.repository };
+        let policy;
+        try { policy = parsePullRequestApprovalPolicy((await readEffectiveApprovalPolicy(this.api, target))?.value); }
+        catch { throw fail('policy-unavailable'); }
+        if (policy.mode === 'guarded') return 'guarded';
+        const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
+        if (pull.state !== 'open') throw fail('pull-not-open');
+        let effective: unknown;
+        try {
+            ({ data: effective } = await this.api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+                ...scope, branch: pull.base.ref,
+            }));
+        } catch { throw fail('rules-unavailable'); }
+        if (!Array.isArray(effective)) throw fail('rules-unavailable');
+        return inspectGuardedRequiredWorkflow(effective).required ? 'guarded' : 'ordinary';
+    }
+
+    async rerun(target: GuardedReviewRecheckTarget): Promise<{ readonly runUrl: string }> {
+        const scope = { owner: target.owner, repo: target.repository };
+        const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
+        const repositoryId = pull.base.repo.id;
+        const head = canonicalGitObjectId(pull.head.sha);
+        const base = canonicalGitObjectId(pull.base.sha);
+        if (pull.state !== 'open' || !head || !base || pull.head.repo?.id !== repositoryId
+            || target.expectedHeadSha && target.expectedHeadSha !== head) throw fail('source-stale');
+        let effective: unknown;
+        try {
+            ({ data: effective } = await this.api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+                ...scope, branch: pull.base.ref,
+            }));
+        } catch { throw fail('rules-unavailable'); }
+        if (!Array.isArray(effective)) throw fail('rules-unavailable');
+        const rule = inspectGuardedRequiredWorkflow(effective);
+        if (!rule.sourceSha || !await verifyGuardedWorkflowSource(rule.sourceSha,
+            async sha => (await this.api.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
+                base: sha, head: 'master' })).data,
+            async sha => (await this.api.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
+                path: GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data)) throw fail('required-workflow-unverified');
+        const checks = await readCompleteNativeList(async page => {
+            const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+                check_name: 'Copilot / Review', filter: 'all', per_page: nativePageSize, page });
+            return { total: data.total_count, items: data.check_runs };
+        });
+        if (!checks) throw fail('review-inventory-incomplete');
+        const latest = checks.filter(check => check.name === 'Copilot / Review'
+            && !isApprovalReviewCheckForOtherPull(check.external_id, check.app?.slug,
+                check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id)[0];
+        const identity = readApprovalReviewCheckIdentity(latest?.external_id ?? '');
+        if (!latest || !identity || latest.app?.slug !== 'github-actions' || latest.head_sha !== head
+            || latest.status !== 'completed' || identity.pullNumber !== target.pullNumber
+            || identity.headSha !== head || identity.baseSha !== base) throw fail('review-source-unverified');
+        const { data: run } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId });
+        if (run.id !== identity.runId || run.repository.id !== repositoryId
+            || run.head_repository?.id !== repositoryId || run.event !== 'pull_request'
+            || run.path !== GUARDED_REVIEW_WORKFLOW_PATH || run.head_sha !== head
+            || run.head_branch !== pull.head.ref || run.run_attempt !== identity.attempt
+            || run.status !== 'completed' || identity.attempt >= 50
+            || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000) throw fail('source-run-unverified');
+        const jobs = await readCompleteNativeList(async page => {
+            const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
+                run_id: run.id, attempt_number: identity.attempt, per_page: nativePageSize, page });
+            return { total: data.total_count, items: data.jobs };
+        });
+        const gates = jobs?.filter(job => job.name === 'Copilot / Guarded Merge Gate'
+            && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
+        if (gates.length !== 1) throw fail('source-gate-unverified');
+        await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
+        const nextAttempt = identity.attempt + 1;
+        const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
+        for (let poll = 0; poll < 20; poll++) {
+            const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
+            if (current.run_attempt === nextAttempt && current.status !== 'completed') {
+                const currentJobs = await readCompleteNativeList(async page => {
+                    const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
+                        run_id: run.id, attempt_number: nextAttempt, per_page: nativePageSize, page });
+                    return { total: data.total_count, items: data.jobs };
+                }).catch(() => undefined);
+                if (currentJobs?.some(job => job.name === 'Copilot / Guarded Merge Gate'
+                    && job.head_sha === head && job.run_attempt === nextAttempt
+                    && job.status !== 'completed')) return { runUrl };
+            }
+            await new Promise(resolve => setTimeout(resolve, 500));
+        }
+        throw fail('new-gate-not-observed');
+    }
+}

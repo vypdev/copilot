@@ -84,6 +84,20 @@ pullRequestApproval:
 
 This example is recommendation-only: it evaluates the same evidence but cannot submit a native approval. After controlled tests, change `mode` to `guarded` explicitly; setup will reject it unless the producer and coverage attestations are complete.
 
+Guarded mode also needs an organization ruleset that requires the supplied
+`copilot_pull_request.yml` workflow from a reviewed, pinned `master` commit.
+That source must contain the always-running `Copilot / Guarded Merge Gate` job.
+`Copilot / Review` remains an exact-head evidence check, but GitHub can accept
+its `neutral` or `skipped` conclusion as a required status. The native terminal
+job must fail for those outcomes, missing writer acknowledgment, or a stale
+PR. If the rule or its pinned source is unavailable, setup, doctor, and native
+approval report a blocker. An authorized `/copilot recheck` on the same head
+reruns the complete required PR workflow; it does not start a parallel comment
+review. Check the linked workflow attempt and required gate before treating the
+recheck as complete. This contract is under controlled canary validation for
+[#1140](https://github.com/vypdev/copilot/issues/1140); do not infer rollout
+readiness from the local gate tests alone.
+
 For quick CLI configuration, `--pr-approval-mode`, repeatable `--pr-approval-check 'name|App-ID|workflow-name'`, `--pr-approval-coverage-check`, and `--pr-approval-attest-producer` set the common check mode. Only attest after inspecting the exact workflow job, App ID, and coverage-enforcing step. `--non-interactive --yes` cannot invent a missing producer. `--dry-run` reports unverified remote facts without writing files or GitHub resources.
 
 ## First guarded canary

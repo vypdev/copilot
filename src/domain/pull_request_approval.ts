@@ -77,6 +77,8 @@ export interface ApprovalEvidence {
     readonly dismissesStaleReviews: boolean;
     readonly requiredChecks: readonly string[];
     readonly reviewCheckPinnedToActions: boolean;
+    readonly guardedWorkflowRequired?: boolean;
+    readonly guardedWorkflowPinnedToTrustedSource?: boolean;
     readonly checks: readonly ApprovalCheckFact[];
     readonly reviewCheck?: ApprovalReviewCheckFact;
     readonly bugbot?: ApprovalBugbotFact;
@@ -148,6 +150,11 @@ export function decidePullRequestApproval(
     if (ciDecision) return ciDecision;
     const bugbotDecision = decideApprovalBugbot(policy, evidence);
     if (bugbotDecision) return bugbotDecision;
+    if (policy.mode === 'guarded' && (!evidence.guardedWorkflowRequired
+        || !evidence.guardedWorkflowPinnedToTrustedSource)) {
+        return stop('blocked', 'guarded-workflow-not-required',
+            'Require the trusted, pinned Copilot guarded Review workflow on this target before native bot approval.');
+    }
     const coverageDecision = decideApprovalCoverage(policy, evidence);
     if (coverageDecision) return coverageDecision;
     const reviewDecision = decideApprovalReviews(policy, evidence);

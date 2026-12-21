@@ -377,6 +377,12 @@ export class SetupWizardUseCase {
                   : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckPinnedToActions
                     ? { summary: `${rule.branch}: Copilot / Review is not pinned to the GitHub Actions App.`,
                       action: 'Pin the required Copilot / Review check to the GitHub Actions App or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
+                      ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
+                        action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }
+                      : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
+                        ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
+                          action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
                     : undefined;
           approvalReadiness.push({
             id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',

@@ -59,6 +59,7 @@ export class PullRequestReviewCommentUseCase implements ParamUseCase<
     private readonly nativeStatusReadPort?: BoundNativeStatusReadPort,
     private readonly doctorReadPorts?: GithubRuntimeDoctorPorts,
     private readonly pendingLinkRecoveryUseCase: ParamUseCase<LinkPullRequestIssueContext, Result[]> | undefined = undefined,
+    private readonly guardedReviewRecheckPort?: import('../ports/guarded_review_recheck_port').GuardedReviewRecheckPort,
   ) {}
 
   async invoke(param: Execution): Promise<Result[]> {
@@ -90,6 +91,7 @@ export class PullRequestReviewCommentUseCase implements ParamUseCase<
         bugbotGitMutationPort: this.bugbotGitMutationPort,
         dismissBugbotFindingsUseCase: this.dismissBugbotFindingsUseCase,
         reviewPotentialProblemsUseCase: this.reviewPotentialProblemsUseCase,
+        guardedReviewRecheckPort: this.guardedReviewRecheckPort,
         updatePullRequestDescriptionUseCase: this.updatePullRequestDescriptionUseCase
           ? { invoke: () => runPreparedDescriptionCommand({
               context: projectPullRequestDescriptionContext(param),

@@ -37,17 +37,57 @@ export function hasNativeWorkflowCoordination(workflow: unknown, jobId: string, 
             && outer?.group === ISSUE_GROUP && outer?.['cancel-in-progress'] === false && outer?.queue === 'max';
     }
     // Custom/reusable/workflow-level contracts retain conservative polling.
-    // The only permitted second job is the exact dependent, credential-free
-    // status-card acknowledger; it cannot hold the review runner or replace
-    // the source job's per-PR native concurrency.
+    // The dependent acknowledgment and guarded terminal gate must be exact;
+    // neither holds the review runner or replaces its per-PR native queue.
+    const guarded = jobId === 'copilot-pull-requests' && expectedGroup.endsWith('-analysis')
+        && jobs !== undefined && Object.keys(jobs).length === 3
+        && hasDependentStatusCardAcknowledgment(jobs, jobId, job)
+        && hasNativeGuardedMergeGate(jobs);
     const directJobs = jobs !== undefined && (Object.keys(jobs).length === 1
         || jobId === 'copilot-pull-requests' && expectedGroup.endsWith('-analysis') && Object.keys(jobs).length === 2
-            && hasDependentStatusCardAcknowledgment(jobs, jobId, job));
+            && hasDependentStatusCardAcknowledgment(jobs, jobId, job)) || guarded;
     return definition?.concurrency === undefined && directJobs
         && Array.isArray(job?.steps)
         && job?.uses === undefined && concurrency?.group === expectedGroup
-        && concurrency?.['cancel-in-progress'] === true
-        && (concurrency.queue === undefined || concurrency.queue === 'single');
+        && (guarded
+            ? concurrency?.['cancel-in-progress'] === false && concurrency.queue === 'max'
+            : concurrency?.['cancel-in-progress'] === true
+                && (concurrency.queue === undefined || concurrency.queue === 'single'));
+}
+
+function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
+    const gate = record(jobs['guarded-review-merge-gate']);
+    const steps = gate?.steps;
+    const checkout = Array.isArray(steps) ? record(steps[0]) : undefined;
+    const verifier = Array.isArray(steps) ? record(steps[1]) : undefined;
+    const source = record(checkout?.with);
+    const input = record(verifier?.with);
+    const environment = record(verifier?.env);
+    const permissions = record(gate?.permissions);
+    const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
+    return gate?.name === 'Copilot / Guarded Merge Gate'
+        && Object.keys(gate).sort().join(',') === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'
+        && gate.if === '${{ always() }}' && gate['runs-on'] === 'ubuntu-latest'
+        && gate['timeout-minutes'] === 10
+        && Array.isArray(gate.needs) && gate.needs.length === 2
+        && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'
+        && gate.concurrency === undefined && gate.strategy === undefined && gate.uses === undefined
+        && permissions !== undefined && Object.keys(permissions).length === 4
+        && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
+        && Array.isArray(steps) && steps.length === 2
+        && checkout !== undefined && Object.keys(checkout).sort().join(',') === 'name,uses,with'
+        && verifier !== undefined && Object.keys(verifier).sort().join(',') === 'env,name,uses,with'
+        && checkout?.uses === 'actions/checkout@v5' && source?.repository === 'vypdev/copilot'
+        && source !== undefined && Object.keys(source).length === 4
+        && source?.ref === '${{ github.workflow_sha }}' && source?.['persist-credentials'] === false
+        && source?.path === '.copilot-trusted-gate'
+        && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
+        && input !== undefined && Object.keys(input).length === 1
+        && environment !== undefined && Object.keys(environment).length === 4
+        && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
+        && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
+        && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
+        && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
 }
 
 function hasDependentStatusCardAcknowledgment(jobs: Record<string, unknown>, jobId: string,

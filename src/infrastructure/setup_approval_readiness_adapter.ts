@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { ApprovalReadinessFacts, SetupApprovalReadinessPort } from '../application/ports/setup_approval_readiness_port';
 import type { SetupConfiguration } from '../domain/setup';
 import { renderApprovalObserverWorkflow } from '../domain/setup_approval_workflow';
+import { GUARDED_REVIEW_WORKFLOW_PATH, inspectGuardedRequiredWorkflow } from '../domain/guarded_required_workflow';
+import { verifyGuardedWorkflowSource } from './github/guarded_workflow_source_provenance';
 
 export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadinessPort {
     async inspect(owner: string, repository: string, setupToken: string, configuration: Readonly<SetupConfiguration>): Promise<ApprovalReadinessFacts> {
@@ -23,6 +25,14 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
                     throw new Error('GitHub returned an invalid effective rules inventory.');
                 }
                 const items = effective.data as Array<Record<string, unknown>>;
+                const guardedWorkflow = inspectGuardedRequiredWorkflow(items);
+                const trustedWorkflow = guardedWorkflow.sourceSha !== undefined && await verifyGuardedWorkflowSource(
+                    guardedWorkflow.sourceSha,
+                    async sha => (await octokit.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
+                        base: sha, head: 'master' })).data,
+                    async sha => (await octokit.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
+                        path: GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data,
+                );
                 let classic: Record<string, unknown> | undefined;
                 try {
                     const response = await octokit.rest.repos.getBranchProtection({ owner, repo: repository, branch });
@@ -54,10 +64,13 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
                 return { role, branch, readable: true, dismissesStaleReviews,
                     approvalCheckCycle: required.includes('Copilot / Approval'),
                     reviewCheckRequired: required.includes('Copilot / Review'),
-                    reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368) };
+                    reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368),
+                    guardedWorkflowRequired: guardedWorkflow.required,
+                    guardedWorkflowPinnedToTrustedSource: trustedWorkflow };
             } catch {
                 return { role, branch, readable: false, dismissesStaleReviews: false,
-                    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false };
+                    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+                    guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);

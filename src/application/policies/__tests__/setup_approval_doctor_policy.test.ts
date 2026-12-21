@@ -19,7 +19,8 @@ const guarded = JSON.stringify({ ...configuration.pullRequestApproval, mode: 'gu
 const facts = {
   defaultBranchWorkflow: 'matching' as const,
   rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true,
-    approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true }],
+    approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+    guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true }],
   missingWorkflowNames: [],
 };
 
@@ -72,6 +73,13 @@ describe('approval doctor result policy', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unpinned });
     expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
     expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('GitHub Actions');
+  });
+  it('fails guarded readiness when the required trusted workflow is absent or unpinned', () => {
+    for (const change of [{ guardedWorkflowRequired: false }, { guardedWorkflowPinnedToTrustedSource: false }]) {
+      const current = { ...facts, rules: [{ ...facts.rules[0], ...change }] };
+      const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: current });
+      expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
+    }
   });
   it('never treats a missing runtime PAT or producer as ready', () => {
     const checks = buildApprovalDoctorChecks({ configuration,

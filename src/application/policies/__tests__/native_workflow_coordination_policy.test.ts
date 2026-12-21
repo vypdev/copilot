@@ -1,6 +1,8 @@
 import { expectedNativeWorkflowGroup, hasNativeWorkflowCoordination } from '../native_workflow_coordination_policy';
 import type { PreviousWorkflowRunsQuery } from '../../ports/workflow_run_ports';
 import trustedAck from '../trusted_bugbot_ack_action.json';
+import { readFileSync } from 'node:fs';
+import { JSON_SCHEMA, load } from 'js-yaml';
 
 const group = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis';
 const native = {
@@ -15,6 +17,21 @@ const workflow = (concurrency: unknown = { group, 'cancel-in-progress': true }) 
 });
 
 describe('native workflow coordination policy', () => {
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'recognizes only the installed guarded max queue in %s', directory => {
+      const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
+        { schema: JSON_SCHEMA }) as { jobs: Record<string, unknown> };
+      expect(hasNativeWorkflowCoordination(source, 'copilot-pull-requests', group)).toBe(true);
+      const missingGate = { ...source, jobs: { ...source.jobs } };
+      delete missingGate.jobs['guarded-review-merge-gate'];
+      expect(hasNativeWorkflowCoordination(missingGate, 'copilot-pull-requests', group)).toBe(false);
+      const foreignGate = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
+        ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>,
+        steps: [{ uses: 'actions/checkout@v5', with: { repository: 'foreign/source' } }],
+      } } };
+      expect(hasNativeWorkflowCoordination(foreignGate, 'copilot-pull-requests', group)).toBe(false);
+    },
+  );
   const dependent = () => ({ jobs: {
     'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
       outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',

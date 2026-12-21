@@ -94,6 +94,7 @@ function approval(findings: ReturnType<ReturnType<typeof harness>['projection']>
     botUserId: 20, changedPaths: ['src/a.ts'], filesComplete: true, rulesReadable: true,
     dismissesStaleReviews: true, requiredChecks: ['CI Check', 'Copilot / Review'],
     reviewCheckPinnedToActions: true,
+    guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
     reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:7:${base}:${head}:default:14:1`, headSha: head,

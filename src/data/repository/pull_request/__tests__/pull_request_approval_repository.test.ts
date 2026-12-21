@@ -7,6 +7,8 @@ import { decidePullRequestApproval } from '../../../../domain/pull_request_appro
 import { parsePullRequestApprovalPolicy } from '../../../../domain/pull_request_approval_policy';
 import { logInfo } from '../../../../application/ports/logging_ports';
 import * as github from '@actions/github';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PullRequestApprovalRepository } from '../pull_request_approval_repository';
 import type { ApprovalEvidence } from '../../../../domain/pull_request_approval';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY, serializePullRequestApprovalPolicy } from '../../../../domain/pull_request_approval_policy';
@@ -113,9 +115,12 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       git: { ...pat.rest.git, getCommit: jest.fn().mockResolvedValue({ data: { parents: mergeParents.map(sha => ({ sha })) } }) },
       repos: { getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
         get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }),
-        getContent: jest.fn().mockResolvedValue({ data: { type: 'file', encoding: 'base64',
-          content: Buffer.from('jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64'),
-        } }),
+        compareCommits: jest.fn().mockResolvedValue({ data: { status: 'ahead' } }),
+        getContent: jest.fn().mockImplementation(async ({ owner }: { owner: string }) => ({ data: {
+          type: 'file', encoding: 'base64', content: Buffer.from(owner === 'vypdev'
+            ? readFileSync(join(process.cwd(), '.github/workflows/copilot_pull_request.yml'), 'utf8')
+            : 'jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n').toString('base64'),
+        } })),
       },
     },
     request: jest.fn().mockResolvedValue({ data: [
@@ -123,6 +128,10 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       { type: 'required_status_checks', parameters: { required_status_checks: [
         { context: 'Copilot / Review', integration_id: 15368 },
       ] } },
+      { type: 'workflows', parameters: { workflows: [{
+        path: '.github/workflows/copilot_pull_request.yml',
+        repository_id: 891781467, ref: 'refs/heads/master', sha: 'a'.repeat(40),
+      }] } },
     ] }),
     paginate: { iterator: jest.fn(async function* (method: unknown, params: { ref?: string; head_sha?: string; run_id?: number }): AsyncGenerator<{ data: unknown }> {
       if (method === listFiles) yield { data: [{ filename: 'src/feature.ts' }] };
@@ -970,6 +979,18 @@ describe('PullRequestApprovalRepository', () => {
       ] } } });
     expect(await f.repository.loadEvidence(target)).toMatchObject({ rulesReadable: true, dismissesStaleReviews: true,
       requiredChecks: ['Legacy', 'CI Check', 'Copilot / Review', 'Security'], reviewCheckPinnedToActions: true });
+  });
+  it('reads the protected guarded workflow from effective target rules', async () => {
+    const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'workflows', parameters: { workflows: [{
+        path: '.github/workflows/copilot_pull_request.yml',
+        repository_id: 891781467, ref: 'refs/heads/master', sha: 'a'.repeat(40),
+      }] } },
+    ] });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+    });
   });
   it('does not trust an unpinned Review rule even when another rule pins the same context', async () => {
     const f = evidenceFixture();

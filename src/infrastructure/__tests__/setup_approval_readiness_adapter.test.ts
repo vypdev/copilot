@@ -31,6 +31,7 @@ function client() {
       repos: {
         getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
         get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }),
+        compareCommits: jest.fn().mockResolvedValue({ data: { status: 'ahead' } }),
         getContent: jest.fn().mockRejectedValue({ status: 404 }),
       },
       actions: { listRepoWorkflows: jest.fn() },
@@ -62,10 +63,34 @@ describe('GitHub approval readiness inspection', () => {
       defaultBranchWorkflow: 'missing',
       rules: [{ role: 'development', branch: configuration.repository.developmentBranch,
         readable: true, dismissesStaleReviews: true, approvalCheckCycle: false,
-        reviewCheckRequired: true, reviewCheckPinnedToActions: true }],
+        reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false }],
       missingWorkflowNames: [],
     });
     expect(octokit.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
+  });
+
+  it('recognizes the exact organization-required guarded workflow source', async () => {
+    const octokit = client();
+    octokit.rest.repos.compareCommits = jest.fn().mockResolvedValue({ data: { status: 'ahead' } });
+    octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
+      if (path !== '.github/workflows/copilot_pull_request.yml') throw { status: 404 };
+      return { data: { type: 'file', encoding: 'base64', content: Buffer.from(readFileSync(join(process.cwd(), path), 'utf8')).toString('base64') } };
+    });
+    octokit.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+      { type: 'workflows', parameters: { workflows: [{
+        path: '.github/workflows/copilot_pull_request.yml',
+        ref: 'refs/heads/master', repository_id: 891781467, sha: 'a'.repeat(40),
+      }] } },
+    ] });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
+    expect(facts.rules[0]).toMatchObject({ guardedWorkflowRequired: true,
+      guardedWorkflowPinnedToTrustedSource: true });
   });
 
   it('detects a self-required approval Check and disabled CI producer', async () => {
@@ -151,7 +176,8 @@ describe('GitHub approval readiness inspection', () => {
     });
     expect(facts.rules).toEqual([{ role: 'main', branch: configuration.repository.mainBranch,
       readable: true, dismissesStaleReviews: true, approvalCheckCycle: true,
-      reviewCheckRequired: false, reviewCheckPinnedToActions: false }]);
+      reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+      guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false }]);
   });
 
   it('retains independent branch evidence when workflow inspection is unavailable', async () => {

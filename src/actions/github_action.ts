@@ -59,8 +59,13 @@ import { runIsolatedBugbotShadowAction } from './isolated_bugbot_shadow_action';
 import { readDeferredAcknowledgmentRuntime, runGithubBugbotDeferredStatusCardAcknowledgment,
     settleBugbotMissingDeferredHandoff } from '../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
+import { runGuardedReviewWorkflowGate } from './guarded_review_workflow_gate_action';
 
 export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+    if (process.env.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1') {
+        await runGuardedReviewWorkflowGate(getGithubActionInput(INPUT_KEYS.TOKEN, { required: true }));
+        return;
+    }
     if (process.env.COPILOT_ISOLATED_SHADOW_PILOT === 'read-v1') {
         await runIsolatedBugbotShadowAction();
         return;

@@ -17,6 +17,7 @@ export function readinessEvidence(extra: Partial<ApprovalEvidence> = {}): Approv
         open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
         changedPaths: ['src/feature.ts'], filesComplete: true, rulesReadable: true, dismissesStaleReviews: true,
         requiredChecks: ['CI Check', 'Copilot / Review'], reviewCheckPinnedToActions: true,
+        guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
         checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: READINESS_HEAD,
             conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
         reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:11:${READINESS_BASE}:${READINESS_HEAD}:default:14:1`, headSha: READINESS_HEAD,
