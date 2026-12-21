@@ -2,6 +2,8 @@ import * as github from '@actions/github';
 import * as core from '@actions/core';
 import { encodeBugbotDeferredStatusCardHandoff, type BugbotDeferredStatusCardHandoff } from '../../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { runGuardedReviewWorkflowGate } from '../guarded_review_workflow_gate_action';
+import { renderApplicationErrorText } from '../../application/policies/application_error_presentation_policy';
+import { resolveStaticApplicationErrorCatalog } from '../../application/policies/application_error_message_catalog';
 
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
@@ -63,6 +65,9 @@ describe('guarded Review terminal job', () => {
   ])('blocks %s before reading provider state', async (_label, key, value, reason) => {
     process.env[key] = value;
     await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow(`guarded-review-gate.${reason}`);
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toMatchObject({
+      code: 'workflow.guarded-review-gate-blocked', retryable: false,
+    });
     expect(github.getOctokit).not.toHaveBeenCalled();
   });
 
@@ -70,6 +75,63 @@ describe('guarded Review terminal job', () => {
     process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff(handoff('neutral'));
     await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.review-inconclusive');
     expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('names a missing handoff before reading GitHub', async () => {
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.handoff-invalid');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('presents the blocked gate with a specific English and Spanish recovery', async () => {
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const failure = await runGuardedReviewWorkflowGate('job-token').catch(error => error);
+    expect(renderApplicationErrorText(failure, resolveStaticApplicationErrorCatalog('en-US').message))
+      .toContain('The required Bugbot Review gate rejected');
+    expect(renderApplicationErrorText(failure, resolveStaticApplicationErrorCatalog('es-ES').message))
+      .toContain('El gate obligatorio de Bugbot Review rechazó');
+    expect(failure.message).toContain('guarded-review-gate.handoff-invalid');
+  });
+
+  it('blocks when the workflow omits both source-job results', async () => {
+    delete process.env.COPILOT_GUARDED_ANALYSIS_JOB;
+    delete process.env.COPILOT_GUARDED_ACK_JOB;
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.analysis-incomplete');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['head', { headSha: 'e'.repeat(40) }],
+    ['base', { baseSha: 'e'.repeat(40) }],
+    ['attempt', { sourceAttempt: 2 }],
+  ])('rejects an event that disagrees with the %s in the protected handoff', async (_label, change) => {
+    process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff({ ...handoff(), ...change,
+      evidence: { ...handoff().evidence, headSha: 'headSha' in change ? change.headSha : head } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.source-stale');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale base ref before considering the native Review Check', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/develop',
+      object: { type: 'commit', sha: 'e'.repeat(40) } } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.source-stale');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it('rejects a Check with a forged run URL, despite matching native identity fields', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const check = (await api.rest.checks.listForRef()).data.check_runs[0];
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1,
+      check_runs: [{ ...check, details_url: 'https://github.com/vypdev/copilot/actions/runs/99/attempts/1' }],
+    } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.review-unverified');
+  });
+
+  it('rejects an incomplete native Check inventory', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [] } });
+    await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.review-unverified');
   });
 
   it('blocks an obsolete source run and an ambiguous native Check', async () => {

@@ -1,9 +1,21 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
+import { GUARDED_REVIEW_WORKFLOW_PATH } from '../../domain/guarded_required_workflow';
 
 function record(value: unknown): Record<string, unknown> | undefined {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown> : undefined;
+}
+
+/** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
+export function verifyGuardedWorkflowRunSource(value: unknown, runId: number, sourceSha: string): boolean {
+    const run = record(record(value)?.node);
+    const file = record(run?.file);
+    return Number.isSafeInteger(runId) && runId > 0 && /^[a-f0-9]{40}$/iu.test(sourceSha)
+        && run?.databaseId === runId
+        && file?.path === GUARDED_REVIEW_WORKFLOW_PATH
+        && file?.repositoryName === 'vypdev/copilot'
+        && file?.repositoryFileUrl === `https://github.com/vypdev/copilot/blob/${sourceSha}/${GUARDED_REVIEW_WORKFLOW_PATH}`;
 }
 
 /** Prove that the pinned source is on reviewed master and actually contains the terminal gate. */

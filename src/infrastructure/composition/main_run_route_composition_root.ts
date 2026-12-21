@@ -282,6 +282,7 @@ export function createIssueCommentUseCaseCompositionRoot(binding: BugbotScmBindi
     createNativeStatusReadPort(binding),
     createGithubRuntimeDoctorPorts(binding, bugbot.scm.context),
     createDescriptionLinkRecovery(binding),
+    new GithubGuardedReviewRecheckAdapter(binding.token),
   );
 }
 

@@ -685,6 +685,38 @@ describe("IssueCommentUseCase", () => {
     expect(mockDetectIntentInvoke).not.toHaveBeenCalled();
   });
 
+  it('routes a guarded PR-conversation recheck through the required workflow', async () => {
+    const guarded = { inspect: jest.fn().mockResolvedValue('guarded'),
+      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/o/r/actions/runs/50/attempts/2' }) };
+    const routedUseCase = new IssueCommentUseCase(
+      { invoke: mockCheckLanguageInvoke } as never,
+      { invoke: mockDetectIntentInvoke } as never,
+      { invoke: mockThinkInvoke } as never,
+      { invoke: mockAutofixInvoke } as never,
+      { invoke: mockDoUserRequestInvoke } as never,
+      { isActorAllowedToModifyFiles: mockIsActorAllowedToModifyFiles,
+        isActorAllowedToUseMemberOnlyAutomation: mockIsActorAllowedToUseMemberOnlyAutomation },
+      {} as never,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      guarded,
+    );
+    const execution = baseExecution({
+      issueNumber: 362, isIssue: false, isPullRequest: true,
+      issue: { ...baseExecution().issue, number: 362, commentBody: '/copilot recheck' } as never,
+      pullRequest: { ...baseExecution().pullRequest, number: 362 } as never,
+      inputs: { eventName: 'issue_comment', issue: { number: 362,
+        pull_request: { url: 'https://api.github.com/repos/o/r/pulls/362' } } },
+    });
+
+    const result = await routedUseCase.invoke(execution);
+
+    expect(guarded.inspect).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 362 }));
+    expect(guarded.rerun).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 362 }));
+    expect(result).toEqual(expect.arrayContaining([expect.objectContaining({ success: true })]));
+    expect(mockDetectIntentInvoke).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("binds description and branch-sync with optional recovery=%s", async withRecovery => {
     const mockRecovery = jest.fn().mockResolvedValue([]);
     const mockUpdateDescription = jest.fn().mockResolvedValue([new Result({

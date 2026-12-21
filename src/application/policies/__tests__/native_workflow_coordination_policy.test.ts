@@ -30,6 +30,10 @@ describe('native workflow coordination policy', () => {
         steps: [{ uses: 'actions/checkout@v5', with: { repository: 'foreign/source' } }],
       } } };
       expect(hasNativeWorkflowCoordination(foreignGate, 'copilot-pull-requests', group)).toBe(false);
+      const missingSteps = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
+        ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>, steps: undefined,
+      } } };
+      expect(hasNativeWorkflowCoordination(missingSteps, 'copilot-pull-requests', group)).toBe(false);
     },
   );
   const dependent = () => ({ jobs: {

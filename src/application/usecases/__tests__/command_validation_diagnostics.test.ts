@@ -102,6 +102,31 @@ describe('validation at the actual command boundary', () => {
     expect(h.review.invoke).not.toHaveBeenCalled();
   });
 
+  it('rejects comment-level model settings for a guarded workflow rerun', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+
+    expect(await h.run('/copilot recheck effort=high')).toMatchObject([{
+      success: false, executed: false, errors: [{ code: 'configuration.unsupported' }],
+    }]);
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.authorization.isActorAllowedToModifyFiles).not.toHaveBeenCalled();
+    expect(h.review.invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps ordinary PR review commands on the normal Review path', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('ordinary'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+
+    expect(await h.run('/copilot recheck')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'review', success: true, executed: true }),
+    ]));
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.review.invoke).toHaveBeenCalledTimes(1);
+  });
+
   it('does not request a protected rerun without write permission', async () => {
     const h = harness(); h.authorization.isActorAllowedToModifyFiles.mockResolvedValue(false);
     const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };

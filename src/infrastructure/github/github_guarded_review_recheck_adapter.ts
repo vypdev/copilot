@@ -6,15 +6,23 @@ import { canonicalGitObjectId } from '../../domain/git_object_id';
 import { ApplicationError } from '../../application/errors/application_error';
 import type { GuardedReviewRecheckPort, GuardedReviewRecheckTarget } from '../../application/ports/guarded_review_recheck_port';
 import { readEffectiveApprovalPolicy } from '../../data/repository/pull_request/pull_request_approval_repository';
-import { verifyGuardedWorkflowSource } from './guarded_workflow_source_provenance';
+import { verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from './guarded_workflow_source_provenance';
 import { readCompleteNativeList, nativePageSize } from './native_list_pagination';
 
 const fail = (reason: string): ApplicationError => new ApplicationError('workflow.invalid-event',
     `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 
+const workflowRunFileQuery = `query($id: ID!) {
+  node(id: $id) {
+    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
+  }
+}`;
+
 export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPort {
     private readonly api: ReturnType<typeof github.getOctokit>;
-    constructor(token: string) { this.api = github.getOctokit(token); }
+    constructor(token: string, private readonly pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+        this.api = github.getOctokit(token);
+    }
 
     async inspect(target: GuardedReviewRecheckTarget): Promise<'ordinary' | 'guarded'> {
         const scope = { owner: target.owner, repo: target.repository };
@@ -75,6 +83,10 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             || run.head_branch !== pull.head.ref || run.run_attempt !== identity.attempt
             || run.status !== 'completed' || identity.attempt >= 50
             || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000) throw fail('source-run-unverified');
+        const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
+            ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
+            : undefined;
+        if (!verifyGuardedWorkflowRunSource(runFile, run.id, rule.sourceSha)) throw fail('source-run-unverified');
         const jobs = await readCompleteNativeList(async page => {
             const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
                 run_id: run.id, attempt_number: identity.attempt, per_page: nativePageSize, page });
@@ -98,7 +110,7 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                     && job.head_sha === head && job.run_attempt === nextAttempt
                     && job.status !== 'completed')) return { runUrl };
             }
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await this.pause(500);
         }
         throw fail('new-gate-not-observed');
     }

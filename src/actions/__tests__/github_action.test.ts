@@ -30,6 +30,10 @@ const mockReadExactProducer = jest.fn();
 const mockReadDeferredAcknowledgmentRuntime = jest.fn();
 const mockRunDeferredAcknowledgment = jest.fn();
 const mockSettleMissingDeferredHandoff = jest.fn();
+const mockRunGuardedReviewWorkflowGate = jest.fn();
+jest.mock('../guarded_review_workflow_gate_action', () => ({
+  runGuardedReviewWorkflowGate: (...args: unknown[]) => mockRunGuardedReviewWorkflowGate(...args),
+}));
 jest.mock('../../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment', () => ({
   readDeferredAcknowledgmentRuntime: (...args: unknown[]) => mockReadDeferredAcknowledgmentRuntime(...args),
   runGithubBugbotDeferredStatusCardAcknowledgment: (...args: unknown[]) => mockRunDeferredAcknowledgment(...args),
@@ -156,12 +160,14 @@ describe('runGitHubAction', () => {
   const previousCodexHome = process.env.CODEX_HOME;
   const previousStatusCardAck = process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const previousStatusCardWriter = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
+  const previousGuardedGate = process.env.COPILOT_GUARDED_REVIEW_GATE;
 
   beforeEach(() => {
     process.env.OPENAI_API_KEY = 'fixture-openai-key-not-a-credential';
     process.env.CODEX_HOME = `${process.cwd()}/.fixture-no-codex-auth-${process.pid}`;
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
+    delete process.env.COPILOT_GUARDED_REVIEW_GATE;
     jest.clearAllMocks();
     (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
       if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
@@ -195,6 +201,18 @@ describe('runGitHubAction', () => {
     else process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = previousStatusCardAck;
     if (previousStatusCardWriter === undefined) delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
     else process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = previousStatusCardWriter;
+    if (previousGuardedGate === undefined) delete process.env.COPILOT_GUARDED_REVIEW_GATE;
+    else process.env.COPILOT_GUARDED_REVIEW_GATE = previousGuardedGate;
+  });
+
+  it('dispatches the guarded terminal job before any ordinary action path', async () => {
+    process.env.COPILOT_GUARDED_REVIEW_GATE = 'verify-v1';
+    mockRunGuardedReviewWorkflowGate.mockResolvedValue(undefined);
+
+    await runGitHubAction();
+
+    expect(mockRunGuardedReviewWorkflowGate).toHaveBeenCalledWith('fake-token');
+    expect(mockMainRun).not.toHaveBeenCalled();
   });
 
   it('reports an obsolete optional progress wake as a visible successful no-op', async () => {

@@ -91,10 +91,15 @@ That source must contain the always-running `Copilot / Guarded Merge Gate` job.
 its `neutral` or `skipped` conclusion as a required status. The native terminal
 job must fail for those outcomes, missing writer acknowledgment, or a stale
 PR. If the rule or its pinned source is unavailable, setup, doctor, and native
-approval report a blocker. An authorized `/copilot recheck` on the same head
-reruns the complete required PR workflow; it does not start a parallel comment
-review. Check the linked workflow attempt and required gate before treating the
-recheck as complete. This contract is under controlled canary validation for
+approval report a blocker. An authorized `/copilot recheck` on the same head,
+whether posted in the PR conversation or as an inline review comment, reruns
+the complete required PR workflow. Before requesting that rerun, Bugbot checks
+GitHub's executed-workflow file identity against the SHA pinned by the
+organization rule. A PR-controlled workflow at the same path or an unavailable
+identity stops the command with a named failure. Check the linked workflow
+attempt and required gate before treating the recheck as complete. A blocked
+terminal gate reports its named reason in the job log and retains a failed
+result until a valid new attempt succeeds. This contract is under controlled canary validation for
 [#1140](https://github.com/vypdev/copilot/issues/1140); do not infer rollout
 readiness from the local gate tests alone.
 

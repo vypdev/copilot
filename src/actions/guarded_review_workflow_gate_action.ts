@@ -5,11 +5,13 @@ import { decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workfl
 import { canonicalGitObjectId } from '../domain/git_object_id';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
+import { ApplicationError } from '../application/errors/application_error';
 
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
 
 function stop(reason: string): never {
-    throw new Error(`guarded-review-gate.${reason}: The required Review workflow cannot authorize this revision. Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+    throw new ApplicationError('workflow.guarded-review-gate-blocked',
+        `guarded-review-gate.${reason}: The required Review workflow cannot authorize this revision. Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 
 /** Read-only terminal job of the organization-required PR workflow. */
@@ -17,11 +19,11 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
     const handoff = readBugbotDeferredStatusCardHandoff(process.env.COPILOT_GUARDED_HANDOFF);
+    if (!handoff) stop('handoff-invalid');
     const preliminary = decideGuardedReviewWorkflowGate({ analysisJob, acknowledgmentJob,
-        handoffValid: handoff !== undefined, handoffConclusion: handoff?.evidence.conclusion,
+        handoffValid: true, handoffConclusion: handoff.evidence.conclusion,
         currentSourceValid: false, currentReviewValid: false });
     if (preliminary.state === 'blocked' && preliminary.reason !== 'source-stale') stop(preliminary.reason);
-    if (!handoff) stop('handoff-invalid');
 
     const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);
     const pullNumber = parsePositiveSafeInteger(github.context.payload.pull_request?.number);

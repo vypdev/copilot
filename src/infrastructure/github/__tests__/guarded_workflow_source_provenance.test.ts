@@ -1,12 +1,31 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { verifyGuardedWorkflowSource } from '../guarded_workflow_source_provenance';
+import { verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from '../guarded_workflow_source_provenance';
 
 const source = readFileSync(join(process.cwd(), '.github/workflows/copilot_pull_request.yml'), 'utf8');
 const file = (text: string) => ({ type: 'file', encoding: 'base64', content: Buffer.from(text).toString('base64') });
 const sha = 'a'.repeat(40);
+const workflowFile = { path: '.github/workflows/copilot_pull_request.yml', repositoryName: 'vypdev/copilot',
+    repositoryFileUrl: `https://github.com/vypdev/copilot/blob/${sha}/.github/workflows/copilot_pull_request.yml` };
 
 describe('guarded workflow source provenance', () => {
+    it('binds a rerun to the executed ruleset file, not a PR-controlled file at the same path', () => {
+        const run = { node: { databaseId: 50, file: workflowFile } };
+        expect(verifyGuardedWorkflowRunSource(run, 50, sha)).toBe(true);
+        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 50, file: {
+            ...workflowFile, repositoryFileUrl: workflowFile.repositoryFileUrl.replace(sha, 'b'.repeat(40)),
+        } } }, 50, sha)).toBe(false);
+        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 51, file: workflowFile } }, 50, sha)).toBe(false);
+        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 50, file: {
+            ...workflowFile, repositoryName: 'foreign/copilot',
+        } } }, 50, sha)).toBe(false);
+        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 50, file: {
+            ...workflowFile, path: '.github/workflows/other.yml',
+        } } }, 50, sha)).toBe(false);
+        expect(verifyGuardedWorkflowRunSource({ node: null }, 50, sha)).toBe(false);
+        expect(verifyGuardedWorkflowRunSource(run, 0, sha)).toBe(false);
+        expect(verifyGuardedWorkflowRunSource(run, 50, 'invalid')).toBe(false);
+    });
     it('requires an ancestor of master with the actual terminal gate', async () => {
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(source))).toBe(true);
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'diverged' }), async () => file(source))).toBe(false);

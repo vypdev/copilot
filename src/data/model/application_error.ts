@@ -56,6 +56,7 @@ export type ApplicationErrorCode =
     | 'workflow.stale'
     | 'workflow.cancelled'
     | 'workflow.failed'
+    | 'workflow.guarded-review-gate-blocked'
     | 'workflow.deployment-presentation-failed'
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
@@ -345,6 +346,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
+    },
+    'workflow.guarded-review-gate-blocked': {
+        kind: 'workflow', retryable: false,
+        impact: 'The required Bugbot Review gate rejected the current PR revision.',
+        action: 'Inspect the guarded-review-gate reason in this job, correct the Review or writer failure, then run the complete PR workflow on the current head.',
+        retainedState: 'Existing reviews were retained; this gate result blocks merge until a valid new attempt succeeds.',
     },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
