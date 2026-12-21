@@ -341,6 +341,10 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('12 distinct cases form the minimum.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('12 distinct cases must be included.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('12 distinct cases must not be included.', []))
+      .toEqual({ status: 'ambiguous' });
   });
 
   it('1253 review: lower-bound wording binds an explicit case minimum', () => {

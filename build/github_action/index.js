@@ -114896,6 +114896,14 @@ function isAtomicNumericAnswerQuestion(text) {
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
     if (interrogatives.length !== 1)
         return false;
+    const mentionedFields = [
+        /\b(?:status|codigo de estado)\b/u,
+        /\b(?:ports?|puertos?)\b/u,
+        /\b(?:timeouts?|time out|tiempo de espera)\b/u,
+        /\b(?:retry|retries|retried|reintentos?)\b/u,
+    ];
+    if (mentionedFields.filter(field => field.test(words)).length !== 1)
+        return false;
     const fields = [
         /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
         /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:is )?(?:the )?(?:port|puerto))\b/u,
@@ -160311,7 +160319,7 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|isn t a risk|no risk applies|no risks apply|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
+        const disclaimed = /\b(?:not applicable|unrelated|irrelevant|not relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no aplica|no corresponde|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
             || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale);
         const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
@@ -161156,8 +161164,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const numberFirstPlus = /\b([0-9][\d,._]*)\s*\+\s*(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const numberFirstRequired = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b(?=\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:not\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b)/giu;
+        const numberFirstMandatoryAction = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b(?=\s+(?:must|should|needs? to|has to|have to)\s+be\s+(?:included|added|covered|implemented)\b)/giu;
         const wordNumberFloor = /\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que)\s+(?:(?:of|de)\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte)\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
-        const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired)];
+        const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction)];
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
@@ -161180,7 +161189,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const unparsedMinimum = active.some(clause => matches(clause).length === 0
             && (wordNumberFloor.test(clause) || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
                 && /[0-9][\d,._]*/u.test(clause)
-                && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))));
+                && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
+                || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)));
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));

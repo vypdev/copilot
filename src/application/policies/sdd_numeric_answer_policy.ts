@@ -57,6 +57,13 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words)) return false;
   const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
   if (interrogatives.length !== 1) return false;
+  const mentionedFields = [
+    /\b(?:status|codigo de estado)\b/u,
+    /\b(?:ports?|puertos?)\b/u,
+    /\b(?:timeouts?|time out|tiempo de espera)\b/u,
+    /\b(?:retry|retries|retried|reintentos?)\b/u,
+  ];
+  if (mentionedFields.filter(field => field.test(words)).length !== 1) return false;
   const fields = [
     /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
     /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:is )?(?:the )?(?:port|puerto))\b/u,

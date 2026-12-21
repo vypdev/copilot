@@ -114,6 +114,18 @@ describe('SDD derived tables', () => {
       .toThrow(expect.objectContaining({ reason: 'case-budget' }));
   });
 
+  it('1253 review: plural and causal risk denials cannot ground an allocated area', () => {
+    for (const rationale of [
+      "Missing credentials aren't a risk; valid credentials are accepted.",
+      'No risk arises from missing credentials; valid credentials are accepted.',
+    ]) {
+      expect(() => validateSddRiskBudget(sddConsistencyFixture().replace(
+        'Missing credentials return 401; valid credentials are accepted.', rationale)))
+        .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    }
+    expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
+  });
+
   it('1253 review: generated budget cannot justify a generic scenario by copying it', () => {
     const generic = draft().replace('Missing credentials return 401.', 'Observable scenarios in the case inventory.');
     const assembled = renderSddDerivedTables(generic, true);

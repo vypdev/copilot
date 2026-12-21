@@ -8,6 +8,8 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isAtomicNumericAnswerQuestion('What happens at the port?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code? What is the port number?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code, port number?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code, port?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What port number, retry count?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
   expect(isReplaceableBudgetQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
 });
