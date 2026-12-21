@@ -24,6 +24,26 @@ function candidate(capability: SddCatalogCapability, preferredPath?: string): Sd
     : capability.specs.slice(0, SDD_MAX_OWNER_CANDIDATE_PATHS) };
 }
 
+function ownerDeclarations(markdown: string): Set<string> {
+  const declarations = new Set<string>();
+  let fence: { marker: string; length: number } | undefined;
+  for (const line of markdown.split(/\r?\n/u)) {
+    const boundary = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
+    if (fence) {
+      if (boundary && boundary[1][0] === fence.marker && boundary[1].length >= fence.length
+        && /^[ \t]*$/u.test(boundary[2])) fence = undefined;
+      continue;
+    }
+    if (boundary) {
+      fence = { marker: boundary[1][0], length: boundary[1].length };
+      continue;
+    }
+    const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[a-z0-9-]+\.md)`?[ \t]*$/iu);
+    if (declaration) declarations.add(declaration[1].toLowerCase());
+  }
+  return declarations;
+}
+
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
 function rankedOwners(title: string, issueText: string, capabilities: readonly SddCatalogCapability[]) {
   const titleWords = words(title);
@@ -40,11 +60,8 @@ function rankedOwners(title: string, issueText: string, capabilities: readonly S
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
 export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
   capabilities: readonly SddCatalogCapability[], authorizedAnswers: readonly string[] = []): SddOwnerAssessment {
-  const declarations = (text: string): Set<string> => new Set((text.match(
-    /^[ \t]*(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[a-z0-9-]+\.md)`?[ \t]*$/gimu) ?? [])
-    .map(line => line.split(':').slice(1).join(':').trim().replace(/`/gu, '').toLowerCase()));
-  const named = [...authorizedAnswers].reverse().map(declarations).find(answer => answer.size > 0)
-    ?? declarations(issueText);
+  const named = [...authorizedAnswers].reverse().map(ownerDeclarations).find(answer => answer.size > 0)
+    ?? ownerDeclarations(issueText);
   const ranked = rankedOwners(title, issueText, capabilities);
   if (named.size > 0) {
     if (plan.action === 'new' && named.has(plan.capabilityId)

@@ -170,6 +170,8 @@ An authorized answer to a question asking which capability should **own** or be
 **responsible for** the
 behavior can declare `SDD owner: <capability ID>`; that answer is checked
 against the catalog before drafting.
+An owner line inside a fenced or indented Markdown code example is illustrative;
+place an actual owner declaration on its own visible line outside the example.
 When the current issue title, body or an authorized answer sets a minimum number of
 **distinct new or strengthened cases**, that minimum is retained in the gate record
 and checked against the validated draft's section-14 case IDs before publication.
@@ -236,7 +238,10 @@ the same sentence or on a separate line. A historical *minimum* without a
 current requirement also prompts clarification, including “Previously, the
 minimum was at least 12 distinct new cases; it is unclear whether that
 minimum still applies.” A question about the previous run's minimum cannot
-authorize a current budget merely because its answer is numeric. Wording such
+authorize a current budget merely because its answer is numeric. A single
+previous-run case-count question can receive a number-only answer;
+the answer remains historical context in the gate record and does not become
+the current minimum. Wording such
 as “old minimum” is historical, while “not a requirement” denies a stated minimum and prompts
 clarification. When changing a stated issue
 minimum, the answer must affirmatively say that it replaces the issue minimum;

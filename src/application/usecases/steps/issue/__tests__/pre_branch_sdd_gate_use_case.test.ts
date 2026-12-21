@@ -2262,7 +2262,7 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
-  it('1253 review: a prior-run minimum question cannot authorize a current case budget', async () => {
+  it('1253 review: retains a prior-run count without authorizing a current case budget', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
       text: 'What was the minimum number of cases in the previous run?' }], newCapability: null });
@@ -2270,6 +2270,8 @@ describe('safe ownership diagnostics (#636)', () => {
     h.comments.push({ id: 101, body: 'SDD Q1: 174', user: { login: 'maintainer' } });
     h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
     expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.answers)
+      .toContainEqual(expect.objectContaining({ questionText: 'What was the minimum number of cases in the previous run?', text: '174' }));
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBeUndefined();
   });
 

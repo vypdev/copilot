@@ -58,6 +58,10 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words)) return false;
   const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
   if (interrogatives.length !== 1) return false;
+  const historicalCaseCount = /\b(?:previous|previously|prior|earlier|historical|old|last run|anterior(?:es)?|historico|historica)\b/u.test(words)
+    && !/\b(?:current|actual|vigente)\b/u.test(words)
+    && /\b(?:(?:(?:minimum|total)\s+)?(?:number|count)\s+of\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:case|test|control)\s+count|how many\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:numero|cantidad)\s+de\s+(?:casos|pruebas|controles)|cuantos\s+(?:casos|pruebas|controles))\b/u.test(words);
+  if (historicalCaseCount) return true;
   const mentionedFields = [
     /\b(?:status|codigo de estado)\b/u,
     /\b(?:ports?|puertos?)\b/u,

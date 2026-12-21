@@ -68604,6 +68604,11 @@ function isAtomicNumericAnswerQuestion(text) {
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
     if (interrogatives.length !== 1)
         return false;
+    const historicalCaseCount = /\b(?:previous|previously|prior|earlier|historical|old|last run|anterior(?:es)?|historico|historica)\b/u.test(words)
+        && !/\b(?:current|actual|vigente)\b/u.test(words)
+        && /\b(?:(?:(?:minimum|total)\s+)?(?:number|count)\s+of\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:case|test|control)\s+count|how many\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:numero|cantidad)\s+de\s+(?:casos|pruebas|controles)|cuantos\s+(?:casos|pruebas|controles))\b/u.test(words);
+    if (historicalCaseCount)
+        return true;
     const mentionedFields = [
         /\b(?:status|codigo de estado)\b/u,
         /\b(?:ports?|puertos?)\b/u,
@@ -127779,6 +127784,27 @@ function candidate(capability, preferredPath) {
             ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)].slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS)
             : capability.specs.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS) };
 }
+function ownerDeclarations(markdown) {
+    const declarations = new Set();
+    let fence;
+    for (const line of markdown.split(/\r?\n/u)) {
+        const boundary = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
+        if (fence) {
+            if (boundary && boundary[1][0] === fence.marker && boundary[1].length >= fence.length
+                && /^[ \t]*$/u.test(boundary[2]))
+                fence = undefined;
+            continue;
+        }
+        if (boundary) {
+            fence = { marker: boundary[1][0], length: boundary[1].length };
+            continue;
+        }
+        const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[a-z0-9-]+\.md)`?[ \t]*$/iu);
+        if (declaration)
+            declarations.add(declaration[1].toLowerCase());
+    }
+    return declarations;
+}
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
 function rankedOwners(title, issueText, capabilities) {
     const titleWords = words(title);
@@ -127793,10 +127819,8 @@ function rankedOwners(title, issueText, capabilities) {
 }
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
 function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers = []) {
-    const declarations = (text) => new Set((text.match(/^[ \t]*(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[a-z0-9-]+\.md)`?[ \t]*$/gimu) ?? [])
-        .map(line => line.split(':').slice(1).join(':').trim().replace(/`/gu, '').toLowerCase()));
-    const named = [...authorizedAnswers].reverse().map(declarations).find(answer => answer.size > 0)
-        ?? declarations(issueText);
+    const named = [...authorizedAnswers].reverse().map(ownerDeclarations).find(answer => answer.size > 0)
+        ?? ownerDeclarations(issueText);
     const ranked = rankedOwners(title, issueText, capabilities);
     if (named.size > 0) {
         if (plan.action === 'new' && named.has(plan.capabilityId)

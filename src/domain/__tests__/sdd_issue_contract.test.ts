@@ -49,6 +49,25 @@ describe('SDD issue contract (#1253)', () => {
       plan(catalog[1].id, catalog[1].specs[0]), catalog)).toEqual({ status: 'aligned' });
   });
 
+  it.each([
+    '```text\nSDD owner: retired-capability\n```',
+    '~~~markdown\nSDD owner: retired-capability\n~~~',
+    '    SDD owner: retired-capability',
+    '\tSDD owner: retired-capability',
+  ])('ignores illustrative owner declarations in Markdown code: %s', example => {
+    expect(assessSddOwner('Guarded approval may remain mergeable',
+      `Example:\n${example}`, plan(catalog[1].id, catalog[1].specs[0]), catalog))
+      .toEqual({ status: 'aligned' });
+  });
+
+  it('still applies a visible owner declaration after a fenced example', () => {
+    expect(assessSddOwner('Guarded approval may remain mergeable',
+      '```text\nSDD owner: retired-capability\n```\nSDD owner: issue-start-and-sdd-readiness',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog)).toEqual({
+      status: 'mismatch', candidates: [{ id: catalog[0].id, paths: catalog[0].specs }],
+    });
+  });
+
   it('blocks an explicit owner contradiction without treating incidental SDD wording as ownership', () => {
     expect(assessSddOwner('Improve documentation', 'SDD owner: guarded-pull-request-approval',
       plan(catalog[0].id, catalog[0].specs[0]), catalog)).toEqual({

@@ -16,6 +16,13 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isReplaceableBudgetQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
 });
 
+it('accepts a single historical case count without admitting a mixed or current budget decision', () => {
+  expect(isAtomicNumericAnswerQuestion('What was the minimum number of cases in the previous run?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('How many cases were in the prior run?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What previous cases are relevant?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What was the previous case count and the current minimum?')).toBe(false);
+});
+
 it('retains a separate test-budget decision in a case-minimum question', () => {
   expect(isReplaceableBudgetQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
