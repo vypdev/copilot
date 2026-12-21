@@ -16,6 +16,7 @@ function stop(reason: string): never {
 
 /** Read-only terminal job of the organization-required PR workflow. */
 export async function runGuardedReviewWorkflowGate(token: string): Promise<void> {
+    if (github.context.payload.action === 'closed') stop('pull-closed');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
     const handoff = readBugbotDeferredStatusCardHandoff(process.env.COPILOT_GUARDED_HANDOFF);

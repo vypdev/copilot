@@ -83,6 +83,16 @@ describe('guarded Review terminal job', () => {
     expect(github.getOctokit).not.toHaveBeenCalled();
   });
 
+  it('fails the closed event with a named reason even when no handoff was produced', async () => {
+    const payload = github.context.payload as { action?: string };
+    payload.action = 'closed';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.pull-closed');
+      expect(github.getOctokit).not.toHaveBeenCalled();
+    } finally { delete payload.action; }
+  });
+
   it('presents the blocked gate with a specific English and Spanish recovery', async () => {
     delete process.env.COPILOT_GUARDED_HANDOFF;
     const failure = await runGuardedReviewWorkflowGate('job-token').catch(error => error);

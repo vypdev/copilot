@@ -10,8 +10,9 @@ function record(value: unknown): Record<string, unknown> | undefined {
 
 function continuesAfterFailure(job: unknown): boolean {
     const definition = record(job);
-    return definition?.['continue-on-error'] !== undefined
-        || Array.isArray(definition?.steps) && definition.steps.some(step => record(step)?.['continue-on-error'] !== undefined);
+    const unsafe = (value: unknown) => value !== undefined && value !== false;
+    return unsafe(definition?.['continue-on-error'])
+        || Array.isArray(definition?.steps) && definition.steps.some(step => unsafe(record(step)?.['continue-on-error']));
 }
 
 /** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */

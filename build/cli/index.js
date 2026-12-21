@@ -63578,8 +63578,8 @@ function hasNativeGuardedMergeGate(jobs) {
     const permissions = record(gate?.permissions);
     const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
     return gate?.name === 'Copilot / Guarded Merge Gate'
-        && Object.keys(gate).sort().join(',') === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'
-        && gate.if === "${{ always() && github.event.action != 'closed' }}" && gate['runs-on'] === 'ubuntu-latest'
+        && keysWithoutDisabledContinuation(gate) === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'
+        && gate.if === '${{ always() }}' && gate['runs-on'] === 'ubuntu-latest'
         && gate['timeout-minutes'] === 10
         && Array.isArray(gate.needs) && gate.needs.length === 2
         && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'
@@ -63587,8 +63587,8 @@ function hasNativeGuardedMergeGate(jobs) {
         && permissions !== undefined && Object.keys(permissions).length === 4
         && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
         && Array.isArray(steps) && steps.length === 2
-        && checkout !== undefined && Object.keys(checkout).sort().join(',') === 'name,uses,with'
-        && verifier !== undefined && Object.keys(verifier).sort().join(',') === 'env,name,uses,with'
+        && keysWithoutDisabledContinuation(checkout) === 'name,uses,with'
+        && keysWithoutDisabledContinuation(verifier) === 'env,name,uses,with'
         && checkout?.uses === 'actions/checkout@v5' && source?.repository === 'vypdev/copilot'
         && source !== undefined && Object.keys(source).length === 4
         && source?.ref === '${{ github.workflow_sha }}' && source?.['persist-credentials'] === false
@@ -63600,6 +63600,11 @@ function hasNativeGuardedMergeGate(jobs) {
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
         && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+}
+function keysWithoutDisabledContinuation(value) {
+    if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
+        return undefined;
+    return Object.keys(value).filter(key => key !== 'continue-on-error').sort().join(',');
 }
 function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
     const ack = record(jobs['acknowledge-bugbot-status-card']);
@@ -134596,8 +134601,9 @@ function record(value) {
 }
 function continuesAfterFailure(job) {
     const definition = record(job);
-    return definition?.['continue-on-error'] !== undefined
-        || Array.isArray(definition?.steps) && definition.steps.some(step => record(step)?.['continue-on-error'] !== undefined);
+    const unsafe = (value) => value !== undefined && value !== false;
+    return unsafe(definition?.['continue-on-error'])
+        || Array.isArray(definition?.steps) && definition.steps.some(step => unsafe(record(step)?.['continue-on-error']));
 }
 /** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
 function verifyGuardedWorkflowRunSource(value, runId, sourceSha) {
