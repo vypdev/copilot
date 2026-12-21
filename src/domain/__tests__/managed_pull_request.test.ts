@@ -47,6 +47,10 @@ describe("managed pull request identity", () => {
     expect(classifyManagedPullRequestMarker("Ordinary PR description")).toEqual({ kind: "absent" });
   });
 
+  it.each([null, undefined])("treats a missing PR body as an absent marker", body => {
+    expect(classifyManagedPullRequestMarker(body)).toEqual({ kind: "absent" });
+  });
+
   it("rejects a marker with an unknown phase", () => {
     expect(parseManagedPullRequestMarker('<!-- copilot-deployment operation-id="operation-12345678" phase="publish" issue="355" -->')).toBeUndefined();
   });

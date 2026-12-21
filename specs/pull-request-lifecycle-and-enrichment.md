@@ -1094,10 +1094,11 @@ description and operation marker. Existing body retained.” The existing
 base/head/body race check still protects ordinary PRs. This adds no setting,
 permission, runner, credential or migration.
 
-The **16-case** incremental budget covers nine pure marker classifications
+The **18-case** incremental budget covers eleven pure marker classifications
 (one valid, four malformed/duplicate, one absent, and three distinct deployment
 marker types that remain outside this PR guard, including coexistence with a
-valid managed PR marker) and seven workflow cases (two automatic modes, three
+valid managed PR marker, plus null and undefined PR bodies) and seven workflow
+cases (two automatic modes, three
 explicit modes, two duplicate-marker triggers).
 All must avoid a diff, model call and body write for protected bodies. Existing
 ordinary `replace`/`append` behavior remains tested. Require the full hook,
@@ -1111,3 +1112,9 @@ controls failed before the separator correction and pass afterward. A real
 managed PR marker still protects its body when one of those other markers is
 also present. The failed Review and the independent provider-unavailable step
 remain recorded; the new SHA requires full exact-head checks and Review.
+
+Codecov on `281c31a8c` reported one partial branch on the changed marker-count
+line. Its nullish-body path had no hits. The two missing-body controls exercise
+that path while preserving the existing absent-marker behavior. Targeted
+coverage now records hits on both sides of that branch; the next exact-head
+Codecov report must confirm complete patch coverage before merge.
