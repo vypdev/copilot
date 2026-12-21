@@ -1,9 +1,28 @@
-import { decideGuardedReviewWorkflowGate, type GuardedReviewWorkflowGateFacts } from '../guarded_review_workflow_gate';
+import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate, type GuardedReviewWorkflowGateFacts } from '../guarded_review_workflow_gate';
 
 const clean = (): GuardedReviewWorkflowGateFacts => ({
     analysisJob: 'success', acknowledgmentJob: 'success', handoffValid: true,
     handoffConclusion: 'success', currentSourceValid: true, currentReviewValid: true,
     currentReviewConclusion: 'success',
+});
+
+describe('guarded fork exclusion', () => {
+    const excluded = () => ({ analysisJob: 'skipped', acknowledgmentJob: 'skipped', forkVerified: true,
+        currentSourceValid: true, botIdentityValid: true, reviewHistoryComplete: true, activeBotApproval: false });
+    it('leaves a verified fork with no bot approval for a human decision', () => {
+        expect(decideGuardedExcludedReview(excluded())).toEqual({ state: 'human', reason: 'fork-requires-human-decision' });
+    });
+    it.each([
+        [{ analysisJob: 'failure' }, 'analysis-incomplete'],
+        [{ acknowledgmentJob: 'success' }, 'analysis-incomplete'],
+        [{ forkVerified: false }, 'fork-unverified'],
+        [{ currentSourceValid: false }, 'source-stale'],
+        [{ botIdentityValid: false }, 'bot-identity-unverified'],
+        [{ reviewHistoryComplete: false }, 'review-history-incomplete'],
+        [{ activeBotApproval: true }, 'prior-bot-approval'],
+    ])('blocks an unproved exception or retained bot approval', (change, reason) => {
+        expect(decideGuardedExcludedReview({ ...excluded(), ...change })).toEqual({ state: 'blocked', reason });
+    });
 });
 
 describe('guarded Review workflow gate', () => {

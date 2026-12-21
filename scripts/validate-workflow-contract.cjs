@@ -143,7 +143,7 @@ const BOT_GATED_WORKFLOW_FILES = new Set([
 ]);
 const BOT_GATE_EXPRESSION = "${{ vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN }}";
 const FORK_SAFE_BOT_GATE_EXPRESSION = "${{ (vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && github.event.pull_request.head.repo.full_name == github.repository }}";
-const BOT_PR_ANALYSIS_GATE_EXPRESSION = "${{ github.event.pull_request.head.repo.full_name == github.repository && (vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN || ((github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'synchronize') && github.event.pull_request.user.login == github.actor)) }}";
+const FORK_ONLY_ANALYSIS_GATE_EXPRESSION = '${{ github.event.pull_request.head.repo.full_name == github.repository }}';
 const FORK_GATED_WORKFLOW_FILES = new Set([
   'copilot_pull_request.yml',
   'copilot_pull_request_review_state.yml',
@@ -1713,8 +1713,8 @@ function assertQueueWorkflow(file, workflow) {
   }
   if (manifest.file === 'copilot_issue.yml') assertIssueAdmissionWorkflow(relativeFile, workflow);
   const expectedBotGate = manifest.file === 'copilot_issue.yml' ? "${{ needs.issue-admission.outputs.execute == 'true' }}"
-    : manifest.file === 'copilot_pull_request.yml' && relativeFile.startsWith('setup/')
-    ? BOT_PR_ANALYSIS_GATE_EXPRESSION
+    : manifest.file === 'copilot_pull_request.yml'
+    ? FORK_ONLY_ANALYSIS_GATE_EXPRESSION
     : FORK_GATED_WORKFLOW_FILES.has(manifest.file)
       ? FORK_SAFE_BOT_GATE_EXPRESSION
     : BOT_GATE_EXPRESSION;
@@ -1894,6 +1894,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
         COPILOT_GUARDED_ANALYSIS_JOB: '${{ needs.copilot-pull-requests.result }}',
         COPILOT_GUARDED_ACK_JOB: '${{ needs.acknowledge-bugbot-status-card.result }}',
         COPILOT_GUARDED_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+        COPILOT_BOT_LOGIN: '${{ vars.COPILOT_BOT_LOGIN }}',
       } }) || /\bsecrets\s*(?:\.|\[)/iu.test(JSON.stringify(gate))) {
     throw new Error(`${relativeFile} must preserve the always-running, source-pinned guarded Review gate without PAT access.`);
   }

@@ -407,6 +407,20 @@ describe('setup token permission policy', () => {
         expect(requirements.filter(item => item.level === 'write').map(item => item.permission)).toEqual(['Pull requests']);
     });
 
+    it('requires Actions write only when guarded PR comment rechecks can rerun a workflow', () => {
+        const configuration = disabledRuntimeConfiguration();
+        configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'guarded' };
+        configuration.features.pullRequestComments = true;
+        const actions = () => buildWorkflowPatPermissionRequirements(configuration)
+            .find(item => item.permission === 'Actions')?.level;
+        expect(actions()).toBe('write');
+        configuration.features.pullRequestComments = false;
+        expect(actions()).toBe('read');
+        configuration.features.pullRequestComments = true;
+        configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'recommend' };
+        expect(actions()).toBe('read');
+    });
+
     it('adds Administration read for release or hotfix automation', () => {
         const configuration = createDefaultSetupConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'off' };

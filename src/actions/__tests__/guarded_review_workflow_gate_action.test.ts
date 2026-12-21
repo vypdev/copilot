@@ -8,7 +8,7 @@ import { resolveStaticApplicationErrorCatalog } from '../../application/policies
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
   serverUrl: 'https://github.com', payload: { repository: { id: 17 }, pull_request: {
-    number: 42, head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40) },
+    number: 42, head: { sha: 'a'.repeat(40) }, base: { sha: 'b'.repeat(40), repo: { id: 17 } },
   } },
 } }));
 jest.mock('@actions/core', () => ({ summary: { addRaw: jest.fn().mockReturnThis(), write: jest.fn() } }));
@@ -31,7 +31,8 @@ function client(conclusion: string = 'success') {
   return { rest: {
     pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42,
       base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
-    } }) },
+    } }), listReviews: jest.fn().mockResolvedValue({ data: [] }) },
+    users: { getByUsername: jest.fn().mockResolvedValue({ data: { id: 23, login: 'vypbot' } }) },
     actions: { getWorkflowRun: jest.fn().mockResolvedValue({ data: { id: 50, repository: { id: 17 },
       event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
       run_attempt: 1, status: 'in_progress',
@@ -48,6 +49,7 @@ describe('guarded Review terminal job', () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'success';
     process.env.COPILOT_GUARDED_ACK_JOB = 'success';
     process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff(handoff());
+    delete process.env.COPILOT_BOT_LOGIN;
   });
   afterAll(() => { process.env = old; });
 
@@ -97,6 +99,103 @@ describe('guarded Review terminal job', () => {
     expect(github.getOctokit).not.toHaveBeenCalled();
   });
 
+  it('lets a verified fork without bot approval use the human decision path', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await runGuardedReviewWorkflowGate('job-token');
+      expect(core.summary.write).toHaveBeenCalled();
+      expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
+  it('blocks a fork with an older bot approval even when analysis is skipped', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 70, state: 'APPROVED', user: { id: 23 } }] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.prior-bot-approval');
+    } finally { delete event.head.repo; }
+  });
+
+  it('blocks a marked prior guarded approval even if the configured bot identity changed', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 71, state: 'APPROVED', user: { id: 24 },
+      body: `<!-- copilot:guarded-approval:v1 head="${head}" -->` }] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.prior-bot-approval');
+    } finally { delete event.head.repo; }
+  });
+
+  it.each([
+    ['missing bot identity', () => { delete process.env.COPILOT_BOT_LOGIN; }, 'bot-identity-unverified'],
+    ['unavailable review history', (api: ReturnType<typeof client>) => {
+      api.rest.pulls.listReviews.mockRejectedValue(new Error('denied'));
+    }, 'review-history-incomplete'],
+    ['malformed review history', (api: ReturnType<typeof client>) => {
+      api.rest.pulls.listReviews.mockResolvedValue({ data: [{ state: 'APPROVED', user: { id: 23 } }] });
+    }, 'review-history-incomplete'],
+    ['changed base ref', (api: ReturnType<typeof client>) => {
+      api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/develop',
+        object: { type: 'commit', sha: 'e'.repeat(40) } } });
+    }, 'source-stale'],
+    ['changed live head', async (api: ReturnType<typeof client>) => {
+      const pull = (await api.rest.pulls.get()).data;
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, sha: 'e'.repeat(40) } } });
+    }, 'source-stale'],
+  ])('fails a fork exception for %s', async (_label, arrange, reason) => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    await arrange(api);
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow(`guarded-review-gate.${reason}`);
+      expect(core.summary.write).not.toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
+  it('does not treat a skipped same-repository analysis as a fork exception', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.fork-unverified');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
   it('names a missing handoff before reading GitHub', async () => {
     delete process.env.COPILOT_GUARDED_HANDOFF;
     await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.handoff-missing');
@@ -106,6 +205,14 @@ describe('guarded Review terminal job', () => {
   it('distinguishes a malformed handoff from an absent one', async () => {
     process.env.COPILOT_GUARDED_HANDOFF = 'malformed';
     await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.handoff-invalid');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('reports the failed analysis before its missing handoff', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'failure';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.analysis-incomplete');
     expect(github.getOctokit).not.toHaveBeenCalled();
   });
 

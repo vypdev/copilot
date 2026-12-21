@@ -16,7 +16,7 @@ export function readinessEvidence(extra: Partial<ApprovalEvidence> = {}): Approv
         mergeCommitVerified: true, baseRef: 'develop', targetRole: 'development', branchKind: 'feature', linkedIssue: true,
         open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
         changedPaths: ['src/feature.ts'], filesComplete: true, rulesReadable: true, dismissesStaleReviews: true,
-        requiredChecks: ['CI Check', 'Copilot / Review'], reviewCheckPinnedToActions: true,
+        requiredChecks: ['CI Check'], reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
         checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: READINESS_HEAD,
             conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],

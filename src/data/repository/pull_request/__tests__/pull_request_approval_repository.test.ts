@@ -125,9 +125,6 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
     },
     request: jest.fn().mockResolvedValue({ data: [
       { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
-      { type: 'required_status_checks', parameters: { required_status_checks: [
-        { context: 'Copilot / Review', integration_id: 15368 },
-      ] } },
       { type: 'workflows', parameters: { workflows: [{
         path: '.github/workflows/copilot_pull_request.yml',
         repository_id: 891781467, ref: 'refs/heads/master', sha: 'a'.repeat(40),

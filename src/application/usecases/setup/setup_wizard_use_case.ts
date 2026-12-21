@@ -371,12 +371,9 @@ export class SetupWizardUseCase {
               : rule.approvalCheckCycle
                 ? { summary: `${rule.branch}: Copilot / Approval is required by its own branch rule.`,
                   action: 'Remove Copilot / Approval from required checks or choose recommend/off.' }
-                : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckRequired
-                  ? { summary: `${rule.branch}: Copilot / Review is not required by branch rules.`,
-                    action: 'Require Copilot / Review from the GitHub Actions App or choose recommend/off.' }
-                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckPinnedToActions
-                    ? { summary: `${rule.branch}: Copilot / Review is not pinned to the GitHub Actions App.`,
-                      action: 'Pin the required Copilot / Review check to the GitHub Actions App or choose recommend/off.' }
+                : configuration.pullRequestApproval.mode === 'guarded' && rule.reviewCheckRequired
+                  ? { summary: `${rule.branch}: the separate required Copilot / Review status can block fork PRs.`,
+                    action: 'Require the trusted guarded Review workflow and remove the separate Copilot / Review status requirement, or choose recommend/off.' }
                     : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
                       ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
                         action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }

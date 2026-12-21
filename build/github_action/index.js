@@ -97848,23 +97848,115 @@ function stop(reason) {
             : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
+/** A fork has no analysis secrets. Only an authenticated skip with no surviving bot approval can finish cleanly. */
+async function runGuardedForkWorkflowGate(token) {
+    const repositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.repository?.id);
+    const pullNumber = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.number);
+    const runId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.runId);
+    const attempt = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.runAttempt);
+    const eventHead = (0, git_object_id_1.canonicalGitObjectId)(github.context.payload.pull_request?.head?.sha);
+    const eventBase = (0, git_object_id_1.canonicalGitObjectId)(github.context.payload.pull_request?.base?.sha);
+    const eventHeadRepositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.head?.repo?.id);
+    const eventBaseRepositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.base?.repo?.id);
+    if (github.context.eventName !== 'pull_request' || !repositoryId || !pullNumber || !runId || !attempt
+        || !eventHead || !eventBase || !eventHeadRepositoryId || eventHeadRepositoryId === repositoryId
+        || eventBaseRepositoryId !== repositoryId)
+        stop('fork-unverified');
+    const scope = { owner: github.context.repo.owner, repo: github.context.repo.repo };
+    const api = github.getOctokit(token);
+    let pull;
+    let sourceRun;
+    try {
+        [{ data: pull }, { data: sourceRun }] = await Promise.all([
+            api.rest.pulls.get({ ...scope, pull_number: pullNumber }),
+            api.rest.actions.getWorkflowRun({ ...scope, run_id: runId }),
+        ]);
+    }
+    catch {
+        stop('source-stale');
+    }
+    if (pull.state !== 'open' || pull.number !== pullNumber || pull.base.repo.id !== repositoryId
+        || pull.head.repo?.id !== eventHeadRepositoryId
+        || (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha) !== eventHead || (0, git_object_id_1.canonicalGitObjectId)(pull.base.sha) !== eventBase
+        || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId
+        || sourceRun.event !== 'pull_request' || typeof sourceRun.path !== 'string'
+        || sourceRun.path.split('@', 1)[0] !== workflowPath
+        || sourceRun.run_attempt !== attempt || sourceRun.status !== 'in_progress')
+        stop('source-stale');
+    try {
+        const { data: ref } = await api.rest.git.getRef({ ...scope, ref: `heads/${pull.base.ref}` });
+        if (ref.ref !== `refs/heads/${pull.base.ref}` || ref.object.type !== 'commit'
+            || (0, git_object_id_1.canonicalGitObjectId)(ref.object.sha) !== eventBase)
+            stop('source-stale');
+    }
+    catch {
+        stop('source-stale');
+    }
+    const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
+    if (!/^[a-z\d][a-z\d-]{0,38}$/iu.test(botLogin))
+        stop('bot-identity-unverified');
+    let botId;
+    try {
+        const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
+        botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(bot.id) : undefined;
+    }
+    catch {
+        stop('bot-identity-unverified');
+    }
+    if (!botId)
+        stop('bot-identity-unverified');
+    let reviewHistoryComplete = false;
+    let activeBotApproval = false;
+    try {
+        for (let page = 1; page <= 31; page++) {
+            const { data: reviews } = await api.rest.pulls.listReviews({ ...scope, pull_number: pullNumber, per_page: 100, page });
+            if (!Array.isArray(reviews) || reviews.length > 100)
+                break;
+            if (reviews.some(review => !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.id)
+                || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id) || typeof review.state !== 'string'))
+                break;
+            if (reviews.some(review => review.state === 'APPROVED'
+                && (review.user?.id === botId || /<!-- copilot:guarded-approval:v1 head="[0-9a-f]{40,64}" -->/u.test(review.body ?? '')))) {
+                activeBotApproval = true;
+                break;
+            }
+            if (reviews.length < 100) {
+                reviewHistoryComplete = true;
+                break;
+            }
+        }
+    }
+    catch { /* An incomplete inventory cannot authorize the exception. */ }
+    const decision = (0, guarded_review_workflow_gate_1.decideGuardedExcludedReview)({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
+        forkVerified: true, currentSourceValid: true, botIdentityValid: true,
+        reviewHistoryComplete, activeBotApproval });
+    if (decision.state !== 'human')
+        stop(decision.reason);
+    await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow observed no active approval by the configured bot. A maintainer must decide under the repository's branch rules; no automatic approval was issued.`).write();
+}
 /** Read-only terminal job of the organization-required PR workflow. */
 async function runGuardedReviewWorkflowGate(token) {
     if (github.context.payload.action === 'closed')
         stop('pull-closed');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
+    if (analysisJob === 'skipped' && acknowledgmentJob === 'skipped') {
+        await runGuardedForkWorkflowGate(token);
+        return;
+    }
+    const preliminary = (0, guarded_review_workflow_gate_1.decideGuardedReviewWorkflowGate)({ analysisJob, acknowledgmentJob,
+        handoffValid: true, handoffConclusion: 'success',
+        currentSourceValid: false, currentReviewValid: false });
+    if (preliminary.state === 'blocked' && preliminary.reason !== 'source-stale')
+        stop(preliminary.reason);
     const encodedHandoff = process.env.COPILOT_GUARDED_HANDOFF;
     if (!encodedHandoff)
         stop('handoff-missing');
     const handoff = (0, bugbot_deferred_status_card_handoff_policy_1.readBugbotDeferredStatusCardHandoff)(encodedHandoff);
     if (!handoff)
         stop('handoff-invalid');
-    const preliminary = (0, guarded_review_workflow_gate_1.decideGuardedReviewWorkflowGate)({ analysisJob, acknowledgmentJob,
-        handoffValid: true, handoffConclusion: handoff.evidence.conclusion,
-        currentSourceValid: false, currentReviewValid: false });
-    if (preliminary.state === 'blocked' && preliminary.reason !== 'source-stale')
-        stop(preliminary.reason);
+    if (handoff.evidence.conclusion !== 'success')
+        stop('review-inconclusive');
     const repositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.repository?.id);
     const pullNumber = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.number);
     const runId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.runId);
@@ -109988,11 +110080,12 @@ function hasNativeGuardedMergeGate(jobs) {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 4
+        && environment !== undefined && Object.keys(environment).length === 5
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
-        && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+        && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
+        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}';
 }
 function keysWithoutDisabledContinuation(value) {
     if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
@@ -113535,13 +113628,16 @@ function renderApprovalAssessment(input) {
                         : 'Rerun the observer; it reads the review before any retry.')
                         : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
                             : 'Wait for the pending producer or rerun the observer.')
-                            : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
-                                ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
-                                    : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
-                                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                                    : 'Ask a human reviewer to decide.')
-                                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                                        : 'Fix the named prerequisite and rerun the observer.');
+                            : decision.code === 'review-check-conflicts-with-gate'
+                                ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
+                                    : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
+                                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                                    : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                        : 'Ask a human reviewer to decide.')
+                                        : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                            : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -113598,6 +113694,7 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
+    'review-check-conflicts-with-gate': 'El estado Copilot / Review sigue siendo obligatorio por separado y puede bloquear PRs de forks.',
     'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
     'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
     'compensation-policy-changed': 'La política cambió antes de solicitar cambios; la aprobación anterior puede seguir activa.',
@@ -126359,8 +126456,8 @@ class ObservePullRequestApprovalUseCase {
                                 decision = readbackDecision;
                             }
                             else if (!readback.rulesReadable || !readback.dismissesStaleReviews
-                                || !readback.requiredChecks.includes('Copilot / Review')
-                                || !readback.reviewCheckPinnedToActions) {
+                                || !readback.guardedWorkflowRequired
+                                || !readback.guardedWorkflowPinnedToTrustedSource) {
                                 decision = compensationSuperseded();
                                 presentationEvidence = readback;
                                 skipPublication = true;
@@ -126405,8 +126502,8 @@ class ObservePullRequestApprovalUseCase {
     async compensateUnsafeApproval(target, evidence, expectedPolicy, policy) {
         if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED'
             || !evidence.rulesReadable || !evidence.dismissesStaleReviews
-            || !evidence.requiredChecks.includes('Copilot / Review')
-            || !evidence.reviewCheckPinnedToActions)
+            || !evidence.guardedWorkflowRequired
+            || !evidence.guardedWorkflowPinnedToTrustedSource)
             return undefined;
         let currentPolicy;
         try {
@@ -126440,8 +126537,8 @@ class ObservePullRequestApprovalUseCase {
             || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
             || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
             || !current.rulesReadable || !current.dismissesStaleReviews
-            || !current.requiredChecks.includes('Copilot / Review')
-            || !current.reviewCheckPinnedToActions
+            || !current.guardedWorkflowRequired
+            || !current.guardedWorkflowPinnedToTrustedSource
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes((0, pull_request_approval_1.decidePullRequestApproval)(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
@@ -126471,7 +126568,7 @@ class ObservePullRequestApprovalUseCase {
                 && readback.botUserId === current.botUserId && readback.baseRef === current.baseRef
                 && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                 && readback.rulesReadable && readback.dismissesStaleReviews
-                && readback.requiredChecks.includes('Copilot / Review') && readback.reviewCheckPinnedToActions
+                && readback.guardedWorkflowRequired && readback.guardedWorkflowPinnedToTrustedSource
                 && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
                 return { decision: { status: 'blocked', code: 'approval-compensated',
                         detail: 'The bot requested changes on this revision after its earlier approval became ineligible.' },
@@ -156763,7 +156860,25 @@ function inspectGuardedRequiredWorkflow(rules) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.decideGuardedExcludedReview = decideGuardedExcludedReview;
 exports.decideGuardedReviewWorkflowGate = decideGuardedReviewWorkflowGate;
+/** Forks cannot receive secrets or guarded bot approval; an older approval may not survive this exception. */
+function decideGuardedExcludedReview(facts) {
+    if (facts.analysisJob !== 'skipped' || facts.acknowledgmentJob !== 'skipped') {
+        return { state: 'blocked', reason: 'analysis-incomplete' };
+    }
+    if (!facts.forkVerified)
+        return { state: 'blocked', reason: 'fork-unverified' };
+    if (!facts.currentSourceValid)
+        return { state: 'blocked', reason: 'source-stale' };
+    if (!facts.botIdentityValid)
+        return { state: 'blocked', reason: 'bot-identity-unverified' };
+    if (facts.activeBotApproval)
+        return { state: 'blocked', reason: 'prior-bot-approval' };
+    if (!facts.reviewHistoryComplete)
+        return { state: 'blocked', reason: 'review-history-incomplete' };
+    return { state: 'human', reason: 'fork-requires-human-decision' };
+}
 /** A required Actions job must fail, not finish neutral or skipped, for every inconclusive attempt. */
 function decideGuardedReviewWorkflowGate(facts) {
     if (facts.analysisJob !== 'success')
@@ -159405,11 +159520,8 @@ function decidePullRequestApproval(policy, evidence) {
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
     }
-    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
-        return stop('blocked', 'review-check-not-required', 'Require Copilot / Review in the target branch rules before native bot approval can count.');
-    }
-    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
-        return stop('blocked', 'review-check-source-not-required', 'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
+    if (policy.mode === 'guarded' && evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-conflicts-with-gate', 'The separate required Copilot / Review status can block fork PRs even when the trusted workflow gate passes. Require the trusted gate and remove that separate required status before guarded approval.');
     }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');
@@ -170064,7 +170176,15 @@ class GithubGuardedReviewRecheckAdapter {
             && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
         if (gates.length !== 1)
             throw fail('source-gate-unverified');
-        await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
+        try {
+            await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
+        }
+        catch (error) {
+            if (typeof error === 'object' && error !== null && 'status' in error && error.status === 403) {
+                throw new application_error_1.ApplicationError('authorization.credential-invalid', 'Guarded Review recheck requires repository Actions write on the workflow PAT. Grant that permission, then rerun the command on the current head; existing checks and reviews remain intact.');
+            }
+            throw new application_error_1.ApplicationError('workflow.invalid-event', 'Guarded Review recheck could not confirm the workflow rerun request. Inspect the workflow attempt before retrying on the current head; existing checks and reviews remain intact.');
+        }
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         for (let poll = 0; poll < 20; poll++) {

@@ -33,7 +33,7 @@ Simply adding an `auto-approve=true` input would make a security-sensitive actio
 
 1. The [setup/doctor SDD](./setup-configuration-credentials-and-doctor.md) defines a typed setup configuration, immutable forward-only questionnaire, validation, plan, separate setup/workflow PAT collection, backups for changed managed files, and `pass`/`warn`/`fail`/`skipped` doctor checks. Doctor does not change repository configuration.
 2. [Setup types](../src/domain/setup.ts), [defaults](../src/application/policies/setup_configuration_defaults.ts), [questionnaire](../src/application/policies/setup_questionnaire_policy.ts), [validation](../src/application/policies/setup_configuration_validation.ts), and [plan](../src/application/policies/setup_configuration_plan.ts) own the current fields/Variables/action inputs. The [workflow catalog](../src/domain/setup_workflow_catalog.ts) selects supplied files; the [workspace adapter](../src/infrastructure/setup_workspace_adapter.ts) and manifest own controlled installation.
-3. The supplied [PR analysis](../setup/workflows/copilot_pull_request.yml) and [review-state workflow](../setup/workflows/copilot_pull_request_review_state.yml) are separate and both skip bot-authored events. Neither waits for a selected consumer CI workflow to finish.
+3. The supplied [PR analysis](../setup/workflows/copilot_pull_request.yml) and [review-state workflow](../setup/workflows/copilot_pull_request_review_state.yml) are separate. The source PR workflow analyzes bot-authored same-repository code changes; review/metadata events retain bot loop guards. Neither waits for a selected consumer CI workflow to finish.
 4. [Authentication docs](../docs/authentication.mdx) require a runtime `PAT` Secret with Pull requests write; the setup PAT is distinct. Existing health diagnostics can validate secrets through a workflow without disclosing secret values.
 5. `copilot setup` currently recommends Bugbot severity `low`, dry-run false, telemetry true ([defaults](../src/application/policies/setup_configuration_defaults.ts)); a strict no-suppressed-finding approval gate requires the new setup plan to surface and resolve that mismatch deliberately.
 
@@ -158,7 +158,7 @@ configuration without claiming discovery or native approval readiness; guarded
 setup remains blocked when its Checks capability is unavailable. Runtime
 evidence, branch rules, attestations and approval authorization are unchanged.
 
-The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). In `guarded`, setup MUST block if `Copilot / Review` is absent from effective required checks or is not pinned to the GitHub Actions App, and name that missing gate in its action. `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
+The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). In `guarded`, setup MUST block if the pinned organization PR workflow with `Copilot / Guarded Merge Gate` is absent or untrusted, or if a separate `Copilot / Review` status is still required; it names the rule to repair. `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
 
 Both `recommend` and `guarded` MUST include runtime Actions, Contents,
 Administration, Checks and repository Variables read, plus Pull requests write
@@ -168,6 +168,11 @@ or preserved inherited Variable. An approval-only installation MUST NOT request
 Actions, Contents or Issues write. `off` contributes no approval permissions.
 These grants enable the observer's reads and card; only the runtime policy can
 authorize a native approval, and `recommend` never does so.
+When guarded mode is combined with PR comment automation, `/copilot recheck`
+reruns the trusted required workflow and the workflow PAT additionally needs
+repository Actions write. Recommendation mode and guarded approval without
+PR comment automation retain Actions read. Setup audits this conditional grant
+before installing the runtime PAT; a denied rerun reports the grant by name.
 
 ### 6.2 Doctor sequence
 
@@ -178,7 +183,7 @@ authorize a native approval, and `recommend` never does so.
 | `approval.policy` | versioned effective Variable, mode and bounds | valid and installed | `off` intentional; remote read unavailable | invalid/unknown/drifted policy |
 | `approval.workflow` | managed file on default branch and enabled `workflow_run` producers | exact rendered contract | not yet merged; API unavailable | drift/unsafe trigger/PR checkout |
 | `approval.bot` | runtime Secret health, user ID, PR write | reserved for independently verifiable permission evidence | Secret healthy but future write permission unprovable read-only | Secret missing or identity invalid |
-| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, and required `Copilot / Review` pinned to GitHub Actions for `guarded` | readable safe rules; Review requirement/pin verified in `guarded` | `skipped` when rule access or target facts are unavailable; no native approval | configured guarded but Review is absent or unpinned, stale dismissal is missing, or `Copilot / Approval` is required |
+| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, pinned organization PR workflow for `guarded`, and no separate required `Copilot / Review` status | readable safe rules; trusted workflow verified in `guarded` | `skipped` when rule access or target facts are unavailable; no native approval | configured guarded but workflow is absent/untrusted, separate Review status conflicts, stale dismissal is missing, or `Copilot / Approval` is required |
 | `approval.producers` | exact test/coverage names, App IDs, workflow paths, event wiring | unambiguous | not yet observed/unavailable | nonexistent/duplicate/mismatched producer |
 | `approval.bugbot` | review enabled, telemetry complete-capable, `info` floor, dry-run off, ignored-path policy | compatible | PR workflow not installed yet | known incompatible config |
 | `approval.overall` | conjunction of prerequisites | guarded viable only with verified evidence | recommendation only / disabled, including unprovable PAT write | unsafe invalid contract |
@@ -334,8 +339,8 @@ The planned workflow and Variable remain unapplied. Inspect: Settings → Rules.
 ```
 
 ```text
-Blocked — Guarded approval cannot issue a native review for master: Copilot / Review is not required by that branch.
-Add Copilot / Review to its required checks with the GitHub Actions App as source, then rerun copilot doctor and the observer; or use recommend.
+Blocked — Guarded approval cannot issue a native review for master: the trusted PR workflow is not required by that branch.
+Require the pinned organization PR workflow with Copilot / Guarded Merge Gate, then rerun copilot doctor and the observer; or use recommend.
 Any earlier native approval remains visible for an authorized maintainer to assess.
 ```
 
@@ -356,6 +361,8 @@ For doctor, show `pass`, `warn`, `fail`, and `skipped` text alongside semantic m
 ### 9.2 PR and notification relation
 
 For #1140, guarded readiness additionally requires an effective organization rule that requires the supplied PR workflow at a pinned reviewed `master` ancestor. The pinned workflow must contain its always-running native terminal merge gate; a lone App-pinned `Copilot / Review` status is insufficient because GitHub may accept neutral or skipped conclusions. Setup and doctor report a named failure when the rule, source commit, or terminal job cannot be verified. The rule and same-head rerun behavior remain subject to the live C14–C17 acceptance in the runtime SDD; a local pass does not imply guarded rollout readiness.
+
+For #1285, guarded readiness also fails while a separate `Copilot / Review` status remains required. Its skipped conclusion can block a legitimate fork or bot-authored human-review path, and a neutral result can satisfy a required status. The authenticated Review Check remains mandatory evidence for native approval, but only the pinned workflow gate is the merge authority. The installed PR workflow analyzes bot-authored same-repository events and uses a read-only human-decision gate for authenticated forks without an active bot approval. Setup and doctor must not claim rollout readiness from these local controls alone.
 
 The [runtime SDD](./guarded-pull-request-approval.md#9-uiux-and-content-contract) owns the one PR card/native review/Check content. Setup and doctor do not create PR comments or approvals. The plan names the `Copilot / Approval` Check as supplemental and warns not to make it a prerequisite of itself. At most one setup confirmation and one ordered doctor report appear per CLI invocation; there is no per-check comment spam.
 

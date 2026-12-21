@@ -48,6 +48,7 @@ export const permissionCopyEs: Readonly<Record<PermissionText, string>> = {
   'Read repository branches, commits, and files for enabled runtime routes.': 'Leer ramas, commits y archivos del repositorio para las rutas de ejecución habilitadas.',
   'Dispatch selected release or hotfix workflows and check previous runs.': 'Ejecutar los flujos de release o hotfix seleccionados y comprobar ejecuciones anteriores.',
   'Check previous workflow runs before executing an enabled route.': 'Comprobar ejecuciones anteriores antes de iniciar un flujo habilitado.',
+  'Rerun the trusted required PR workflow for guarded comment rechecks and check previous runs.': 'Reejecutar el flujo obligatorio y confiable de PR para las comprobaciones protegidas desde comentarios y consultar ejecuciones anteriores.',
   'Create managed branches, edit files, or merge selected release/hotfix changes.': 'Crear ramas gestionadas, editar archivos o integrar cambios de release y hotfix.',
   'Manage selected issue lifecycles, comments, and progress.': 'Gestionar el ciclo de vida, los comentarios y el progreso de los issues seleccionados.',
   'Manage selected pull request workflows, reviews, or autofix.': 'Gestionar flujos de pull requests, revisiones o correcciones automáticas.',

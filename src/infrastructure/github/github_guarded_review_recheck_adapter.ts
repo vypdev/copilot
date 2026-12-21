@@ -96,7 +96,15 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         const gates = jobs?.filter(job => job.name === 'Copilot / Guarded Merge Gate'
             && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
         if (gates.length !== 1) throw fail('source-gate-unverified');
-        await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
+        try { await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id }); }
+        catch (error) {
+            if (typeof error === 'object' && error !== null && 'status' in error && error.status === 403) {
+                throw new ApplicationError('authorization.credential-invalid',
+                    'Guarded Review recheck requires repository Actions write on the workflow PAT. Grant that permission, then rerun the command on the current head; existing checks and reviews remain intact.');
+            }
+            throw new ApplicationError('workflow.invalid-event',
+                'Guarded Review recheck could not confirm the workflow rerun request. Inspect the workflow attempt before retrying on the current head; existing checks and reviews remain intact.');
+        }
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         for (let poll = 0; poll < 20; poll++) {

@@ -47,6 +47,7 @@ export const permissionTexts = [
   'Read repository branches, commits, and files for enabled runtime routes.',
   'Dispatch selected release or hotfix workflows and check previous runs.',
   'Check previous workflow runs before executing an enabled route.',
+  'Rerun the trusted required PR workflow for guarded comment rechecks and check previous runs.',
   'Create managed branches, edit files, or merge selected release/hotfix changes.',
   'Manage selected issue lifecycles, comments, and progress.',
   'Manage selected pull request workflows, reviews, or autofix.',

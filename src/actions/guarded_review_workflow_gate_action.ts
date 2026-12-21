@@ -1,7 +1,7 @@
 import * as core from '@actions/core';
 import * as github from '@actions/github';
 import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
-import { decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
+import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
@@ -19,19 +19,90 @@ function stop(reason: string): never {
         `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 
+/** A fork has no analysis secrets. Only an authenticated skip with no surviving bot approval can finish cleanly. */
+async function runGuardedForkWorkflowGate(token: string): Promise<void> {
+    const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);
+    const pullNumber = parsePositiveSafeInteger(github.context.payload.pull_request?.number);
+    const runId = parsePositiveSafeInteger(github.context.runId);
+    const attempt = parsePositiveSafeInteger(github.context.runAttempt);
+    const eventHead = canonicalGitObjectId(github.context.payload.pull_request?.head?.sha);
+    const eventBase = canonicalGitObjectId(github.context.payload.pull_request?.base?.sha);
+    const eventHeadRepositoryId = parsePositiveSafeInteger(github.context.payload.pull_request?.head?.repo?.id);
+    const eventBaseRepositoryId = parsePositiveSafeInteger(github.context.payload.pull_request?.base?.repo?.id);
+    if (github.context.eventName !== 'pull_request' || !repositoryId || !pullNumber || !runId || !attempt
+        || !eventHead || !eventBase || !eventHeadRepositoryId || eventHeadRepositoryId === repositoryId
+        || eventBaseRepositoryId !== repositoryId) stop('fork-unverified');
+    const scope = { owner: github.context.repo.owner, repo: github.context.repo.repo };
+    const api = github.getOctokit(token);
+    let pull: Awaited<ReturnType<typeof api.rest.pulls.get>>['data'];
+    let sourceRun: Awaited<ReturnType<typeof api.rest.actions.getWorkflowRun>>['data'];
+    try {
+        [{ data: pull }, { data: sourceRun }] = await Promise.all([
+            api.rest.pulls.get({ ...scope, pull_number: pullNumber }),
+            api.rest.actions.getWorkflowRun({ ...scope, run_id: runId }),
+        ]);
+    } catch { stop('source-stale'); }
+    if (pull.state !== 'open' || pull.number !== pullNumber || pull.base.repo.id !== repositoryId
+        || pull.head.repo?.id !== eventHeadRepositoryId
+        || canonicalGitObjectId(pull.head.sha) !== eventHead || canonicalGitObjectId(pull.base.sha) !== eventBase
+        || sourceRun.id !== runId || sourceRun.repository.id !== repositoryId
+        || sourceRun.event !== 'pull_request' || typeof sourceRun.path !== 'string'
+        || sourceRun.path.split('@', 1)[0] !== workflowPath
+        || sourceRun.run_attempt !== attempt || sourceRun.status !== 'in_progress') stop('source-stale');
+    try {
+        const { data: ref } = await api.rest.git.getRef({ ...scope, ref: `heads/${pull.base.ref}` });
+        if (ref.ref !== `refs/heads/${pull.base.ref}` || ref.object.type !== 'commit'
+            || canonicalGitObjectId(ref.object.sha) !== eventBase) stop('source-stale');
+    } catch { stop('source-stale'); }
+    const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
+    if (!/^[a-z\d][a-z\d-]{0,38}$/iu.test(botLogin)) stop('bot-identity-unverified');
+    let botId: number | undefined;
+    try {
+        const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
+        botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? parsePositiveSafeInteger(bot.id) : undefined;
+    } catch { stop('bot-identity-unverified'); }
+    if (!botId) stop('bot-identity-unverified');
+    let reviewHistoryComplete = false;
+    let activeBotApproval = false;
+    try {
+        for (let page = 1; page <= 31; page++) {
+            const { data: reviews } = await api.rest.pulls.listReviews({ ...scope, pull_number: pullNumber, per_page: 100, page });
+            if (!Array.isArray(reviews) || reviews.length > 100) break;
+            if (reviews.some(review => !parsePositiveSafeInteger(review.id)
+                || !parsePositiveSafeInteger(review.user?.id) || typeof review.state !== 'string')) break;
+            if (reviews.some(review => review.state === 'APPROVED'
+                && (review.user?.id === botId || /<!-- copilot:guarded-approval:v1 head="[0-9a-f]{40,64}" -->/u.test(review.body ?? '')))) {
+                activeBotApproval = true;
+                break;
+            }
+            if (reviews.length < 100) { reviewHistoryComplete = true; break; }
+        }
+    } catch { /* An incomplete inventory cannot authorize the exception. */ }
+    const decision = decideGuardedExcludedReview({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
+        forkVerified: true, currentSourceValid: true, botIdentityValid: true,
+        reviewHistoryComplete, activeBotApproval });
+    if (decision.state !== 'human') stop(decision.reason);
+    await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow observed no active approval by the configured bot. A maintainer must decide under the repository's branch rules; no automatic approval was issued.`).write();
+}
+
 /** Read-only terminal job of the organization-required PR workflow. */
 export async function runGuardedReviewWorkflowGate(token: string): Promise<void> {
     if (github.context.payload.action === 'closed') stop('pull-closed');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
+    if (analysisJob === 'skipped' && acknowledgmentJob === 'skipped') {
+        await runGuardedForkWorkflowGate(token);
+        return;
+    }
+    const preliminary = decideGuardedReviewWorkflowGate({ analysisJob, acknowledgmentJob,
+        handoffValid: true, handoffConclusion: 'success',
+        currentSourceValid: false, currentReviewValid: false });
+    if (preliminary.state === 'blocked' && preliminary.reason !== 'source-stale') stop(preliminary.reason);
     const encodedHandoff = process.env.COPILOT_GUARDED_HANDOFF;
     if (!encodedHandoff) stop('handoff-missing');
     const handoff = readBugbotDeferredStatusCardHandoff(encodedHandoff);
     if (!handoff) stop('handoff-invalid');
-    const preliminary = decideGuardedReviewWorkflowGate({ analysisJob, acknowledgmentJob,
-        handoffValid: true, handoffConclusion: handoff.evidence.conclusion,
-        currentSourceValid: false, currentReviewValid: false });
-    if (preliminary.state === 'blocked' && preliminary.reason !== 'source-stale') stop(preliminary.reason);
+    if (handoff.evidence.conclusion !== 'success') stop('review-inconclusive');
 
     const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);
     const pullNumber = parsePositiveSafeInteger(github.context.payload.pull_request?.number);

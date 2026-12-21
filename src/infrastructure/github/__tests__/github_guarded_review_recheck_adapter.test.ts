@@ -77,6 +77,14 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', run_id: 50 });
   });
 
+  it('names the missing Actions write grant when GitHub denies the guarded rerun', async () => {
+    const api = client();
+    api.rest.actions.reRunWorkflow.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('Actions write');
+  });
+
   it('accepts a source workflow path qualified by its trusted ref', async () => {
     const api = client();
     const run = (await api.rest.actions.getWorkflowRun()).data;

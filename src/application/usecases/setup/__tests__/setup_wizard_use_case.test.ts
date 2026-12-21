@@ -199,8 +199,7 @@ describe('SetupWizardUseCase', () => {
     ['unreadable', { readable: false }, 'develop: branch rules could not be read.'],
     ['stale approvals', { dismissesStaleReviews: false }, 'develop: branch rules do not dismiss stale approvals.'],
     ['approval cycle', { approvalCheckCycle: true }, 'develop: Copilot / Approval is required by its own branch rule.'],
-    ['missing Review', { reviewCheckRequired: false }, 'develop: Copilot / Review is not required by branch rules.'],
-    ['unpinned Review', { reviewCheckPinnedToActions: false }, 'develop: Copilot / Review is not pinned to the GitHub Actions App.'],
+    ['separate Review', { reviewCheckRequired: true }, 'develop: the separate required Copilot / Review status can block fork PRs.'],
     ['missing guarded workflow', { guardedWorkflowRequired: false }, 'develop: the guarded Review workflow is not required by branch rules.'],
     ['untrusted guarded workflow', { guardedWorkflowPinnedToTrustedSource: false }, 'develop: the guarded Review workflow is not pinned to the trusted source.'],
   ])('names the specific unsafe branch rule when guarded setup is %s',
@@ -208,7 +207,7 @@ describe('SetupWizardUseCase', () => {
     const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
       defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
-        approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
         ...ruleOverride,
       }],
@@ -231,7 +230,7 @@ describe('SetupWizardUseCase', () => {
     const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
       defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
-        approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
       }],
     }) };

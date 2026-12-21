@@ -307,6 +307,7 @@ export function buildWorkflowPatPermissionRequirements(
     const releaseOrHotfix = configuration.features.release
         || configuration.features.hotfix
         || enabledIssueWorkflows.some(kind => kind === 'release' || kind === 'hotfix');
+    const guardedCommentRecheck = configuration.pullRequestApproval.mode === 'guarded' && pullRequestComments;
     // Recommendation runs read the same evidence and publish a PR assessment.
     // Only the runtime policy decides whether a native approval may be submitted.
     const approvalEnabled = configuration.pullRequestApproval.mode !== 'off';
@@ -329,7 +330,10 @@ export function buildWorkflowPatPermissionRequirements(
 
     return normalizePermissionRequirements([
         requirement({ role: 'workflow', scope: 'repository', permission: 'Metadata', level: 'read', reason: 'Resolve repository and collaborator metadata.', probe: 'metadata' }),
-        ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix ? 'write' : 'read', reason: releaseOrHotfix ? 'Dispatch selected release or hotfix workflows and check previous runs.' : 'Check previous workflow runs before executing an enabled route.', probe: 'actions' })] : []),
+        ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix || guardedCommentRecheck ? 'write' : 'read', reason: releaseOrHotfix
+            ? 'Dispatch selected release or hotfix workflows and check previous runs.'
+            : guardedCommentRecheck ? 'Rerun the trusted required PR workflow for guarded comment rechecks and check previous runs.'
+                : 'Check previous workflow runs before executing an enabled route.', probe: 'actions' })] : []),
         ...(hasRuntimeRoute && !writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'read', reason: 'Read repository branches, commits, and files for enabled runtime routes.', probe: 'contents' })] : []),
         ...(writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'write', reason: 'Create managed branches, edit files, or merge selected release/hotfix changes.', probe: 'contents' })] : []),
         ...(writesIssues ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Issues', level: 'write', reason: 'Manage selected issue lifecycles, comments, and progress.', probe: 'issues' })] : []),

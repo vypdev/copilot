@@ -19,7 +19,7 @@ const evidence = (): ApprovalEvidence => ({
   targetRole: 'development', branchKind: 'feature', linkedIssue: true,
   open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
   changedPaths: ['src/feature.ts'], filesComplete: true,
-  rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check', 'Copilot / Review'],
+  rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
   reviewCheckPinnedToActions: true,
   guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
   checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
@@ -95,19 +95,21 @@ describe('guarded PR approval policy', () => {
       bugbot: { ...current.bugbot!, verificationReceipt: receipt },
     }).code).toBe('review-check-source');
   });
-  it('accepts a required native Review Check through its fixed producer gate', () => {
-    expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check', 'Copilot / Review'] }).status)
-      .toBe('eligible');
+  it('accepts an exact native Review Check inside the trusted required workflow', () => {
+    expect(decidePullRequestApproval(policy, evidence()).status).toBe('eligible');
   });
-  it('does not create native approval authority when the target branch omits the Review gate', () => {
-    expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check'] }).code)
-      .toBe('review-check-not-required');
+  it('rejects a separate required Review status that would block excluded fork PRs', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), requiredChecks: ['CI Check', 'Copilot / Review'] }).code)
+      .toBe('review-check-conflicts-with-gate');
     expect(decidePullRequestApproval({ ...policy, mode: 'recommend' },
       { ...evidence(), requiredChecks: ['CI Check'] }).code).toBe('recommend-mode');
   });
-  it('does not trust a required Review Check from an unpinned status source', () => {
-    expect(decidePullRequestApproval(policy, { ...evidence(), reviewCheckPinnedToActions: false }).code)
-      .toBe('review-check-source-not-required');
+  it('keeps exact Review producer proof without a separate required status', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), reviewCheckPinnedToActions: false }).status)
+      .toBe('eligible');
+    expect(decidePullRequestApproval(policy, { ...evidence(), reviewCheck: {
+      ...evidence().reviewCheck!, sourceAppSlug: 'foreign-app',
+    } }).code).toBe('review-check-source');
   });
   it('blocks native approval without a trusted required workflow', () => {
     expect(decidePullRequestApproval(policy, { ...evidence(), guardedWorkflowRequired: false }).code)
@@ -163,7 +165,7 @@ describe('guarded PR approval policy', () => {
     [{ dismissesStaleReviews: false }, 'unsafe-rules'],
     [{ mergeCommitVerified: false }, 'merge-ref-unavailable'],
     [{ requiredChecks: ['Copilot / Approval'] }, 'approval-check-cycle'],
-    [{ requiredChecks: ['CI Check', 'Copilot / Review', 'Security Scan'] }, 'check-producer-unconfigured'],
+    [{ requiredChecks: ['CI Check', 'Security Scan'] }, 'check-producer-unconfigured'],
     [{ bugbotSeverity: 'low' }, 'bugbot-configuration'],
     [{ bugbotDryRun: true }, 'bugbot-configuration'],
     [{ checks: [] }, 'check-missing'],

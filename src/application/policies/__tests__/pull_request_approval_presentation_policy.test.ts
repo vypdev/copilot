@@ -91,6 +91,12 @@ describe('approval assessment presentation', () => {
     expect(spanish).toContain('Exige Copilot / Review desde la App GitHub Actions');
     expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
   });
+  it('explains why a separate required Review status conflicts with the trusted gate', () => {
+    const english = card('blocked', 'review-check-conflicts-with-gate', 'en-US', 'The separate Review status conflicts with the gate.');
+    const spanish = card('blocked', 'review-check-conflicts-with-gate', 'es-ES', 'The separate Review status conflicts with the gate.');
+    expect(english).toContain('remove the separate Copilot / Review required status');
+    expect(spanish).toContain('puede bloquear PRs de forks');
+  });
   it('distinguishes confirmed native compensation from an ambiguous change request', () => {
     const confirmed = card('blocked', 'approval-compensated', 'es-ES', 'The bot requested changes.');
     const ambiguous = card('pending', 'compensation-unknown', 'en-US', 'The change request is unconfirmed.');

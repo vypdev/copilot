@@ -57060,7 +57060,7 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botAction': 'Verify the runtime PAT has Pull requests write permission and belongs to a distinct bot account.',
     'doctor.approval.rulesReady': 'Selected branch rules satisfy this approval mode: they are readable, dismiss stale approvals, and have no approval-check cycle.',
     'doctor.approval.rulesUnsafe': 'Selected branch rules are unsafe or could not be verified; native approval is blocked.',
-    'doctor.approval.rulesAction': 'Enable stale-review dismissal, require Copilot / Review from the GitHub Actions App and the pinned guarded Review workflow for guarded approval, remove Copilot / Approval from required checks, or grant rules read access.',
+    'doctor.approval.rulesAction': 'Enable stale-review dismissal, require the pinned guarded Review workflow, remove the separate Copilot / Review and Copilot / Approval required statuses, or grant rules read access.',
     'doctor.approval.producersReady': 'Producer workflow names are active and their exact check/App identity and coverage gate were operator-attested; runtime rechecks current-head evidence.',
     'doctor.approval.producersUnsafe': 'One or more exact test/coverage producers are missing or not attested.',
     'doctor.approval.producersAction': 'Select active exact producers and attest their App identity and coverage-enforcing step in copilot setup.',
@@ -57099,7 +57099,7 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botAction': 'Comprueba que el PAT permita escribir revisiones de PR y pertenezca a una cuenta de bot distinta.',
     'doctor.approval.rulesReady': 'Las reglas de rama cumplen este modo de aprobación: se pueden leer, descartan aprobaciones antiguas y no contienen ciclos con el check de aprobación.',
     'doctor.approval.rulesUnsafe': 'Las reglas de rama no son seguras o no se pudieron verificar; la aprobación nativa está bloqueada.',
-    'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige Copilot / Review desde la App GitHub Actions y el workflow guarded fijado a una revisión confiable, quita Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
+    'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige el workflow guarded fijado a una revisión confiable, quita Copilot / Review y Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
     'doctor.approval.producersReady': 'Los workflows productores están activos y se ha atestiguado su check, App y paso de cobertura; la ejecución volverá a comprobar la revisión actual.',
     'doctor.approval.producersUnsafe': 'Faltan productores de test/cobertura o no se han atestiguado.',
     'doctor.approval.producersAction': 'Selecciona los productores exactos activos y atestigua la App y el paso obligatorio de cobertura en copilot setup.',
@@ -63595,11 +63595,12 @@ function hasNativeGuardedMergeGate(jobs) {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 4
+        && environment !== undefined && Object.keys(environment).length === 5
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
-        && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}';
+        && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
+        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}';
 }
 function keysWithoutDisabledContinuation(value) {
     if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
@@ -67103,13 +67104,16 @@ function renderApprovalAssessment(input) {
                         : 'Rerun the observer; it reads the review before any retry.')
                         : decision.status === 'pending' ? (spanish ? 'Espera al productor pendiente o reejecuta el observador.'
                             : 'Wait for the pending producer or rerun the observer.')
-                            : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
-                                ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
-                                    : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
-                                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                                    : 'Ask a human reviewer to decide.')
-                                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                                        : 'Fix the named prerequisite and rerun the observer.');
+                            : decision.code === 'review-check-conflicts-with-gate'
+                                ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
+                                    : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
+                                : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                                    ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                                        : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                                    : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                        : 'Ask a human reviewer to decide.')
+                                        : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                            : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -67166,6 +67170,7 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'approval-check-cycle': 'El check Copilot / Approval no puede exigirse a sí mismo.',
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
+    'review-check-conflicts-with-gate': 'El estado Copilot / Review sigue siendo obligatorio por separado y puede bloquear PRs de forks.',
     'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
     'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
     'compensation-policy-changed': 'La política cambió antes de solicitar cambios; la aprobación anterior puede seguir activa.',
@@ -69757,7 +69762,7 @@ function buildApprovalDoctorChecks(input) {
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
         : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle
-            || policy.mode === 'guarded' && (!rule.reviewCheckRequired || !rule.reviewCheckPinnedToActions
+            || policy.mode === 'guarded' && (rule.reviewCheckRequired
                 || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource)) ? 'fail' : 'pass';
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
@@ -76856,6 +76861,7 @@ function buildWorkflowPatPermissionRequirements(configuration, remote) {
     const releaseOrHotfix = configuration.features.release
         || configuration.features.hotfix
         || enabledIssueWorkflows.some(kind => kind === 'release' || kind === 'hotfix');
+    const guardedCommentRecheck = configuration.pullRequestApproval.mode === 'guarded' && pullRequestComments;
     // Recommendation runs read the same evidence and publish a PR assessment.
     // Only the runtime policy decides whether a native approval may be submitted.
     const approvalEnabled = configuration.pullRequestApproval.mode !== 'off';
@@ -76877,7 +76883,10 @@ function buildWorkflowPatPermissionRequirements(configuration, remote) {
         && (0, setup_configuration_storage_policy_1.resolveSetupResourceTarget)(configuration, 'variable', 'PR_APPROVAL_POLICY', remote).scope === 'organization';
     return normalizePermissionRequirements([
         requirement({ role: 'workflow', scope: 'repository', permission: 'Metadata', level: 'read', reason: 'Resolve repository and collaborator metadata.', probe: 'metadata' }),
-        ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix ? 'write' : 'read', reason: releaseOrHotfix ? 'Dispatch selected release or hotfix workflows and check previous runs.' : 'Check previous workflow runs before executing an enabled route.', probe: 'actions' })] : []),
+        ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix || guardedCommentRecheck ? 'write' : 'read', reason: releaseOrHotfix
+                    ? 'Dispatch selected release or hotfix workflows and check previous runs.'
+                    : guardedCommentRecheck ? 'Rerun the trusted required PR workflow for guarded comment rechecks and check previous runs.'
+                        : 'Check previous workflow runs before executing an enabled route.', probe: 'actions' })] : []),
         ...(hasRuntimeRoute && !writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'read', reason: 'Read repository branches, commits, and files for enabled runtime routes.', probe: 'contents' })] : []),
         ...(writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'write', reason: 'Create managed branches, edit files, or merge selected release/hotfix changes.', probe: 'contents' })] : []),
         ...(writesIssues ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Issues', level: 'write', reason: 'Manage selected issue lifecycles, comments, and progress.', probe: 'issues' })] : []),
@@ -90593,19 +90602,16 @@ class SetupWizardUseCase {
                             : rule.approvalCheckCycle
                                 ? { summary: `${rule.branch}: Copilot / Approval is required by its own branch rule.`,
                                     action: 'Remove Copilot / Approval from required checks or choose recommend/off.' }
-                                : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckRequired
-                                    ? { summary: `${rule.branch}: Copilot / Review is not required by branch rules.`,
-                                        action: 'Require Copilot / Review from the GitHub Actions App or choose recommend/off.' }
-                                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckPinnedToActions
-                                        ? { summary: `${rule.branch}: Copilot / Review is not pinned to the GitHub Actions App.`,
-                                            action: 'Pin the required Copilot / Review check to the GitHub Actions App or choose recommend/off.' }
-                                        : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
-                                            ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
-                                                action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }
-                                            : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
-                                                ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
-                                                    action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
-                                                : undefined;
+                                : configuration.pullRequestApproval.mode === 'guarded' && rule.reviewCheckRequired
+                                    ? { summary: `${rule.branch}: the separate required Copilot / Review status can block fork PRs.`,
+                                        action: 'Require the trusted guarded Review workflow and remove the separate Copilot / Review status requirement, or choose recommend/off.' }
+                                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
+                                        ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
+                                            action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }
+                                        : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
+                                            ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
+                                                action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
+                                            : undefined;
                     approvalReadiness.push({
                         id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',
                         summary: failure?.summary ?? `${rule.branch}: stale approvals are dismissed.`,
@@ -125836,11 +125842,8 @@ function decidePullRequestApproval(policy, evidence) {
     if (evidence.requiredChecks.includes('Copilot / Approval')) {
         return stop('blocked', 'approval-check-cycle', 'Copilot / Approval cannot be its own required prerequisite.');
     }
-    if (policy.mode === 'guarded' && !evidence.requiredChecks.includes('Copilot / Review')) {
-        return stop('blocked', 'review-check-not-required', 'Require Copilot / Review in the target branch rules before native bot approval can count.');
-    }
-    if (policy.mode === 'guarded' && !evidence.reviewCheckPinnedToActions) {
-        return stop('blocked', 'review-check-source-not-required', 'Pin the required Copilot / Review status to the GitHub Actions App before native bot approval.');
+    if (policy.mode === 'guarded' && evidence.requiredChecks.includes('Copilot / Review')) {
+        return stop('blocked', 'review-check-conflicts-with-gate', 'The separate required Copilot / Review status can block fork PRs even when the trusted workflow gate passes. Require the trusted gate and remove that separate required status before guarded approval.');
     }
     if (evidence.bugbotSeverity !== 'info' || evidence.bugbotDryRun) {
         return stop('blocked', 'bugbot-configuration', 'Bugbot must run with info severity and dry-run disabled.');
@@ -134558,7 +134561,15 @@ class GithubGuardedReviewRecheckAdapter {
             && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
         if (gates.length !== 1)
             throw fail('source-gate-unverified');
-        await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
+        try {
+            await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
+        }
+        catch (error) {
+            if (typeof error === 'object' && error !== null && 'status' in error && error.status === 403) {
+                throw new application_error_1.ApplicationError('authorization.credential-invalid', 'Guarded Review recheck requires repository Actions write on the workflow PAT. Grant that permission, then rerun the command on the current head; existing checks and reviews remain intact.');
+            }
+            throw new application_error_1.ApplicationError('workflow.invalid-event', 'Guarded Review recheck could not confirm the workflow rerun request. Inspect the workflow attempt before retrying on the current head; existing checks and reviews remain intact.');
+        }
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         for (let poll = 0; poll < 20; poll++) {

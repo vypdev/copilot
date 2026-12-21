@@ -157,8 +157,8 @@ export class ObservePullRequestApprovalUseCase {
                             if (readbackDecision.status === 'pending') {
                                 decision = readbackDecision;
                             } else if (!readback.rulesReadable || !readback.dismissesStaleReviews
-                                || !readback.requiredChecks.includes('Copilot / Review')
-                                || !readback.reviewCheckPinnedToActions) {
+                                || !readback.guardedWorkflowRequired
+                                || !readback.guardedWorkflowPinnedToTrustedSource) {
                                 decision = compensationSuperseded();
                                 presentationEvidence = readback;
                                 skipPublication = true;
@@ -204,8 +204,8 @@ export class ObservePullRequestApprovalUseCase {
     } | undefined> {
         if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED'
             || !evidence.rulesReadable || !evidence.dismissesStaleReviews
-            || !evidence.requiredChecks.includes('Copilot / Review')
-            || !evidence.reviewCheckPinnedToActions) return undefined;
+            || !evidence.guardedWorkflowRequired
+            || !evidence.guardedWorkflowPinnedToTrustedSource) return undefined;
         let currentPolicy: string | undefined;
         try {
             currentPolicy = await this.port.readPolicy(target);
@@ -236,8 +236,8 @@ export class ObservePullRequestApprovalUseCase {
             || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
             || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
             || !current.rulesReadable || !current.dismissesStaleReviews
-            || !current.requiredChecks.includes('Copilot / Review')
-            || !current.reviewCheckPinnedToActions
+            || !current.guardedWorkflowRequired
+            || !current.guardedWorkflowPinnedToTrustedSource
             || latestBotReview(current)?.state !== 'APPROVED'
             || !['blocked', 'recommend'].includes(decidePullRequestApproval(policy, current).status)) {
             return { decision: compensationSuperseded(), evidence: current, skipPublication: true };
@@ -265,7 +265,7 @@ export class ObservePullRequestApprovalUseCase {
                 && readback.botUserId === current.botUserId && readback.baseRef === current.baseRef
                 && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                 && readback.rulesReadable && readback.dismissesStaleReviews
-                && readback.requiredChecks.includes('Copilot / Review') && readback.reviewCheckPinnedToActions
+                && readback.guardedWorkflowRequired && readback.guardedWorkflowPinnedToTrustedSource
                 && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
                 return { decision: { status: 'blocked', code: 'approval-compensated',
                     detail: 'The bot requested changes on this revision after its earlier approval became ineligible.' },
