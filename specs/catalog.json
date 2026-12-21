@@ -3704,6 +3704,7 @@
         "src/domain/setup_workflow_catalog.ts",
         "src/application/policies/bot_pull_request_analysis_policy.ts",
         "src/application/policies/native_workflow_coordination_policy.ts",
+        "src/application/policies/trusted_guarded_gate_source.json",
         "src/application/policies/bugbot_review_presentation_policy.ts",
         "src/application/policies/pull_request_approval_presentation_policy.ts",
         "src/application/policies/pull_request_readiness_policy.ts",

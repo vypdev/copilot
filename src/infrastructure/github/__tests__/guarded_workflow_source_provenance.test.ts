@@ -36,6 +36,14 @@ describe('guarded workflow source provenance', () => {
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'identical' }), async () => file(older))).toBe(false);
     });
 
+    it('rejects a pinned workflow whose gate checkout can move through a release tag', async () => {
+        const mutable = source.replace('repository: vypdev/copilot\n          ref: ${{ github.workflow_sha }}',
+            'repository: vypdev/copilot\n          ref: v3');
+        expect(mutable).not.toBe(source);
+        expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }),
+            async () => file(mutable))).toBe(false);
+    });
+
     it('does not trust a source that skips its terminal gate after PR closure', async () => {
         const skipped = source.replace('if: ${{ always() }}', "if: ${{ always() && github.event.action != 'closed' }}");
         expect(skipped).not.toBe(source);

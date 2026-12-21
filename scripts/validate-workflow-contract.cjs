@@ -10,6 +10,7 @@ const yaml = require('js-yaml');
 const commentContract = require('./generate-native-verification-workflows.cjs');
 const { assertCommentWorkflowCaller, assertCommentWorkflowRuntime } = require('./validate-comment-workflows.cjs');
 const TRUSTED_BUGBOT_ACK_ACTION = require('../src/application/policies/trusted_bugbot_ack_action.json').action;
+const TRUSTED_GUARDED_GATE_SOURCE = require('../src/application/policies/trusted_guarded_gate_source.json').sha;
 
 const repositoryRoot = path.resolve(__dirname, '..');
 
@@ -1887,7 +1888,8 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
     || gate['timeout-minutes'] !== 10 || !isDeepStrictEqual(gate.permissions, expectedGatePermissions)
     || gate.steps?.length !== 2
     || !isDeepStrictEqual(gate.steps[0], { name: 'Checkout trusted workflow source', uses: 'actions/checkout@v5',
-      with: { repository: 'vypdev/copilot', ref: relativeFile.startsWith('setup/') ? 'v3' : '${{ github.workflow_sha }}',
+      with: { repository: 'vypdev/copilot', ref: relativeFile.startsWith('setup/')
+        ? TRUSTED_GUARDED_GATE_SOURCE : '${{ github.workflow_sha }}',
         'persist-credentials': false, path: '.copilot-trusted-gate' } })
     || !isDeepStrictEqual(gate.steps[1], { name: 'Verify the current Review and writer acknowledgment',
       uses: './.copilot-trusted-gate', with: { token: '${{ github.token }}' }, env: {

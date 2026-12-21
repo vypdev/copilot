@@ -1,5 +1,6 @@
 import type { PreviousWorkflowRunsQuery } from '../ports/workflow_run_ports';
 import trustedAck from './trusted_bugbot_ack_action.json';
+import trustedGateSource from './trusted_guarded_gate_source.json';
 
 const ISSUE_GROUP = 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}';
 const PUSH_GROUP = 'copilot-push-${{ github.repository }}-${{ github.ref_name }}';
@@ -80,7 +81,7 @@ function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
         && keysWithoutDisabledContinuation(verifier) === 'env,name,uses,with'
         && checkout?.uses === 'actions/checkout@v5' && source?.repository === 'vypdev/copilot'
         && source !== undefined && Object.keys(source).length === 4
-        && (source?.ref === '${{ github.workflow_sha }}' || source?.ref === 'v3')
+        && (source?.ref === '${{ github.workflow_sha }}' || source?.ref === trustedGateSource.sha)
         && source?.['persist-credentials'] === false
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'

@@ -110004,6 +110004,7 @@ exports.GUARDED_PR_ANALYSIS_GROUP = void 0;
 exports.expectedNativeWorkflowGroup = expectedNativeWorkflowGroup;
 exports.hasNativeWorkflowCoordination = hasNativeWorkflowCoordination;
 const trusted_bugbot_ack_action_json_1 = __importDefault(__nccwpck_require__(81345));
+const trusted_guarded_gate_source_json_1 = __importDefault(__nccwpck_require__(67324));
 const ISSUE_GROUP = 'copilot-issue-${{ github.repository }}-${{ github.event.issue.number }}';
 const PUSH_GROUP = 'copilot-push-${{ github.repository }}-${{ github.ref_name }}';
 const PR_GROUP = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}';
@@ -110085,7 +110086,7 @@ function hasNativeGuardedMergeGate(jobs) {
         && keysWithoutDisabledContinuation(verifier) === 'env,name,uses,with'
         && checkout?.uses === 'actions/checkout@v5' && source?.repository === 'vypdev/copilot'
         && source !== undefined && Object.keys(source).length === 4
-        && (source?.ref === '${{ github.workflow_sha }}' || source?.ref === 'v3')
+        && (source?.ref === '${{ github.workflow_sha }}' || source?.ref === trusted_guarded_gate_source_json_1.default.sha)
         && source?.['persist-credentials'] === false
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
@@ -255354,6 +255355,14 @@ module.exports = JSON.parse('{"single":{"topLeft":"┌","top":"─","topRight":"
 
 "use strict";
 module.exports = JSON.parse('{"action":"vypdev/copilot@ade819ebd780e49226faa7b1b63aa145ab89b104"}');
+
+/***/ }),
+
+/***/ 67324:
+/***/ ((module) => {
+
+"use strict";
+module.exports = JSON.parse('{"sha":"c38b6420229de37654a03e3868273b6cc83c796d"}');
 
 /***/ }),
 
