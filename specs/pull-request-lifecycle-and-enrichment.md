@@ -1094,11 +1094,20 @@ description and operation marker. Existing body retained.” The existing
 base/head/body race check still protects ordinary PRs. This adds no setting,
 permission, runner, credential or migration.
 
-The **13-case** incremental budget covers six pure marker classifications
-(one valid, four malformed/duplicate, one absent) and seven workflow cases
-(two automatic modes, three explicit modes, two duplicate-marker triggers).
+The **16-case** incremental budget covers nine pure marker classifications
+(one valid, four malformed/duplicate, one absent, and three distinct deployment
+marker types that remain outside this PR guard, including coexistence with a
+valid managed PR marker) and seven workflow cases (two automatic modes, three
+explicit modes, two duplicate-marker triggers).
 All must avoid a diff, model call and body write for protected bodies. Existing
 ordinary `replace`/`append` behavior remains tested. Require the full hook,
 build, documentation/specification validators, exact-head CI and coverage, and
 Bugbot Review with no active findings. Update the release operator guide and
 catalog evidence with the implementation.
+
+Review on `d82d986b8` found that a word boundary also matched the hyphen in
+other deployment marker names. The three publication, dashboard and milestone
+controls failed before the separator correction and pass afterward. A real
+managed PR marker still protects its body when one of those other markers is
+also present. The failed Review and the independent provider-unavailable step
+remain recorded; the new SHA requires full exact-head checks and Review.

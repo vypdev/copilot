@@ -28,7 +28,7 @@ export function classifyManagedPullRequestMarker(body: string | null | undefined
   | { readonly kind: "absent" }
   | { readonly kind: "valid"; readonly identity: ManagedPullRequestIdentity }
   | { readonly kind: "invalid" } {
-  const markerCount = (body ?? "").match(/<!--\s*copilot-deployment\b/giu)?.length ?? 0;
+  const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
   if (markerCount === 0) return { kind: "absent" };
   if (markerCount !== 1) return { kind: "invalid" };
   const identity = parseManagedPullRequestMarker(body);

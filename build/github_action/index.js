@@ -157427,7 +157427,7 @@ function parseManagedPullRequestMarker(body) {
 }
 /** Fail closed when a deployment marker is malformed or repeated in a PR body. */
 function classifyManagedPullRequestMarker(body) {
-    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment\b/giu)?.length ?? 0;
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
     if (markerCount === 0)
         return { kind: "absent" };
     if (markerCount !== 1)

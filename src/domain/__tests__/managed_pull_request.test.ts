@@ -32,6 +32,17 @@ describe("managed pull request identity", () => {
     expect(classifyManagedPullRequestMarker(body)).toEqual({ kind: "invalid" });
   });
 
+  it.each([
+    '<!-- copilot-deployment-publication operation-id="operation-12345678" production-sha="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" -->',
+    '<!-- copilot-deployment-dashboard operation-id="operation-12345678" issue="355" -->',
+    '<!-- copilot-deployment-milestone operation-id="operation-12345678" name="published" -->',
+  ])("keeps a distinct deployment marker outside the managed PR guard", body => {
+    const identity = { operationId: "operation-12345678", phase: "promotion" as const, issue: 355 };
+    expect(classifyManagedPullRequestMarker(body)).toEqual({ kind: "absent" });
+    expect(classifyManagedPullRequestMarker(`${body}\n${buildManagedPullRequestMarker(identity)}`))
+      .toEqual({ kind: "valid", identity });
+  });
+
   it("keeps an ordinary PR outside the deployment marker guard", () => {
     expect(classifyManagedPullRequestMarker("Ordinary PR description")).toEqual({ kind: "absent" });
   });
