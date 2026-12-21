@@ -97915,6 +97915,8 @@ async function runGuardedForkWorkflowGate(token) {
             if (reviews.some(review => !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.id)
                 || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id) || typeof review.state !== 'string'))
                 break;
+            // An older APPROVED review can still satisfy branch rules when stale dismissal is off.
+            // Only a provider-dismissed review proves that approval cannot survive this exception.
             if (reviews.some(review => review.state === 'APPROVED'
                 && (review.user?.id === botId || /<!-- copilot:guarded-approval:v1 head="[0-9a-f]{40,64}" -->/u.test(review.body ?? '')))) {
                 activeBotApproval = true;
@@ -102646,7 +102648,7 @@ const github_user_policy_1 = __nccwpck_require__(84403);
 /** A PAT-authored PR may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {
     if (input.eventName !== 'pull_request'
-        || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
+        || !['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(String(input.action))
         || !(0, github_user_policy_1.githubUsersMatch)(input.actor, input.tokenUser)
         || !Number.isSafeInteger(input.repositoryId))
         return false;
@@ -156826,6 +156828,13 @@ function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
 }
+function directWorkflowPath(path) {
+    const filename = /^\.github\/workflows\/([^/]+)\.ya?ml$/iu.exec(path)?.[1];
+    return !!filename && [...filename].every(character => {
+        const code = character.codePointAt(0);
+        return code !== undefined && code > 31 && code !== 127;
+    });
+}
 /** Fail closed on ambiguous or malformed entries for the protected workflow path. */
 function inspectGuardedRequiredWorkflow(rules) {
     const entries = rules.filter(rule => record(rule)?.type === 'workflows')
@@ -156836,7 +156845,7 @@ function inspectGuardedRequiredWorkflow(rules) {
         .map(record)
         .filter(entry => entry?.path === exports.GUARDED_REVIEW_WORKFLOW_PATH
         || typeof entry?.path !== 'string'
-        || !/^\.github\/workflows\/[a-z\d._-]+\.ya?ml$/iu.test(entry.path));
+        || !directWorkflowPath(entry.path));
     if (entries.length === 0)
         return { required: false, pinnedToTrustedSource: false };
     const pinnedToTrustedSource = entries.length === 1

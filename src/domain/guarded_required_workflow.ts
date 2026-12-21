@@ -14,6 +14,14 @@ function record(value: unknown): Record<string, unknown> | undefined {
         ? value as Record<string, unknown> : undefined;
 }
 
+function directWorkflowPath(path: string): boolean {
+    const filename = /^\.github\/workflows\/([^/]+)\.ya?ml$/iu.exec(path)?.[1];
+    return !!filename && [...filename].every(character => {
+        const code = character.codePointAt(0);
+        return code !== undefined && code > 31 && code !== 127;
+    });
+}
+
 /** Fail closed on ambiguous or malformed entries for the protected workflow path. */
 export function inspectGuardedRequiredWorkflow(rules: readonly unknown[]): GuardedRequiredWorkflowRule {
     const entries = rules.filter(rule => record(rule)?.type === 'workflows')
@@ -24,7 +32,7 @@ export function inspectGuardedRequiredWorkflow(rules: readonly unknown[]): Guard
         .map(record)
         .filter(entry => entry?.path === GUARDED_REVIEW_WORKFLOW_PATH
             || typeof entry?.path !== 'string'
-            || !/^\.github\/workflows\/[a-z\d._-]+\.ya?ml$/iu.test(entry.path));
+            || !directWorkflowPath(entry.path));
     if (entries.length === 0) return { required: false, pinnedToTrustedSource: false };
     const pinnedToTrustedSource = entries.length === 1
         && entries[0]?.repository_id === GUARDED_REVIEW_SOURCE_REPOSITORY_ID

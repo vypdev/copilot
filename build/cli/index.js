@@ -123195,6 +123195,13 @@ function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
 }
+function directWorkflowPath(path) {
+    const filename = /^\.github\/workflows\/([^/]+)\.ya?ml$/iu.exec(path)?.[1];
+    return !!filename && [...filename].every(character => {
+        const code = character.codePointAt(0);
+        return code !== undefined && code > 31 && code !== 127;
+    });
+}
 /** Fail closed on ambiguous or malformed entries for the protected workflow path. */
 function inspectGuardedRequiredWorkflow(rules) {
     const entries = rules.filter(rule => record(rule)?.type === 'workflows')
@@ -123205,7 +123212,7 @@ function inspectGuardedRequiredWorkflow(rules) {
         .map(record)
         .filter(entry => entry?.path === exports.GUARDED_REVIEW_WORKFLOW_PATH
         || typeof entry?.path !== 'string'
-        || !/^\.github\/workflows\/[a-z\d._-]+\.ya?ml$/iu.test(entry.path));
+        || !directWorkflowPath(entry.path));
     if (entries.length === 0)
         return { required: false, pinnedToTrustedSource: false };
     const pinnedToTrustedSource = entries.length === 1

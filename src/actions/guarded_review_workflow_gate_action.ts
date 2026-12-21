@@ -70,6 +70,8 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
             if (!Array.isArray(reviews) || reviews.length > 100) break;
             if (reviews.some(review => !parsePositiveSafeInteger(review.id)
                 || !parsePositiveSafeInteger(review.user?.id) || typeof review.state !== 'string')) break;
+            // An older APPROVED review can still satisfy branch rules when stale dismissal is off.
+            // Only a provider-dismissed review proves that approval cannot survive this exception.
             if (reviews.some(review => review.state === 'APPROVED'
                 && (review.user?.id === botId || /<!-- copilot:guarded-approval:v1 head="[0-9a-f]{40,64}" -->/u.test(review.body ?? '')))) {
                 activeBotApproval = true;

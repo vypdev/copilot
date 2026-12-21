@@ -10,7 +10,7 @@ export function isBotPullRequestAnalysisEvent(input: {
     readonly pullRequest: unknown;
 }): boolean {
     if (input.eventName !== 'pull_request'
-        || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
+        || !['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(String(input.action))
         || !githubUsersMatch(input.actor, input.tokenUser)
         || !Number.isSafeInteger(input.repositoryId)) return false;
     const pull = record(input.pullRequest);

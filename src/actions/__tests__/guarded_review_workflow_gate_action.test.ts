@@ -117,7 +117,7 @@ describe('guarded Review terminal job', () => {
     } finally { delete event.head.repo; }
   });
 
-  it('blocks a fork with an older bot approval even when analysis is skipped', async () => {
+  it('blocks a fork with an older still-APPROVED bot review even when analysis is skipped', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
@@ -125,12 +125,32 @@ describe('guarded Review terminal job', () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
-    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 70, state: 'APPROVED', user: { id: 23 } }] });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 70, state: 'APPROVED',
+      commit_id: 'c'.repeat(40), user: { id: 23 } }] });
     const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
     event.head.repo = { id: 18 };
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     try {
       await expect(runGuardedReviewWorkflowGate('job-token')).rejects.toThrow('guarded-review-gate.prior-bot-approval');
+    } finally { delete event.head.repo; }
+  });
+
+  it('permits a dismissed older bot review through the fork human-decision path', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    delete process.env.COPILOT_GUARDED_HANDOFF;
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [{ id: 70, state: 'DISMISSED',
+      commit_id: 'c'.repeat(40), user: { id: 23 } }] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await runGuardedReviewWorkflowGate('job-token');
+      expect(core.summary.write).toHaveBeenCalled();
     } finally { delete event.head.repo; }
   });
 

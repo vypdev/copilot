@@ -15,6 +15,12 @@ describe('guarded required workflow rules', () => {
         });
     });
 
+    it('ignores a separate valid workflow whose filename contains spaces', () => {
+        expect(inspectGuardedRequiredWorkflow([rule([trusted, {
+            ...trusted, path: '.github/workflows/Other Required Workflow.yaml',
+        }])])).toEqual({ required: true, pinnedToTrustedSource: true, sourceSha: 'a'.repeat(40) });
+    });
+
     it.each([
         [[], false],
         [[rule([{ ...trusted, path: '.github/workflows/other.yml' }])], false],
@@ -27,6 +33,8 @@ describe('guarded required workflow rules', () => {
         [[rule([{}])], true],
         [[rule([{ path: 42 }])], true],
         [[rule([{ ...trusted, path: '.github/workflows/other.yml' }, {}])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/../other.yml' }])], true],
+        [[rule([trusted, { ...trusted, path: '.github/workflows/other\nname.yml' }])], true],
     ])('does not trust an absent, ambiguous, or candidate-owned rule', (rules, required) => {
         expect(inspectGuardedRequiredWorkflow(rules as unknown[])).toEqual({
             required, pinnedToTrustedSource: false,
