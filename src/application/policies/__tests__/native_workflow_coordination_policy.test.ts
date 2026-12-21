@@ -36,6 +36,13 @@ describe('native workflow coordination policy', () => {
       expect(hasNativeWorkflowCoordination(missingSteps, 'copilot-pull-requests', group)).toBe(false);
     },
   );
+  it('uses the official workflow commit in source and the distributed release in consumer templates', () => {
+    const read = (directory: string) => load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
+      { schema: JSON_SCHEMA }) as { jobs: Record<string, { steps: { with?: { ref?: string } }[] }> };
+    expect(read('.github/workflows').jobs['guarded-review-merge-gate'].steps[0].with?.ref)
+      .toBe('${{ github.workflow_sha }}');
+    expect(read('setup/workflows').jobs['guarded-review-merge-gate'].steps[0].with?.ref).toBe('v3');
+  });
   const dependent = () => ({ jobs: {
     'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
       outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',

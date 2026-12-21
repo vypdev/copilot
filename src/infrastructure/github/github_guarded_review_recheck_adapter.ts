@@ -26,10 +26,8 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
 
     async inspect(target: GuardedReviewRecheckTarget): Promise<'ordinary' | 'guarded'> {
         const scope = { owner: target.owner, repo: target.repository };
-        let policy;
-        try { policy = parsePullRequestApprovalPolicy((await readEffectiveApprovalPolicy(this.api, target))?.value); }
+        try { parsePullRequestApprovalPolicy((await readEffectiveApprovalPolicy(this.api, target))?.value); }
         catch { throw fail('policy-unavailable'); }
-        if (policy.mode === 'guarded') return 'guarded';
         const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
         if (pull.state !== 'open') throw fail('pull-not-open');
         let effective: unknown;

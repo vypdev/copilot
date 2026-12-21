@@ -118,6 +118,15 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
+  it('uses the ordinary Review path when guarded policy has no required workflow on the PR base', async () => {
+    const api = client();
+    api.rest.pulls.get.mockResolvedValue({ data: { state: 'open', base: { ref: 'topic' } } });
+    api.request.mockResolvedValue({ data: [] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    expect(await new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).toBe('ordinary');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it('does not send an ordinary comment Review when a workflow rule contains a malformed entry', async () => {
     const api = client(); recommend(api);
     api.request.mockResolvedValue({ data: [{ type: 'workflows', parameters: { workflows: [{}] } }] });

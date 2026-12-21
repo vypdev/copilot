@@ -110079,7 +110079,8 @@ function hasNativeGuardedMergeGate(jobs) {
         && keysWithoutDisabledContinuation(verifier) === 'env,name,uses,with'
         && checkout?.uses === 'actions/checkout@v5' && source?.repository === 'vypdev/copilot'
         && source !== undefined && Object.keys(source).length === 4
-        && source?.ref === '${{ github.workflow_sha }}' && source?.['persist-credentials'] === false
+        && (source?.ref === '${{ github.workflow_sha }}' || source?.ref === 'v3')
+        && source?.['persist-credentials'] === false
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
@@ -170099,15 +170100,12 @@ class GithubGuardedReviewRecheckAdapter {
     }
     async inspect(target) {
         const scope = { owner: target.owner, repo: target.repository };
-        let policy;
         try {
-            policy = (0, pull_request_approval_policy_1.parsePullRequestApprovalPolicy)((await (0, pull_request_approval_repository_1.readEffectiveApprovalPolicy)(this.api, target))?.value);
+            (0, pull_request_approval_policy_1.parsePullRequestApprovalPolicy)((await (0, pull_request_approval_repository_1.readEffectiveApprovalPolicy)(this.api, target))?.value);
         }
         catch {
             throw fail('policy-unavailable');
         }
-        if (policy.mode === 'guarded')
-            return 'guarded';
         const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
         if (pull.state !== 'open')
             throw fail('pull-not-open');

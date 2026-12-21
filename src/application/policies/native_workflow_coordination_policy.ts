@@ -80,7 +80,8 @@ function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
         && keysWithoutDisabledContinuation(verifier) === 'env,name,uses,with'
         && checkout?.uses === 'actions/checkout@v5' && source?.repository === 'vypdev/copilot'
         && source !== undefined && Object.keys(source).length === 4
-        && source?.ref === '${{ github.workflow_sha }}' && source?.['persist-credentials'] === false
+        && (source?.ref === '${{ github.workflow_sha }}' || source?.ref === 'v3')
+        && source?.['persist-credentials'] === false
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1

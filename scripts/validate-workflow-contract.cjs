@@ -1887,7 +1887,8 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
     || gate['timeout-minutes'] !== 10 || !isDeepStrictEqual(gate.permissions, expectedGatePermissions)
     || gate.steps?.length !== 2
     || !isDeepStrictEqual(gate.steps[0], { name: 'Checkout trusted workflow source', uses: 'actions/checkout@v5',
-      with: { repository: 'vypdev/copilot', ref: '${{ github.workflow_sha }}', 'persist-credentials': false, path: '.copilot-trusted-gate' } })
+      with: { repository: 'vypdev/copilot', ref: relativeFile.startsWith('setup/') ? 'v3' : '${{ github.workflow_sha }}',
+        'persist-credentials': false, path: '.copilot-trusted-gate' } })
     || !isDeepStrictEqual(gate.steps[1], { name: 'Verify the current Review and writer acknowledgment',
       uses: './.copilot-trusted-gate', with: { token: '${{ github.token }}' }, env: {
         COPILOT_GUARDED_REVIEW_GATE: 'verify-v1',
