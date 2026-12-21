@@ -97838,22 +97838,23 @@ const guarded_review_workflow_gate_1 = __nccwpck_require__(99876);
 const git_object_id_1 = __nccwpck_require__(88623);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const native_list_pagination_1 = __nccwpck_require__(60666);
+const application_error_1 = __nccwpck_require__(75999);
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
 function stop(reason) {
-    throw new Error(`guarded-review-gate.${reason}: The required Review workflow cannot authorize this revision. Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+    throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: The required Review workflow cannot authorize this revision. Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 /** Read-only terminal job of the organization-required PR workflow. */
 async function runGuardedReviewWorkflowGate(token) {
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
     const handoff = (0, bugbot_deferred_status_card_handoff_policy_1.readBugbotDeferredStatusCardHandoff)(process.env.COPILOT_GUARDED_HANDOFF);
+    if (!handoff)
+        stop('handoff-invalid');
     const preliminary = (0, guarded_review_workflow_gate_1.decideGuardedReviewWorkflowGate)({ analysisJob, acknowledgmentJob,
-        handoffValid: handoff !== undefined, handoffConclusion: handoff?.evidence.conclusion,
+        handoffValid: true, handoffConclusion: handoff.evidence.conclusion,
         currentSourceValid: false, currentReviewValid: false });
     if (preliminary.state === 'blocked' && preliminary.reason !== 'source-stale')
         stop(preliminary.reason);
-    if (!handoff)
-        stop('handoff-invalid');
     const repositoryId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.repository?.id);
     const pullNumber = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.payload.pull_request?.number);
     const runId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(github.context.runId);
@@ -101674,6 +101675,11 @@ const SPANISH_CONTENT = Object.freeze({
         impact: 'El workflow no pudo completar la operación solicitada.',
         action: 'Revisa el estado actual y reintenta el paso fallido.',
         retainedState: PRESERVED_STATE_ES,
+    }),
+    'workflow.guarded-review-gate-blocked': Object.freeze({
+        impact: 'El gate obligatorio de Bugbot Review rechazó la revisión actual de la PR.',
+        action: 'Consulta el motivo guarded-review-gate en este job, corrige el fallo de Review o del publicador y ejecuta el workflow completo de la PR en el head actual.',
+        retainedState: 'Se conservaron las revisiones existentes; este resultado bloquea el merge hasta que un nuevo intento válido termine correctamente.',
     }),
     'workflow.deployment-presentation-failed': Object.freeze({
         impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
@@ -125346,7 +125352,7 @@ const description_command_preparation_1 = __nccwpck_require__(59772);
 const pre_branch_sdd_1 = __nccwpck_require__(34730);
 const copilot_command_1 = __nccwpck_require__(11771);
 class IssueCommentUseCase {
-    constructor(languageUseCase, intentUseCase, thinkUseCase, autofixUseCase, doUserRequestUseCase, actorAuthorizationPort, bugbotGitMutationPort, dismissBugbotFindingsUseCase, reviewPotentialProblemsUseCase, updatePullRequestDescriptionUseCase, rememberBugbotRuleUseCase, syncBranchUseCase, preBranchSddContinuation, rememberBranchPorts, statusReadPorts, historyReadPort, sddQueryPort, sddDiffQueryPort, nativeStatusReadPort, doctorReadPorts, pendingLinkRecoveryUseCase = undefined) {
+    constructor(languageUseCase, intentUseCase, thinkUseCase, autofixUseCase, doUserRequestUseCase, actorAuthorizationPort, bugbotGitMutationPort, dismissBugbotFindingsUseCase, reviewPotentialProblemsUseCase, updatePullRequestDescriptionUseCase, rememberBugbotRuleUseCase, syncBranchUseCase, preBranchSddContinuation, rememberBranchPorts, statusReadPorts, historyReadPort, sddQueryPort, sddDiffQueryPort, nativeStatusReadPort, doctorReadPorts, pendingLinkRecoveryUseCase = undefined, guardedReviewRecheckPort) {
         this.languageUseCase = languageUseCase;
         this.intentUseCase = intentUseCase;
         this.thinkUseCase = thinkUseCase;
@@ -125368,6 +125374,7 @@ class IssueCommentUseCase {
         this.nativeStatusReadPort = nativeStatusReadPort;
         this.doctorReadPorts = doctorReadPorts;
         this.pendingLinkRecoveryUseCase = pendingLinkRecoveryUseCase;
+        this.guardedReviewRecheckPort = guardedReviewRecheckPort;
         this.taskId = "IssueCommentUseCase";
     }
     async invoke(param) {
@@ -125419,6 +125426,7 @@ class IssueCommentUseCase {
             rememberBranchPorts: this.rememberBranchPorts,
             statusReadPorts: this.statusReadPorts,
             doctorReadPorts: this.doctorReadPorts,
+            guardedReviewRecheckPort: this.guardedReviewRecheckPort,
             nativeStatusReadPort: this.nativeStatusReadPort,
             sddQueryPort: this.sddQueryPort,
             sddDiffQueryPort: this.sddDiffQueryPort,
@@ -140465,6 +140473,12 @@ exports.APPLICATION_ERROR_METADATA = {
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
+    },
+    'workflow.guarded-review-gate-blocked': {
+        kind: 'workflow', retryable: false,
+        impact: 'The required Bugbot Review gate rejected the current PR revision.',
+        action: 'Inspect the guarded-review-gate reason in this job, correct the Review or writer failure, then run the complete PR workflow on the current head.',
+        retainedState: 'Existing reviews were retained; this gate result blocks merge until a valid new attempt succeeds.',
     },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
@@ -166564,7 +166578,7 @@ function createIssueCommentUseCaseCompositionRoot(binding, setup = verification_
         contextPorts: bugbot.scm.context,
         resolutionPorts: bugbot.scm.resolution,
         catalogResolver: new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language),
-    }), new detect_potential_problems_use_case_1.DetectPotentialProblemsUseCase(findings, bugbot.scm, bugbot.telemetry, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language), bugbot.shadowVerification, undefined, binding.verificationAuthority, bugbot.sourceFreshness, binding.reviewCancellation), pullRequestDescription, new remember_bugbot_rule_use_case_1.RememberBugbotRuleUseCase(bugbot.rules), branchSync, (0, issue_use_case_composition_root_1.createIssueUseCaseCompositionRoot)(binding), rememberBranchPorts(binding, bugbot.scm.context), (0, pull_request_status_composition_root_1.createPullRequestStatusReadPorts)(binding, bugbot.scm.context), (0, copilot_history_port_factory_1.createCopilotHistoryReadPort)(bugbot.scm.context, process.env.GITHUB_SERVER_URL ?? 'https://github.com'), (0, sdd_evidence_composition_root_1.createSddEvidenceQueryPort)(binding, bugbot.scm.context), (0, sdd_diff_composition_root_1.createSddDiffQueryPort)(binding, bugbot.scm.context), (0, issue_completion_composition_root_2.createNativeStatusReadPort)(binding), (0, github_runtime_doctor_composition_root_1.createGithubRuntimeDoctorPorts)(binding, bugbot.scm.context), createDescriptionLinkRecovery(binding));
+    }), new detect_potential_problems_use_case_1.DetectPotentialProblemsUseCase(findings, bugbot.scm, bugbot.telemetry, new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase(language), bugbot.shadowVerification, undefined, binding.verificationAuthority, bugbot.sourceFreshness, binding.reviewCancellation), pullRequestDescription, new remember_bugbot_rule_use_case_1.RememberBugbotRuleUseCase(bugbot.rules), branchSync, (0, issue_use_case_composition_root_1.createIssueUseCaseCompositionRoot)(binding), rememberBranchPorts(binding, bugbot.scm.context), (0, pull_request_status_composition_root_1.createPullRequestStatusReadPorts)(binding, bugbot.scm.context), (0, copilot_history_port_factory_1.createCopilotHistoryReadPort)(bugbot.scm.context, process.env.GITHUB_SERVER_URL ?? 'https://github.com'), (0, sdd_evidence_composition_root_1.createSddEvidenceQueryPort)(binding, bugbot.scm.context), (0, sdd_diff_composition_root_1.createSddDiffQueryPort)(binding, bugbot.scm.context), (0, issue_completion_composition_root_2.createNativeStatusReadPort)(binding), (0, github_runtime_doctor_composition_root_1.createGithubRuntimeDoctorPorts)(binding, bugbot.scm.context), createDescriptionLinkRecovery(binding), new github_guarded_review_recheck_adapter_1.GithubGuardedReviewRecheckAdapter(binding.token));
 }
 function createPullRequestReviewCommentUseCaseCompositionRoot(binding, setup = verification_setup_ports_1.DISABLED_VERIFICATION_SETUP) {
     const bugbot = (0, bugbot_composition_root_1.createBugbotCompositionRoot)(binding);
@@ -169929,8 +169943,16 @@ const pull_request_approval_repository_1 = __nccwpck_require__(23001);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
 const native_list_pagination_1 = __nccwpck_require__(60666);
 const fail = (reason) => new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+const workflowRunFileQuery = `query($id: ID!) {
+  node(id: $id) {
+    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
+  }
+}`;
 class GithubGuardedReviewRecheckAdapter {
-    constructor(token) { this.api = github.getOctokit(token); }
+    constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+        this.pause = pause;
+        this.api = github.getOctokit(token);
+    }
     async inspect(target) {
         const scope = { owner: target.owner, repo: target.repository };
         let policy;
@@ -170005,6 +170027,11 @@ class GithubGuardedReviewRecheckAdapter {
             || run.status !== 'completed' || identity.attempt >= 50
             || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000)
             throw fail('source-run-unverified');
+        const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
+            ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
+            : undefined;
+        if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, run.id, rule.sourceSha))
+            throw fail('source-run-unverified');
         const jobs = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
             const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
                 run_id: run.id, attempt_number: identity.attempt, per_page: native_list_pagination_1.nativePageSize, page });
@@ -170030,7 +170057,7 @@ class GithubGuardedReviewRecheckAdapter {
                     && job.status !== 'completed'))
                     return { runUrl };
             }
-            await new Promise(resolve => setTimeout(resolve, 500));
+            await this.pause(500);
         }
         throw fail('new-gate-not-observed');
     }
@@ -170046,12 +170073,24 @@ exports.GithubGuardedReviewRecheckAdapter = GithubGuardedReviewRecheckAdapter;
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.verifyGuardedWorkflowRunSource = verifyGuardedWorkflowRunSource;
 exports.verifyGuardedWorkflowSource = verifyGuardedWorkflowSource;
 const js_yaml_1 = __nccwpck_require__(783);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
+const guarded_required_workflow_1 = __nccwpck_require__(7024);
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
+}
+/** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
+function verifyGuardedWorkflowRunSource(value, runId, sourceSha) {
+    const run = record(record(value)?.node);
+    const file = record(run?.file);
+    return Number.isSafeInteger(runId) && runId > 0 && /^[a-f0-9]{40}$/iu.test(sourceSha)
+        && run?.databaseId === runId
+        && file?.path === guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH
+        && file?.repositoryName === 'vypdev/copilot'
+        && file?.repositoryFileUrl === `https://github.com/vypdev/copilot/blob/${sourceSha}/${guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH}`;
 }
 /** Prove that the pinned source is on reviewed master and actually contains the terminal gate. */
 async function verifyGuardedWorkflowSource(sha, compare, readFile) {
