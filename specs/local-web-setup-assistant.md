@@ -1549,6 +1549,12 @@ for the temporary setup PAT and to bot-PAT rotation guidance separately.
 
 ## 11. Security, permissions, and privacy
 
+For guarded PR assessment, the workflow PAT permission table omits Checks:
+native Check reads use the job-local `GITHUB_TOKEN` with Checks access. The
+setup PAT's separate CI-discovery permission remains distinct. The P024
+acceptance assertion names this boundary and must match its current Jest test;
+a stale test name cannot count as passing acceptance evidence.
+
 1. **Boundary:** the web server is loopback-only, but TCP loopback does not
    identify or isolate the launching OS user: another local user can connect
    to the port. The browser must enter a cryptographically random code shown
