@@ -246,9 +246,10 @@ describe('read-only SDD authority and publication query', () => {
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });
     });
-    it('agrees with the gate on an atomic numeric HTTP-status answer', async () => {
+    it.each(['What HTTP status code should the API return?', 'What should the HTTP status code be?'])(
+      'agrees with the gate on an atomic numeric HTTP-status answer: %s', async text => {
         const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
-            questions: [{ id: 'Q1', text: 'What HTTP status code should the API return?', owner: 'maintainer' }] } });
+            questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });
         const current = await f.comments(); current.value.push(f.comment('SDD Q1: 401', 9, 'maintainer'));
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });

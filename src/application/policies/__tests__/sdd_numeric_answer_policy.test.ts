@@ -2,6 +2,8 @@ import { isAtomicNumericAnswerQuestion, isReplaceableBudgetQuestion } from '../s
 
 it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What should the HTTP status code be?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What must the HTTP status code be?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('What port number should the service use?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('What port should the service use?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('Which TCP port should the service use?')).toBe(true);
@@ -10,6 +12,7 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isAtomicNumericAnswerQuestion('What happens at the port?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code? What is the port number?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code, port number?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What should the HTTP status code and port be?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What HTTP status code, port?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What port number, retry count?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('How many cases are needed? How many tests are needed?')).toBe(false);

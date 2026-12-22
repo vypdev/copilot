@@ -477,9 +477,11 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
-  it('1253 review: a numeric HTTP status answer remains scoped to its own question', async () => {
+  it.each(['What HTTP status code should the API return when a request is invalid?',
+    'What should the HTTP status code be?', 'What must the HTTP status code be?'])(
+    '1253 review: a numeric HTTP status answer remains scoped to its own question: %s', async text => {
     const h = harness();
-    const statusQuestion = { ...question, text: 'What HTTP status code should the API return when a request is invalid?' };
+    const statusQuestion = { ...question, text };
     h.query.mockResolvedValueOnce({ ...plan, questions: [statusQuestion], newCapability: null });
     expect((await h.useCase.begin(context())).status).toBe('waiting');
     h.comments.push({ id: 101, body: 'SDD Q1: 401', user: { login: 'maintainer' } });

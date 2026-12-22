@@ -114573,11 +114573,17 @@ function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
         : ' (bounded list; inspect the full catalog)';
     const choices = candidates.length ? '\n\n' + (candidates.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES
         ? (spanish ? 'Solo se muestran hasta cuatro propietarios; consulta el catálogo completo.\n\n'
-            : 'Only up to four owners are shown; inspect the full catalog.\n\n') : '') + candidates.map(candidate => `- \`${candidate.id}\` → ${candidate.paths.map(path => `\`${path}\``).join(', ')}`
+            : 'Only up to four owners are shown; inspect the full catalog.\n\n') : '') + candidates.map(candidate => `- ${inlineCode(candidate.id)} → ${candidate.paths.map(inlineCode).join(', ')}`
         + (candidate.paths.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS ? boundedHint : '')).join('\n') : '';
     return spanish
         ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; para confirmar una capacidad nueva, declara \`SDD owner: <ID nuevo>\` y su ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
         : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; to confirm a new capability, declare \`SDD owner: <new ID>\` and its unregistered path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
+}
+/** Use a delimiter longer than any backtick run in a catalog path. */
+function inlineCode(value) {
+    const longest = (value.match(/`+/gu) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
+    const delimiter = '`'.repeat(longest + 1);
+    return `${delimiter}${value}${delimiter}`;
 }
 
 
@@ -114918,7 +114924,7 @@ function isAtomicNumericAnswerQuestion(text) {
         return true;
     // Mentioning a numeric field is insufficient: "Which endpoint returns status 404?"
     // asks for an endpoint, while a number-only reply would discard that decision.
-    if (!/^(?:what|which|que|cual)(?: is| es)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
+    if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
         && !/^(?:how many|cuantos|cuantas) (?:seconds|minutes|milliseconds|times|retries|segundos|minutos|milisegundos|veces|reintentos)\b/u.test(words))
         return false;
     const mentionedFields = [

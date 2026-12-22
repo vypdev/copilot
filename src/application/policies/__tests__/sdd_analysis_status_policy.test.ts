@@ -1,4 +1,5 @@
 import { renderSddAnalysisStatus } from '../sdd_analysis_status_policy';
+import { isSddCatalogOwnerPath } from '../../../domain/sdd_catalog_compatibility';
 
 describe('SDD ownership status', () => {
   const paths = Array.from({ length: 32 }, (_, index) => `specs/owner-${index + 1}.md`);
@@ -29,5 +30,15 @@ describe('SDD ownership status', () => {
     expect(status).toContain('The ownership evidence does not establish one catalog owner');
     expect(status).toContain('Clarify the catalog capability ID and path');
     expect(status).not.toContain('Only up to four owners are shown');
+  });
+
+  it('renders a catalog-admitted Markdown-shaped path as literal code in both locales', () => {
+    const path = 'specs/`[Review](/issues/123)``.md';
+    expect(isSddCatalogOwnerPath(path)).toBe(true);
+    for (const locale of ['en-US', 'es-ES']) {
+      const status = renderSddAnalysisStatus(42, locale, 'behavior-owner-ambiguous',
+        [{ id: 'existing-owner', paths: [path] }]);
+      expect(status).toContain('```' + path + '```');
+    }
   });
 });
