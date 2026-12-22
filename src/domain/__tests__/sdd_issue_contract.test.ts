@@ -939,6 +939,13 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddOwner('Improve a workflow',
       'Guarded pull-request approval and setup readiness.',
       plan(catalog[1].id, catalog[1].specs[0]), catalog).status).toBe('aligned');
+    expect(assessSddOwner('Improve a workflow',
+      'Change the workflow.\n\n<!--\nSDD owner: guarded-pull-request-approval\n-->\n\n'
+        + '```text\nSDD owner: guarded-pull-request-approval\n```',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog).status).toBe('ambiguous');
+    expect(assessSddOwner('Improve a workflow', 'Change the workflow.',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog,
+      ['```text\nSDD owner: guarded-pull-request-approval\n```']).status).toBe('ambiguous');
   });
 
   it('counts only the validated section-14 inventory and excludes inherited cases', () => {

@@ -31,18 +31,7 @@ function candidate(capability: SddCatalogCapability, preferredPath?: string): Sd
 
 function ownerDeclarations(markdown: string): Set<string> {
   const declarations = new Set<string>();
-  let fence: { marker: string; length: number } | undefined;
-  for (const line of markdown.split(/\r?\n/u)) {
-    const boundary = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/u);
-    if (fence) {
-      if (boundary && boundary[1][0] === fence.marker && boundary[1].length >= fence.length
-        && /^[ \t]*$/u.test(boundary[2])) fence = undefined;
-      continue;
-    }
-    if (boundary) {
-      fence = { marker: boundary[1][0], length: boundary[1].length };
-      continue;
-    }
+  for (const line of visibleSddContract(markdown).split('\n')) {
     const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[^\s`]+\.md)`?[ \t]*$/iu);
     if (declaration) declarations.add(/^specs\//iu.test(declaration[1])
       ? declaration[1] : declaration[1].toLowerCase());
@@ -101,7 +90,7 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     }
     return mentions.size > 0 ? { named: mentions, direct: true } : undefined;
   })();
-  const named = selectedAnswer?.named ?? ownerDeclarations(visibleSddContract(issueText));
+  const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
   const ranked = rankedOwners(title, visibleIssueProse(issueText), capabilities);
   if (latestAnswer !== undefined && !selectedAnswer) return { status: 'ambiguous',
     candidates: ranked.slice(0, SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
