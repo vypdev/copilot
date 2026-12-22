@@ -45,7 +45,8 @@ const workflowDirectories = [
 const QUEUE_WAIT_MINUTES = 90;
 const DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES = 5;
 const PREPARE_VERSION_TIMEOUT_MINUTES = 15;
-const PREPARE_COMPILED_TIMEOUT_MINUTES = 30;
+const PREPARE_COMPILED_TIMEOUT_MINUTES = 60;
+const SETUP_PREPARE_TIMEOUT_MINUTES = 60;
 const TAG_TIMEOUT_MINUTES = 10;
 const NPM_PUBLISH_TIMEOUT_MINUTES = 20;
 const FINALIZE_RELEASE_TIMEOUT_MINUTES = 15;
@@ -375,7 +376,7 @@ function assertPlatformCoverageAndValidators(relativeFile, job, includesWindows 
     const extension = steps.find(step => step?.name === 'Full Windows extension coverage');
     const failureLog = steps.find(step => step?.name === 'Preserve Windows extension failure log');
     const repositoryCommands = [
-      'pnpm exec jest --coverage --json --outputFile=coverage/setup-acceptance-jest.json --verbose=false',
+      'node scripts/run-jest.cjs --coverage --json --outputFile=coverage/setup-acceptance-jest.json --verbose=false',
       'node scripts/validate-coverage-budgets.cjs',
       'node scripts/validate-setup-assistant-acceptance.cjs coverage/setup-acceptance-jest.json',
     ].join('\n');
@@ -412,9 +413,11 @@ function assertPlatformCoverageAndValidators(relativeFile, job, includesWindows 
     || validationStep.if !== undefined) {
     throw new Error(`${relativeFile} must retain full platform documentation and contract validators after coverage.`);
   }
+  const jestFixtureNames = ['Local setup fixtures only', 'Isolated agent runtime fixtures'];
+  if (jestFixtureNames.some(name => !steps.find(step => step?.name === name)?.run?.startsWith('node scripts/run-jest.cjs '))) {
+    throw new Error(`${relativeFile} must run platform Jest fixtures through the macOS-safe Jest launcher.`);
+  }
   if (!steps.some(step => step?.run === 'pnpm run validate:npm-package && pnpm run smoke:npm-package')
-    || !steps.some(step => step?.name === 'Local setup fixtures only')
-    || !steps.some(step => step?.name === 'Isolated agent runtime fixtures')
     || !steps.some(step => step?.run === 'pnpm run build')
     || !steps.some(step => step?.run === 'pnpm run typecheck')) {
     throw new Error(`${relativeFile} must retain build, typecheck, setup, agent and packaged npm fixtures on every platform.`);
@@ -818,7 +821,13 @@ function assertNoUnsafeCondition(relativeFile, jobId, job) {
     throw new Error(`${relativeFile} job ${jobId} has a bypass-capable if condition.`);
   }
   for (const [stepIndex, step] of (job.steps ?? []).entries()) {
-    if (typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
+    const boundedSummary = relativeFile.startsWith('.github/workflows/')
+      && MUTATION_WORKFLOW_MANIFEST.some(entry => relativeFile.endsWith(`/${entry.file}`))
+      && ['prepare-version-files', 'prepare-compiled-files'].includes(jobId)
+      && step.name === 'Summarize preparation evidence'
+      && step.if === '${{ always() }}'
+      && step.run === 'node scripts/release-preparation/prepare.cjs summary';
+    if (!boundedSummary && typeof step.if === 'string' && /\b(always|failure|cancelled)\s*\(/i.test(step.if)) {
       throw new Error(`${relativeFile} job ${jobId} step ${stepIndex + 1} has a bypass-capable if condition.`);
     }
   }
@@ -958,6 +967,68 @@ function assertTrustedBugbotProducerWorkflow(file, workflow) {
     || producer?.env?.BUGBOT_ROLLOUT_MIN_GENERATION !== '${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}'
     || producer?.env?.COPILOT_EVIDENCE_TOKEN !== '${{ github.token }}') {
     throw new Error(`${relativeFile} must preserve the gated trusted producer, source-run concurrency, protected Environment, exact checkout and evidence credentials.`);
+  }
+}
+
+/** Keep the manual canary on a trusted, read-only workflow revision. */
+function assertIsolatedShadowPilotWorkflow(file, workflow) {
+  const relativeFile = relativeWorkflow(file);
+  if (relativeFile !== '.github/workflows/copilot_bugbot_isolated_shadow.yml') return;
+  const job = workflow.jobs?.['isolated-shadow'];
+  const steps = job?.steps;
+  const dispatch = steps?.[0];
+  const checkout = steps?.[1];
+  const pilot = steps?.[2];
+  const permissions = { actions: 'read', checks: 'read', contents: 'read', issues: 'read', 'pull-requests': 'read' };
+  const expectedRef = 'vypdev/copilot/.github/workflows/copilot_bugbot_isolated_shadow.yml@refs/heads/master';
+  const expectedGuard = [
+    `if [ "$GITHUB_REF" != 'refs/heads/master' ] || [ "$GITHUB_WORKFLOW_REF" != "$EXPECTED_WORKFLOW_REF" ]; then`,
+    `  echo '::error title=Pilot source rejected::Run the installed pilot from master only.'`,
+    '  exit 1',
+    'fi',
+  ].join('\n');
+  const allowedInputs = ['agent-effort', 'agent-model', 'agent-model-provider', 'agent-provider',
+    'bugbot-verifier-effort', 'bugbot-verifier-model', 'bugbot-verifier-model-provider', 'bugbot-verifier-provider',
+    'isolated-shadow-base-ref', 'isolated-shadow-base-sha', 'isolated-shadow-head-sha', 'isolated-shadow-pull-number',
+    'reviewer-effort', 'reviewer-model', 'reviewer-model-provider', 'reviewer-provider', 'token'];
+  const allowedEnv = ['AGENT_ALLOWED_MODEL_PROVIDERS', 'AGENT_ALLOWED_MODELS', 'AGENT_EFFORT', 'AGENT_MODEL',
+    'AGENT_MODEL_PROVIDER', 'AGENT_PROVIDER', 'BUGBOT_SHADOW_PILOT_CANARY_PR', 'CODEX_API_KEY',
+    'COPILOT_ISOLATED_SHADOW_PILOT', 'OPENAI_API_KEY'];
+  const source = JSON.stringify(workflow);
+  if (workflow.name !== 'Copilot - Isolated Bugbot Shadow Pilot'
+    || !isDeepStrictEqual(workflow.on, { repository_dispatch: { types: ['copilot_bugbot_isolated_shadow_v1'] } })
+    || !isDeepStrictEqual(workflow.permissions, permissions)
+    || !isDeepStrictEqual(Object.keys(workflow.jobs ?? {}), ['isolated-shadow'])
+    || !isDeepStrictEqual(job?.['runs-on'], ['self-hosted', 'codex', 'Linux'])
+    || job?.['timeout-minutes'] !== 180 || job?.permissions !== undefined
+    || !isDeepStrictEqual(Object.keys(job ?? {}).sort(), ['name', 'runs-on', 'steps', 'timeout-minutes'])
+    || steps?.length !== 3
+    || !isDeepStrictEqual(Object.keys(dispatch ?? {}).sort(), ['env', 'name', 'run', 'shell'])
+    || dispatch?.shell !== 'bash'
+    || !isDeepStrictEqual(dispatch?.env, { EXPECTED_WORKFLOW_REF: expectedRef })
+    || dispatch?.run?.trim() !== expectedGuard
+    || !isDeepStrictEqual(Object.keys(checkout ?? {}).sort(), ['name', 'uses', 'with'])
+    || checkout?.uses !== CHECKOUT_ACTION
+    || checkout?.with?.ref !== '${{ github.workflow_sha }}'
+    || checkout?.with?.['fetch-depth'] !== 0
+    || checkout?.with?.['persist-credentials'] !== false
+    || !isDeepStrictEqual(Object.keys(checkout?.with ?? {}).sort(), ['fetch-depth', 'persist-credentials', 'ref'])
+    || !isDeepStrictEqual(Object.keys(pilot ?? {}).sort(), ['env', 'name', 'uses', 'with'])
+    || !isDeepStrictEqual(Object.keys(pilot?.with ?? {}).sort(), allowedInputs.sort())
+    || !isDeepStrictEqual(Object.keys(pilot?.env ?? {}).sort(), allowedEnv.sort())
+    || pilot?.uses !== './' || pilot?.with?.token !== '${{ github.token }}'
+    || pilot?.env?.COPILOT_ISOLATED_SHADOW_PILOT !== 'read-v1'
+    || pilot?.env?.BUGBOT_SHADOW_PILOT_CANARY_PR !== '${{ vars.BUGBOT_SHADOW_PILOT_CANARY_PR }}'
+    || pilot?.env?.CODEX_API_KEY !== ''
+    || pilot?.env?.OPENAI_API_KEY !== ''
+    || pilot?.with?.['isolated-shadow-pull-number'] !== '${{ github.event.client_payload.pull_number }}'
+    || pilot?.with?.['isolated-shadow-head-sha'] !== '${{ github.event.client_payload.head_sha }}'
+    || pilot?.with?.['isolated-shadow-base-sha'] !== '${{ github.event.client_payload.base_sha }}'
+    || pilot?.with?.['isolated-shadow-base-ref'] !== '${{ github.event.client_payload.base_ref }}'
+    || pilot?.with?.['trusted-bugbot-producer'] !== undefined
+    || pilot?.with?.['bugbot-verification-mode'] !== undefined
+    || [...source.matchAll(/\bsecrets\s*(?:\.|\[)/gu)].length !== 0) {
+    throw new Error(`${relativeFile} must preserve the default-branch public-canary, trusted-master, read-only pilot boundary.`);
   }
 }
 
@@ -1315,7 +1386,7 @@ function assertMutationWorkflow(file, workflow) {
   assertResumeReconciliationJob(relativeFile, workflow.jobs['resume-reconciliation'], setup);
   assertExactNeeds(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], ['validate', 'candidate-preflight']);
   if (setup) {
-    assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], 30);
+    assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], SETUP_PREPARE_TIMEOUT_MINUTES);
     assertExactNeeds(relativeFile, 'promote', workflow.jobs.promote, ['validate', 'candidate-preflight', 'prepare-version-files']);
     assertExactNeeds(relativeFile, 'publish', workflow.jobs.publish, ['validate']);
     assertPhaseConditions(relativeFile, workflow.jobs, 'publish');
@@ -1328,9 +1399,11 @@ function assertMutationWorkflow(file, workflow) {
   } else {
     assertExactTimeout(relativeFile, 'prepare-version-files', workflow.jobs['prepare-version-files'], PREPARE_VERSION_TIMEOUT_MINUTES);
     assertExactTimeout(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], PREPARE_COMPILED_TIMEOUT_MINUTES);
-    const compiledCheckout = workflow.jobs['prepare-compiled-files'].steps?.find(step => step.uses === CHECKOUT_ACTION);
-    if (compiledCheckout?.with?.['fetch-depth'] !== 0) {
-      throw new Error(`${relativeFile} prepare-compiled-files must fetch full official master history before protected Action validation.`);
+    for (const jobId of ['prepare-version-files', 'prepare-compiled-files']) {
+      const checkout = workflow.jobs[jobId].steps?.find(step => step.id === 'checkout-source' && step.uses === CHECKOUT_ACTION);
+      if (checkout?.with?.['fetch-depth'] !== 0) {
+        throw new Error(`${relativeFile} ${jobId} must fetch full official master history before protected Action validation.`);
+      }
     }
     assertExactTimeout(relativeFile, 'tag', workflow.jobs.tag, TAG_TIMEOUT_MINUTES);
     assertExactNeeds(relativeFile, 'prepare-compiled-files', workflow.jobs['prepare-compiled-files'], ['validate', 'candidate-preflight', 'prepare-version-files']);
@@ -1752,31 +1825,6 @@ function assertNativeVerificationWorkflow(file, workflow) {
 
 }
 
-function assertStagedBugbotReviewWorkflow(file, workflow) {
-  if (path.basename(file) !== 'copilot_pull_request.yml') return;
-  const relativeFile = relativeWorkflow(file);
-  const source = workflow.jobs?.['copilot-pull-requests'];
-  const action = expectedCopilotAction(relativeFile);
-  // The staged source contract has only checkout and one published callback.
-  // Count every `uses` step: a local composite Action can hide a callback even
-  // when its path is not recognized by isCopilotAction.
-  const actionSteps = source?.steps?.filter(step => Object.hasOwn(step ?? {}, 'uses')) ?? [];
-  const producer = actionSteps[1];
-  const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
-  const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
-  // Both installed and setup workflows must remain single-job until a reviewed
-  // release publishes the deferred producer. Keep the dormant two-job contract
-  // below testable for the subsequent activation change.
-  if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'copilot-pull-requests'
-    || source?.outputs !== undefined || actionSteps.length !== 2
-    || actionSteps[0]?.uses !== 'actions/checkout@v5'
-    || producer?.uses !== action || producer?.id !== 'copilot'
-    || stepAck !== undefined || inheritedAck !== undefined
-    || workflow.env?.COPILOT_BUGBOT_STATUS_CARD_ACK !== undefined) {
-    throw new Error(`${relativeFile} must preserve the single-job published-v3 Bugbot review until deferred handoff is available.`);
-  }
-}
-
 function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedAction = isProtectedBugbotAckAction) {
   if (path.basename(file) !== 'copilot_pull_request.yml') return;
   const relativeFile = relativeWorkflow(file);
@@ -1786,6 +1834,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
   const source = workflow.jobs?.['copilot-pull-requests'];
   const action = expectedCopilotAction(relativeFile);
   const producer = source?.steps?.find(step => step.uses === action);
+  const actionSteps = source?.steps?.filter(step => Object.hasOwn(step ?? {}, 'uses')) ?? [];
   const stepAck = producer?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const inheritedAck = source?.env?.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const ack = workflow.jobs?.['acknowledge-bugbot-status-card'];
@@ -1793,6 +1842,9 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
   const allowedAckFields = ['if', 'name', 'needs', 'permissions', 'runs-on', 'steps', 'timeout-minutes'];
   const allowedAckStepFields = ['env', 'name', 'uses', 'with'];
   if (Object.keys(workflow.jobs ?? {}).sort().join(',') !== 'acknowledge-bugbot-status-card,copilot-pull-requests'
+    || actionSteps.length !== 2 || actionSteps[0]?.uses !== 'actions/checkout@v5'
+    || actionSteps[1] !== producer || producer?.uses !== action
+    || workflow.env !== undefined
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
     || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
     || producer?.id !== 'copilot' || (stepAck ?? inheritedAck) !== 'deferred-v1'
@@ -1836,10 +1888,11 @@ function validateWorkflow(file, workflow) {
     return;
   }
   assertNativeVerificationWorkflow(file, workflow);
-  assertStagedBugbotReviewWorkflow(file, workflow);
+  assertDeferredBugbotAcknowledgmentWorkflow(file, workflow);
   assertManualRepoWiseWorkflow(file, workflow);
   assertDirectEventTriggers(file, workflow);
   assertTrustedBugbotProducerWorkflow(file, workflow);
+  assertIsolatedShadowPilotWorkflow(file, workflow);
   assertApprovalObserverWorkflow(file, workflow);
   assertPullRequestMergeQueueWorkflow(file, workflow);
   assertRunner(file, workflow);
@@ -1893,6 +1946,7 @@ module.exports = {
   DEPLOYMENT_VALIDATION_TIMEOUT_MINUTES,
   PREPARE_VERSION_TIMEOUT_MINUTES,
   PREPARE_COMPILED_TIMEOUT_MINUTES,
+  SETUP_PREPARE_TIMEOUT_MINUTES,
   TAG_TIMEOUT_MINUTES,
   NPM_PUBLISH_TIMEOUT_MINUTES,
   FINALIZE_RELEASE_TIMEOUT_MINUTES,
@@ -1915,6 +1969,7 @@ module.exports = {
   assertLightweightBranchSyncWorkflow,
   assertDirectEventTriggers,
   assertTrustedBugbotProducerWorkflow,
+  assertIsolatedShadowPilotWorkflow,
   assertMutationWorkflow,
   assertNoConcurrency,
   assertReviewConcurrency,

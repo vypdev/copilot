@@ -11,6 +11,7 @@ export function createGithubBugbotReviewProgress(
     binding: RepositoryCredentialBinding & {
         readonly pullNumber: number; readonly expectedHead?: string; readonly expectedBase?: string; readonly policy?: string;
         readonly allowSelectedHead?: boolean;
+        readonly allowSelectedBase?: boolean;
         readonly wakeStatusCard?: BugbotReviewProgressPort['observe'];
     },
     evidence: Pick<CopilotEvidenceRepository, 'observeReview'>,

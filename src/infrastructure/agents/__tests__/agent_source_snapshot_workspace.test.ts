@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { sourceSnapshotFixture } from './source_snapshot_fixture';
+import { sourceSnapshotFixture, sourceSnapshotFixtureGitFailure } from './source_snapshot_fixture';
 import { sourceSnapshotFiles } from '../agent_source_snapshot_workspace';
 import { verifySourceSnapshotWorkspace } from '../agent_source_snapshot_integrity';
 import { runAgentCli } from '../../../data/repository/agent_cli_execution';
@@ -104,18 +104,22 @@ it('source-context-C36: selected-tree provider configuration is rejected without
         local.git('add', 'opencode.json'); local.git('commit', '-qm', 'forbidden provider configuration'); const selected = local.git('rev-parse', 'HEAD');
         local.git('checkout', '--detach', '--force', local.anchor);
         expect(() => local.planner('opencode').prepare({ configuration: { provider: 'opencode', model: 'model' }, capability: 'findings',
-            prompt: 'Read.', timeoutMs: 30_000, sourceSnapshot: { ...local.source, baseSha: selected } })).toThrow('project configuration');
+            // This fixture packs a selected tree before checking the forbidden configuration.
+            // Preserve the production deadline logic while allowing full-suite CI contention.
+            prompt: 'Read.', timeoutMs: 90_000, sourceSnapshot: { ...local.source, baseSha: selected } })).toThrow('project configuration');
         expect(local.git('rev-parse', 'HEAD')).toBe(local.anchor);
     } finally { local.cleanup(); }
-});
+}, 120_000);
 it('source-context-C33: source byte tampering prevents child launch and cleans owned runtime', async () => {
     const plan = prepare(); chmodSync(join(plan.workspace, 'raw.txt'), 0o600); writeFileSync(join(plan.workspace, 'raw.txt'), 'changed');
     await expect(runAgentCli(plan, 'Read.')).rejects.toMatchObject({ reason: 'view-integrity' }); expect(existsSync(plan.runtimeDirectory)).toBe(false);
 });
 it('source-context-C34: private Git metadata tampering prevents child launch', async () => {
-    const plan = prepare(); writeFileSync(join(plan.workspace, '.git', 'config'), '[remote "origin"]\nurl=https://secret@example.invalid\n');
+    // The full Linux coverage suite can delay strict Git import before this
+    // integrity assertion. Keep the 60-second preparation ceiling and a bounded test.
+    const plan = prepare('codex', 90_000); writeFileSync(join(plan.workspace, '.git', 'config'), '[remote "origin"]\nurl=https://secret@example.invalid\n');
     await expect(runAgentCli(plan, 'Read.')).rejects.toMatchObject({ reason: 'view-integrity' }); expect(existsSync(plan.runtimeDirectory)).toBe(false);
-});
+}, 120_000);
 it.each(['file', 'directory'] as const)('source-context-C35: additional %s invalidates complete inventory', async kind => {
     const plan = prepare(), target = join(plan.workspace, 'unexpected');
     if (kind === 'file') writeFileSync(target, 'unsealed'); else mkdirSync(target);
@@ -143,6 +147,8 @@ it('source-context-C38: elapsed admission cannot reset the original monotonic de
     expect(integrity).toHaveBeenCalledTimes(1); expect(spawn).not.toHaveBeenCalled(); expect(plan.sourceDeadlineMs).toBe(31000);
     expect(existsSync(plan.runtimeDirectory)).toBe(false);
 });
+// Source materialization can use its 30-second budget before the timeout child
+// starts its own five-second clock; let Jest observe the bounded native result.
 it.each(['success', 'failure', 'cancel', 'timeout'] as const)('source-context-C46/source-context-C53: native %s child uses the selected cwd and cleans all owned state', async outcome => {
     const plan = prepare(), receipt = join(fixture.directory, `native-${outcome}.json`), controller = new AbortController();
     // Complete prompt delivery before this fixture exits; otherwise EPIPE races the intended exit-75 classification.
@@ -159,7 +165,7 @@ it.each(['success', 'failure', 'cancel', 'timeout'] as const)('source-context-C4
     const facts = JSON.parse(readFileSync(receipt, 'utf8'));
     expect(facts).toEqual({ cwd: plan.workspace, raw: fixture.files['raw.txt'].toString('hex'), head: `${fixture.selected}\n` });
     expect(existsSync(plan.runtimeDirectory)).toBe(false); expect(fixture.git('rev-parse', 'HEAD')).toBe(fixture.anchor);
-});
+}, 60_000);
 it('source-context-C54: matching-base native child still receives an isolated exact view', async () => {
     fixture.git('checkout', '--detach', '--force', fixture.selected);
     try {
@@ -198,12 +204,20 @@ it('source-context-C22: a missing promisor object cannot invoke a lazy-fetch hel
             sourceSnapshot: { ...missing.source, baseSha: candidate } });
         expect(prepareMissing).toThrow(SddSourceContextFailure); expect(existsSync(sentinel)).toBe(false);
         // Positive control: the same missing object really can invoke this local helper without the production guard.
-        expect(() => execFileSync('git', ['-c', 'protocol.ext.allow=always', 'cat-file', '-e', rawId], {
-            cwd: missing.root, timeout: 15_000, stdio: 'pipe', env: { ...process.env, GIT_NO_LAZY_FETCH: '0' },
-        })).toThrow();
+        let helperFailure: unknown;
+        try {
+            execFileSync('git', ['-c', 'protocol.ext.allow=always', 'cat-file', '-e', rawId], {
+                cwd: missing.root, timeout: 15_000, stdio: 'pipe', env: { ...process.env, GIT_NO_LAZY_FETCH: '0' },
+            });
+        } catch (cause) {
+            helperFailure = cause;
+        }
+        if (typeof helperFailure === 'object' && helperFailure !== null && 'code' in helperFailure
+            && helperFailure.code === 'ETIMEDOUT') throw sourceSnapshotFixtureGitFailure(['cat-file'], helperFailure);
+        expect(helperFailure).toBeDefined();
         expect(readFileSync(sentinel, 'utf8')).toBe('called');
     } finally { missing.cleanup(); }
-});
+}, 120_000);
 it('keeps empty directory observations and rejects nonregular scanner inputs', () => {
     const plan = prepare(), dirs: string[] = [];
     expect(sourceSnapshotFiles(plan.workspace, '', dirs)).toContain('README.md'); expect(dirs).toContain('.git');

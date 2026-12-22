@@ -50,16 +50,21 @@ import { prepareGithubAgentRuntime } from './github_action_runtime';
 import { resolvePullNumbers, runPullRequestApprovalAction, settleInterruptedApprovalCheck } from './pull_request_approval_action';
 import { isBotPullRequestAnalysisEvent } from '../application/policies/bot_pull_request_analysis_policy';
 import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/composition/pull_request_use_case_composition_root';
-import { runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
+import { BugbotStatusCardWriterError, runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
 import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github/github_bugbot_status_card_dispatch';
 import { readBugbotRolloutAuthority } from '../infrastructure/bugbot/verification_rollout_authority_adapter';
 import { readExactTrustedBugbotRolloutProducer, type ExactTrustedBugbotProducerRun } from '../infrastructure/github/github_bugbot_rollout_producer_adapter';
 import { runTrustedBugbotProducerAction } from './trusted_bugbot_producer_action';
+import { runIsolatedBugbotShadowAction } from './isolated_bugbot_shadow_action';
 import { readDeferredAcknowledgmentRuntime, runGithubBugbotDeferredStatusCardAcknowledgment,
     settleBugbotMissingDeferredHandoff } from '../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 
 export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+    if (process.env.COPILOT_ISOLATED_SHADOW_PILOT === 'read-v1') {
+        await runIsolatedBugbotShadowAction();
+        return;
+    }
     if (process.env.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1') {
         const runtime = readDeferredAcknowledgmentRuntime(process.env);
         const repositoryId = parsePositiveSafeInteger(github.context.payload.repository?.id);
@@ -103,7 +108,7 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
             developmentBranch: getGithubActionInput(INPUT_KEYS.DEVELOPMENT_BRANCH),
             inputs: { pullNumber: payload.inputs?.pull_number, work: payload.inputs?.work, operation: payload.inputs?.operation },
         });
-        if (effect === 'skipped') core.setFailed('No current Bugbot status card publication was authorized.');
+        if (effect === 'obsolete') core.notice('The optional Bugbot progress wake is obsolete; no card or receipt was written.');
         else logInfo('Bugbot status card publication ' + effect + '.');
         return;
     }
@@ -301,11 +306,16 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
     // earlier authenticated workflow capture remains a recovery identity, not
     // a pin for the live Check on the revision actually reviewed.
     const commentReview = ['issue_comment', 'pull_request_review_comment'].includes(eventInputs.eventName);
+    // A reopened PR can be observed just after its target branch advances.
+    // Select the base from the authenticated current PR, while keeping the
+    // event head pinned to this workflow attempt.
+    const reopenedReview = eventInputs.eventName === 'pull_request' && eventInputs.action === 'reopened';
     const reviewProgress = createGithubBugbotReviewProgress({
         ...repositoryBinding, pullNumber: Number(execution.pullRequest.number),
         expectedHead: commentReview ? undefined : execution.inputs?.pull_request?.head?.sha,
-        expectedBase: commentReview ? undefined : execution.inputs?.pull_request?.base?.sha,
+        expectedBase: commentReview || reopenedReview ? undefined : execution.inputs?.pull_request?.base?.sha,
         allowSelectedHead: commentReview,
+        allowSelectedBase: commentReview || reopenedReview,
         policy: verificationAuthority?.policyDigest,
         ...(dispatcher ? { wakeStatusCard: dispatcher.wake } : {}),
     }, evidence, summary);
@@ -440,7 +450,10 @@ export async function runGitHubActionEntry(
             const semanticError = toApplicationError(cause, 'workflow.failed', 'GitHub Action execution failed.');
             logError(semanticError);
             const message = earlyGithubActionErrorMessage();
-            core.setFailed(renderApplicationErrorText(semanticError, message));
+            const writerGuard = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1'
+                && semanticError instanceof BugbotStatusCardWriterError
+                ? `\nStatus card guard: ${semanticError.publicReason}` : '';
+            core.setFailed(renderApplicationErrorText(semanticError, message) + writerGuard);
             if (semanticError.recovery?.id.startsWith('stored-configuration-')
                 || semanticError.recovery?.id === 'issue-description-read-failed') {
                 try {

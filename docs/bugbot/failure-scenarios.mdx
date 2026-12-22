@@ -431,6 +431,23 @@ message also covered other rejection guards, so it alone did not prove a late
 writer. Issue #1067 records such a rejection while the source workflow was
 still active.
 
+An **optional progress** writer now reports an obsolete wake as a successful
+notice when the PR comparison changed, a newer native attempt superseded it,
+the exact source review already completed successfully, or the same attempt
+already published a later sequence or terminal card. It
+does not edit the card or produce a Review receipt. This notice does not certify
+the terminal writer. Even for a closed or changed PR, the writer first verifies
+the handoff's source run and attempt. A malformed handoff, wrong actor, workflow, ref, policy,
+run or attempt fails with a source-verification diagnostic. Incomplete native
+run, Check, or comment inventories fail with an observation diagnostic. A
+conflicting projection or card fails with a publication diagnostic. Inspect the
+named `Status card guard` in the failed step, then the source and writer runs;
+retry the current head only after correcting the
+reported cause. The last verified card remains authoritative, and only the
+exact terminal writer plus acknowledgment can complete Review and permit
+guarded Approval. Historical generic failures cannot be reclassified from
+their message alone.
+
 When GitHub briefly omits the exact review run from its complete listing, a
 current terminal writer repeats read-only observation for up to eight reads
 spaced two seconds apart across the whole writer invocation, including the
@@ -449,7 +466,7 @@ actual publication guard. After correcting the named cause, use one
 Check before considering guarded approval.
 GitHub can briefly project a deferred workflow as completed or queued after
 its producer finishes while the dependent acknowledgment job starts. For
-admitted issue-comment handoffs and a later activated two-job PR workflow, the writer
+admitted issue-comment and native PR handoffs, the writer
 requires the exact successful producer and an active acknowledgment job from
 the same run, attempt, and workflow head, plus the current Review Check. It
 repeats read-only observation within the same bound when those jobs are not
@@ -457,26 +474,23 @@ yet visible. A failed producer, ended acknowledgment, or mismatched job
 identity remains a source-verification failure; no card is published and the
 old Review result is retained. Inspect the jobs in the linked native run
 before retrying the current SHA.
-The installed PR workflow and setup template remain single-job during the
-staged rollout. `validate:workflows` permits only the reviewed checkout Action
-and sole published Copilot Action among executable `uses` steps. It rejects
-additional local composite or external Actions even if a callback classifier
-would not recognize their paths or they omit the deferred acknowledgment flag.
-This prevents an extra wrapper from escaping the staged inventory. Keep the
-failed validation visible and correct the release source before retrying. A later reviewed change can install the two-job contract after
-the matching Action is published. A staged one-job PR workflow has no dependent
-acknowledgment job. If its source run has already ended, the protected writer
-accepts only a completed successful run with exactly one completed successful
-`Copilot - Pull Request` job bound to the same attempt and reviewed head. It
-also reads that workflow at the immutable PR base and head and from the trusted
-default branch: all bytes must match, and its sole producer must use the
-published Action. A changed workflow or local `./` Action blocks the card until
-a trusted workflow is installed. The
-writer then verifies the current Review Check, PR comparison and canonical card
-before publishing the terminal card and exact Check receipt. A missing,
-failed, foreign or ambiguous job still blocks publication. The later two-job
-PR activation must explicitly disable this one-job path and retain the
-dependent acknowledgment checks.
+The installed PR workflow and setup template now use a dependent
+`Acknowledge Bugbot status card` job. Their source jobs pass only the exact
+handoff and reviewed head; the dependent job runs on a separate hosted lane
+with `GITHUB_TOKEN` and a protected full-SHA Action. The status-card writer
+remains on a self-hosted runner. `validate:workflows` rejects missing or
+altered handoffs, an extra executable Action, PAT or model credentials in the
+acknowledgment job, a mutable or PR-controlled Action, and changed permissions.
+If the writer is queued, wait for the linked acknowledgment job. If it fails,
+inspect the source, writer and acknowledgment runs before rechecking the same
+head. A new success does not rewrite an earlier failed Review.
+
+For historical one-job PR runs created before this activation, the protected
+writer may accept a completed successful source job only when the immutable
+base, head and trusted default workflow bytes are identical and every exact
+run, attempt, PR and Review Check guard passes. A workflow change in an
+unreleased PR cannot authorize its own terminal card. That compatibility
+path does not apply to a two-job run or comment workflow.
 Even an unchanged card is acknowledged only after the final PR and card
 currentness check. If the PR comparison changed, the Check reports a source
 verification failure; if only the review or canonical card changed, it reports
@@ -494,6 +508,9 @@ writer. The writer names a source-verification failure and keeps the prior
 card and receipt. Use a current PR-conversation recheck or a trusted native
 PR run to refresh the card. The admitted source job releases the self-hosted
 runner before its credential-free acknowledgment waits for the trusted writer.
+Keep credentials scoped to the source Action step. A workflow-level `env` is
+inherited by the acknowledgment job, so the installed and setup PR workflow
+validator rejects it entirely.
 A missing handoff settles its matching live Review Check as failed; inspect
 the source and acknowledgment jobs.
 If the reviewed PR head advances after the webhook, recovery uses the head
@@ -517,7 +534,15 @@ missing authoritative workflow read is an observation failure; it must not
 produce a clean card or an Approval receipt.
 `workflow.status-card-observation-unavailable` means the exact
 native run or Review Check did not become visible within the bounded read
-window; retry the same SHA after inspecting those observations. Use
+window. The terminal writer checks identity before admission, while reading
+the card snapshot, and again immediately before writing. Each check has its
+own bounded observation window and a persistent absence reports the last
+specific guard that could not be confirmed. Inspect the linked native run,
+writer and Review Check; retry the complete Review on the same SHA after those
+observations are available. An older writer may instead report only that its
+shared observation budget was exhausted; that message does not establish
+which native fact was missing. Preserve that failed attempt and install the
+reviewed writer correction before treating a retry as proof. Use
 `workflow.status-card-verification-receipt-stale` when an acknowledgment-only
 rerun cannot qualify the original verification receipt; rerun the complete
 Review workflow on the current head. Use
@@ -565,6 +590,14 @@ the native Check ID. If `Copilot / Review` later succeeds but Approval reports
 Review Check IDs with the protected writer artifact name. Preserve the failed
 attempt; after the installed writer is corrected, rerun one same-head
 `/copilot recheck`. Do not copy or rename the old receipt.
+
+A failed native acknowledgment can leave a **finished** analysis marker in
+its failed Review Check. That marker belongs to the old run. If a later
+PR-conversation `/copilot recheck` has its own exact live Review Check, the
+protected writer uses that recheck for the current card and receipt. An absent
+or mismatched recheck Check, or a newer native run that superseded it, still
+blocks publication and preserves the prior card. Inspect the two run and Check
+links before retrying; the earlier failed run remains failed.
 
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason

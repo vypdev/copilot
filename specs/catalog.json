@@ -502,9 +502,9 @@
       "id": "release-orchestration",
       "title": "Configurable production-first release orchestration",
       "status": "implemented",
-      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound",
+      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit; typed sync-conflict diagnostics and ancestry-verified completion of an already merged reviewed sync PR with a later head pinned as its cleanup SHA; retain a failed sync preparation branch and require ordered resume to record the managed PR before review and merge",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-16",
+      "lastVerified": "2026-12-20",
       "specs": [
         "specs/configurable-release-orchestration.md",
         "specs/configurable-release-orchestration-traceability.md",
@@ -521,7 +521,8 @@
       ],
       "entrypoints": [
         "src/application/usecases/actions/deployment_orchestration_use_case.ts",
-        "src/actions/deployment_candidate_preflight_action.ts"
+        "src/actions/deployment_candidate_preflight_action.ts",
+        "scripts/release-preparation/prepare.cjs"
       ],
       "code": [
         "src/domain/deployment_configuration.ts",
@@ -565,6 +566,10 @@
         "deployment-recovery/action.yml",
         "deployment-recovery/index.cjs",
         "scripts/deployment-replacement-contract.cjs",
+        "scripts/release-preparation/policy.cjs",
+        "scripts/git-hooks/release-stage-receipt.cjs",
+        "scripts/git-hooks/pre-commit.cjs",
+        "scripts/validate-workflow-contract.cjs",
         "src/domain/deployment_issue_completion.ts",
         "src/data/repository/deployment/github_deployment_issue_completion.ts",
         "src/application/usecases/actions/deferred_deployment_completion.ts"
@@ -585,6 +590,8 @@
         "src/data/repository/deployment/__tests__/github_deployment_adapters.test.ts",
         "src/application/__tests__/architecture_boundaries.test.ts",
         "src/tooling/__tests__/validate_workflow_contract.test.ts",
+        "src/tooling/__tests__/release_preparation.test.ts",
+        "src/tooling/__tests__/pre_commit_hook.test.ts",
         "src/infrastructure/composition/__tests__/push_single_action_capability_port_binding.test.ts",
         "src/application/services/__tests__/deployment_merge_effects.test.ts",
         "src/data/repository/deployment/__tests__/github_deployment_merge_error.test.ts",
@@ -667,9 +674,9 @@
       "id": "bugbot-review-state-reconciliation",
       "title": "Bugbot review-state reconciliation",
       "status": "implemented",
-      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer. Release the self-hosted analysis runner after dispatch, then confirm the exact writer run, job and step in a dependent credential-free Check acknowledger before completing Review or exposing an approval receipt. Require bounded read-only native inventory recovery, specific writer rejection reasons, queued run visibility, authenticated same-head issue- and review-comment rechecks after managed branch sync, and producer-attempt-bound acknowledgment retries with source-head missing-handoff recovery and fail-closed full-Review recovery for receipt-bearing reruns. Pin the PR acknowledger to a reviewed immutable action without a PR checkout, carry authenticated comment source head and base through native phases for the live Review Check, prefer the completed handoff head over the captured recovery head, support 40- and 64-character Git object IDs, preserve deferred Review evidence for bot-authored same-repository PRs without an approval receipt, and confirm exact producer and active acknowledgment jobs during transient non-active native run projections. Queue PR comment callbacks before runner acquisition until the prior writer acknowledgment ends, start comment acknowledgment after the selected PR comparison is authenticated and its pre-write recovery marker is emitted, and compare the exact acknowledgment permissions independent of YAML mapping order. Require the acknowledgment Action revision to be reachable from the official protected master independent of the PR manifest, compare exact acknowledgment fields without YAML-order sensitivity, and resolve bot-authored Review Checks and Job Summaries from the effective PR locale with the documented fallback; match comment producer and acknowledgment jobs to the authenticated workflow-run SHA while binding the reviewed PR head separately, and emit the selected-head recovery output before Check creation to settle accepted writes whose responses are lost; accept an exact inherited producer acknowledgment setting without conflicting step override, preserve successful bot-authored analysis with a sanitized optional Check diagnostic and progress retirement on unconfirmed direct publication, and suppress all bot-authored dry-run Check writes while retaining required failures; stage both installed and setup PR workflows as single jobs until protected v3 produces the deferred handoff, rejecting inherited workflow-level ACK during staging and binding completed-run terminal publication to the exact successful single PR job while admitted default-branch issue-comment handoffs retain active acknowledgment, native PR handoffs require an allowed default/development target and base/head workflow bytes identical to the trusted default published-Action workflow, and PR-controlled review-comment, review-state and push handoffs cannot publish cards or receipts; the staged PR workflow validator permits exactly one published Copilot callback and rejects later local or published deferred-ACK callbacks; bind comment-refresh Approval receipts only to the exact source Review Check, retry after a failed native attempt, and never borrow a native Check ID for card-only refreshes; enumerate every staged PR Action step and permit only the reviewed checkout and sole published Copilot callback, rejecting extra local or external wrappers",
+      "scope": "Reconcile review snapshots, findings, threads, comments, and check conclusions; bind qualification execution to independently reviewed external bootstrap code with complete public admission in every process and bounded executable version health probes; limit progress to one status-card wake per attempt, distinguish queued writer, unverified source, other status-card, and review-summary failures with semantic public codes, pin the live target for ordinary published PR reviews, and require an exact acknowledged trusted-default terminal writer. Release the self-hosted analysis runner after dispatch, then confirm the exact writer run, job and step in a dependent credential-free Check acknowledger before completing Review or exposing an approval receipt. Require bounded read-only native inventory recovery, specific writer rejection reasons, independent bounded observation windows for initial, snapshot and pre-write guards with the last safe failed predicate, queued run visibility, authenticated same-head issue- and review-comment rechecks after managed branch sync, and producer-attempt-bound acknowledgment retries with source-head missing-handoff recovery and fail-closed full-Review recovery for receipt-bearing reruns. Pin the PR acknowledger to a reviewed immutable action without a PR checkout, carry authenticated comment source head and base through native phases for the live Review Check, prefer the completed handoff head over the captured recovery head, support 40- and 64-character Git object IDs, preserve deferred Review evidence for bot-authored same-repository PRs without an approval receipt, and confirm exact producer and active acknowledgment jobs during transient non-active native run projections. Queue PR comment callbacks before runner acquisition until the prior writer acknowledgment ends, start comment acknowledgment after the selected PR comparison is authenticated and its pre-write recovery marker is emitted, and compare the exact acknowledgment permissions independent of YAML mapping order. Require the acknowledgment Action revision to be reachable from the official protected master independent of the PR manifest, compare exact acknowledgment fields without YAML-order sensitivity, and resolve bot-authored Review Checks and Job Summaries from the effective PR locale with the documented fallback; match comment producer and acknowledgment jobs to the authenticated workflow-run SHA while binding the reviewed PR head separately, and emit the selected-head recovery output before Check creation to settle accepted writes whose responses are lost; accept an exact inherited producer acknowledgment setting without conflicting step override, preserve successful bot-authored analysis with a sanitized optional Check diagnostic and progress retirement on unconfirmed direct publication, and suppress all bot-authored dry-run Check writes while retaining required failures; stage both installed and setup PR workflows as single jobs until protected v3 produces the deferred handoff, rejecting inherited workflow-level ACK during staging and binding completed-run terminal publication to the exact successful single PR job; activate exact two-job deferred acknowledgment in installed and setup PR workflows after the protected v3 handoff release, retaining a credential-free protected-SHA ACK and sole published source Action, while historical one-job terminal publication remains bound to its exact successful source job and admitted default-branch issue-comment handoffs retain active acknowledgment, native PR handoffs require an allowed default/development target and base/head workflow bytes identical to the trusted default published-Action workflow, and PR-controlled review-comment, review-state and push handoffs cannot publish cards or receipts; the active two-job PR workflow validator permits exactly one published source callback, requires the dependent ACK, and rejects extra local or published callbacks; bind comment-refresh Approval receipts only to the exact source Review Check, retry after a failed native attempt, and never borrow a native Check ID for card-only refreshes; enumerate every staged PR Action step and permit only the reviewed checkout and sole published Copilot callback, rejecting extra local or external wrappers; reject workflow-level environment inherited by the credential-free PR acknowledger; project a completed same-head comment recheck from its exact live Check after a failed native acknowledgment while rejecting absent, forged or superseded source Checks; classify authenticated obsolete optional progress wakes as visible no-ops while invalid identity, incomplete evidence and conflicting projections retain specific fail-closed diagnostics without changing terminal receipt authority",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-16",
+      "lastVerified": "2026-12-19",
       "specs": [
         "specs/bugbot-review-state-reconciliation.md"
       ],
@@ -2022,9 +2029,9 @@
       "id": "issue-start-and-sdd-readiness",
       "title": "Uniform issue start and pre-branch SDD readiness",
       "status": "implemented",
-      "scope": "Start every admitted issue with one explicit signal and publish a validated SDD before eligible Action-managed branch work; inspect verified SDD status and bounded structural publication comparisons and preserve complete navigable catalog links for accepted repository filenames and safely publish generated catalogs without following destination links; bootstrap truthful proposed SDK capabilities before implementation without changing readiness; reject incomplete specification discovery explicitly without following unregistered symbolic links; report confirmed missing trusted catalogs with immutable source provenance and prerequisite recovery before model or publication; bind pre-branch analysis and drafting to a verified independent read-only view of the selected immutable source without changing the canonical checkout; distinguish visible protocol notation from repository citations, allow only constructive proposed-file directory ancestry and expose bounded private-safe origin diagnostics; distinguish registered-document updates from new companion and independent capability publication, carrying fresh authorized unpublished ownership context across clarification without changing published ownership fences; ground verification guidance in selected project declarations, preserve exact evidence and independent refinements, and render portable catalog instructions without assuming consumer package scripts; preserve admitted explicit case identities and derive declared-target navigation before unchanged native validation; assemble bounded SDD units, validate optional maintainer drafts, and bind companion recovery to immutable ownership and publication evidence",
+      "scope": "Start every admitted issue with one explicit signal and publish a validated SDD before eligible Action-managed branch work; inspect verified SDD status and bounded structural publication comparisons and preserve complete navigable catalog links for accepted repository filenames and safely publish generated catalogs without following destination links; bootstrap truthful proposed SDK capabilities before implementation without changing readiness; reject incomplete specification discovery explicitly without following unregistered symbolic links; report confirmed missing trusted catalogs with immutable source provenance and prerequisite recovery before model or publication; bind pre-branch analysis and drafting to a verified independent read-only view of the selected immutable source without changing the canonical checkout; distinguish visible protocol notation from repository citations, allow only constructive proposed-file directory ancestry and expose bounded private-safe origin diagnostics; distinguish registered-document updates from new companion and independent capability publication, carrying fresh authorized unpublished ownership context across clarification without changing published ownership fences; ground verification guidance in selected project declarations, preserve exact evidence and independent refinements, and render portable catalog instructions without assuming consumer package scripts; preserve admitted explicit case identities and derive declared-target navigation before unchanged native validation; assemble bounded SDD units, validate optional maintainer drafts, and bind companion recovery to immutable ownership and publication evidence; revise a verified first SDD from its retained linked branch without requiring a circular merge into its historical parent; report bounded source-preparation timeout phases and elapsed time without exposing Git arguments; verify recorded SDD ancestors after a shallow linked branch advances by loading remote history before ancestry and rechecking the live ref",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-11-22",
+      "lastVerified": "2026-12-19",
       "specs": [
         "specs/issue-start-and-branch-readiness.md",
         "specs/pre-branch-sdd-gate.md",
@@ -2146,6 +2153,7 @@
         "src/domain/__tests__/issue_start_policy.test.ts",
         "src/domain/__tests__/pre_branch_sdd.test.ts",
         "src/application/usecases/steps/issue/__tests__/pre_branch_sdd_gate_use_case.test.ts",
+        "src/application/policies/__tests__/sdd_ownership_prompt_policy.test.ts",
         "src/application/usecases/steps/issue/__tests__/reconcile_branch_readiness_use_case.test.ts",
         "src/infrastructure/__tests__/pre_branch_sdd_workspace_adapter.test.ts",
         "src/architecture/__tests__/github_publication_boundaries.test.ts",
@@ -2488,9 +2496,9 @@
       "id": "bugbot-analysis-and-autofix",
       "title": "Bugbot analysis, finding publication, and autofix",
       "status": "implemented",
-      "scope": "Select one canonical PR, exhaustively analyze bounded diff partitions with version-grounded dependency, policy-to-request transformation and source-bound assertion and generated-source coordinates with independent candidate verification, configuration-selected initial-session credential ownership, delegated test-path and external Action input-contract, host-aware self-repository references and Kotlin/Wasm lexical-binding and renderer-grounded Markdown path evidence, publish stable findings atomically, and apply authorized verified fixes with regression coverage for cwd/pattern-grounded indirect unittest discovery and source-bound module execution evidence, with active-instance Kotlin Json nullable-input policy grounding; verify complete large diffs through a source-bound closed framed profile with immutable local Git proof, live-base freshness and atomic global publication; ground Python exception syntax in declared interpreter versions and PEP 758 while preserving older-target and independent runtime defects; ground filesystem recovery findings in retention/no-overwrite, ownership and publication contracts while preserving required disposable cleanup and data-loss defects; independently adjudicate candidates for supplied Python source, retaining existing bounded source, identity and history controls; trace concrete helper defaults/overrides, database-file parent containment and stored query values before judging assertions, preserving exact fragment coordinates and genuine assertion failures; co-deliver complete long discussion to every source-bound partition within closed native prompt and invocation traffic limits, preserving provenance and truthful provider partial coverage; verify actual resource content, source binding, human authority and intended entry availability before reporting an authentication defect; ground asynchronous findings in complete statements, actual receiver/cycle/caller and reached lifecycle effects, preserving genuine unfinished updates and omitting disproved claims JSON boundary evidence follows producer/decoder/transform/reader values and Python identity-cast semantics; paired source-bound controls preserve actual serialization failures without consumer-specific suppression. Native completed JSON/schema and host candidate-proof failures retain content-free closed reasons through the original three-attempt partition bound; provider/process and historical unknown failures remain distinct. Qualification drivers cancel the original owned signal before dispatch on required evidence persistence failure and propagate cancellation through initial Engine metadata/create, retaining unknown effects without replay. Post-campaign driver coherence requires v2 containment, rejects reversed s390 clone ABIs before the unchanged approved filter, and prevents collector failures from emitting a passing legacy corpus decision; historical archive retrieval uses each entry revision. Failed force-stop rejects pending confirmation without stopped/removal fabrication; image-bound init reaps orphans under immutable image identity, with exact bootstrap parent checks. Historical snapshots retain archive framing and original CLI listener-source association; privacy locator minimization does not establish hosted purge.; protocol2 private live-scope actual CLI command-event capture, complete outer runtime lifecycle/artifact revalidation, schema1 containment helper-import refusal and minimized historical lookup associations without changing immutable scientific evidence; retain the failed626e actual CLI-event canary and require exact final nonce while accepting non-authoritative pre-completion progress and only fixed /usr/bin non-login witness wrappers; owned pre-creation staging cleanup, first verifier transport failure retention despite terminal-write failure, and sanitized-mirror locator minimization with hosted purge still pending; pre-dispatch scope-retention failure releases owned private staging, with independent evidence-token selection and corpus/preflight exclusion controls; fixed two-file model-free test allocation on the shared runner host with original negative CI and controlled fanout evidence kept distinct; native control inventory is bound to a separately reviewed expected digest before row interpretation, with ambient Git fixture isolation and explicit archive-versus-rewritten-history provenance. Eight malformed benchmark file inputs preserve exact reader/error oracles as separate cases under unchanged deadlines; observation-only fixture I/O diagnostics expose pending phases without logging input values. Classify the primary demonstrated Bugbot defect impact by a general source-grounded category rule without changing frozen qualification evidence.",
+      "scope": "Select one canonical PR, exhaustively analyze bounded diff partitions with version-grounded dependency, policy-to-request transformation and source-bound assertion and generated-source coordinates with independent candidate verification, configuration-selected initial-session credential ownership, delegated test-path and external Action input-contract, host-aware self-repository references and Kotlin/Wasm lexical-binding and renderer-grounded Markdown path evidence, publish stable findings atomically, and apply authorized verified fixes with regression coverage for cwd/pattern-grounded indirect unittest discovery and source-bound module execution evidence, with active-instance Kotlin Json nullable-input policy grounding; verify complete large diffs through a source-bound closed framed profile with immutable local Git proof, live-base freshness and atomic global publication; ground Python exception syntax in declared interpreter versions and PEP 758 while preserving older-target and independent runtime defects; ground filesystem recovery findings in retention/no-overwrite, ownership and publication contracts while preserving required disposable cleanup and data-loss defects; independently adjudicate candidates for supplied Python source, retaining existing bounded source, identity and history controls; trace concrete helper defaults/overrides, database-file parent containment and stored query values before judging assertions, preserving exact fragment coordinates and genuine assertion failures; co-deliver complete long discussion to every source-bound partition within closed native prompt and invocation traffic limits, preserving provenance and truthful provider partial coverage; verify actual resource content, source binding, human authority and intended entry availability before reporting an authentication defect; ground asynchronous findings in complete statements, actual receiver/cycle/caller and reached lifecycle effects, preserving genuine unfinished updates and omitting disproved claims JSON boundary evidence follows producer/decoder/transform/reader values and Python identity-cast semantics; paired source-bound controls preserve actual serialization failures without consumer-specific suppression. Native completed JSON/schema and host candidate-proof failures retain content-free closed reasons through the original three-attempt partition bound; provider/process and historical unknown failures remain distinct. Qualification drivers cancel the original owned signal before dispatch on required evidence persistence failure and propagate cancellation through initial Engine metadata/create, retaining unknown effects without replay. Post-campaign driver coherence requires v2 containment, rejects reversed s390 clone ABIs before the unchanged approved filter, and prevents collector failures from emitting a passing legacy corpus decision; historical archive retrieval uses each entry revision. Failed force-stop rejects pending confirmation without stopped/removal fabrication; image-bound init reaps orphans under immutable image identity, with exact bootstrap parent checks. Historical snapshots retain archive framing and original CLI listener-source association; privacy locator minimization does not establish hosted purge.; protocol2 private live-scope actual CLI command-event capture, complete outer runtime lifecycle/artifact revalidation, schema1 containment helper-import refusal and minimized historical lookup associations without changing immutable scientific evidence; retain the failed626e actual CLI-event canary and require exact final nonce while accepting non-authoritative pre-completion progress and only fixed /usr/bin non-login witness wrappers; owned pre-creation staging cleanup, first verifier transport failure retention despite terminal-write failure, and sanitized-mirror locator minimization with hosted purge still pending; pre-dispatch scope-retention failure releases owned private staging, with independent evidence-token selection and corpus/preflight exclusion controls; fixed two-file model-free test allocation on the shared runner host with original negative CI and controlled fanout evidence kept distinct; native control inventory is bound to a separately reviewed expected digest before row interpretation, with ambient Git fixture isolation and explicit archive-versus-rewritten-history provenance. Eight malformed benchmark file inputs preserve exact reader/error oracles as separate cases under unchanged deadlines; observation-only fixture I/O diagnostics expose pending phases without logging input values. Classify the primary demonstrated Bugbot defect impact by a general source-grounded category rule without changing frozen qualification evidence. A separate manual public synthetic shadow pilot core pins the live base ref, preserves cancellation, and reports bounded ordinal B outcomes; workflow installation and a live canary remain pending.",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-12",
+      "lastVerified": "2026-12-18",
       "specs": [
         "specs/bugbot-analysis-publication-and-autofix.md",
         "specs/bugbot-context-selection-and-budgeting.md",
@@ -2504,21 +2512,24 @@
         "specs/bugbot-async-statement-evidence.md",
         "specs/bugbot-json-value-grounding.md",
         "specs/bugbot-analysis-publication-and-autofix-issue-1022.md",
-        "specs/bugbot-analysis-publication-and-autofix-issue-1031.md"
+        "specs/bugbot-analysis-publication-and-autofix-issue-1031.md",
+        "specs/bugbot-analysis-publication-and-autofix-issue-1214.md"
       ],
       "workflows": [
         ".github/workflows/copilot_commit.yml",
         ".github/workflows/copilot_pull_request.yml",
         ".github/workflows/copilot_pull_request_comment.yml",
         ".github/workflows/copilot_pull_request_approval.yml",
-        ".github/workflows/copilot_bugbot_verification_producer.yml"
+        ".github/workflows/copilot_bugbot_verification_producer.yml",
+        ".github/workflows/copilot_bugbot_isolated_shadow.yml"
       ],
       "entrypoints": [
         "src/application/usecases/steps/commit/detect_potential_problems_use_case.ts",
         "src/application/ports/bugbot_shadow_verification_ports.ts",
         "src/application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification.ts",
         "src/application/usecases/steps/commit/bugbot/bugbot_autofix_use_case.ts",
-        "src/actions/trusted_bugbot_producer_action.ts"
+        "src/actions/trusted_bugbot_producer_action.ts",
+        "src/actions/isolated_bugbot_shadow_action.ts"
       ],
       "code": [
         "src/application/policies/bugbot_shadow_configuration_policy.ts",
@@ -2687,7 +2698,11 @@
         "src/application/policies/bugbot_rollout_producer_selection.ts",
         "src/infrastructure/github/github_bugbot_rollout_producer_adapter.ts",
         "src/application/policies/bugbot_trusted_producer_target_policy.ts",
-        "src/infrastructure/github/github_bugbot_trusted_producer_target.ts"
+        "src/infrastructure/github/github_bugbot_trusted_producer_target.ts",
+        "src/application/policies/isolated_bugbot_shadow_policy.ts",
+        "src/application/usecases/steps/commit/bugbot/run_isolated_shadow_pilot_use_case.ts",
+        "src/infrastructure/composition/isolated_bugbot_shadow_read_composition.ts",
+        "scripts/validate-workflow-contract.cjs"
       ],
       "tests": [
         "src/application/policies/__tests__/bugbot_shadow_configuration_policy.test.ts",
@@ -2849,7 +2864,10 @@
         "src/infrastructure/github/__tests__/github_bugbot_rollout_producer_adapter.test.ts",
         "src/application/policies/__tests__/bugbot_trusted_producer_target_policy.test.ts",
         "src/infrastructure/github/__tests__/github_bugbot_trusted_producer_target.test.ts",
-        "src/actions/__tests__/trusted_bugbot_producer_action.test.ts"
+        "src/actions/__tests__/trusted_bugbot_producer_action.test.ts",
+        "src/actions/__tests__/isolated_bugbot_shadow_action.test.ts",
+        "src/application/policies/__tests__/isolated_bugbot_shadow_policy.test.ts",
+        "src/application/usecases/steps/commit/bugbot/__tests__/run_isolated_shadow_pilot_use_case.test.ts"
       ],
       "documentation": [
         "docs/bugbot/how-it-works.mdx",
@@ -3085,9 +3103,9 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-10-30",
+      "lastVerified": "2026-12-20",
       "specs": [
         "specs/pull-request-lifecycle-and-enrichment.md"
       ],
@@ -3124,6 +3142,7 @@
         "src/infrastructure/composition/lifecycle_capability_port_binding.ts",
         "src/infrastructure/composition/shared_capability_port_binding.ts",
         "src/domain/pull_request_description.ts",
+        "src/domain/managed_pull_request.ts",
         "src/data/repository/pull_request/pull_request_lifecycle_repository.ts",
         "src/application/usecases/steps/pull_request/update_pull_request_description_workflow.ts",
         "src/application/policies/agent_task_activation_policy.ts",
@@ -3157,6 +3176,7 @@
         "src/application/usecases/steps/pull_request/__tests__/link_pull_request_project_use_case.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/link_pull_request_issue_use_case.test.ts",
         "src/application/usecases/steps/pull_request/__tests__/update_pull_request_description_use_case.test.ts",
+        "src/domain/__tests__/managed_pull_request.test.ts",
         "src/application/policies/__tests__/pull_request_description_content_policy.test.ts",
         "src/application/policies/__tests__/agent_response_schemas.test.ts",
         "src/prompts/__tests__/update_pull_request_description.test.ts",
@@ -3197,7 +3217,8 @@
         "docs/bugbot/detection.mdx",
         "docs/pull-requests/workflow-setup.mdx",
         "docs/pull-requests/examples.mdx",
-        "docs/issues/comment-commands.mdx"
+        "docs/issues/comment-commands.mdx",
+        "docs/issues/deployment-orchestration.mdx"
       ]
     },
     {
@@ -3648,9 +3669,9 @@
       "id": "guarded-pull-request-approval",
       "title": "Guarded pull-request approval and setup readiness",
       "status": "proposed",
-      "scope": "Provide revision-bound native bot approvals and read-only recommendations using authenticated Review producers, validated explicit issue references, exact protected-writer Review Check receipts, independently verified guarded Review executable provenance that rejects PR-merge-ref review comments, a branch-protected Review prerequisite and policy-and-evidence-revalidated same-bot compensation for terminal ineligibility including approvals first visible at pre-submit reread, with guarded policy reread immediately before mutation, no PR assessment from diagnosed post-submit evidence and canonical dismissed-review readback, readable rules, stale-review dismissal and an App-pinned required Review, evidence gates, safe setup defaults and explainable recovery and withhold assessment when a pre-submit reread first finds an approval after required Review rule loss and suppress assessment from incomplete post-submit native review history, event-specific terminal Review jobs and Job Summary recovery when compensation remains unknown, including an exact protected writer receipt after completed staged one-job PR runs, with protected writer receipts blocked for PR-controlled review-comment, review-state and push sources or native PR workflows lacking allowed target and base/head bytes identical to trusted default published-Action provenance; retain a bounded non-dropping serialized observer queue with guarded-only manual rechecks and enforced producer-completion recovery",
+      "scope": "Provide revision-bound native bot approvals and read-only recommendations using authenticated Review producers, validated explicit issue references, exact protected-writer Review Check receipts, independently verified guarded Review executable provenance that rejects PR-merge-ref review comments, a branch-protected Review prerequisite and policy-and-evidence-revalidated same-bot compensation for terminal ineligibility including approvals first visible at pre-submit reread, with guarded policy reread immediately before mutation, no PR assessment from diagnosed post-submit evidence and canonical dismissed-review readback, readable rules, stale-review dismissal and an App-pinned required Review, evidence gates, safe setup defaults and explainable recovery and withhold assessment when a pre-submit reread first finds an approval after required Review rule loss and suppress assessment from incomplete post-submit native review history, event-specific terminal Review jobs and Job Summary recovery when compensation remains unknown, including an exact protected writer receipt after completed staged one-job PR runs, with protected writer receipts blocked for PR-controlled review-comment, review-state and push sources or native PR workflows lacking allowed target and base/head bytes identical to trusted default published-Action provenance; retain a bounded non-dropping serialized observer queue with guarded-only manual rechecks and enforced producer-completion recovery; scope newest Review Check selection to the current PR when multiple PRs share a head SHA while retaining ambiguous and same-PR blockers",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-16",
+      "lastVerified": "2026-12-18",
       "specs": [
         "specs/guarded-pull-request-approval.md",
         "specs/guarded-pull-request-approval-setup-and-doctor.md",

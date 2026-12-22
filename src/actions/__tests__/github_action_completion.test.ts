@@ -164,24 +164,32 @@ describe('finishGithubAction', () => {
         const head = 'd'.repeat(40);
         const pending = { writerRunId: 12, title: `Bugbot status · PR 9 · ${'a'.repeat(64)}`,
             pullNumber: 9, baseSha: 'b'.repeat(40), baseRefSha: 'c'.repeat(40), headSha: head };
+        const authority = { mode: 'enforced' as const, generation: 1, policyDigest: 'e'.repeat(64),
+            workflowId: 42, sourceAppId: 15368 };
         const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
-            pullRequest: { number: 9, action: 'synchronize' },
-            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: pending.baseSha } } } });
+            pullRequest: { number: 9, action: 'reopened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head }, base: { sha: 'f'.repeat(40) } } } });
         const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
             payload: { statusCardOperation: 'pending', bugbotTelemetry: { schemaVersion: 1,
                 outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart', headSha: head },
-            findingStates: completeFindingStates() } });
+            findingStates: completeFindingStates(),
+            bugbotVerificationPublication: { authority, repositoryId: 7, pullNumber: 9, headSha: head,
+                baseSha: pending.baseSha, coverage: 'complete', verification: 'complete',
+                publication: 'verified', outcome: 'complete', findingStates: {
+                    open: 0, reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0, fixed: 0, obsolete: 0,
+                } } } });
         const retire = jest.fn();
         const deferReview = jest.fn().mockImplementation(async () => {
             expect(core.setOutput).toHaveBeenCalledWith('bugbot-status-card-head', head);
         });
         try {
             await finishGithubAction(action, [result], {} as never, {} as never,
-                { publish: mockEvidencePublish, retireLiveReviews: retire, deferReview }, undefined, undefined, undefined, undefined, pending);
+                { publish: mockEvidencePublish, retireLiveReviews: retire, deferReview }, undefined, undefined, undefined, authority, pending);
             const encoded = (core.setOutput as jest.Mock).mock.calls.find(([key]) => key === 'bugbot-status-card-handoff')?.[1];
             expect(readBugbotDeferredStatusCardHandoff(encoded)).toMatchObject({
                 repositoryId: 7, pullNumber: 9, sourceRunId: 11, writerRunId: 12, headSha: head,
-                evidence: { name: 'Copilot / Review', conclusion: 'success' },
+                evidence: { name: 'Copilot / Review', conclusion: 'success',
+                    verification: { receipt: expect.stringContaining(`"baseSha":"${pending.baseSha}"`) } },
             });
             expect(mockEvidencePublish).not.toHaveBeenCalled();
             expect(deferReview).toHaveBeenCalledWith(head, 'test-owner', 'test-repo', 'product-pat',
@@ -1561,6 +1569,22 @@ describe('admission recovery stays in the immutable run summary (#725)',()=>{
     it('names the exact configured missing field in the Job Summary',async()=>expect(await finish(blocked())).toContain('VaultStadio Version'));
     it('does not persist a minimal configuration after rejected admission',async()=>{await finish(blocked());expect(mockStoreInvoke).not.toHaveBeenCalled();});
     it('does not publish a diagnostic conversation card or reply',async()=>{await finish(blocked());expect(mockPublishInvoke).not.toHaveBeenCalled();});
+    it('1268 review: names a stopped deploy in the Job Summary without writing an admission comment',async()=>{
+      const value=blocked();
+      const message='Deployment was not dispatched: Branch preparation did not complete. Repair branch preparation and rerun.';
+      const deploy=new Result({id:'DeployAddedUseCase',success:false,executed:true,
+        steps:[message],errors:[new ApplicationError('workflow.failed',message,
+          {recovery:{id:'deploy-dispatch-branch-preparation-blocked',variables:{}}})]});
+      await finishGithubAction(value.action,[value.result,deploy],{} as never,{} as never,undefined,{publish:mockSummaryPublish});
+      const summary=mockSummaryPublish.mock.calls.at(-1)?.[0] as string;
+      expect(summary).toContain('Deployment was not dispatched');
+      expect(summary).toContain('branch preparation did not complete');
+      expect(mockPublishInvoke).not.toHaveBeenCalled();
+      expect(mockStoreInvoke).not.toHaveBeenCalled();
+      const spanish=blocked('es-ES');
+      await finishGithubAction(spanish.action,[spanish.result,deploy],{} as never,{} as never,undefined,{publish:mockSummaryPublish});
+      expect(mockSummaryPublish.mock.calls.at(-1)?.[0]).toContain('No se lanzó el despliegue porque no terminó la preparación de la rama');
+    });
     it('does not call the planner to localize a blocked diagnostic',async()=>{for(const durable of [false,true]){const value=blocked('fr-FR');if(durable){Object.assign(value.action.singleAction,{isDeploymentOrchestrationAction:true});value.action.currentConfiguration.deploymentOrchestration=deploymentOperation();}jest.spyOn(value.action.ai,'getAgentConfiguration').mockImplementation(()=>{throw Error('planner must not start');});await finish(value);expect(value.action.ai.getAgentConfiguration).not.toHaveBeenCalled();}});
     it('does not consult the dynamic catalog resolver before admission',async()=>{const resolver={resolve:jest.fn(()=>{throw Error('no translation');})};await finish(blocked('fr-FR'),resolver as never);expect(resolver.resolve).not.toHaveBeenCalled();});
     it('renders a complete Spanish diagnostic from the bundled catalog',async()=>{const text=await finish(blocked('es-ES'));expect(text).toContain('VaultStadio Version');expect(text).toContain('No se inició ninguna rama');});

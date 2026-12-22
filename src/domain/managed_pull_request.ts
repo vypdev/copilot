@@ -23,6 +23,18 @@ export function parseManagedPullRequestMarker(body: string | null | undefined): 
   return { operationId: match[1], phase: match[2] as ManagedPullRequestPhase, issue };
 }
 
+/** Fail closed when a deployment marker is malformed or repeated in a PR body. */
+export function classifyManagedPullRequestMarker(body: string | null | undefined):
+  | { readonly kind: "absent" }
+  | { readonly kind: "valid"; readonly identity: ManagedPullRequestIdentity }
+  | { readonly kind: "invalid" } {
+  const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
+  if (markerCount === 0) return { kind: "absent" };
+  if (markerCount !== 1) return { kind: "invalid" };
+  const identity = parseManagedPullRequestMarker(body);
+  return identity ? { kind: "valid", identity } : { kind: "invalid" };
+}
+
 export function isSafeOperationId(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
 }

@@ -2,7 +2,9 @@ import { allowsEmptySddCatalogPathField, SddCatalogCompatibilityFailure } from '
 import { SddTrustedCatalogMissingFailure } from '../../../domain/sdd_trusted_catalog_failure';
 import { SddSourceContextFailure } from '../../../domain/agent_source_snapshot';
 import { SddDraftPreparationFailure } from '../../errors/sdd_draft_preparation_failure';
-import { renderSddPreparationFailure, renderSddPreparationRecovered, type SddWorkflowRunFacts } from '../../policies/sdd_preparation_status_policy';
+import { renderSddPreparationFailure, renderSddPreparationRecovered, type SddPreparationPhase, type SddWorkflowRunFacts } from '../../policies/sdd_preparation_status_policy';
+import { AgentResponseLengthFailure } from '../../../domain/agent_response_length_failure';
+import { AgentResponseSchemaFailure } from '../../../domain/agent_response_schema_failure';
 import { resolveSddPreparationCatalog, resolveStaticSddPreparationCatalog } from '../../policies/sdd_preparation_message_catalog';
 import { resolveApplicationErrorCatalog, resolveStaticApplicationErrorCatalog } from '../../policies/application_error_message_catalog';
 import type { MessageCatalogResolutionPort } from '../../ports/message_catalog_ports';
@@ -21,6 +23,7 @@ import { Result } from '../../../data/model/result';
 import { CONTRACT_CHANGE_LABEL, ISSUE_START_LABEL, SDD_REQUIRED_LABEL } from '../../../domain/issue_start_policy';
 import {
   SddOwnershipFailure,
+  SddDraftFormatFailure,
   isSafeSddPath,
   parseSddAnswer,
   parseSddPlan,
@@ -39,7 +42,7 @@ import { renderSddAnalysisStatus, sddAnalysisStatusMarker } from '../../policies
 import { ApplicationError, toApplicationError } from '../../errors/application_error';
 import { draftSddMarkdown } from './pre_branch_sdd_draft_workflow';
 import { reservedSddCaseIds, reservedSddRequirements, suppliedSddCaseIds, validateSuppliedSddCaseIds, type SddOwnerDocument } from '../../../domain/sdd_draft_consistency';
-import { renderSddOwnershipInstructions, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
+import { renderSddOwnershipInstructions, resolveRetainedSddMergeQuestion, type SddOwnershipAnalysisContext } from '../../policies/sdd_ownership_prompt_policy';
 
 import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_incremental_workflow';
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
@@ -125,6 +128,7 @@ export class PreBranchSddGateUseCase {
 
   private async prepare(context: PreBranchSddContext, reconcilePublication: boolean): Promise<PreBranchSddOutcome> {
     let ownershipStatusWritten = false;
+    let failurePhase: SddPreparationPhase = 'admission';
     let failureBranch = context.workingBranch ?? context.baseBranch;
     let failureSource: Readonly<{ branch: string; sha: string }> | undefined;
     try {
@@ -139,6 +143,7 @@ export class PreBranchSddGateUseCase {
       if (retainedBranch && !await this.linkedBranch.getLinkedBranch(context.issueNumber, retainedBranch)) {
         throw new Error('The retained SDD branch is no longer linked to this issue.');
       }
+      failurePhase = 'source';
       const snapshot = await this.workspace.loadSnapshot(sourceBranch);
       failureSource = { branch: sourceBranch, sha: snapshot.baseSha };
       const intent = card?.record.publication;
@@ -217,13 +222,21 @@ export class PreBranchSddGateUseCase {
       let answers: readonly SddAnswer[] = [];
       let acceptedSelection: SddGateRecord['selection'];
       let clarificationOwnership: SddOwnershipAnalysisContext | undefined;
+      const linkedOwnership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
+        ? { kind: 'linked-owner', plan: card.record.plan, branchName: card.record.branchName,
+          sourceSha: snapshot.baseSha, parentBranch: context.baseBranch,
+          ...(card.record.commitSha ? { firstCommitSha: card.record.commitSha } : {}) } : undefined;
       let cardBody = card?.body;
       if (card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting) {
-        const questions = blockingSddQuestions(card.record.plan.questions);
+        const classified = { ...card.record.plan, questions: blockingSddQuestions(card.record.plan.questions) };
+        const reconciled = resolveRetainedSddMergeQuestion(classified, linkedOwnership);
+        const questions = reconciled.questions;
         const unchanged = questions.length === card.record.plan.questions.length
           && questions.every((question, index) => question === card.record.plan.questions[index]);
         const pending = unchanged ? card.record : { ...card.record, plan: { ...card.record.plan, questions } };
-        if (pending !== card.record) {
+        // Keep the old card until fresh analysis succeeds; an empty stored card
+        // would otherwise turn a failed retry into publicationRetry.
+        if (pending !== card.record && reconciled === classified) {
           await this.assertFresh(context, snapshot.baseSha, sourceBranch);
           await this.writeCard(context.issueNumber, card.id, pending, context.issueLocale, context.issueUrl);
           cardBody = renderSddGateRecord(pending, context.issueLocale, context.issueUrl);
@@ -249,12 +262,12 @@ export class PreBranchSddGateUseCase {
         }
       }
 
-      const ownership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
-        ? { kind: 'linked-owner', plan: card.record.plan } : clarificationOwnership;
+      const ownership = linkedOwnership ?? clarificationOwnership;
       const publicationRetry = card?.record.phase === 'awaiting-answer'
         && card.record.issueDigest === digest && !staleAwaiting
         && Boolean(card.record.branchName) && card.record.plan.questions.length === 0;
       const selectedRecord = acceptedSelection || publicationRetry ? card?.record : undefined;
+      failurePhase = 'analysis';
       const analysis = selectedRecord ? { ...selectedRecord.plan, questions: [],
         newCapability: selectedRecord.selection?.kind === 'seed'
           ? selectedRecord.selection.newCapability : selectedRecord.proposedCapability ?? null } : await this.agent.query({
@@ -270,6 +283,7 @@ export class PreBranchSddGateUseCase {
       try {
         const parsed = parseSddPlan(analysisValue, owners);
         plan = { ...parsed, questions: blockingSddQuestions(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+        plan = resolveRetainedSddMergeQuestion(plan, ownership);
       } catch (error) {
         if (!(error instanceof SddOwnershipFailure)) throw error;
         await this.writeAnalysisStatus(context, allComments, error.reason);
@@ -326,6 +340,7 @@ export class PreBranchSddGateUseCase {
         acceptedSelection.retainedPath, undefined, acceptedSelection.issueScope) !== acceptedSelection.receipt) {
         throw new ApplicationError('workflow.stale', 'The authorized companion or immutable publication target changed.');
       }
+      failurePhase = 'inventory';
       const currentSdd = plan.action === 'update' ? await this.workspace.readSdd(snapshot.baseSha, plan.path) : undefined;
       if (plan.action === 'update' && currentSdd === undefined) throw new Error('The catalogued SDD owner is missing from the selected base.');
       const ownerDocuments: SddOwnerDocument[] = [];
@@ -346,8 +361,11 @@ export class PreBranchSddGateUseCase {
       const explicit = explicitSddObligations(inputs);
       let prepared: SddPreparedDraft | undefined;
       const validate = async (markdown: string) => {
+        const previousPhase = failurePhase;
+        failurePhase = 'validation';
         validateSuppliedSddCaseIds(markdown, suppliedCases);
         prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
+        failurePhase = previousPhase;
       };
       const incremental = async (repairAvailable = true) => draftIncrementalSdd({
         agent: this.agent, configuration: context.agentConfiguration!, plan, baseSha: snapshot.baseSha,
@@ -356,6 +374,7 @@ export class PreBranchSddGateUseCase {
         repositoryInventory: await this.workspace.readRepositoryInventory(snapshot.baseSha),
         context: incrementalDraftContext(scopedContext, snapshot, plan, ownerDocuments),
       });
+      failurePhase = 'draft';
       try {
         if (currentSdd !== undefined) requireSddCapacity('publication', 'bytes', SDD_RESOURCES.artifactBytes, sddBytes(currentSdd) + 3);
         if (selectedSeed && seedInput.seed) {
@@ -382,6 +401,7 @@ export class PreBranchSddGateUseCase {
         return { status: 'waiting', results: [this.result(true, true, 'Waiting for maintainer approval of the same-capability companion.')] };
       }
       if (!prepared) throw new Error('The SDD writer returned no validated draft.');
+      failurePhase = 'freshness';
       await this.assertFresh(context, snapshot.baseSha, sourceBranch);
       await this.assertDecisionsCurrent(context, record);
       const publicationRecord = { ...record,
@@ -389,12 +409,14 @@ export class PreBranchSddGateUseCase {
           : newCapability ? { proposedCapability: newCapability } : {}) };
       return { status: 'drafted', prepared, record: publicationRecord, ...(card ? { cardId: card.id, cardBody } : {}), results: [this.result(true, true, `Validated ${plan.path} before branch publication.`)] };
     } catch (error) {
+      const cause = error instanceof AgentResponseSchemaFailure || error instanceof AgentResponseLengthFailure
+          ? new ApplicationError('provider.contract-invalid', 'The SDD agent response did not match its required schema.') : error;
       if ((error instanceof SddCatalogCompatibilityFailure || error instanceof SddTrustedCatalogMissingFailure) && error.sourceCommit) {
         failureSource = { branch: failureBranch, sha: error.sourceCommit };
       }
-      const failure = this.failure(error, failureSource?.sha);
+      const failure = this.failure(cause, failureSource?.sha);
       if (!ownershipStatusWritten && failure.errors[0].code !== 'workflow.stale') {
-        try { await this.writePreparationFailure(context, failure.errors[0], error, false, failureSource); }
+        try { await this.writePreparationFailure(context, failure.errors[0], cause, false, failureSource, failurePhase); }
         catch (publicationError) { return { status: 'blocked', results: [failure, this.failure(publicationError)] }; }
       }
       return { status: 'blocked', results: [failure] };
@@ -635,7 +657,7 @@ export class PreBranchSddGateUseCase {
   }
 
   private async writePreparationFailure(context: PreBranchSddContext, error: ApplicationError, cause: unknown,
-    publicationPending: boolean, source?: Readonly<{ branch: string; sha: string }>): Promise<void> {
+    publicationPending: boolean, source?: Readonly<{ branch: string; sha: string }>, technicalPhase?: SddPreparationPhase): Promise<void> {
     if (!context.tokenUser.trim()) throw new ApplicationError('configuration.unsupported', 'The SDD diagnostic card requires a trusted bot identity.');
     if ((cause instanceof SddCatalogCompatibilityFailure || cause instanceof SddTrustedCatalogMissingFailure
       || cause instanceof SddSourceContextFailure) && !source) throw new ApplicationError('configuration.unsupported', 'The SDD diagnostic requires a verified source revision.');
@@ -646,9 +668,10 @@ export class PreBranchSddGateUseCase {
     ]);
     const aligned = catalog.locale === errorCatalog.locale;
     const body = renderSddPreparationFailure({ issueNumber: context.issueNumber, locale: context.issueLocale,
-      error, publicationPending, run: this.presentation.run,
+      error, publicationPending, run: this.presentation.run, technicalPhase,
       ...(cause instanceof SddResourceFailure ? { resource: cause } : {}),
       ...(cause instanceof SddDraftPreparationFailure ? { diagnostic: cause.diagnostic, attempts: cause.attempts } : {}),
+      ...(cause instanceof SddDraftFormatFailure ? { diagnostic: cause.diagnostic } : {}),
       ...(cause instanceof SddCatalogCompatibilityFailure ? { catalogReason: cause.reason } : {}),
       ...(cause instanceof SddTrustedCatalogMissingFailure ? { missingCatalogSource: cause.sourceCommit } : {}),
     }, aligned ? catalog : resolveStaticSddPreparationCatalog('en-US'),
@@ -721,9 +744,12 @@ export class PreBranchSddGateUseCase {
       ? new ApplicationError('configuration.unsupported', error.message, { recovery: {
         id: error.reason === 'unsupported-profile' ? 'sdd-catalog-unsupported-profile' : 'sdd-catalog-format-invalid', variables: {},
       } }) : error instanceof SddResourceFailure ? new ApplicationError('validation.invalid-input', error.message)
+        : error instanceof SddDraftFormatFailure
+          ? new ApplicationError('validation.invalid-input', 'The SDD inventory or generated document violates its format contract.')
         : toApplicationError(error, 'workflow.failed', 'The pre-branch SDD gate is blocked.');
     return new Result({ id: this.taskId, success: false, executed: true, steps: [semanticError.message], errors: [semanticError],
-      ...(error instanceof SddDraftPreparationFailure ? { payload: { sddDiagnostic: error.diagnostic, attempts: error.attempts } } : {}) });
+      ...(error instanceof SddDraftPreparationFailure ? { payload: { sddDiagnostic: error.diagnostic, attempts: error.attempts } }
+        : error instanceof SddDraftFormatFailure ? { payload: { sddDiagnostic: error.diagnostic } } : {}) });
   }
 }
 

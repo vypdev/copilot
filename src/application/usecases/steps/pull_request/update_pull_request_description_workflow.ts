@@ -24,6 +24,7 @@ import {
 } from '../../../policies/agent_output_locale_policy';
 import { renderPullRequestDescriptionContent } from '../../../policies/pull_request_description_content_policy';
 import { shouldPreserveClosingReference } from '../../../../domain/pull_request_closing_reference';
+import { classifyManagedPullRequestMarker } from '../../../../domain/managed_pull_request';
 import type {
     PullRequestDescriptionRequest,
     PullRequestDescriptionContext,
@@ -65,6 +66,16 @@ export async function runUpdatePullRequestDescriptionWorkflow(
             && (pending.record.headRepository !== identity.headRepository || pending.record.headRef !== identity.headRef)) throw staleDescription();
         const pendingParent = pendingPullRequestParent(details.body, context.pullRequest.number, context.issueNumber);
         if (pendingParent && details.baseBranch !== pendingParent) throw staleDescription();
+        const managedDeployment = classifyManagedPullRequestMarker(details.body);
+        if (managedDeployment.kind === 'invalid') {
+            throw new ApplicationError('workflow.stale',
+                'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
+        }
+        if (managedDeployment.kind === 'valid') {
+            const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
+            if (request.trigger === 'automatic') return skipped(taskId, retained);
+            throw new ApplicationError('workflow.stale', retained);
+        }
         const branches = resolveBranches(context, details);
         if (!branches) {
             return [new Result({

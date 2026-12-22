@@ -558,6 +558,12 @@ jobs can run concurrently when the pool has capacity:
 | `CI / Tests and coverage` | Repository and extension tests, coverage budgets, and advisory coverage export |
 | `CI Check` | Existing required check; waits for the three results and lists them in the job summary |
 
+`CI / Static checks` has a bounded 20-minute execution budget. Its complete
+deterministic Bugbot shadow verification exceeded the former 10-minute job
+budget under concurrent Linux CI load. Queue time
+is shown separately from execution time. A timeout or cancellation remains an
+incomplete static result and cannot make the aggregate `CI Check` pass.
+
 The required check succeeds only if all three results are `success`. A failed,
 cancelled, skipped or missing result must not pass the gate on an admitted run.
 The gate uses no checkout, dependencies or repository permissions. Workers
