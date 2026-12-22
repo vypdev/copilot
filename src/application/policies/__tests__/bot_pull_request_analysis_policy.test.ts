@@ -1,4 +1,4 @@
-import { isBotPullRequestAnalysisEvent } from '../bot_pull_request_analysis_policy';
+import { isBotPullRequestAnalysisEvent, isConfiguredBotPullRequestActor } from '../bot_pull_request_analysis_policy';
 
 const event = (overrides: Record<string, unknown> = {}) => ({
   eventName: 'pull_request', action: 'opened', actor: 'copilot-bot', tokenUser: 'Copilot-Bot', repositoryId: 17,
@@ -32,6 +32,16 @@ describe('PAT-authored pull-request analysis admission', () => {
       actor: 'configured-bot', tokenUser: 'pat-owner', configuredBotLogin: 'configured-bot',
       pullRequest: { number: 42, state: 'open', user: { login: 'alice' }, head: { repo: { id: 18 } } },
     }))).toBe(false);
+  });
+  it('recognizes only an exact configured bot actor for PR lifecycle exclusion', () => {
+    expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'Configured-Bot',
+      configuredBotLogin: 'configured-bot' })).toBe(true);
+    expect(isConfiguredBotPullRequestActor({ eventName: 'issues', actor: 'configured-bot',
+      configuredBotLogin: 'configured-bot' })).toBe(false);
+    expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'configured-bot',
+      configuredBotLogin: 'invalid_login' })).toBe(false);
+    expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'alice',
+      configuredBotLogin: 'configured-bot' })).toBe(false);
   });
   it('rejects fork, unrelated actor, malformed author or target, and review event', () => {
     expect(isBotPullRequestAnalysisEvent(event({ pullRequest: {

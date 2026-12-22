@@ -309,6 +309,15 @@ describe('workflow contract validator', () => {
   );
 
   it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects a PR workflow that admits configured-bot close events to normal lifecycle in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      workflow.jobs['copilot-pull-requests'].if = '${{ github.event.pull_request.head.repo.full_name == github.repository }}';
+      expect(() => validateWorkflow(file, workflow)).toThrow('required bot actor');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
     'keeps the Codex model fallback and exact allowlist synchronized in %s',
     directory => {
       const modelFallback = "${{ vars.AGENT_MODEL || 'gpt-6-luna' }}";

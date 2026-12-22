@@ -96526,6 +96526,13 @@ async function runGitHubAction(verificationAuthority) {
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
+    if (!singleAction.enabledSingleAction && !botAnalysisOnly && (0, bot_pull_request_analysis_policy_1.isConfiguredBotPullRequestActor)({
+        eventName: eventInputs.eventName, actor: eventInputs.actor,
+        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
+    })) {
+        (0, logger_1.logInfo)('GitHub Action: configured bot PR event is outside the review-only route. Skipping lifecycle work.');
+        return;
+    }
     const botClosedIssueOnly = !singleAction.enabledSingleAction && eventInputs.eventName === 'issues'
         && eventInputs.action === 'closed' && eventInputs.issue?.state === 'closed'
         && typeof eventInputs.issue.number === 'number' && Number.isSafeInteger(eventInputs.issue.number) && eventInputs.issue.number > 0;
@@ -102750,16 +102757,21 @@ function selectConfirmedAssignees(requestedMembers, assignedMembers) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isConfiguredBotPullRequestActor = isConfiguredBotPullRequestActor;
 exports.isBotPullRequestAnalysisEvent = isBotPullRequestAnalysisEvent;
 const github_user_policy_1 = __nccwpck_require__(84403);
+/** A configured bot may trigger analysis, but never the ordinary PR lifecycle route. */
+function isConfiguredBotPullRequestActor(input) {
+    return input.eventName === 'pull_request'
+        && (0, github_user_policy_1.isValidGithubLogin)(input.configuredBotLogin ?? '')
+        && (0, github_user_policy_1.githubUsersMatch)(input.actor, input.configuredBotLogin ?? '');
+}
 /** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {
-    const configuredBotLogin = input.configuredBotLogin ?? '';
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
         || !((0, github_user_policy_1.githubUsersMatch)(input.actor, input.tokenUser)
-            || ((0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin)
-                && (0, github_user_policy_1.githubUsersMatch)(input.actor, configuredBotLogin)))
+            || isConfiguredBotPullRequestActor(input))
         || !Number.isSafeInteger(input.repositoryId))
         return false;
     const pull = record(input.pullRequest);
@@ -170317,7 +170329,9 @@ class GithubGuardedReviewRecheckAdapter {
         if (!checks)
             throw fail('fork-gate-inventory-unavailable');
         const latest = checks.filter(check => check.name === 'Copilot / Guarded Merge Gate'
-            && check.app?.slug === 'github-actions' && check.head_sha === head)
+            && check.app?.slug === 'github-actions' && check.head_sha === head
+            && check.pull_requests?.some(pull => pull.number === target.pullNumber
+                && pull.head?.sha === head))
             .sort((a, b) => b.id - a.id)[0];
         if (!latest || latest.status !== 'completed'
             || !latest.pull_requests?.some(pull => pull.number === target.pullNumber

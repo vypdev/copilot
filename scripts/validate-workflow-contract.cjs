@@ -144,7 +144,7 @@ const BOT_GATED_WORKFLOW_FILES = new Set([
 ]);
 const BOT_GATE_EXPRESSION = "${{ vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN }}";
 const FORK_SAFE_BOT_GATE_EXPRESSION = "${{ (vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) && github.event.pull_request.head.repo.full_name == github.repository }}";
-const FORK_ONLY_ANALYSIS_GATE_EXPRESSION = '${{ github.event.pull_request.head.repo.full_name == github.repository }}';
+const FORK_ONLY_ANALYSIS_GATE_EXPRESSION = "${{ github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'closed' || vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) }}";
 const FORK_GATED_WORKFLOW_FILES = new Set([
   'copilot_pull_request.yml',
   'copilot_pull_request_review_state.yml',

@@ -7,7 +7,7 @@ on:
 
 jobs:
   copilot-pull-requests:
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'closed' || vars.COPILOT_BOT_LOGIN == '' || github.actor != vars.COPILOT_BOT_LOGIN) }}
     name: Copilot - Pull Request
     runs-on: ubuntu-latest
     timeout-minutes: 120

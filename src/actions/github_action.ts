@@ -48,7 +48,7 @@ import {
 } from '../application/policies/application_error_message_catalog';
 import { prepareGithubAgentRuntime } from './github_action_runtime';
 import { resolvePullNumbers, runPullRequestApprovalAction, settleInterruptedApprovalCheck } from './pull_request_approval_action';
-import { isBotPullRequestAnalysisEvent } from '../application/policies/bot_pull_request_analysis_policy';
+import { isBotPullRequestAnalysisEvent, isConfiguredBotPullRequestActor } from '../application/policies/bot_pull_request_analysis_policy';
 import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/composition/pull_request_use_case_composition_root';
 import { BugbotStatusCardWriterError, runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
 import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github/github_bugbot_status_card_dispatch';
@@ -230,6 +230,13 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
+    if (!singleAction.enabledSingleAction && !botAnalysisOnly && isConfiguredBotPullRequestActor({
+        eventName: eventInputs.eventName, actor: eventInputs.actor,
+        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
+    })) {
+        logInfo('GitHub Action: configured bot PR event is outside the review-only route. Skipping lifecycle work.');
+        return;
+    }
     const botClosedIssueOnly = !singleAction.enabledSingleAction && eventInputs.eventName === 'issues'
         && eventInputs.action === 'closed' && eventInputs.issue?.state === 'closed'
         && typeof eventInputs.issue.number === 'number' && Number.isSafeInteger(eventInputs.issue.number) && eventInputs.issue.number > 0;

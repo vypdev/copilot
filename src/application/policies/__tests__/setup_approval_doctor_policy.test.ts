@@ -87,6 +87,8 @@ describe('approval doctor result policy', () => {
     expect(checks.find(check => check.id === 'approval.human-rule')).toMatchObject({
       status: 'skipped', summary: expect.stringContaining('could not be verified'),
     });
+    expect(checks.find(check => check.id === 'approval.human-rule')?.action).toContain('read access');
+    expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('read access');
     expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-rule');
   });
   it('fails guarded readiness when the required trusted workflow is absent or unpinned', () => {
@@ -111,6 +113,8 @@ describe('approval doctor result policy', () => {
         .concat(state === 'invalid' ? [{ name: 'COPILOT_BOT_LOGIN', value: 'bad_login' }] : []) };
     const checks = buildApprovalDoctorChecks({ configuration, remote: candidate, facts });
     expect(checks.find(check => check.id === 'approval.bot-login')?.status).toBe(state === 'unavailable' ? 'skipped' : 'fail');
+    if (state === 'unavailable') expect(checks.find(check => check.id === 'approval.bot-login')?.action)
+      .toContain('read access to GitHub Actions Variables');
     expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.bot-login');
   });
   it('keeps numeric reporter readiness unverified until a current PR artifact exists', () => {

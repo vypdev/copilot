@@ -57031,9 +57031,12 @@ exports.APPROVAL_DOCTOR_MESSAGE_IDS = Object.freeze([
     'doctor.approval.botUnverified', 'doctor.approval.botAction',
     'doctor.approval.botLoginReady', 'doctor.approval.botLoginMissing',
     'doctor.approval.botLoginInvalid', 'doctor.approval.botLoginUnavailable', 'doctor.approval.botLoginAction',
+    'doctor.approval.botLoginUnavailableAction',
     'doctor.approval.rulesReady', 'doctor.approval.rulesUnsafe', 'doctor.approval.rulesAction',
+    'doctor.approval.rulesUnavailableAction',
     'doctor.approval.humanRuleReady', 'doctor.approval.humanRuleMissing',
     'doctor.approval.humanRuleUnavailable', 'doctor.approval.humanRuleAction',
+    'doctor.approval.humanRuleUnavailableAction',
     'doctor.approval.producersReady', 'doctor.approval.producersUnsafe', 'doctor.approval.producersAction',
     'doctor.approval.numericAttested', 'doctor.approval.numericUnattested', 'doctor.approval.numericAction',
     'doctor.approval.bugbotReady', 'doctor.approval.bugbotUnsafe', 'doctor.approval.bugbotAction',
@@ -57067,13 +57070,16 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botLoginInvalid': 'The effective {name} Variable is invalid; the guarded workflow will block.',
     'doctor.approval.botLoginUnavailable': 'The effective {name} Variable could not be inspected; guarded readiness is unverified.',
     'doctor.approval.botLoginAction': 'Set {name} to the runtime PAT bot login in GitHub Actions Variables and rerun doctor.',
+    'doctor.approval.botLoginUnavailableAction': 'Restore read access to GitHub Actions Variables, then rerun doctor before changing {name}.',
     'doctor.approval.rulesReady': 'Selected branch rules satisfy this approval mode: they are readable, dismiss stale approvals, and have no approval-check cycle.',
     'doctor.approval.rulesUnsafe': 'Selected branch rules are unsafe or could not be verified; native approval is blocked.',
     'doctor.approval.rulesAction': 'Enable stale-review dismissal, require the pinned guarded Review workflow, remove the separate Copilot / Review and Copilot / Approval required statuses, or grant rules read access.',
+    'doctor.approval.rulesUnavailableAction': 'Restore read access to the effective branch rules, then rerun doctor before changing protection.',
     'doctor.approval.humanRuleReady': 'An effective branch ruleset requires at least one approval and dismisses stale reviews.',
     'doctor.approval.humanRuleMissing': 'No effective branch ruleset keeps a dismissed human approval blocking merge.',
     'doctor.approval.humanRuleUnavailable': 'The required human-approval rule could not be verified.',
     'doctor.approval.humanRuleAction': 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, then rerun doctor.',
+    'doctor.approval.humanRuleUnavailableAction': 'Restore read access to the effective human-review rule, then rerun doctor before changing protection.',
     'doctor.approval.producersReady': 'Producer workflow names are active and their exact check/App identity and coverage gate were operator-attested; runtime rechecks current-head evidence.',
     'doctor.approval.producersUnsafe': 'One or more exact test/coverage producers are missing or not attested.',
     'doctor.approval.producersAction': 'Select active exact producers and attest their App identity and coverage-enforcing step in copilot setup.',
@@ -57115,13 +57121,16 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botLoginInvalid': 'La Variable efectiva {name} es inválida; el workflow protegido bloqueará la ejecución.',
     'doctor.approval.botLoginUnavailable': 'No se pudo inspeccionar la Variable efectiva {name}; la preparación no está verificada.',
     'doctor.approval.botLoginAction': 'Define {name} con el login del bot dueño del PAT en GitHub Actions Variables y vuelve a ejecutar doctor.',
+    'doctor.approval.botLoginUnavailableAction': 'Restablece el acceso de lectura a GitHub Actions Variables y vuelve a ejecutar doctor antes de cambiar {name}.',
     'doctor.approval.rulesReady': 'Las reglas de rama cumplen este modo de aprobación: se pueden leer, descartan aprobaciones antiguas y no contienen ciclos con el check de aprobación.',
     'doctor.approval.rulesUnsafe': 'Las reglas de rama no son seguras o no se pudieron verificar; la aprobación nativa está bloqueada.',
     'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige el workflow guarded fijado a una revisión confiable, quita Copilot / Review y Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
+    'doctor.approval.rulesUnavailableAction': 'Restablece el acceso de lectura a las reglas de rama efectivas y vuelve a ejecutar doctor antes de cambiar la protección.',
     'doctor.approval.humanRuleReady': 'Una regla de rama efectiva exige al menos una aprobación y descarta las revisiones antiguas.',
     'doctor.approval.humanRuleMissing': 'Ninguna regla de rama efectiva impide el merge tras descartar la aprobación humana.',
     'doctor.approval.humanRuleUnavailable': 'No se pudo verificar la regla que exige una aprobación humana.',
     'doctor.approval.humanRuleAction': 'Exige al menos una aprobación en una regla de rama efectiva que descarte las revisiones antiguas y vuelve a ejecutar doctor.',
+    'doctor.approval.humanRuleUnavailableAction': 'Restablece el acceso de lectura a la regla efectiva de revisión humana y vuelve a ejecutar doctor antes de cambiar la protección.',
     'doctor.approval.producersReady': 'Los workflows productores están activos y se ha atestiguado su check, App y paso de cobertura; la ejecución volverá a comprobar la revisión actual.',
     'doctor.approval.producersUnsafe': 'Faltan productores de test/cobertura o no se han atestiguado.',
     'doctor.approval.producersAction': 'Selecciona los productores exactos activos y atestigua la App y el paso obligatorio de cobertura en copilot setup.',
@@ -69800,7 +69809,8 @@ function buildApprovalDoctorChecks(input) {
         const variable = { name: 'COPILOT_BOT_LOGIN' };
         checks.push(check('approval.bot-login', login === 'ready' ? 'pass' : login === 'unavailable' ? 'skipped' : 'fail', message(login === 'ready' ? 'doctor.approval.botLoginReady'
             : login === 'missing' ? 'doctor.approval.botLoginMissing'
-                : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable), login === 'ready' ? undefined : message('doctor.approval.botLoginAction', variable)));
+                : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable), login === 'ready' ? undefined : message(login === 'unavailable'
+            ? 'doctor.approval.botLoginUnavailableAction' : 'doctor.approval.botLoginAction', variable)));
     }
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
@@ -69809,12 +69819,14 @@ function buildApprovalDoctorChecks(input) {
                 || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource)) ? 'fail' : 'pass';
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
-        : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message('doctor.approval.rulesAction')));
+        : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
+        ? 'doctor.approval.rulesUnavailableAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
         const humanRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
             ? 'skipped' : rules.some(rule => !rule.humanReviewRequired) ? 'fail' : 'pass';
         checks.push(check('approval.human-rule', humanRuleStatus, message(humanRuleStatus === 'pass' ? 'doctor.approval.humanRuleReady'
-            : humanRuleStatus === 'fail' ? 'doctor.approval.humanRuleMissing' : 'doctor.approval.humanRuleUnavailable'), humanRuleStatus === 'pass' ? undefined : message('doctor.approval.humanRuleAction')));
+            : humanRuleStatus === 'fail' ? 'doctor.approval.humanRuleMissing' : 'doctor.approval.humanRuleUnavailable'), humanRuleStatus === 'pass' ? undefined : message(humanRuleStatus === 'skipped'
+            ? 'doctor.approval.humanRuleUnavailableAction' : 'doctor.approval.humanRuleAction')));
     }
     const producersStatus = !input.facts ? 'skipped'
         : input.facts.missingWorkflowNames.length > 0 || policy.testChecks.length === 0 ? 'fail'
@@ -134671,7 +134683,9 @@ class GithubGuardedReviewRecheckAdapter {
         if (!checks)
             throw fail('fork-gate-inventory-unavailable');
         const latest = checks.filter(check => check.name === 'Copilot / Guarded Merge Gate'
-            && check.app?.slug === 'github-actions' && check.head_sha === head)
+            && check.app?.slug === 'github-actions' && check.head_sha === head
+            && check.pull_requests?.some(pull => pull.number === target.pullNumber
+                && pull.head?.sha === head))
             .sort((a, b) => b.id - a.id)[0];
         if (!latest || latest.status !== 'completed'
             || !latest.pull_requests?.some(pull => pull.number === target.pullNumber

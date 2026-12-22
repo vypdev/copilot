@@ -120,6 +120,11 @@ every comment Review first inspects the live policy and effective target rules.
 Organization Variables read is also needed when the policy is organization-scoped.
 The comment job passes its own `GITHUB_TOKEN` as `COPILOT_EVIDENCE_TOKEN` for
 native Checks reads; the workflow PAT is used for the authorized Actions rerun.
+For fork PRs that share a commit SHA, the recheck selects the latest guarded gate
+associated with the target PR. A newer gate for another PR does not displace it;
+a newer gate for this PR with stale base evidence still blocks the recheck.
+If doctor cannot read the effective bot-login Variable or branch rules, restore
+read access and rerun doctor before changing those settings or protections.
 If the job token is absent, recheck stops with `check-token-unavailable` before
 dispatch. A changed PR head, base commit or base branch stops with `source-stale`
 when checked immediately before dispatch or after the new gate is observed;

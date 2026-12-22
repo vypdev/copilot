@@ -1,5 +1,16 @@
 import { githubUsersMatch, isValidGithubLogin } from '../../domain/github_user_policy';
 
+/** A configured bot may trigger analysis, but never the ordinary PR lifecycle route. */
+export function isConfiguredBotPullRequestActor(input: {
+    readonly eventName: string;
+    readonly actor: string;
+    readonly configuredBotLogin?: string;
+}): boolean {
+    return input.eventName === 'pull_request'
+        && isValidGithubLogin(input.configuredBotLogin ?? '')
+        && githubUsersMatch(input.actor, input.configuredBotLogin ?? '');
+}
+
 /** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 export function isBotPullRequestAnalysisEvent(input: {
     readonly eventName: string;
@@ -10,12 +21,10 @@ export function isBotPullRequestAnalysisEvent(input: {
     readonly repositoryId: unknown;
     readonly pullRequest: unknown;
 }): boolean {
-    const configuredBotLogin = input.configuredBotLogin ?? '';
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
         || !(githubUsersMatch(input.actor, input.tokenUser)
-            || (isValidGithubLogin(configuredBotLogin)
-                && githubUsersMatch(input.actor, configuredBotLogin)))
+            || isConfiguredBotPullRequestActor(input))
         || !Number.isSafeInteger(input.repositoryId)) return false;
     const pull = record(input.pullRequest);
     const head = record(pull?.head);

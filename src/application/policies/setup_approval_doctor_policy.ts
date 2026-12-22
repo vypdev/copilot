@@ -62,7 +62,8 @@ export function buildApprovalDoctorChecks(input: {
             message(login === 'ready' ? 'doctor.approval.botLoginReady'
                 : login === 'missing' ? 'doctor.approval.botLoginMissing'
                     : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable),
-            login === 'ready' ? undefined : message('doctor.approval.botLoginAction', variable)));
+            login === 'ready' ? undefined : message(login === 'unavailable'
+                ? 'doctor.approval.botLoginUnavailableAction' : 'doctor.approval.botLoginAction', variable)));
     }
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
@@ -72,14 +73,16 @@ export function buildApprovalDoctorChecks(input: {
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
         : message('doctor.approval.rulesUnsafe'),
-    rulesStatus === 'pass' ? undefined : message('doctor.approval.rulesAction')));
+    rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
+        ? 'doctor.approval.rulesUnavailableAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
         const humanRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
             ? 'skipped' : rules.some(rule => !rule.humanReviewRequired) ? 'fail' : 'pass';
         checks.push(check('approval.human-rule', humanRuleStatus,
             message(humanRuleStatus === 'pass' ? 'doctor.approval.humanRuleReady'
                 : humanRuleStatus === 'fail' ? 'doctor.approval.humanRuleMissing' : 'doctor.approval.humanRuleUnavailable'),
-            humanRuleStatus === 'pass' ? undefined : message('doctor.approval.humanRuleAction')));
+            humanRuleStatus === 'pass' ? undefined : message(humanRuleStatus === 'skipped'
+                ? 'doctor.approval.humanRuleUnavailableAction' : 'doctor.approval.humanRuleAction')));
     }
     const producersStatus = !input.facts ? 'skipped'
         : input.facts.missingWorkflowNames.length > 0 || policy.testChecks.length === 0 ? 'fail'

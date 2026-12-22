@@ -416,6 +416,24 @@ describe('runGitHubAction', () => {
     expect(mockStoreInvoke).not.toHaveBeenCalled();
   });
 
+  it('never sends a configured bot close event through the PR lifecycle route', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'closed',
+      pull_request: { number: 42, state: 'closed', merged: true, user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
   it('includes an optional bot-authored Review Check diagnostic in the Job Summary', async () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     github.context.eventName = 'pull_request';

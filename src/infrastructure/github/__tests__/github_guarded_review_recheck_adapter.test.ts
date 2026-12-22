@@ -284,12 +284,26 @@ describe('guarded Review comment rerun', () => {
       app: { slug: 'github-actions' }, status: 'completed',
       pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base, ref: 'develop' } }] };
     api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [
-      { ...check, id: 91 }, { ...check, id: 92, pull_requests: [] },
+      { ...check, id: 91 }, { ...check, id: 92, pull_requests: [{ number: 42, head: { sha: head },
+        base: { sha: 'c'.repeat(40), ref: 'develop' } }] },
     ] } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('fork-gate-association-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('selects the latest gate associated with this fork PR even if another PR shares the head', async () => {
+    const { api } = await forkClient();
+    const original = (await api.rest.checks.listForRef()).data.check_runs[0];
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [original, {
+      ...original, id: 9002, pull_requests: [{ number: 99, head: { sha: head },
+        base: { sha: base, ref: 'develop' } }],
+    }] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target))
+      .resolves.toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a fork gate run whose head repository differs from the PR', async () => {

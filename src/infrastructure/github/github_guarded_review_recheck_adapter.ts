@@ -68,7 +68,9 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         }).catch(() => undefined);
         if (!checks) throw fail('fork-gate-inventory-unavailable');
         const latest = checks.filter(check => check.name === 'Copilot / Guarded Merge Gate'
-            && check.app?.slug === 'github-actions' && check.head_sha === head)
+            && check.app?.slug === 'github-actions' && check.head_sha === head
+            && check.pull_requests?.some(pull => pull.number === target.pullNumber
+                && pull.head?.sha === head))
             .sort((a, b) => b.id - a.id)[0];
         if (!latest || latest.status !== 'completed'
             || !latest.pull_requests?.some(pull => pull.number === target.pullNumber
