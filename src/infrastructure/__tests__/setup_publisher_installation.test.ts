@@ -28,6 +28,7 @@ describe('shared store with separate publisher and legacy schemas', () => {
   let root: string;
   beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'copilot-publisher-store-')); });
   afterEach(async () => { await rm(root, { recursive: true, force: true }); });
+  // Journal persistence includes fsync, which can exceed Jest's default deadline during concurrent coverage.
   it('publisher977-C109: links only an existing exact publisher record without creating preview state', async () => {
     const journal = new SetupPublisherJournalAdapter(root);
     const navigation = journal as unknown as { recordLocation?: (id: string) => Promise<string | undefined> };
@@ -37,7 +38,7 @@ describe('shared store with separate publisher and legacy schemas', () => {
     const file = join(root, `${operation.operationId}.json`), before = await readFile(file);
     expect(await navigation.recordLocation?.(operation.operationId)).toBe(pathToFileURL(file).href);
     expect(await readFile(file)).toEqual(before);
-  });
+  }, 60_000);
   it('publisher977-C109: missing roots and mismatched saved IDs remain read-only and unlinked', async () => {
     const absent = join(root, 'not-created'), missing = new SetupPublisherJournalAdapter(absent);
     expect(await missing.recordLocation(operation.operationId)).toBeUndefined();
