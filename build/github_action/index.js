@@ -96517,11 +96517,12 @@ async function runGitHubAction(verificationAuthority) {
         isSingleAction: singleAction.enabledSingleAction,
         validSingleAction: singleAction.validSingleAction,
     });
-    const botAnalysisOnly = admission.decision === 'discard' && (0, bot_pull_request_analysis_policy_1.isBotPullRequestAnalysisEvent)({
+    const botAnalysisOnly = !singleAction.enabledSingleAction && (0, bot_pull_request_analysis_policy_1.isBotPullRequestAnalysisEvent)({
         eventName: eventInputs.eventName,
         action: eventInputs.action,
         actor: eventInputs.actor,
         tokenUser: admission.tokenUser,
+        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
@@ -102751,11 +102752,13 @@ function selectConfirmedAssignees(requestedMembers, assignedMembers) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isBotPullRequestAnalysisEvent = isBotPullRequestAnalysisEvent;
 const github_user_policy_1 = __nccwpck_require__(84403);
-/** A PAT-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
+/** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
-        || !(0, github_user_policy_1.githubUsersMatch)(input.actor, input.tokenUser)
+        || !((0, github_user_policy_1.githubUsersMatch)(input.actor, input.tokenUser)
+            || ((0, github_user_policy_1.isValidGithubLogin)(input.configuredBotLogin ?? '')
+                && (0, github_user_policy_1.githubUsersMatch)(input.actor, input.configuredBotLogin ?? '')))
         || !Number.isSafeInteger(input.repositoryId))
         return false;
     const pull = record(input.pullRequest);
@@ -110227,6 +110230,7 @@ function hasDependentStatusCardAcknowledgment(jobs, jobId, source) {
         && Object.entries(expectedPermissions).every(([key, value]) => permissions[key] === value)
         && (action === './' || action === 'vypdev/copilot@v3')
         && record(producer?.env)?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1'
+        && record(producer?.env)?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}'
         && acknowledge?.uses === trusted_bugbot_ack_action_json_1.default.action
         && record(acknowledge?.with)?.token === '${{ github.token }}'
         && environment?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'read-v1'

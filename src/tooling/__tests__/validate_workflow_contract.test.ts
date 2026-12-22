@@ -299,6 +299,16 @@ describe('workflow contract validator', () => {
   });
 
   it.each(['.github/workflows', 'setup/workflows'])(
+    'requires the bot identity on the PR analysis step in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      const producer = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
+      expect(producer.env.COPILOT_BOT_LOGIN).toBe('${{ vars.COPILOT_BOT_LOGIN }}');
+      delete producer.env.COPILOT_BOT_LOGIN;
+      expect(() => validateWorkflow(file, workflow)).toThrow('deferred Bugbot acknowledgment');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
     'keeps the Codex model fallback and exact allowlist synchronized in %s',
     directory => {
       const modelFallback = "${{ vars.AGENT_MODEL || 'gpt-6-luna' }}";

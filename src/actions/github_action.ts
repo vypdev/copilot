@@ -221,11 +221,12 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         isSingleAction: singleAction.enabledSingleAction,
         validSingleAction: singleAction.validSingleAction,
     });
-    const botAnalysisOnly = admission.decision === 'discard' && isBotPullRequestAnalysisEvent({
+    const botAnalysisOnly = !singleAction.enabledSingleAction && isBotPullRequestAnalysisEvent({
         eventName: eventInputs.eventName,
         action: eventInputs.action,
         actor: eventInputs.actor,
         tokenUser: admission.tokenUser,
+        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });

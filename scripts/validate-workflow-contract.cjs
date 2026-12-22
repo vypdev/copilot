@@ -1858,6 +1858,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
     || source?.outputs?.['bugbot-status-card-handoff'] !== '${{ steps.copilot.outputs.bugbot-status-card-handoff }}'
     || source?.outputs?.['bugbot-status-card-head'] !== '${{ steps.copilot.outputs.bugbot-status-card-head }}'
     || producer?.id !== 'copilot' || (stepAck ?? inheritedAck) !== 'deferred-v1'
+    || producer?.env?.COPILOT_BOT_LOGIN !== '${{ vars.COPILOT_BOT_LOGIN }}'
     || (stepAck !== undefined && inheritedAck !== undefined && stepAck !== inheritedAck)
     || ack?.name !== 'Acknowledge Bugbot status card' || ack.needs !== 'copilot-pull-requests'
     || ack.if !== "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}"

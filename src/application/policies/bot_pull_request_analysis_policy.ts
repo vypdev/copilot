@@ -1,17 +1,20 @@
-import { githubUsersMatch } from '../../domain/github_user_policy';
+import { githubUsersMatch, isValidGithubLogin } from '../../domain/github_user_policy';
 
-/** A PAT-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
+/** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 export function isBotPullRequestAnalysisEvent(input: {
     readonly eventName: string;
     readonly action: unknown;
     readonly actor: string;
     readonly tokenUser: string;
+    readonly configuredBotLogin?: string;
     readonly repositoryId: unknown;
     readonly pullRequest: unknown;
 }): boolean {
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
-        || !githubUsersMatch(input.actor, input.tokenUser)
+        || !(githubUsersMatch(input.actor, input.tokenUser)
+            || (isValidGithubLogin(input.configuredBotLogin ?? '')
+                && githubUsersMatch(input.actor, input.configuredBotLogin ?? '')))
         || !Number.isSafeInteger(input.repositoryId)) return false;
     const pull = record(input.pullRequest);
     const head = record(pull?.head);

@@ -161,6 +161,7 @@ describe('runGitHubAction', () => {
   const previousStatusCardAck = process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const previousStatusCardWriter = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
   const previousGuardedGate = process.env.COPILOT_GUARDED_REVIEW_GATE;
+  const previousBotLogin = process.env.COPILOT_BOT_LOGIN;
 
   beforeEach(() => {
     process.env.OPENAI_API_KEY = 'fixture-openai-key-not-a-credential';
@@ -168,6 +169,7 @@ describe('runGitHubAction', () => {
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
     delete process.env.COPILOT_GUARDED_REVIEW_GATE;
+    delete process.env.COPILOT_BOT_LOGIN;
     jest.clearAllMocks();
     (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
       if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
@@ -203,6 +205,8 @@ describe('runGitHubAction', () => {
     else process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = previousStatusCardWriter;
     if (previousGuardedGate === undefined) delete process.env.COPILOT_GUARDED_REVIEW_GATE;
     else process.env.COPILOT_GUARDED_REVIEW_GATE = previousGuardedGate;
+    if (previousBotLogin === undefined) delete process.env.COPILOT_BOT_LOGIN;
+    else process.env.COPILOT_BOT_LOGIN = previousBotLogin;
   });
 
   it('dispatches the guarded terminal job before any ordinary action path', async () => {
@@ -377,6 +381,25 @@ describe('runGitHubAction', () => {
 
   it('routes bot-triggered synchronize on a human PR to review only', async () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'synchronize',
+      pull_request: { number: 42, state: 'open', user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(finishActionSpy).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps a configured bot out of PR lifecycle mutation when its login differs from the PAT owner', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
     github.context.eventName = 'pull_request';
     github.context.payload = {
       repository: payloadRepository(17), action: 'synchronize',

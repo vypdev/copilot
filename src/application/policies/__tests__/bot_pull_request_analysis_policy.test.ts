@@ -18,6 +18,18 @@ describe('PAT-authored pull-request analysis admission', () => {
       number: 42, state: 'open', user: { login: 'alice' }, head: { repo: { id: 17 } },
     } }))).toBe(true);
   });
+  it('routes a configured bot to analysis when the PAT belongs to another account', () => {
+    expect(isBotPullRequestAnalysisEvent(event({
+      actor: 'configured-bot', tokenUser: 'pat-owner', configuredBotLogin: 'Configured-Bot',
+    }))).toBe(true);
+    expect(isBotPullRequestAnalysisEvent(event({
+      actor: 'configured-bot', tokenUser: 'pat-owner', configuredBotLogin: ' configured-bot ',
+    }))).toBe(false);
+    expect(isBotPullRequestAnalysisEvent(event({
+      actor: 'configured-bot', tokenUser: 'pat-owner', configuredBotLogin: 'configured-bot',
+      pullRequest: { number: 42, state: 'open', user: { login: 'alice' }, head: { repo: { id: 18 } } },
+    }))).toBe(false);
+  });
   it('rejects fork, unrelated actor, malformed author or target, and review event', () => {
     expect(isBotPullRequestAnalysisEvent(event({ pullRequest: {
       number: 42, state: 'open', user: { login: 'copilot-bot' }, head: { repo: { id: 18 } },

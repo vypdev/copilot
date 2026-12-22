@@ -23,6 +23,10 @@ describe('native workflow coordination policy', () => {
       const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
         { schema: JSON_SCHEMA }) as { jobs: Record<string, unknown> };
       expect(hasNativeWorkflowCoordination(source, 'copilot-pull-requests', group)).toBe(true);
+      const missingBotIdentity = JSON.parse(JSON.stringify(source)) as { jobs: Record<string, { steps: { env?: Record<string, string> }[] }> };
+      const producer = missingBotIdentity.jobs['copilot-pull-requests'].steps.find(step => step.env?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1');
+      delete producer?.env?.COPILOT_BOT_LOGIN;
+      expect(hasNativeWorkflowCoordination(missingBotIdentity, 'copilot-pull-requests', group)).toBe(false);
       const openRunSkipped = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
         ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>,
         if: "${{ always() && github.event.action != 'synchronize' }}",
@@ -61,7 +65,9 @@ describe('native workflow coordination policy', () => {
     }
   });
   const dependent = () => ({ jobs: {
-    'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
+    'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: {
+      COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1', COPILOT_BOT_LOGIN: '${{ vars.COPILOT_BOT_LOGIN }}',
+    } }],
       outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',
         'bugbot-status-card-head': '${{ steps.copilot.outputs.bugbot-status-card-head }}' },
       concurrency: { group, 'cancel-in-progress': true } },

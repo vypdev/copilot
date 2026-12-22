@@ -120,6 +120,7 @@ jobs:
           project-ids: ${{ vars.PROJECT_IDS }}
           token: ${{ secrets.PAT }}
         env:
+          COPILOT_BOT_LOGIN: ${{ vars.COPILOT_BOT_LOGIN }}
           AGENT_PROVIDER: ${{ vars.AGENT_PROVIDER || 'codex' }}
           AGENT_MODEL_PROVIDER: ${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}
           AGENT_MODEL: ${{ vars.AGENT_MODEL }}
