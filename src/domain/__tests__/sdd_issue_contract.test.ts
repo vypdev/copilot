@@ -330,6 +330,23 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: recognizes Spanish numeric verb-first case floors without binding denials', () => {
+    expect(assessSddCaseMinimum('Se requieren 12 casos distintos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Necesitamos 12 casos nuevos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('Requerimos 12 pruebas.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('No se requieren 12 casos distintos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('No necesitamos 12 casos nuevos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('¿Se requieren 12 casos distintos?', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Se requieren 12 casos distintos. Al menos 6 pruebas adicionales.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('asks on conflicting current minima and lets a later authorized answer resolve them', () => {
     const issue = 'At least 12 distinct cases. At least 15 distinct cases.';
     expect(assessSddCaseMinimum(issue, [])).toEqual({ status: 'ambiguous' });

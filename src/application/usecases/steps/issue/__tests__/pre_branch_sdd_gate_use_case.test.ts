@@ -2448,6 +2448,14 @@ At least 8191 distinct new cases are required.
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
   });
 
+  it('1253 review: a Spanish numeric verb-first floor reaches the typed issue plan', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'Se requieren 12 casos distintos.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBe(12);
+  });
+
   it('1253 review: clarifies a rejected active-verb minimum instead of binding it', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
