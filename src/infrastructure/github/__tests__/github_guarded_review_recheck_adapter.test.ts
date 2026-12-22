@@ -621,7 +621,7 @@ describe('guarded Review comment rerun', () => {
       .mockResolvedValue({ data: { ...initial, run_attempt: 2, status: 'in_progress' } });
     api.rest.actions.listJobsForWorkflowRunAttempt.mockImplementation(async ({ attempt_number }: { attempt_number: number }) => ({ data: {
       total_count: 1, jobs: [{ id: attempt_number === 1 ? 91 : 92, name: 'Copilot / Guarded Merge Gate',
-        head_sha: head, run_attempt: attempt_number, status: 'completed' }],
+        head_sha: head, run_attempt: attempt_number, status: 'completed', conclusion: 'success' }],
     } }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(createAdapter('pat').rerun(target)).rejects.toThrow('new-gate-already-terminal');
@@ -675,20 +675,52 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
-  it('does not accept an already completed new attempt as a pending gate', async () => {
+  it.each(['success', 'failure'])(
+    'reports a quickly completed new attempt with a %s terminal gate', async conclusion => {
     const api = client(); const run = (await api.rest.actions.getWorkflowRun()).data;
     api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: run }).mockResolvedValue({ data: {
       ...run, run_attempt: 2, status: 'completed',
     } });
+    const sourceGate = (await api.rest.actions.listJobsForWorkflowRunAttempt({ attempt_number: 1 } as never)).data.jobs[0];
+    api.rest.actions.listJobsForWorkflowRunAttempt.mockImplementation(async ({ attempt_number }: { attempt_number: number }) => ({ data: {
+      total_count: 1, jobs: attempt_number === 1 ? [sourceGate] : [{ ...sourceGate,
+        id: 92, run_attempt: 2, status: 'completed', conclusion }],
+    } }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(createAdapter('pat', async () => undefined).rerun(target))
-      .rejects.toThrow('new-attempt-not-observed');
+      .rejects.toThrow(`gate concluded ${conclusion}`);
   });
 
-  it('does not accept a missing new gate when its job inventory fails', async () => {
+  it.each([
+    ['missing gate', undefined, 'new-gate-missing'],
+    ['stale queued gate', 'queued', 'new-gate-inventory-unavailable'],
+    ['terminal gate without a conclusion', 'completed', 'new-gate-inventory-unavailable'],
+  ] as const)('does not report a completed attempt with %s as pending', async (_case, status, reason) => {
+    const api = client(); const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: run }).mockResolvedValue({ data: {
+      ...run, run_attempt: 2, status: 'completed',
+    } });
+    const sourceGate = (await api.rest.actions.listJobsForWorkflowRunAttempt({ attempt_number: 1 } as never)).data.jobs[0];
+    api.rest.actions.listJobsForWorkflowRunAttempt.mockImplementation(async ({ attempt_number }: { attempt_number: number }) => ({ data: {
+      total_count: attempt_number === 1 ? 1 : status === undefined ? 0 : 1,
+      jobs: attempt_number === 1 ? [sourceGate] : status === undefined ? [] : [{ ...sourceGate,
+        id: 92, run_attempt: 2, status, conclusion: null }],
+    } }));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat', async () => undefined).rerun(target)).rejects.toThrow(reason);
+  });
+
+  it.each(['in_progress', 'completed'])(
+    'does not accept an unreadable new gate inventory while the attempt is %s', async status => {
     const api = client(); const sourceGate = (await api.rest.actions.listJobsForWorkflowRunAttempt({
       attempt_number: 1,
     } as never)).data.jobs[0];
+    if (status === 'completed') {
+      const run = (await api.rest.actions.getWorkflowRun()).data;
+      api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: run }).mockResolvedValue({ data: {
+        ...run, run_attempt: 2, status,
+      } });
+    }
     api.rest.actions.listJobsForWorkflowRunAttempt.mockImplementation(async ({ attempt_number }: { attempt_number: number }) => {
       if (attempt_number === 2) throw new Error('job inventory unavailable');
       return { data: { total_count: 1, jobs: [sourceGate] } };
