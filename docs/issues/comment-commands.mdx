@@ -53,7 +53,7 @@ Commands are recognized at the beginning of a comment, case-insensitively. The c
 | `/copilot analyze` | Run a fresh Bugbot-style review for potential problems, including security risks. | No |
 | `/copilot review` | Run the read-only review flow. | No |
 | `/copilot findings` | Reconcile and publish current findings. | No |
-| `/copilot recheck` | Re-run the review against the current branch. | No |
+| `/copilot recheck` | Re-run the review or required protected workflow against the current PR head. | No |
 | `/copilot sdd-diff` | Compare verified first/current SDD publications without an agent. | No |
 | `/copilot status` | Show the current Copilot status. | No |
 | `/copilot doctor` | Check runtime prerequisites using bounded read-only evidence. | No |
@@ -66,7 +66,9 @@ Commands are recognized at the beginning of a comment, case-insensitively. The c
 | `/copilot sync-branch [--dry-run] [--no-agent] [--from <branch>]` | Merge the issue/PR parent into its working branch; use the fixer only if eligible conflicts occur. | Yes, if authorized |
 
 On a PR governed by guarded approval, `/copilot recheck` reruns the trusted
-required Review workflow. `/copilot analyze`, `/copilot review`, and
+required protected PR workflow. Its receipt confirms dispatch; the terminal gate
+must still finish. Fork PRs use the human-approval gate path without model
+analysis. `/copilot analyze`, `/copilot review`, and
 `/copilot findings` keep their explicit review route; they do not rerun that
 workflow or replace its required gate result.
 

@@ -83069,7 +83069,10 @@ async function runReviewCommand(param, options, command, actorAuthorizationPort)
             }
             const gate = await options.guardedReviewRecheckPort.rerun(target);
             return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
-                    steps: [`The complete required Bugbot Review workflow is rerunning on this PR head: ${gate.runUrl}`],
+                    steps: [
+                        `The required protected PR workflow is rerunning on this PR head: ${gate.runUrl}`,
+                        'Check its terminal gate result before treating the recheck as complete.',
+                    ],
                 })];
         }
     }
@@ -123272,7 +123275,7 @@ function githubUsersMatch(left, right) {
 }
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
-    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(value);
+    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
 }
 
 

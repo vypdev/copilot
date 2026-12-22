@@ -10497,7 +10497,7 @@ function githubUsersMatch(left, right) {
 }
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
-    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(value);
+    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
 }
 
 

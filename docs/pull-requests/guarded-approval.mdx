@@ -140,9 +140,13 @@ malformed workflow rule stops the command with a named failure. GitHub may
 append `@ref` to a workflow run path; the gate compares its canonical path
 while retaining the separate source identity checks. An ambiguous
 rule cannot route the command to an ordinary comment Review. The source check rejects enabled or dynamic `continue-on-error` on protected jobs and steps; a literal `false` is safe. Check the linked workflow
-attempt and required gate before treating the recheck as complete. A blocked
-terminal gate reports its named reason in the job log and retains a failed
-result until a valid new attempt succeeds. A missing Review handoff, which can
+attempt and required gate before treating the recheck as complete. A successful
+`/copilot recheck` receipt confirms dispatch of the protected workflow, not a
+passing terminal gate or a new model Review. Same-repository PRs run the analysis
+job. Fork PRs skip that job and use the verified current-head human-approval path
+through the terminal gate. A blocked gate reports its named reason in the job
+log and retains a failed result until a valid new attempt succeeds. A missing
+Review handoff, which can
 follow a superseded analysis, reports `handoff-missing`; a nonempty malformed
 handoff reports `handoff-invalid`. A failed analysis reports
 `analysis-incomplete` before inspecting its missing handoff. None releases the

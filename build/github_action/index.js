@@ -102754,11 +102754,12 @@ exports.isBotPullRequestAnalysisEvent = isBotPullRequestAnalysisEvent;
 const github_user_policy_1 = __nccwpck_require__(84403);
 /** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {
+    const configuredBotLogin = input.configuredBotLogin ?? '';
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
         || !((0, github_user_policy_1.githubUsersMatch)(input.actor, input.tokenUser)
-            || ((0, github_user_policy_1.isValidGithubLogin)(input.configuredBotLogin ?? '')
-                && (0, github_user_policy_1.githubUsersMatch)(input.actor, input.configuredBotLogin ?? '')))
+            || ((0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin)
+                && (0, github_user_policy_1.githubUsersMatch)(input.actor, configuredBotLogin)))
         || !Number.isSafeInteger(input.repositoryId))
         return false;
     const pull = record(input.pullRequest);
@@ -124489,7 +124490,10 @@ async function runReviewCommand(param, options, command, actorAuthorizationPort)
             }
             const gate = await options.guardedReviewRecheckPort.rerun(target);
             return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
-                    steps: [`The complete required Bugbot Review workflow is rerunning on this PR head: ${gate.runUrl}`],
+                    steps: [
+                        `The required protected PR workflow is rerunning on this PR head: ${gate.runUrl}`,
+                        'Check its terminal gate result before treating the recheck as complete.',
+                    ],
                 })];
         }
     }
@@ -156927,7 +156931,7 @@ function githubUsersMatch(left, right) {
 }
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
-    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(value);
+    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
 }
 
 

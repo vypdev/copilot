@@ -26,6 +26,9 @@ describe('PAT-authored pull-request analysis admission', () => {
       actor: 'configured-bot', tokenUser: 'pat-owner', configuredBotLogin: ' configured-bot ',
     }))).toBe(false);
     expect(isBotPullRequestAnalysisEvent(event({
+      actor: 'unrelated-user', tokenUser: 'pat-owner', configuredBotLogin: 'configured-bot',
+    }))).toBe(false);
+    expect(isBotPullRequestAnalysisEvent(event({
       actor: 'configured-bot', tokenUser: 'pat-owner', configuredBotLogin: 'configured-bot',
       pullRequest: { number: 42, state: 'open', user: { login: 'alice' }, head: { repo: { id: 18 } } },
     }))).toBe(false);

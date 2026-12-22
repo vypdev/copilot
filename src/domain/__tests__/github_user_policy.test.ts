@@ -22,6 +22,10 @@ describe('isValidGithubLogin', () => {
         expect(isValidGithubLogin(value)).toBe(false);
     });
 
+    it.each([10, 13, 0x2028, 0x2029])('rejects a final line terminator at code point %s', codePoint => {
+        expect(isValidGithubLogin(`vypbot${String.fromCodePoint(codePoint)}`)).toBe(false);
+    });
+
     it('rejects Unicode characters that fold to ASCII under a case-insensitive regex', () => {
         expect(isValidGithubLogin('bot-K')).toBe(false);
         expect(isValidGithubLogin('ſervice')).toBe(false);

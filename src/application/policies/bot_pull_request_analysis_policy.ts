@@ -10,11 +10,12 @@ export function isBotPullRequestAnalysisEvent(input: {
     readonly repositoryId: unknown;
     readonly pullRequest: unknown;
 }): boolean {
+    const configuredBotLogin = input.configuredBotLogin ?? '';
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
         || !(githubUsersMatch(input.actor, input.tokenUser)
-            || (isValidGithubLogin(input.configuredBotLogin ?? '')
-                && githubUsersMatch(input.actor, input.configuredBotLogin ?? '')))
+            || (isValidGithubLogin(configuredBotLogin)
+                && githubUsersMatch(input.actor, configuredBotLogin)))
         || !Number.isSafeInteger(input.repositoryId)) return false;
     const pull = record(input.pullRequest);
     const head = record(pull?.head);

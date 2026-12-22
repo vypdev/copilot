@@ -97,6 +97,7 @@ describe('validation at the actual command boundary', () => {
     Object.assign(h.options, { guardedReviewRecheckPort: port });
     const results = await h.run('/copilot recheck');
     expect(results).toMatchObject([{ success: true, executed: true }]);
+    expect(results[0].steps).toContain('Check its terminal gate result before treating the recheck as complete.');
     expect(h.authorization.isActorAllowedToModifyFiles).toHaveBeenCalledWith('contributor');
     expect(port.rerun).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
     expect(h.review.invoke).not.toHaveBeenCalled();
