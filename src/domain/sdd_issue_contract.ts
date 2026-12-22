@@ -50,7 +50,9 @@ export function isSddOwnerQuestion(text: string): boolean {
   const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path|(?:should|must|would|could|can|will)\s+own|owns?)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
   const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
   const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
-  return explicitSddOwner.test(text) || catalogCapability.test(text) && ownershipDecision.test(text);
+  const requestedBehavior = /\b(?:behaviou?r|functionality|feature|change|requirement|comportamiento|funcionalidad|cambio|requisito)\b/iu;
+  return explicitSddOwner.test(text)
+    || catalogCapability.test(text) && ownershipDecision.test(text) && requestedBehavior.test(text);
 }
 
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
@@ -168,6 +170,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
     const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+    const caseFloorPattern = /\bcase\s+floor\s+(?:(?:is|set)\s+)?(?:at|of)\s+([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases)\b/giu;
     const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
     const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
     const numberFirstPlus = /\b([0-9][\d,._]*)\s*\+\s*(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
@@ -184,7 +187,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
     const matches = (clause: string): RegExpMatchArray[] =>
-      [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired), ...clause.matchAll(spanishVerbFirstRequired)];
+      [...clause.matchAll(pattern), ...clause.matchAll(caseFloorPattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired), ...clause.matchAll(spanishVerbFirstRequired)];
     // RegExp matchAll always supplies index; its TypeScript declaration is broader than this API.
     const operativeMatches = (clause: string): { found: RegExpMatchArray[]; unresolved: boolean } => {
       const found = matches(clause);
@@ -249,6 +252,9 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && (/[?¿]/u.test(clause)
         || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)
         || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
+    const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
+      && matches(clause).length > 0)
+      && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|m[ií]nimo)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];
@@ -264,7 +270,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || wordNumberFirstRequired.test(clause) || matches(clause)
         .some(match => historicalCaseRequirement.test(clause.slice(match.index! + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
-    if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
+    if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || futureReaffirmation || unresolvedHistory
       || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

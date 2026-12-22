@@ -18,6 +18,7 @@ const plan = (capabilityId: string, path: string): SddPlan => ({
 describe('SDD issue contract (#1253)', () => {
   it('accepts only questions that ask for the catalog capability or SDD owner/path', () => {
     expect(isSddOwnerQuestion('Which catalog capability is responsible for this behavior?')).toBe(true);
+    expect(isSddOwnerQuestion('Which catalog capability is responsible for running tests?')).toBe(false);
     expect(isSddOwnerQuestion('Which capability should own this behavior?')).toBe(true);
     expect(isSddOwnerQuestion('Which SDD should own this behavior?')).toBe(true);
     expect(isSddOwnerQuestion('Which SDD owns this behavior?')).toBe(true);
@@ -361,6 +362,20 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('Necesito doce casos nuevos.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('Necesito 12 casos nuevos. Requiero 6 pruebas.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 review C173: does not lose a current reference to a future-only floor', () => {
+    expect(assessSddCaseMinimum('If we need 12 cases later, the same minimum applies now.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('If we need 12 cases later, we will discuss it then.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 review C174: binds an explicit case floor and clarifies a denial', () => {
+    expect(assessSddCaseMinimum('The case floor is at 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The case floor at 12 distinct cases is not required.', []))
       .toEqual({ status: 'ambiguous' });
   });
 

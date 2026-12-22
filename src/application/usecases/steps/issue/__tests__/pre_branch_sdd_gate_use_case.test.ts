@@ -2589,7 +2589,10 @@ At least 8191 distinct new cases are required.
     expect((await h.useCase.begin(issue)).status).toBe('drafted');
     expect(h.validateDraft).toHaveBeenCalled();
   });
-  it('1253 review: an operational responsibility answer cannot override the issue SDD owner', async () => {
+  it.each([
+    'Which workflow is responsible for sending operational alerts?',
+    'Which catalog capability is responsible for running tests?',
+  ])('1253 review C175: an operational responsibility answer cannot override the issue SDD owner (%s)', async operationalQuestion => {
     const h = harness();
     h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
       snapshot.capabilities[0],
@@ -2601,7 +2604,7 @@ At least 8191 distinct new cases are required.
     h.getTitle.mockResolvedValue(issue.issueTitle);
     h.getDescription.mockResolvedValue(issue.issueBody);
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
-      text: 'Which workflow is responsible for sending operational alerts?' }], newCapability: null });
+      text: operationalQuestion }], newCapability: null });
     expect((await h.useCase.begin(issue)).status).toBe('waiting');
     h.comments.push({ id: 101, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });

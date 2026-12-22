@@ -1,6 +1,9 @@
 import { isAtomicNumericAnswerQuestion, isReplaceableBudgetQuestion } from '../sdd_numeric_answer_policy';
 
 it('keeps numeric-only replies scoped to one explicit decision', () => {
+  expect(isReplaceableBudgetQuestion('How many cases do we need?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('How many cases do we need?')).toBe(true);
+  expect(isReplaceableBudgetQuestion('How many cases do we need and which cases?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('What should the HTTP status code be?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('What must the HTTP status code be?')).toBe(true);
