@@ -22,7 +22,7 @@ function evidence(): ApprovalEvidence {
     targetRole: 'development', branchKind: 'feature', linkedIssue: true,
     open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
     changedPaths: ['src/feature.ts'], filesComplete: true,
-    rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
+    rulesReadable: true, dismissesStaleReviews: true, humanReviewRequired: true, requiredChecks: ['CI Check'],
     reviewCheckPinnedToActions: true,
     guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
@@ -104,6 +104,13 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(result.decision).toMatchObject({ status: 'blocked', code: 'guarded-workflow-not-required' });
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
+  it('1140 review C67: cancels the approval POST if the human-review rule disappears during the pre-submit reread', async () => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce({ ...evidence(), humanReviewRequired: false }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'human-approval-rule-missing' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
   it('withholds the assessment when a pre-submit reread finds an approval after the trusted gate disappears', async () => {
     const current = evidence();
     const unprotected = { ...current, guardedWorkflowRequired: false, reviews: [approved] };
@@ -163,6 +170,7 @@ describe('ObservePullRequestApprovalUseCase', () => {
   });
   it.each([
     ['trusted gate is not required', { guardedWorkflowRequired: false }, 'guarded-workflow-not-required'],
+    ['human-review rule is absent', { humanReviewRequired: false }, 'human-approval-rule-missing'],
     ['branch rules are unreadable', { rulesReadable: false }, 'unsafe-rules'],
     ['stale review dismissal is off', { dismissesStaleReviews: false }, 'unsafe-rules'],
   ])('does not request changes for an earlier approval when %s', async (_label, change, code) => {
@@ -193,6 +201,7 @@ describe('ObservePullRequestApprovalUseCase', () => {
     ['head', { headSha: 'd'.repeat(40) }],
     ['base', { baseSha: 'd'.repeat(40) }],
     ['guarded workflow requirement', { guardedWorkflowRequired: false }],
+    ['human-review requirement', { humanReviewRequired: false }],
     ['guarded workflow source', { guardedWorkflowPinnedToTrustedSource: false }],
   ])('does not post a compensating review after the %s changes', async (_label, change) => {
     const failed = { ...evidence(), reviewCheck: { ...evidence().reviewCheck!, conclusion: 'failure' }, reviews: [approved] };
@@ -329,9 +338,12 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.requestChanges).toHaveBeenCalledTimes(1);
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
-  it('reports the removed rule after an accepted approval without posting a change request', async () => {
+  it.each([
+    ['guarded workflow', { guardedWorkflowRequired: false }],
+    ['human-review', { humanReviewRequired: false }],
+  ])('reports the removed %s rule after an accepted approval without posting a change request', async (_label, change) => {
     const current = evidence();
-    const unprotected = { ...current, guardedWorkflowRequired: false, reviews: [approved] };
+    const unprotected = { ...current, ...change, reviews: [approved] };
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(current)
       .mockResolvedValueOnce(unprotected)
       .mockResolvedValueOnce(unprotected) });

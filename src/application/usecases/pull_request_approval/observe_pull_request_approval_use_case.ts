@@ -157,6 +157,7 @@ export class ObservePullRequestApprovalUseCase {
                             if (readbackDecision.status === 'pending') {
                                 decision = readbackDecision;
                             } else if (!readback.rulesReadable || !readback.dismissesStaleReviews
+                                || !readback.humanReviewRequired
                                 || !readback.guardedWorkflowRequired
                                 || !readback.guardedWorkflowPinnedToTrustedSource) {
                                 decision = compensationSuperseded();
@@ -204,6 +205,7 @@ export class ObservePullRequestApprovalUseCase {
     } | undefined> {
         if (!evidence.reviewHistoryComplete || latestBotReview(evidence)?.state !== 'APPROVED'
             || !evidence.rulesReadable || !evidence.dismissesStaleReviews
+            || !evidence.humanReviewRequired
             || !evidence.guardedWorkflowRequired
             || !evidence.guardedWorkflowPinnedToTrustedSource) return undefined;
         let currentPolicy: string | undefined;
@@ -236,6 +238,7 @@ export class ObservePullRequestApprovalUseCase {
             || current.headSha !== evidence.headSha || current.baseSha !== evidence.baseSha
             || current.baseRef !== evidence.baseRef || current.botUserId !== evidence.botUserId
             || !current.rulesReadable || !current.dismissesStaleReviews
+            || !current.humanReviewRequired
             || !current.guardedWorkflowRequired
             || !current.guardedWorkflowPinnedToTrustedSource
             || latestBotReview(current)?.state !== 'APPROVED'
@@ -265,6 +268,7 @@ export class ObservePullRequestApprovalUseCase {
                 && readback.botUserId === current.botUserId && readback.baseRef === current.baseRef
                 && readback.headSha === current.headSha && readback.baseSha === current.baseSha
                 && readback.rulesReadable && readback.dismissesStaleReviews
+                && readback.humanReviewRequired
                 && readback.guardedWorkflowRequired && readback.guardedWorkflowPinnedToTrustedSource
                 && readback.reviewHistoryComplete && latest?.state === 'CHANGES_REQUESTED') {
                 return { decision: { status: 'blocked', code: 'approval-compensated',

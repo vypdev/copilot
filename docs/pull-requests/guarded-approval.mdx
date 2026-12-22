@@ -89,7 +89,11 @@ Guarded mode also needs an organization ruleset that requires the supplied
 The target branch also needs an effective pull-request review rule with at
 least one required approval and stale-approval dismissal enabled. The terminal
 gate reads effective rules with its existing Metadata permission. Setup and
-doctor verify that rule before claiming guarded readiness; a classic-only rule
+doctor verify that rule before claiming guarded readiness. The approval observer
+reads the same effective rule at assessment and again immediately before posting
+a native approval; losing it blocks the POST with `human-approval-rule-missing`.
+If the rule disappears after an approval, the observer leaves the earlier review
+for operator assessment without an unsafe compensating review. A classic-only rule
 does not provide this gate with verifiable evidence. If a human approval is later
 dismissed and no other qualifying approval remains, GitHub's native review
 requirement blocks merge even if an earlier terminal gate passed. Install the rule and rerun setup and doctor before the

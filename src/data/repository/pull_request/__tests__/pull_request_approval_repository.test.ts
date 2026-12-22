@@ -124,7 +124,7 @@ function evidenceOctokit(mergeParents = [base, head], attempt = 1, runConclusion
       },
     },
     request: jest.fn().mockResolvedValue({ data: [
-      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true, required_approving_review_count: 1 } },
       { type: 'workflows', parameters: { workflows: [{
         path: '.github/workflows/copilot_pull_request.yml',
         repository_id: 891781467, ref: 'refs/heads/master', sha: 'a'.repeat(40),
@@ -1042,6 +1042,15 @@ describe('PullRequestApprovalRepository', () => {
     const f = evidenceFixture(); f.pat.request.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false } }] });
     f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: { required_pull_request_reviews: { dismiss_stale_reviews: true } } });
     expect(await f.repository.loadEvidence(target)).toMatchObject({ rulesReadable: true, dismissesStaleReviews: false });
+  });
+  it('1140 review C67: reads the current ruleset human-review minimum independently of stale dismissal', async () => {
+    const f = evidenceFixture();
+    f.pat.request.mockResolvedValue({ data: [{ type: 'pull_request', parameters: {
+      dismiss_stale_reviews_on_push: true, required_approving_review_count: 0,
+    } }] });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      rulesReadable: true, dismissesStaleReviews: true, humanReviewRequired: false,
+    });
   });
   it('keeps denied classic protection unreadable instead of assuming no rules', async () => {
     const f = evidenceFixture(); f.pat.rest.repos.getBranchProtection.mockRejectedValue({ status: 403 });

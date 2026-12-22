@@ -19,7 +19,7 @@ const evidence = (): ApprovalEvidence => ({
   targetRole: 'development', branchKind: 'feature', linkedIssue: true,
   open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
   changedPaths: ['src/feature.ts'], filesComplete: true,
-  rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
+  rulesReadable: true, dismissesStaleReviews: true, humanReviewRequired: true, requiredChecks: ['CI Check'],
   reviewCheckPinnedToActions: true,
   guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
   checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
@@ -116,6 +116,12 @@ describe('guarded PR approval policy', () => {
       .toBe('guarded-workflow-not-required');
     expect(decidePullRequestApproval(policy, { ...evidence(), guardedWorkflowPinnedToTrustedSource: false }).code)
       .toBe('guarded-workflow-not-required');
+  });
+  it('1140 review C67: blocks guarded approval when the current human-review rule is absent', () => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), humanReviewRequired: false }).code)
+      .toBe('human-approval-rule-missing');
+    expect(decidePullRequestApproval({ ...policy, mode: 'recommend' },
+      { ...evidence(), humanReviewRequired: false }).code).toBe('recommend-mode');
   });
   it('does not count an earlier approval after the same bot requested changes on that head', () => {
     const reviews = [

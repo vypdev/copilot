@@ -35,6 +35,7 @@ import { readApprovalStatusCardReviewReceipt } from './approval_status_card_revi
 import { canonicalGitObjectId } from '../../../domain/git_object_id';
 import { GUARDED_REVIEW_WORKFLOW_PATH, inspectGuardedRequiredWorkflow } from '../../../domain/guarded_required_workflow';
 import { verifyGuardedWorkflowSource } from '../../../infrastructure/github/guarded_workflow_source_provenance';
+import { hasGuardedHumanReviewRule } from '../../../domain/guarded_human_review_rule';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -289,6 +290,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
             filesComplete: files.length === pull.changed_files && files.length <= 3000,
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
+            humanReviewRequired: rules.humanReviewRequired,
             requiredChecks: rules.requiredChecks,
             reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             guardedWorkflowRequired: rules.guardedWorkflowRequired,
@@ -555,7 +557,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
 
     private async effectiveRules(owner: string, repo: string, branch: string, diagnostics: ApprovalEvidenceDiagnostic[],
         verifyGuardedSource: boolean): Promise<{
-        readable: boolean; dismissesStaleReviews: boolean; requiredChecks: string[];
+        readable: boolean; dismissesStaleReviews: boolean; humanReviewRequired: boolean; requiredChecks: string[];
         reviewCheckPinnedToActions: boolean; guardedWorkflowRequired: boolean;
         guardedWorkflowPinnedToTrustedSource: boolean;
     }> {
@@ -612,14 +614,16 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                     if (context === 'Copilot / Review') reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale,
+                humanReviewRequired: hasGuardedHumanReviewRule(rules), requiredChecks: [...requiredChecks],
                 reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
                     && reviewSourceAppIds.every(id => id === 15368),
                 guardedWorkflowRequired: guardedWorkflow.required,
                 guardedWorkflowPinnedToTrustedSource: trustedWorkflow };
         } catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false,
+            return { readable: false, dismissesStaleReviews: false, humanReviewRequired: false,
+                requiredChecks: [], reviewCheckPinnedToActions: false,
                 guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false };
         }
     }

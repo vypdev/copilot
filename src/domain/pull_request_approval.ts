@@ -75,6 +75,7 @@ export interface ApprovalEvidence {
     readonly filesComplete: boolean;
     readonly rulesReadable: boolean;
     readonly dismissesStaleReviews: boolean;
+    readonly humanReviewRequired: boolean;
     readonly requiredChecks: readonly string[];
     readonly reviewCheckPinnedToActions: boolean;
     readonly guardedWorkflowRequired?: boolean;
@@ -150,6 +151,10 @@ export function decidePullRequestApproval(
         || !evidence.guardedWorkflowPinnedToTrustedSource)) {
         return stop('blocked', 'guarded-workflow-not-required',
             'Require the trusted, pinned Copilot guarded Review workflow on this target before native bot approval.');
+    }
+    if (policy.mode === 'guarded' && !evidence.humanReviewRequired) {
+        return stop('blocked', 'human-approval-rule-missing',
+            'Require a current approving-review rule with stale-review dismissal before native bot approval.');
     }
     const coverageDecision = decideApprovalCoverage(policy, evidence);
     if (coverageDecision) return coverageDecision;

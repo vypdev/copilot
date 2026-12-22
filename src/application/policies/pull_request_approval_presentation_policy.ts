@@ -41,6 +41,9 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
                 : decision.code === 'guarded-workflow-not-required'
                     ? (spanish ? 'Exige el workflow protegido de Review en la rama de destino, fijado a una revisión de confianza; después reejecuta el observador.'
                         : 'Require the trusted guarded workflow on the target branch, pinned to a trusted revision, then rerun the observer.')
+                : decision.code === 'human-approval-rule-missing'
+                    ? (spanish ? 'Exige al menos una aprobación en el ruleset de la rama y el descarte de aprobaciones antiguas; después reejecuta el observador.'
+                        : 'Require at least one approval in the target branch ruleset with stale approvals dismissed, then rerun the observer.')
                 : decision.code === 'review-check-conflicts-with-gate'
                     ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
                         : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
@@ -109,6 +112,7 @@ const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
     'guarded-workflow-not-required': 'El workflow protegido de Review no es obligatorio en esta rama o no está fijado a una revisión de confianza.',
+    'human-approval-rule-missing': 'Falta una regla actual de revisión humana con al menos una aprobación y descarte de aprobaciones antiguas.',
     'review-check-conflicts-with-gate': 'El estado Copilot / Review sigue siendo obligatorio por separado y puede bloquear PRs de forks.',
     'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
     'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',

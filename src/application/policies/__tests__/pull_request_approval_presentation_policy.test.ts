@@ -106,6 +106,14 @@ describe('approval assessment presentation', () => {
     expect(spanish).toContain('Exige el workflow protegido de Review en la rama de destino');
     expect(spanish).not.toContain('No se pudo completar la evaluación de aprobación');
   });
+  it('1140 review C67: names the removed human-review rule and its repair in both languages', () => {
+    const detail = 'Require a current approving-review rule with stale-review dismissal before native bot approval.';
+    const english = card('blocked', 'human-approval-rule-missing', 'en-US', detail);
+    const spanish = card('blocked', 'human-approval-rule-missing', 'es-ES', detail);
+    expect(english).toContain('Require at least one approval in the target branch ruleset');
+    expect(spanish).toContain('Falta una regla actual de revisión humana');
+    expect(spanish).toContain('Exige al menos una aprobación en el ruleset de la rama');
+  });
   it('distinguishes confirmed native compensation from an ambiguous change request', () => {
     const confirmed = card('blocked', 'approval-compensated', 'es-ES', 'The bot requested changes.');
     const ambiguous = card('pending', 'compensation-unknown', 'en-US', 'The change request is unconfirmed.');

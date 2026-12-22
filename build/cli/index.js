@@ -67134,16 +67134,19 @@ function renderApprovalAssessment(input) {
                             : decision.code === 'guarded-workflow-not-required'
                                 ? (spanish ? 'Exige el workflow protegido de Review en la rama de destino, fijado a una revisión de confianza; después reejecuta el observador.'
                                     : 'Require the trusted guarded workflow on the target branch, pinned to a trusted revision, then rerun the observer.')
-                                : decision.code === 'review-check-conflicts-with-gate'
-                                    ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
-                                        : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
-                                    : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
-                                        ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
-                                            : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
-                                        : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                                            : 'Ask a human reviewer to decide.')
-                                            : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                                                : 'Fix the named prerequisite and rerun the observer.');
+                                : decision.code === 'human-approval-rule-missing'
+                                    ? (spanish ? 'Exige al menos una aprobación en el ruleset de la rama y el descarte de aprobaciones antiguas; después reejecuta el observador.'
+                                        : 'Require at least one approval in the target branch ruleset with stale approvals dismissed, then rerun the observer.')
+                                    : decision.code === 'review-check-conflicts-with-gate'
+                                        ? (spanish ? 'Exige el workflow guarded de confianza y quita el estado Copilot / Review de los checks obligatorios; después reejecuta el observador.'
+                                            : 'Require the trusted guarded workflow and remove the separate Copilot / Review required status, then rerun the observer.')
+                                        : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
+                                            ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
+                                                : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                                            : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                                : 'Ask a human reviewer to decide.')
+                                                : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                                    : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -67201,6 +67204,7 @@ const SPANISH_DECISION_REASONS = Object.freeze({
     'review-check-not-required': 'Copilot / Review no es un check obligatorio de la rama de destino.',
     'review-check-source-not-required': 'El check obligatorio Copilot / Review no está fijado a la App GitHub Actions.',
     'guarded-workflow-not-required': 'El workflow protegido de Review no es obligatorio en esta rama o no está fijado a una revisión de confianza.',
+    'human-approval-rule-missing': 'Falta una regla actual de revisión humana con al menos una aprobación y descarte de aprobaciones antiguas.',
     'review-check-conflicts-with-gate': 'El estado Copilot / Review sigue siendo obligatorio por separado y puede bloquear PRs de forks.',
     'approval-compensated': 'El bot solicitó cambios porque la evidencia dejó de permitir su aprobación anterior.',
     'compensation-unknown': 'La solicitud de cambios del bot aún no está confirmada; la aprobación anterior puede seguir activa.',
@@ -117450,6 +117454,7 @@ const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
 const git_object_id_1 = __nccwpck_require__(88623);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
+const guarded_human_review_rule_1 = __nccwpck_require__(43715);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -117681,6 +117686,7 @@ class PullRequestApprovalRepository {
             filesComplete: files.length === pull.changed_files && files.length <= 3000,
             rulesReadable: rules.readable,
             dismissesStaleReviews: rules.dismissesStaleReviews,
+            humanReviewRequired: rules.humanReviewRequired,
             requiredChecks: rules.requiredChecks,
             reviewCheckPinnedToActions: rules.reviewCheckPinnedToActions,
             guardedWorkflowRequired: rules.guardedWorkflowRequired,
@@ -118007,7 +118013,8 @@ class PullRequestApprovalRepository {
                         reviewSourceAppIds.push(check?.integration_id);
                 }
             }
-            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale, requiredChecks: [...requiredChecks],
+            return { readable: true, dismissesStaleReviews: hasStaleRule && allStale,
+                humanReviewRequired: (0, guarded_human_review_rule_1.hasGuardedHumanReviewRule)(rules), requiredChecks: [...requiredChecks],
                 reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
                     && reviewSourceAppIds.every(id => id === 15368),
                 guardedWorkflowRequired: guardedWorkflow.required,
@@ -118015,7 +118022,8 @@ class PullRequestApprovalRepository {
         }
         catch (cause) {
             collectDiagnostic(diagnostics, cause);
-            return { readable: false, dismissesStaleReviews: false, requiredChecks: [], reviewCheckPinnedToActions: false,
+            return { readable: false, dismissesStaleReviews: false, humanReviewRequired: false,
+                requiredChecks: [], reviewCheckPinnedToActions: false,
                 guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false };
         }
     }
@@ -125995,6 +126003,9 @@ function decidePullRequestApproval(policy, evidence) {
     if (policy.mode === 'guarded' && (!evidence.guardedWorkflowRequired
         || !evidence.guardedWorkflowPinnedToTrustedSource)) {
         return stop('blocked', 'guarded-workflow-not-required', 'Require the trusted, pinned Copilot guarded Review workflow on this target before native bot approval.');
+    }
+    if (policy.mode === 'guarded' && !evidence.humanReviewRequired) {
+        return stop('blocked', 'human-approval-rule-missing', 'Require a current approving-review rule with stale-review dismissal before native bot approval.');
     }
     const coverageDecision = decideApprovalCoverage(policy, evidence);
     if (coverageDecision)
