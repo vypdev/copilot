@@ -172,8 +172,10 @@ shows at most four owner candidates; when it reaches that limit, it also
 directs you to the full catalog before choosing an owner.
 An authorized answer to a question asking which capability should **own** or be
 **responsible for** the
-behavior can declare `SDD owner: <capability ID>`; that answer is checked
-against the catalog before drafting.
+behavior can give a registered capability ID or existing SDD path directly,
+or declare `SDD owner: <capability ID>`; that answer is checked against the
+catalog before drafting. An unknown direct answer blocks for clarification.
+A genuinely new capability still needs the explicit owner declaration above.
 An owner line inside a fenced or indented Markdown code example is illustrative;
 place an actual owner declaration on its own visible line outside the example.
 When the current issue title, body or an authorized answer sets a minimum number of
@@ -230,7 +232,8 @@ new cases”, asks for clarification instead
 of being treated as if no minimum existed.
 A minimum written in words, such as “at least thirty distinct cases” or
 “al menos treinta y dos casos”, also asks for a numeric clarification rather
-than silently dropping the floor.
+than silently dropping the floor. The same applies when a mandatory verb comes
+first, as in “The SDD must include twelve distinct new cases”.
 Contracted, modal or obligation negations such as “isn't needed”,
 “should not be required”, “shouldn't require”, “do not require”, “may be required”,
 “should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification

@@ -43,6 +43,23 @@ describe('SDD issue contract (#1253)', () => {
       ['SDD owner: issue-start-and-sdd-readiness'])).toEqual({ status: 'aligned' });
   });
 
+  it('uses a direct authorized catalog ID or path as the selected owner', () => {
+    expect(assessSddOwner('Improve a workflow', 'Change the behavior.',
+      plan(catalog[0].id, catalog[0].specs[0]), catalog, [catalog[0].id]))
+      .toEqual({ status: 'aligned' });
+    const nested = { ...catalog[1], specs: [...catalog[1].specs, 'specs/team/guarded.md'] };
+    expect(assessSddOwner('Improve a workflow', 'Change the behavior.',
+      plan(nested.id, nested.specs[0]), [catalog[0], nested], ['`specs/team/guarded.md`']))
+      .toEqual({ status: 'mismatch', candidates: [{ id: nested.id,
+        paths: ['specs/team/guarded.md', nested.specs[0]] }] });
+  });
+
+  it('does not silently accept an unknown direct authorized owner', () => {
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog, ['missing-capability']).status)
+      .toBe('ambiguous');
+  });
+
   it('treats a capability ID and its exact path as one explicit owner', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable',
       'SDD owner: guarded-pull-request-approval\nSDD owner: specs/guarded-pull-request-approval.md',
@@ -578,6 +595,10 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('At least twenty-three distinct cases are required.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('Al menos treinta y dos casos distintos son necesarios.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The SDD must include twelve distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The SDD should add thirty-two distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('Previously, at least twelve distinct cases were required.', []))
       .toEqual({ status: 'ambiguous' });

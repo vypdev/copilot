@@ -127800,6 +127800,7 @@ exports.assessSddOwner = assessSddOwner;
 exports.assessSddCaseMinimum = assessSddCaseMinimum;
 exports.countNewDistinctSddCases = countNewDistinctSddCases;
 exports.countNewDistinctSddCaseIds = countNewDistinctSddCaseIds;
+const sdd_catalog_compatibility_1 = __nccwpck_require__(95312);
 const pre_branch_sdd_1 = __nccwpck_require__(34730);
 const sdd_draft_consistency_1 = __nccwpck_require__(27910);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
@@ -127828,7 +127829,7 @@ function ownerDeclarations(markdown) {
             fence = { marker: boundary[1][0], length: boundary[1].length };
             continue;
         }
-        const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[a-z0-9-]+\.md)`?[ \t]*$/iu);
+        const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[^\s`]+\.md)`?[ \t]*$/iu);
         if (declaration)
             declarations.add(declaration[1].toLowerCase());
     }
@@ -127848,11 +127849,18 @@ function rankedOwners(title, issueText, capabilities) {
 }
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
 function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers = []) {
-    const named = [...authorizedAnswers].reverse().map(ownerDeclarations).find(answer => answer.size > 0)
-        ?? ownerDeclarations(issueText);
+    const selectedAnswer = [...authorizedAnswers].reverse().map(answer => {
+        const declarations = ownerDeclarations(answer);
+        if (declarations.size > 0)
+            return { named: declarations, direct: false };
+        const literal = answer.trim().replace(/^`([^`]+)`$/u, '$1').toLowerCase();
+        return /^[a-z0-9][a-z0-9-]*$/u.test(literal) || (0, sdd_catalog_compatibility_1.isSddCatalogOwnerPath)(literal)
+            ? { named: new Set([literal]), direct: true } : undefined;
+    }).find(answer => answer !== undefined);
+    const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
     const ranked = rankedOwners(title, issueText, capabilities);
     if (named.size > 0) {
-        if (plan.action === 'new' && named.has(plan.capabilityId)
+        if (plan.action === 'new' && !selectedAnswer?.direct && named.has(plan.capabilityId)
             && [...named].every(value => value === plan.capabilityId || value === plan.path)
             && !capabilities.some(capability => capability.id === plan.capabilityId
                 || capability.specs.includes(plan.path)))
@@ -127912,9 +127920,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
         // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
         const numberWord = String.raw `(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
-        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o))\s+(?:(?:of|de)\s+)?`
+        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos)\s+)?`
             + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
-            + String.raw `\s+(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
+            + String.raw `\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
         const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired)];
         const operativeMatches = (clause) => {
             const found = matches(clause);

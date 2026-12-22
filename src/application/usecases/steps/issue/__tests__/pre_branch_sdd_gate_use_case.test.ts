@@ -2239,6 +2239,25 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).toHaveBeenCalled();
   });
 
+  it('1253 review: applies a direct catalog ID answer to an ownership question', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      snapshot.capabilities[0],
+      { ...snapshot.capabilities[0], id: 'billing', title: 'Billing', scope: 'Billing workflow',
+        specs: ['specs/billing.md'] },
+    ] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
+      text: 'Which catalog capability should own this behavior?' }], newCapability: null });
+    const issue = { ...context(), issueTitle: 'Improve a workflow', issueBody: 'Change this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(issue)).status).toBe('drafted');
+  });
+
   it('1253 review: carries a numeric-only answer from a case-minimum question into the plan', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
