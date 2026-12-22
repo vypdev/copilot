@@ -224,6 +224,21 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).toHaveBeenCalled();
   });
 
+  it('1253 review: an unqualified no-minimum reply keeps an ambiguous issue floor blocked', async () => {
+    const h = harness();
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: No minimum applies.', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question,
+      text: 'What minimum number of distinct cases should the issue require?' }], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(), issueBody });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions)
+      .toEqual([expect.objectContaining({ text: expect.stringContaining('minimum number') })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: a resolved issue minimum retains a mixed budget and behavior question', async () => {
     const h = harness();
     const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';

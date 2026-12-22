@@ -316,7 +316,9 @@ describe('SDD issue contract (#1253)', () => {
     const issue = 'At least 12 distinct cases. At least 15 distinct cases.';
     expect(assessSddCaseMinimum(issue, [])).toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum(issue, ['At least 15 distinct new cases.'])).toEqual({ status: 'minimum', value: 15 });
-    expect(assessSddCaseMinimum(issue, ['No minimum applies.'])).toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum(issue, ['No minimum applies.'])).toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue, ['This replaces the issue minimum: no minimum applies.']))
+      .toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('No minimum applies. At least 12 distinct cases.', [])).toEqual({ status: 'ambiguous' });
   });
 
@@ -618,10 +620,31 @@ describe('SDD issue contract (#1253)', () => {
   it('1253 review: a later conditional minimum is not a present issue requirement', () => {
     expect(assessSddCaseMinimum('If broader coverage is added later, 12 distinct cases are required.', []))
       .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required if broader coverage is added later.', []))
+      .toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('If broader coverage is added later, 12 distinct cases are required. Now at least 6 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 6 });
     expect(assessSddCaseMinimum('At least 12 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 review: negative necessity and indirect questions cannot establish a floor', () => {
+    expect(assessSddCaseMinimum('We need not meet a minimum of 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The issue asks whether at least 12 distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('It is unclear whether at least 12 distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 review: no-minimum answers must explicitly replace an ambiguous issue floor', () => {
+    const issue = 'At least 12 distinct cases. At least 15 distinct cases.';
+    expect(assessSddCaseMinimum(issue, ['No minimum applies.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue, ['This replaces the issue minimum: no minimum applies.']))
+      .toEqual({ status: 'none' });
   });
 
   it('1253 review: a separate not-a-requirement sentence denies only its adjacent minimum', () => {
