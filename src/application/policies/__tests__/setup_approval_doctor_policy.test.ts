@@ -20,7 +20,8 @@ const facts = {
   defaultBranchWorkflow: 'matching' as const,
   rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true,
     approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
-    guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true }],
+    guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+    humanReviewRequired: true }],
   missingWorkflowNames: [],
 };
 
@@ -45,7 +46,7 @@ describe('approval doctor result policy', () => {
       botCredential: { id: 'credential.PAT', status: 'pass', summary: 'healthy', evidence: {}, blockedBy: [] },
     });
     expect(checks.map(check => check.id)).toEqual([
-      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules',
+      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.human-rule',
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
@@ -71,6 +72,22 @@ describe('approval doctor result policy', () => {
   it('uses the trusted workflow pin when Review is not separately required', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts });
     expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('pass');
+  });
+  it('names the approval rule required to keep dismissal merge-blocking', () => {
+    const unsafe = { ...facts, rules: [{ ...facts.rules[0], humanReviewRequired: false }] };
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unsafe });
+    expect(checks.find(check => check.id === 'approval.human-rule')).toMatchObject({
+      status: 'fail', summary: expect.stringContaining('dismissed human approval'),
+      action: expect.stringContaining('at least one approving review'),
+    });
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-rule');
+  });
+  it.each([{ ...facts, rules: [] }, { ...facts, rules: [{ ...facts.rules[0], readable: false }] }])('reports unavailable human-rule evidence without claiming guarded readiness', unavailable => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unavailable });
+    expect(checks.find(check => check.id === 'approval.human-rule')).toMatchObject({
+      status: 'skipped', summary: expect.stringContaining('could not be verified'),
+    });
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-rule');
   });
   it('fails guarded readiness when the required trusted workflow is absent or unpinned', () => {
     for (const change of [{ guardedWorkflowRequired: false }, { guardedWorkflowPinnedToTrustedSource: false }]) {

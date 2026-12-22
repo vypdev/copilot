@@ -5,7 +5,7 @@ export interface ApprovalReadinessFacts {
     readonly rules: readonly { role: 'development' | 'main'; branch: string; readable: boolean;
         dismissesStaleReviews: boolean; approvalCheckCycle: boolean; reviewCheckRequired: boolean;
         reviewCheckPinnedToActions: boolean; guardedWorkflowRequired: boolean;
-        guardedWorkflowPinnedToTrustedSource: boolean }[];
+        guardedWorkflowPinnedToTrustedSource: boolean; humanReviewRequired: boolean }[];
     readonly missingWorkflowNames: readonly string[];
 }
 

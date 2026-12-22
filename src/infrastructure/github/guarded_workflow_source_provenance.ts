@@ -40,7 +40,13 @@ export async function verifyGuardedWorkflowSource(
         if (!bytes) return false;
         const workflow = record(load(bytes.toString('utf8'), { schema: JSON_SCHEMA }));
         const jobs = record(workflow?.jobs);
-        return record(workflow?.on)?.pull_request !== undefined
+        const triggers = record(workflow?.on);
+        const pullRequest = record(triggers?.pull_request);
+        const types = pullRequest?.types;
+        return triggers !== undefined && Object.keys(triggers).length === 1
+            && Array.isArray(types) && types.length === 4
+            && new Set(types).size === 4
+            && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
             && hasNativeWorkflowCoordination(workflow, 'copilot-pull-requests', GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);

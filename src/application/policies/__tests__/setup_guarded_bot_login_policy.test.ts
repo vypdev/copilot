@@ -16,6 +16,14 @@ describe('guarded bot login setup prerequisite', () => {
   it('accepts a valid organization fallback when repository inventory is readable', () => {
     expect(inspectGuardedBotLogin(remote({ organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] }))).toBe('ready');
   });
+  it('rejects an invalid organization fallback when no repository override exists', () => {
+    expect(inspectGuardedBotLogin(remote({ organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'bad_login' }] }))).toBe('invalid');
+  });
+  it('does not consult organization variables for a personal repository', () => {
+    expect(inspectGuardedBotLogin(remote({ ownerType: 'User', organizationVariables: [
+      { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' },
+    ] }))).toBe('missing');
+  });
   it('does not trust an organization fallback when the repository override is unreadable', () => {
     expect(inspectGuardedBotLogin(remote({ repositoryVariablesAccess: 'unavailable',
       organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] }))).toBe('unavailable');

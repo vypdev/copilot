@@ -24,13 +24,16 @@ const handoff = (conclusion: 'success' | 'failure' | 'neutral' = 'success'): Bug
 });
 const humanApproval = { id: 72, state: 'APPROVED', commit_id: head,
   user: { id: 24, login: 'reviewer', type: 'User' } };
+const humanRule = { type: 'pull_request', parameters: {
+  required_approving_review_count: 1, dismiss_stale_reviews_on_push: true,
+} };
 
 function client(conclusion: string = 'success') {
   const check = { id: 70, name: 'Copilot / Review', head_sha: head,
     external_id: `bugbot:42:${base}:${head}:${policy}:50:1`, app: { slug: 'github-actions' },
     details_url: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/1',
     status: 'completed', conclusion };
-  return { rest: {
+  return { request: jest.fn().mockResolvedValue({ data: [humanRule] }), rest: {
     pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42, draft: false,
       user: { id: 31 }, base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
     } }), listReviews: jest.fn().mockResolvedValue({ data: [] }) },
@@ -79,7 +82,7 @@ describe('guarded Review terminal job', () => {
     ['read-only reviewer', [humanApproval], 'read', 'human-review-required'],
     ['dismissed approval', [{ ...humanApproval, state: 'DISMISSED' }], 'write', 'human-review-required'],
     ['permission unavailable', [humanApproval], 'error', 'human-permission-unverified'],
-  ])('blocks a same-repository bot PR with %s despite clean Review and zero required approvals',
+  ])('blocks a same-repository bot PR with %s despite a clean Review',
     async (_label, reviews, permission, reason) => {
       process.env.COPILOT_BOT_LOGIN = 'vypbot';
       const api = client();
@@ -105,6 +108,24 @@ describe('guarded Review terminal job', () => {
       owner: 'vypdev', repo: 'copilot', username: 'reviewer',
     });
     expect(core.summary.write).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no required approval', [{ ...humanRule, parameters: { ...humanRule.parameters,
+      required_approving_review_count: 0 } }], 'human-approval-rule-missing'],
+    ['unreadable rule', null, 'human-approval-rule-unverified'],
+  ])('blocks a bot PR with a human approval when the branch has %s', async (_label, rules, reason) => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    if (rules) api.request.mockResolvedValue({ data: rules });
+    else api.request.mockRejectedValue(new Error('unavailable'));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow(`guarded-review-gate.${reason}`);
+    expect(api.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalled();
+    expect(core.summary.write).not.toHaveBeenCalled();
   });
 
   it('does not reinstate an older approval returned after a later changes request', async () => {
@@ -255,6 +276,26 @@ describe('guarded Review terminal job', () => {
     } finally { delete event.head.repo; }
   });
 
+  it('blocks a fork with an approved human when the effective rule requires zero approvals', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    api.request.mockResolvedValue({ data: [{ ...humanRule, parameters: {
+      ...humanRule.parameters, required_approving_review_count: 0,
+    } }] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token'))
+        .rejects.toThrow('guarded-review-gate.human-approval-rule-missing');
+      expect(core.summary.write).not.toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
   it('finds an eligible fork approval after sixteen newer read-only reviewers', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
@@ -306,7 +347,7 @@ describe('guarded Review terminal job', () => {
     ['later changes request from the same reviewer', [humanApproval,
       { ...humanApproval, id: 73, state: 'CHANGES_REQUESTED' }], 'write'],
     ['PR author approval', [{ ...humanApproval, user: { ...humanApproval.user, id: 31 } }], 'write'],
-  ])('blocks a fork with %s even when branch rules require zero reviews', async (_label, reviews, permission) => {
+  ])('blocks a fork with %s even when branch rules require approval', async (_label, reviews, permission) => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
     process.env.COPILOT_BOT_LOGIN = 'vypbot';

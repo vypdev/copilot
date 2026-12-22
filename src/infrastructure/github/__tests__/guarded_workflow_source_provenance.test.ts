@@ -31,6 +31,15 @@ describe('guarded workflow source provenance', () => {
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'diverged' }), async () => file(source))).toBe(false);
     });
 
+    it.each([
+        source.replace('opened, reopened, closed, synchronize', 'opened, reopened, closed, ready_for_review'),
+        source.replace('opened, reopened, closed, synchronize', 'opened, reopened, closed, synchronize, ready_for_review'),
+        source.replace('  pull_request:\n', '  workflow_dispatch:\n  pull_request:\n'),
+    ])('rejects a pinned source with unsupported PR triggers', async weakened => {
+        expect(weakened).not.toBe(source);
+        expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(weakened))).toBe(false);
+    });
+
     it('rejects a trusted revision whose workflow lacks the gate', async () => {
         const older = source.replace('if: ${{ always() }}', 'if: ${{ false }}');
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'identical' }), async () => file(older))).toBe(false);

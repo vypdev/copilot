@@ -22,7 +22,8 @@ const configuration = {
 function client() {
   return {
     request: jest.fn().mockResolvedValue({ data: [
-      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true,
+        required_approving_review_count: 1 } },
       { type: 'required_status_checks', parameters: { required_status_checks: [
         { context: 'Copilot / Review', integration_id: 15368 },
       ] } },
@@ -64,7 +65,8 @@ describe('GitHub approval readiness inspection', () => {
       rules: [{ role: 'development', branch: configuration.repository.developmentBranch,
         readable: true, dismissesStaleReviews: true, approvalCheckCycle: false,
         reviewCheckRequired: true, reviewCheckPinnedToActions: true,
-        guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false }],
+        guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
+        humanReviewRequired: true }],
       missingWorkflowNames: [],
     });
     expect(octokit.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
@@ -177,7 +179,8 @@ describe('GitHub approval readiness inspection', () => {
     expect(facts.rules).toEqual([{ role: 'main', branch: configuration.repository.mainBranch,
       readable: true, dismissesStaleReviews: true, approvalCheckCycle: true,
       reviewCheckRequired: false, reviewCheckPinnedToActions: false,
-      guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false }]);
+      guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
+      humanReviewRequired: false }]);
   });
 
   it('retains independent branch evidence when workflow inspection is unavailable', async () => {

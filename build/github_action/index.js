@@ -97836,6 +97836,7 @@ const github = __importStar(__nccwpck_require__(78227));
 const bugbot_deferred_status_card_handoff_policy_1 = __nccwpck_require__(20169);
 const guarded_review_workflow_gate_1 = __nccwpck_require__(99876);
 const git_object_id_1 = __nccwpck_require__(88623);
+const guarded_human_review_rule_1 = __nccwpck_require__(43715);
 const github_user_policy_1 = __nccwpck_require__(84403);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const native_list_pagination_1 = __nccwpck_require__(60666);
@@ -97852,8 +97853,25 @@ function stop(reason) {
                     ? 'This PR needs a current-head approval from a human reviewer with repository write permission before this gate can pass.'
                     : reason === 'human-permission-unverified'
                         ? 'The gate could not verify repository write permission for a current-head human reviewer. Inspect the gate token and repository access, then rerun the required workflow.'
-                        : 'The required Review workflow cannot authorize this revision.';
+                        : reason === 'human-approval-rule-missing'
+                            ? 'The target branch has no effective ruleset requiring an approval after a human review is dismissed. Require one approval with stale-review dismissal, then rerun the workflow.'
+                            : reason === 'human-approval-rule-unverified'
+                                ? 'The gate could not read the target branch approval rule. Restore Metadata read access, then rerun the workflow.'
+                                : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+}
+async function requireHumanApprovalRule(api, scope, branch) {
+    let rules;
+    try {
+        ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+            ...scope, branch,
+        }));
+    }
+    catch {
+        stop('human-approval-rule-unverified');
+    }
+    if (!(0, guarded_human_review_rule_1.hasGuardedHumanReviewRule)(rules))
+        stop('human-approval-rule-missing');
 }
 async function resolveConfiguredBotId(api) {
     const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
@@ -97911,7 +97929,7 @@ async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, a
     if (reviewHistoryComplete && !activeBotApproval) {
         const candidates = [...latestHumanReviews.values()]
             .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
-            && /^[a-z\d][a-z\d-]{0,38}$/iu.test(review.login))
+            && (0, github_user_policy_1.isValidGithubLogin)(review.login))
             .sort((left, right) => right.id - left.id);
         for (const review of candidates) {
             try {
@@ -97981,6 +97999,7 @@ async function runGuardedForkWorkflowGate(token) {
     catch {
         stop('source-stale');
     }
+    await requireHumanApprovalRule(api, scope, pull.base.ref);
     const botId = await resolveConfiguredBotId(api);
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
     if (!authorId)
@@ -98066,6 +98085,7 @@ async function runGuardedReviewWorkflowGate(token) {
     if (!authorId)
         stop('author-unverified');
     if (authorId === botId || pull.user?.type === 'Bot') {
+        await requireHumanApprovalRule(api, scope, baseRef);
         const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
         if (human.permissionUnverified && !human.eligibleHumanApproval)
             stop('human-permission-unverified');
@@ -156900,7 +156920,37 @@ function githubUsersMatch(left, right) {
 }
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
-    return /^[a-z\d][a-z\d-]{0,38}$/iu.test(value.trim());
+    const login = value.trim();
+    return login.length <= 39 && /^[a-z\d]+(?:-[a-z\d]+)*$/iu.test(login);
+}
+
+
+/***/ }),
+
+/***/ 43715:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.hasGuardedHumanReviewRule = hasGuardedHumanReviewRule;
+function record(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value : undefined;
+}
+/** Require native review protection after the only qualifying approval is dismissed. */
+function hasGuardedHumanReviewRule(effectiveRules) {
+    if (!Array.isArray(effectiveRules))
+        return false;
+    return effectiveRules.some(rule => {
+        const item = record(rule);
+        if (item?.type !== 'pull_request')
+            return false;
+        const parameters = record(item.parameters);
+        const count = parameters?.required_approving_review_count;
+        return parameters?.dismiss_stale_reviews_on_push === true
+            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+    });
 }
 
 
@@ -170471,7 +170521,13 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
             return false;
         const workflow = record((0, js_yaml_1.load)(bytes.toString('utf8'), { schema: js_yaml_1.JSON_SCHEMA }));
         const jobs = record(workflow?.jobs);
-        return record(workflow?.on)?.pull_request !== undefined
+        const triggers = record(workflow?.on);
+        const pullRequest = record(triggers?.pull_request);
+        const types = pullRequest?.types;
+        return triggers !== undefined && Object.keys(triggers).length === 1
+            && Array.isArray(types) && types.length === 4
+            && new Set(types).size === 4
+            && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
             && (0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);

@@ -126,6 +126,15 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
+  it('names an unavailable initial PR revision before any recheck dispatch', async () => {
+    const api = client();
+    api.rest.pulls.get.mockRejectedValue(new Error('unavailable'));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target))
+      .rejects.toThrow('source-revision-unavailable');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it.each(['head', 'base', 'base branch'] as const)(
     'does not dispatch a guarded recheck after the PR %s changes during provenance reads', async changedPart => {
       const api = client();

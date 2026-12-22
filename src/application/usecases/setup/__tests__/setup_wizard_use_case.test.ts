@@ -200,6 +200,7 @@ describe('SetupWizardUseCase', () => {
     ['stale approvals', { dismissesStaleReviews: false }, 'develop: branch rules do not dismiss stale approvals.'],
     ['approval cycle', { approvalCheckCycle: true }, 'develop: Copilot / Approval is required by its own branch rule.'],
     ['separate Review', { reviewCheckRequired: true }, 'develop: the separate required Copilot / Review status can block fork PRs.'],
+    ['no mandatory human review', { humanReviewRequired: false }, 'develop: no effective rule requires a human approval after a review is dismissed.'],
     ['missing guarded workflow', { guardedWorkflowRequired: false }, 'develop: the guarded Review workflow is not required by branch rules.'],
     ['untrusted guarded workflow', { guardedWorkflowPinnedToTrustedSource: false }, 'develop: the guarded Review workflow is not pinned to the trusted source.'],
   ])('names the specific unsafe branch rule when guarded setup is %s',
@@ -209,6 +210,7 @@ describe('SetupWizardUseCase', () => {
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+        humanReviewRequired: true,
         ...ruleOverride,
       }],
     }) };
@@ -232,6 +234,7 @@ describe('SetupWizardUseCase', () => {
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+        humanReviewRequired: true,
       }],
     }) };
     const result = await new SetupWizardUseCase(dependencies({ approvalReadiness,
@@ -268,6 +271,23 @@ describe('SetupWizardUseCase', () => {
         errors: expect.arrayContaining([expect.stringContaining('COPILOT_BOT_LOGIN')]) }));
     } else await expect(operation).rejects.toThrow('COPILOT_BOT_LOGIN');
     expect(deps.planPresenter.present).not.toHaveBeenCalled();
+  });
+
+  it('reports an unreadable bot login as skipped in an offline guarded preview', async () => {
+    const deps = dependencies();
+    const result = await new SetupWizardUseCase(deps).execute({
+      mode: 'non-interactive', previewOnly: true,
+      overrides: { pullRequestApproval: { mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' } } },
+    });
+    expect(result.status).toBe('completed');
+    expect(deps.planPresenter.present).toHaveBeenCalledWith(expect.objectContaining({
+      approvalReadiness: expect.arrayContaining([expect.objectContaining({
+        id: 'approval.bot-login', status: 'skipped',
+        summary: expect.stringContaining('could not be inspected'),
+      })]),
+    }));
   });
 
   it('turns the suggested approval mode off when PR automation was disabled before its stage', async () => {

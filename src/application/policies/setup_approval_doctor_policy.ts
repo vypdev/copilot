@@ -33,7 +33,7 @@ export function buildApprovalDoctorChecks(input: {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.human-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -73,6 +73,14 @@ export function buildApprovalDoctorChecks(input: {
         ? message('doctor.approval.rulesReady')
         : message('doctor.approval.rulesUnsafe'),
     rulesStatus === 'pass' ? undefined : message('doctor.approval.rulesAction')));
+    if (policy.mode === 'guarded') {
+        const humanRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
+            ? 'skipped' : rules.some(rule => !rule.humanReviewRequired) ? 'fail' : 'pass';
+        checks.push(check('approval.human-rule', humanRuleStatus,
+            message(humanRuleStatus === 'pass' ? 'doctor.approval.humanRuleReady'
+                : humanRuleStatus === 'fail' ? 'doctor.approval.humanRuleMissing' : 'doctor.approval.humanRuleUnavailable'),
+            humanRuleStatus === 'pass' ? undefined : message('doctor.approval.humanRuleAction')));
+    }
     const producersStatus = !input.facts ? 'skipped'
         : input.facts.missingWorkflowNames.length > 0 || policy.testChecks.length === 0 ? 'fail'
             : policy.producerAttested ? 'pass' : 'warn';

@@ -393,6 +393,9 @@ export class SetupWizardUseCase {
                 : configuration.pullRequestApproval.mode === 'guarded' && rule.reviewCheckRequired
                   ? { summary: `${rule.branch}: the separate required Copilot / Review status can block fork PRs.`,
                     action: 'Require the trusted guarded Review workflow and remove the separate Copilot / Review status requirement, or choose recommend/off.' }
+                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.humanReviewRequired
+                    ? { summary: `${rule.branch}: no effective rule requires a human approval after a review is dismissed.`,
+                      action: 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, or choose recommend/off.' }
                     : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
                       ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
                         action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }

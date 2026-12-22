@@ -1,4 +1,4 @@
-import { githubUsersMatch } from '../github_user_policy';
+import { githubUsersMatch, isValidGithubLogin } from '../github_user_policy';
 
 describe('githubUsersMatch', () => {
     it('matches GitHub logins without case sensitivity', () => {
@@ -8,5 +8,17 @@ describe('githubUsersMatch', () => {
     it('does not match different or empty logins', () => {
         expect(githubUsersMatch('developer', 'copilot-bot')).toBe(false);
         expect(githubUsersMatch('', '')).toBe(false);
+    });
+});
+
+describe('isValidGithubLogin', () => {
+    it('accepts single-hyphen segments and the documented length boundary', () => {
+        expect(isValidGithubLogin('vypbot')).toBe(true);
+        expect(isValidGithubLogin('bot-x')).toBe(true);
+        expect(isValidGithubLogin('a'.repeat(39))).toBe(true);
+    });
+
+    it.each(['bot--x', '-bot', 'bot-', 'bot_x', 'a'.repeat(40), ''])('rejects a username GitHub cannot create: %s', value => {
+        expect(isValidGithubLogin(value)).toBe(false);
     });
 });
