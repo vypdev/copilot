@@ -99,6 +99,9 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable', '',
       plan(catalog[1].id, catalog[1].specs[0]), catalog, ['missing-capability']).status)
       .toBe('ambiguous');
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog,
+      ['The owner should be a future component.']).status).toBe('ambiguous');
   });
 
   it('presents both registered candidates when the issue declares conflicting SDD owners', () => {
