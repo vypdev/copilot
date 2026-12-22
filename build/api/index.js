@@ -10498,7 +10498,7 @@ function githubUsersMatch(left, right) {
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
     const login = value.trim();
-    return login.length <= 39 && /^[a-z\d]+(?:-[a-z\d]+)*$/iu.test(login);
+    return login.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(login);
 }
 
 

@@ -37,6 +37,9 @@ type RepositoryScope = { owner: string; repo: string };
 async function requireHumanApprovalRule(api: GateApi, scope: RepositoryScope, branch: string): Promise<void> {
     let rules: unknown;
     try {
+        // GitHub documents Metadata read for this rules endpoint (and public read without a token):
+        // https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch
+        // Keep the job token read-only; a failed read still blocks the gate.
         ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
             ...scope, branch,
         }));

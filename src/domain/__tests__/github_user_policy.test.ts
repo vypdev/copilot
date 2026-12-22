@@ -21,4 +21,10 @@ describe('isValidGithubLogin', () => {
     it.each(['bot--x', '-bot', 'bot-', 'bot_x', 'a'.repeat(40), ''])('rejects a username GitHub cannot create: %s', value => {
         expect(isValidGithubLogin(value)).toBe(false);
     });
+
+    it('rejects Unicode characters that fold to ASCII under a case-insensitive regex', () => {
+        expect(isValidGithubLogin('bot-K')).toBe(false);
+        expect(isValidGithubLogin('ſervice')).toBe(false);
+        expect(isValidGithubLogin('Bot-X')).toBe(true);
+    });
 });

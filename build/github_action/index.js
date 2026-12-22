@@ -97863,6 +97863,9 @@ function stop(reason) {
 async function requireHumanApprovalRule(api, scope, branch) {
     let rules;
     try {
+        // GitHub documents Metadata read for this rules endpoint (and public read without a token):
+        // https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch
+        // Keep the job token read-only; a failed read still blocks the gate.
         ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
             ...scope, branch,
         }));
@@ -156921,7 +156924,7 @@ function githubUsersMatch(left, right) {
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
     const login = value.trim();
-    return login.length <= 39 && /^[a-z\d]+(?:-[a-z\d]+)*$/iu.test(login);
+    return login.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(login);
 }
 
 
