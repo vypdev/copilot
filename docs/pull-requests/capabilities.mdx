@@ -158,7 +158,8 @@ repository/ref may repair metadata. An obsolete event can finish that repair but
 cannot continue with stale enrichment or configuration writes. Ready-for-review
 repairs pending state and then performs its normal review without repeating
 opening enrichment. The PAT-authored analysis-only exception gains no write
-capability.
+capability. It also reviews an admitted `ready_for_review` event; the bot-authored
+route does not silently stop after event admission.
 
 A verified original base is required before removing the owned temporary record.
 Provider failures, changed ownership or conflicting bases retain evidence and

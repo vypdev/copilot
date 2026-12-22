@@ -205,6 +205,23 @@ describe("PullRequestUseCase", () => {
     expect(mockReviewPotentialProblemsInvoke).toHaveBeenCalledTimes(1);
   });
 
+  it('reviews a PAT-authored ready PR without running lifecycle enrichment', async () => {
+    const useCase = new PullRequestUseCase(
+      { taskId: 'UpdatePullRequestDescriptionUseCase', invoke: mockUpdateDescriptionInvoke },
+      workflowSteps,
+      { taskId: 'DetectPotentialProblemsUseCase', invoke: mockReviewPotentialProblemsInvoke },
+    );
+
+    await useCase.reviewOnly(minimalExecution({
+      pullRequest: { action: 'ready_for_review', isOpened: false },
+    }));
+
+    expect(mockReviewPotentialProblemsInvoke).toHaveBeenCalledTimes(1);
+    expect(mockUpdateTitleInvoke).not.toHaveBeenCalled();
+    expect(mockUpdateDescriptionInvoke).not.toHaveBeenCalled();
+    expect(mockLinkIssueInvoke).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])('reviews a ready PR only when its actor is authorized (%s), without repeating enrichment', async allowed => {
     const authorization = {
       isActorAllowedToModifyFiles: jest.fn(),

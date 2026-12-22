@@ -261,7 +261,9 @@ reports and ordinary project sources remain eligible for review.
 
 The pull-request workflow runs a full review on `opened`, `reopened`, and
 `ready_for_review`. The draft-to-ready event runs review without repeating
-assignments, project linking, or generated descriptions. On
+assignments, project linking, or generated descriptions. For PAT-authored
+same-repository PRs, the analysis-only route also carries this event through
+to Bugbot without running lifecycle enrichment. On
 `synchronize`, it reviews only the exact `before..after` commit range for new
 problems instead of reprocessing the unchanged part of a large PR. Existing
 open findings are still checked against current code, so incremental analysis

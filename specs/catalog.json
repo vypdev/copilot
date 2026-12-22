@@ -3703,6 +3703,7 @@
         "src/domain/setup_approval_workflow.ts",
         "src/domain/setup_workflow_catalog.ts",
         "src/application/policies/bot_pull_request_analysis_policy.ts",
+        "src/application/usecases/pull_request_use_case.ts",
         "src/application/policies/native_workflow_coordination_policy.ts",
         "src/application/policies/trusted_guarded_gate_source.json",
         "src/application/policies/bugbot_review_presentation_policy.ts",
@@ -3785,6 +3786,7 @@
         "src/application/policies/__tests__/native_workflow_coordination_policy.test.ts",
         "src/application/policies/__tests__/setup_questionnaire_policy.test.ts",
         "src/application/policies/__tests__/bot_pull_request_analysis_policy.test.ts",
+        "src/application/usecases/__tests__/pull_request_use_case.test.ts",
         "src/application/policies/__tests__/pull_request_approval_presentation_policy.test.ts",
         "src/application/policies/__tests__/pull_request_readiness_policy.test.ts",
         "src/application/usecases/__tests__/read_copilot_status_workflow.test.ts",
@@ -3836,6 +3838,7 @@
         "docs/pull-requests/workflow-setup.mdx",
         "docs/issues/comment-commands.mdx",
         "docs/bugbot/configuration.mdx",
+        "docs/bugbot/detection.mdx",
         "docs/development/architecture.mdx",
         "quality/bugbot/evidence/issue-980/README.md"
       ]
