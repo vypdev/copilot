@@ -20,7 +20,7 @@ Use separate workflows for code/lifecycle analysis and review-state observation:
 ```yaml
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 ```
 
 ```yaml
@@ -39,6 +39,9 @@ on:
 
 Do not subscribe the supplied PR workflow to `pull_request: edited`. Copilot
 updates the PR body itself, so that metadata event would create redundant runs.
+Do not subscribe it to `ready_for_review`: GitHub does not start a required
+workflow attempt for that activity. After marking a draft ready, synchronize
+its branch or close and reopen it to establish a fresh required review.
 Human title/body edits do not trigger Copilot. Issue-derived title normalization
 still runs on open/reopen when a distinct issue exists; an unlinked PR keeps its
 title. Existing conventional PR headers take precedence over the issue's display
@@ -88,7 +91,7 @@ run-name: Copilot PR · ${{ github.event_name }}:${{ github.event.action }}
 
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 
 jobs:
   copilot-pull-requests:
@@ -96,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      cancel-in-progress: true
+      queue: max
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5

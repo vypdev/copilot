@@ -84962,7 +84962,7 @@ class PullRequestUseCase {
     /** Used only after a narrowly admitted same-repository PAT-authored PR event. */
     async reviewOnly(param, options) {
         if (param.eventName !== 'pull_request'
-            || !['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(param.pullRequest.action)
+            || !['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action)
             || !this.reviewPotentialProblemsUseCase)
             return [];
         if ((0, pull_request_issue_link_state_1.readPendingPullRequestLink)(param.pullRequest.body).kind !== 'none'
@@ -84987,7 +84987,7 @@ function projectPullRequestWorkflowRouteContext(param) {
         closed: param.pullRequest.isClosed,
         merged: param.pullRequest.isMerged,
         automaticDescription: mode === 'replace' || mode === 'append',
-        reviewable: ['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(param.pullRequest.action),
+        reviewable: ['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action),
         review: (0, bugbot_review_operation_context_1.projectBugbotReviewOperationContext)(param),
     });
 }
@@ -85052,9 +85052,6 @@ async function runPullRequestWorkflow(context, taskId, ports) {
             if (agentAllowed)
                 results.push(...(await runPullRequestReview(context, ports)));
             return results;
-        }
-        if (context.action === 'ready_for_review') {
-            return agentAllowed ? await runPullRequestReview(context, ports) : [];
         }
         if (context.action === 'edited') {
             return ports.workflowSteps.updateTitle.invoke(ports.sharedContexts.title);

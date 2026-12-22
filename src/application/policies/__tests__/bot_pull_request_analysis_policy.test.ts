@@ -7,10 +7,10 @@ const event = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('PAT-authored pull-request analysis admission', () => {
-  it.each(['opened', 'reopened', 'synchronize', 'ready_for_review'])('allows only analysis for a same-repo %s event', action => {
+  it.each(['opened', 'reopened', 'synchronize'])('allows only analysis for a same-repo %s event', action => {
     expect(isBotPullRequestAnalysisEvent(event({ action }))).toBe(true);
   });
-  it.each(['edited', 'closed', 'labeled', 'submitted'])('keeps %s loop-guarded', action => {
+  it.each(['ready_for_review', 'edited', 'closed', 'labeled', 'submitted'])('keeps %s loop-guarded', action => {
     expect(isBotPullRequestAnalysisEvent(event({ action }))).toBe(false);
   });
   it('rejects fork, human-author, unrelated actor, malformed target, and review event', () => {

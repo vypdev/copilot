@@ -47,7 +47,7 @@ export class PullRequestUseCase implements ParamUseCase<Execution, Result[]> {
   /** Used only after a narrowly admitted same-repository PAT-authored PR event. */
   async reviewOnly(param: Execution, options?: { readonly verificationOnly?: true }): Promise<Result[]> {
     if (param.eventName !== 'pull_request'
-      || !['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(param.pullRequest.action)
+      || !['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action)
       || !this.reviewPotentialProblemsUseCase) return [];
     if (readPendingPullRequestLink(param.pullRequest.body).kind !== 'none'
       || (param.currentConfiguration.parentBranch && param.currentConfiguration.parentBranch !== param.pullRequest.base)) {
@@ -71,7 +71,7 @@ function projectPullRequestWorkflowRouteContext(param: Execution): PullRequestWo
     closed: param.pullRequest.isClosed,
     merged: param.pullRequest.isMerged,
     automaticDescription: mode === 'replace' || mode === 'append',
-    reviewable: ['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(param.pullRequest.action),
+    reviewable: ['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action),
     review: projectBugbotReviewOperationContext(param),
   });
 }

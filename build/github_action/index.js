@@ -97848,11 +97848,86 @@ function stop(reason) {
             : reason === 'draft-unverified'
                 ? 'A gate started while this PR was draft cannot authorize a ready PR. Synchronize its branch or reopen the ready PR for a fresh required attempt.'
                 : reason === 'human-review-required'
-                    ? 'A fork needs a current-head approval from a human reviewer with repository write permission before this gate can pass.'
+                    ? 'This PR needs a current-head approval from a human reviewer with repository write permission before this gate can pass.'
                     : reason === 'human-permission-unverified'
                         ? 'The gate could not verify repository write permission for a current-head human reviewer. Inspect the gate token and repository access, then rerun the required workflow.'
                         : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+}
+async function resolveConfiguredBotId(api) {
+    const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
+    if (!/^[a-z\d][a-z\d-]{0,38}$/iu.test(botLogin))
+        stop('bot-identity-unverified');
+    try {
+        const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
+        const botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(bot.id) : undefined;
+        if (botId)
+            return botId;
+    }
+    catch { /* An unresolved identity cannot authorize the gate. */ }
+    stop('bot-identity-unverified');
+}
+async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId) {
+    let reviewHistoryComplete = false;
+    let activeBotApproval = false;
+    const latestHumanReviews = new Map();
+    try {
+        for (let page = 1; page <= 31; page++) {
+            const { data: reviews } = await api.rest.pulls.listReviews({ ...scope, pull_number: pullNumber, per_page: 100, page });
+            if (!Array.isArray(reviews) || reviews.length > 100)
+                break;
+            if (reviews.some(review => !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.id)
+                || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id) || typeof review.state !== 'string'))
+                break;
+            // An older APPROVED review can still satisfy branch rules when stale dismissal is off.
+            // Review bodies are user-controlled: a copied marker cannot identify a previous bot.
+            if (reviews.some(review => review.state === 'APPROVED'
+                && review.user?.id === botId)) {
+                activeBotApproval = true;
+                break;
+            }
+            for (const review of reviews) {
+                const reviewerId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id);
+                if (!reviewerId || reviewerId === botId || reviewerId === authorId
+                    || review.user?.type !== 'User' || typeof review.user.login !== 'string')
+                    continue;
+                const previous = latestHumanReviews.get(reviewerId);
+                if (!previous || review.id > previous.id)
+                    latestHumanReviews.set(reviewerId, {
+                        id: review.id, state: review.state, login: review.user.login,
+                        commitId: (0, git_object_id_1.canonicalGitObjectId)(review.commit_id),
+                    });
+            }
+            if (reviews.length < 100) {
+                reviewHistoryComplete = true;
+                break;
+            }
+        }
+    }
+    catch { /* An incomplete inventory cannot authorize the exception. */ }
+    let eligibleHumanApproval = false;
+    let permissionUnverified = false;
+    if (reviewHistoryComplete && !activeBotApproval) {
+        const candidates = [...latestHumanReviews.values()]
+            .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
+            && /^[a-z\d][a-z\d-]{0,38}$/iu.test(review.login))
+            .sort((left, right) => right.id - left.id);
+        for (const review of candidates) {
+            try {
+                const { data: permission } = await api.rest.repos.getCollaboratorPermissionLevel({
+                    ...scope, username: review.login,
+                });
+                if (['admin', 'maintain', 'write'].includes(permission.permission)) {
+                    eligibleHumanApproval = true;
+                    break;
+                }
+            }
+            catch {
+                permissionUnverified = true;
+            }
+        }
+    }
+    return { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified };
 }
 /** A fork has no analysis secrets. Its skip needs a current-head human approval and no surviving bot approval. */
 async function runGuardedForkWorkflowGate(token) {
@@ -97905,82 +97980,11 @@ async function runGuardedForkWorkflowGate(token) {
     catch {
         stop('source-stale');
     }
-    const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
-    if (!/^[a-z\d][a-z\d-]{0,38}$/iu.test(botLogin))
-        stop('bot-identity-unverified');
-    let botId;
-    try {
-        const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
-        botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(bot.id) : undefined;
-    }
-    catch {
-        stop('bot-identity-unverified');
-    }
-    if (!botId)
-        stop('bot-identity-unverified');
-    let reviewHistoryComplete = false;
-    let activeBotApproval = false;
+    const botId = await resolveConfiguredBotId(api);
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
     if (!authorId)
         stop('fork-unverified');
-    const latestHumanReviews = new Map();
-    try {
-        for (let page = 1; page <= 31; page++) {
-            const { data: reviews } = await api.rest.pulls.listReviews({ ...scope, pull_number: pullNumber, per_page: 100, page });
-            if (!Array.isArray(reviews) || reviews.length > 100)
-                break;
-            if (reviews.some(review => !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.id)
-                || !(0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id) || typeof review.state !== 'string'))
-                break;
-            // An older APPROVED review can still satisfy branch rules when stale dismissal is off.
-            // Review bodies are user-controlled: a copied marker cannot identify a previous bot.
-            // Only the authenticated configured bot ID is evidence of its active approval.
-            if (reviews.some(review => review.state === 'APPROVED'
-                && review.user?.id === botId)) {
-                activeBotApproval = true;
-                break;
-            }
-            for (const review of reviews) {
-                const reviewerId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id);
-                if (!reviewerId || reviewerId === botId || reviewerId === authorId
-                    || review.user?.type !== 'User' || typeof review.user.login !== 'string')
-                    continue;
-                const previous = latestHumanReviews.get(reviewerId);
-                if (!previous || review.id > previous.id)
-                    latestHumanReviews.set(reviewerId, {
-                        id: review.id, state: review.state, login: review.user.login,
-                        commitId: (0, git_object_id_1.canonicalGitObjectId)(review.commit_id),
-                    });
-            }
-            if (reviews.length < 100) {
-                reviewHistoryComplete = true;
-                break;
-            }
-        }
-    }
-    catch { /* An incomplete inventory cannot authorize the exception. */ }
-    let eligibleHumanApproval = false;
-    let permissionUnverified = false;
-    if (reviewHistoryComplete && !activeBotApproval) {
-        const candidates = [...latestHumanReviews.values()]
-            .filter(review => review.state === 'APPROVED' && review.commitId === eventHead
-            && /^[a-z\d][a-z\d-]{0,38}$/iu.test(review.login))
-            .sort((left, right) => right.id - left.id);
-        for (const review of candidates) {
-            try {
-                const { data: permission } = await api.rest.repos.getCollaboratorPermissionLevel({
-                    ...scope, username: review.login,
-                });
-                if (['admin', 'maintain', 'write'].includes(permission.permission)) {
-                    eligibleHumanApproval = true;
-                    break;
-                }
-            }
-            catch {
-                permissionUnverified = true;
-            }
-        }
-    }
+    const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
     if (!eligibleHumanApproval && permissionUnverified)
         stop('human-permission-unverified');
     const decision = (0, guarded_review_workflow_gate_1.decideGuardedExcludedReview)({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
@@ -97994,6 +97998,8 @@ async function runGuardedForkWorkflowGate(token) {
 async function runGuardedReviewWorkflowGate(token) {
     if (github.context.payload.action === 'closed')
         stop('pull-closed');
+    if (github.context.payload.action === 'ready_for_review')
+        stop('unsupported-activity');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
     if (analysisJob === 'skipped' && acknowledgmentJob === 'skipped') {
@@ -98054,6 +98060,21 @@ async function runGuardedReviewWorkflowGate(token) {
     if (ref.ref !== `refs/heads/${baseRef}` || ref.object.type !== 'commit'
         || (0, git_object_id_1.canonicalGitObjectId)(ref.object.sha) !== handoff.baseRefSha)
         stop('source-stale');
+    const botId = await resolveConfiguredBotId(api);
+    const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
+    if (!authorId)
+        stop('author-unverified');
+    if (authorId === botId || pull.user?.type === 'Bot') {
+        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
+        if (human.permissionUnverified && !human.eligibleHumanApproval)
+            stop('human-permission-unverified');
+        if (human.activeBotApproval)
+            stop('prior-bot-approval');
+        if (!human.reviewHistoryComplete)
+            stop('review-history-incomplete');
+        if (!human.eligibleHumanApproval)
+            stop('human-review-required');
+    }
     const externalId = ['bugbot', pullNumber, handoff.baseSha, handoff.headSha,
         handoff.policyDigest, runId, attempt].join(':');
     const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
@@ -102709,7 +102730,7 @@ const github_user_policy_1 = __nccwpck_require__(84403);
 /** A PAT-authored PR may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {
     if (input.eventName !== 'pull_request'
-        || !['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(String(input.action))
+        || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
         || !(0, github_user_policy_1.githubUsersMatch)(input.actor, input.tokenUser)
         || !Number.isSafeInteger(input.repositoryId))
         return false;
@@ -126835,7 +126856,7 @@ class PullRequestUseCase {
     /** Used only after a narrowly admitted same-repository PAT-authored PR event. */
     async reviewOnly(param, options) {
         if (param.eventName !== 'pull_request'
-            || !['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(param.pullRequest.action)
+            || !['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action)
             || !this.reviewPotentialProblemsUseCase)
             return [];
         if ((0, pull_request_issue_link_state_1.readPendingPullRequestLink)(param.pullRequest.body).kind !== 'none'
@@ -126860,7 +126881,7 @@ function projectPullRequestWorkflowRouteContext(param) {
         closed: param.pullRequest.isClosed,
         merged: param.pullRequest.isMerged,
         automaticDescription: mode === 'replace' || mode === 'append',
-        reviewable: ['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(param.pullRequest.action),
+        reviewable: ['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action),
         review: (0, bugbot_review_operation_context_1.projectBugbotReviewOperationContext)(param),
     });
 }
@@ -126925,9 +126946,6 @@ async function runPullRequestWorkflow(context, taskId, ports) {
             if (agentAllowed)
                 results.push(...(await runPullRequestReview(context, ports)));
             return results;
-        }
-        if (context.action === 'ready_for_review') {
-            return agentAllowed ? await runPullRequestReview(context, ports) : [];
         }
         if (context.action === 'edited') {
             return ports.workflowSteps.updateTitle.invoke(ports.sharedContexts.title);

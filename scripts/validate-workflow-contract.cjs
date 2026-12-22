@@ -915,9 +915,9 @@ function assertDirectEventTriggers(file, workflow) {
     }
     const pullRequestTypes = triggers.pull_request.types;
     if (!Array.isArray(pullRequestTypes)
-      || pullRequestTypes.includes('edited')
-      || ['opened', 'reopened', 'closed', 'synchronize', 'ready_for_review'].some(type => !pullRequestTypes.includes(type))) {
-      throw new Error(`${relativeFile} must handle code/lifecycle PR events without subscribing to metadata-only edited events.`);
+      || pullRequestTypes.length !== 4
+      || ['opened', 'reopened', 'closed', 'synchronize'].some(type => !pullRequestTypes.includes(type))) {
+      throw new Error(`${relativeFile} must use opened/reopened/synchronize/closed only; ready_for_review cannot establish a required workflow attempt.`);
     }
     if (triggers.merge_group || workflow.jobs?.['copilot-merge-group']) {
       throw new Error(`${relativeFile} must keep merge-group compatibility in the dedicated pull-request merge-queue workflow so normal PR runs do not show a skipped duplicate check.`);

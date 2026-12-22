@@ -280,13 +280,13 @@ describe('workflow contract validator', () => {
     expect(() => assertIssueBranchConfigurationInputs(file, workflow)).toThrow('must pass consistent');
   });
 
-  it('rejects installed and generated PR workflows that omit the draft-to-ready event', () => {
+  it('rejects an unprotected draft-to-ready event in installed and generated PR workflows', () => {
     for (const directory of ['.github/workflows', 'setup/workflows']) {
       const file = path.join(process.cwd(), directory, 'copilot_pull_request.yml');
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
       expect(() => assertDirectEventTriggers(file, workflow)).not.toThrow();
-      workflow.on.pull_request.types = workflow.on.pull_request.types.filter((type: string) => type !== 'ready_for_review');
-      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('must handle code/lifecycle PR events');
+      workflow.on.pull_request.types.push('ready_for_review');
+      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('ready_for_review cannot establish a required workflow attempt');
     }
   });
 
@@ -523,7 +523,7 @@ describe('workflow contract validator', () => {
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
 
       workflow.on.pull_request.types.push('edited');
-      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('metadata-only edited events');
+      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('must use opened/reopened/synchronize/closed only');
 
       workflow.on.pull_request.types = workflow.on.pull_request.types.filter((type: string) => type !== 'edited');
       workflow.on.merge_group = { types: ['checks_requested'] };

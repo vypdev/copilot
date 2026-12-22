@@ -205,7 +205,7 @@ describe("PullRequestUseCase", () => {
     expect(mockReviewPotentialProblemsInvoke).toHaveBeenCalledTimes(1);
   });
 
-  it('reviews a PAT-authored ready PR without running lifecycle enrichment', async () => {
+  it('does not review a PAT-authored ready event without a required workflow attempt', async () => {
     const useCase = new PullRequestUseCase(
       { taskId: 'UpdatePullRequestDescriptionUseCase', invoke: mockUpdateDescriptionInvoke },
       workflowSteps,
@@ -216,13 +216,13 @@ describe("PullRequestUseCase", () => {
       pullRequest: { action: 'ready_for_review', isOpened: false },
     }));
 
-    expect(mockReviewPotentialProblemsInvoke).toHaveBeenCalledTimes(1);
+    expect(mockReviewPotentialProblemsInvoke).not.toHaveBeenCalled();
     expect(mockUpdateTitleInvoke).not.toHaveBeenCalled();
     expect(mockUpdateDescriptionInvoke).not.toHaveBeenCalled();
     expect(mockLinkIssueInvoke).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])('reviews a ready PR only when its actor is authorized (%s), without repeating enrichment', async allowed => {
+  it.each([true, false])('does not review an unprotected ready event when actor authorization is %s', async allowed => {
     const authorization = {
       isActorAllowedToModifyFiles: jest.fn(),
       isActorAllowedToUseMemberOnlyAutomation: jest.fn().mockResolvedValue(allowed),
@@ -239,13 +239,13 @@ describe("PullRequestUseCase", () => {
       pullRequest: { action: 'ready_for_review', isOpened: false },
     }));
     expect(authorization.isActorAllowedToUseMemberOnlyAutomation).toHaveBeenCalledWith('alice');
-    expect(mockReviewPotentialProblemsInvoke).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(mockReviewPotentialProblemsInvoke).not.toHaveBeenCalled();
     for (const invoke of [mockUpdateDescriptionInvoke, ...Object.values(workflowSteps).filter(step => step.invoke !== mockLinkIssueInvoke).map(step => step.invoke)]) {
       expect(invoke).not.toHaveBeenCalled();
     }
   });
 
-  it('returns a semantic failure when ready-for-review analysis rejects', async () => {
+  it('does not invoke the provider on a ready-for-review event', async () => {
     mockReviewPotentialProblemsInvoke.mockRejectedValue(new Error('private provider diagnostic'));
     const useCase = new PullRequestUseCase(
       { taskId: 'UpdatePullRequestDescriptionUseCase', invoke: mockUpdateDescriptionInvoke },
@@ -255,10 +255,8 @@ describe("PullRequestUseCase", () => {
     const results = await useCase.invoke(minimalExecution({
       pullRequest: { action: 'ready_for_review', isOpened: false },
     }));
-    expect(results).toHaveLength(1);
-    expect(results[0].success).toBe(false);
-    expect(results[0].steps).toEqual(['Unable to process the pull request.']);
-    expect(results[0].errors[0]).toMatchObject({ code: 'workflow.failed' });
+    expect(results).toEqual([]);
+    expect(mockReviewPotentialProblemsInvoke).not.toHaveBeenCalled();
   });
 
   it('authorizes the projected actor before member-only PR review', async () => {
@@ -488,6 +486,11 @@ describe('merged PR synchronization recommendation retirement', () => {
     expect(mockUpdateTitleInvoke).not.toHaveBeenCalled();
     expect(mockReviewPotentialProblemsInvoke).not.toHaveBeenCalled();
     await useCase.invoke(execution);
+    if (action === 'ready_for_review') {
+      expect(mockLinkIssueInvoke).toHaveBeenCalledTimes(2);
+      expect(mockReviewPotentialProblemsInvoke).not.toHaveBeenCalled();
+      return;
+    }
     const next = action === 'edited' ? mockUpdateTitleInvoke : mockReviewPotentialProblemsInvoke;
     expect(next.mock.invocationCallOrder[0]).toBeGreaterThan(mockLinkIssueInvoke.mock.invocationCallOrder[1]);
   });
