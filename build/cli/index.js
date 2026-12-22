@@ -127871,17 +127871,38 @@ function rankedOwners(title, issueText, capabilities) {
 }
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
 function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers = []) {
-    const selectedAnswer = [...authorizedAnswers].reverse().map(answer => {
+    const latestAnswer = authorizedAnswers.at(-1);
+    const selectedAnswer = latestAnswer === undefined ? undefined : (() => {
+        const answer = latestAnswer;
         const declarations = ownerDeclarations(answer);
         if (declarations.size > 0)
             return { named: declarations, direct: false };
         const literal = answer.trim().replace(/^`([^`]+)`$/u, '$1');
         const id = /^[a-z0-9][a-z0-9-]*$/iu.test(literal);
-        return id || (0, sdd_catalog_compatibility_1.isSddCatalogOwnerPath)(literal)
-            ? { named: new Set([id ? literal.toLowerCase() : literal]), direct: true } : undefined;
-    }).find(answer => answer !== undefined);
+        if (id || (0, sdd_catalog_compatibility_1.isSddCatalogOwnerPath)(literal)) {
+            return { named: new Set([id ? literal.toLowerCase() : literal]), direct: true };
+        }
+        // These are replies to an owner question. Accept one explicit catalog identity in prose,
+        // but do not infer a choice from a negated or unresolved answer.
+        if (!/\b(?:(?:the\s+)?owner\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?owning\s+sdd\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?sdd\s+(?:owner\s+)?(?:is|should\s+be|must\s+be)|(?:use|choose|select|usar|elegir|seleccionar)\b|(?:el|la)\s+propietari[oa]\s+(?:es|debe\s+ser))\b/iu.test(answer)
+            || /\b(?:not|no|never|cannot|can't|isn't|wasn't|instead of|rather than)\b/iu.test(answer))
+            return undefined;
+        const mentions = new Set();
+        for (const capability of capabilities) {
+            for (const value of [capability.id, ...capability.specs]) {
+                const escaped = value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+                const boundary = new RegExp(`(^|[^a-z0-9_./-])${escaped}(?=$|[^a-z0-9_./-]|\\.(?![a-z0-9]))`, value.startsWith('specs/') ? 'u' : 'iu');
+                if (boundary.test(answer))
+                    mentions.add(value);
+            }
+        }
+        return mentions.size > 0 ? { named: mentions, direct: true } : undefined;
+    })();
     const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
     const ranked = rankedOwners(title, issueText, capabilities);
+    if (latestAnswer !== undefined && !selectedAnswer)
+        return { status: 'ambiguous',
+            candidates: ranked.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
     if (named.size > 0) {
         if (plan.action === 'new' && !selectedAnswer?.direct && named.has(plan.capabilityId)
             && [...named].every(value => value === plan.capabilityId || value === plan.path)
@@ -127920,13 +127941,16 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const minimum = (input, allowHistoricalOverride = false) => {
         const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)\s+not\b)|\s+(?:but|pero|now|ahora)\s+/iu);
         const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
-        const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
+        const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
         const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
         const futureConditional = /^\s*(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
+        const pastTenseRequirement = (clause) => /\b(?:were|was|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
+            && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause);
+        const historicalClause = (clause) => history.test(clause) || pastTenseRequirement(clause);
         const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
-            && (!history.test(clause) || stillCurrent.test(clause)
+            && (!historicalClause(clause) || stillCurrent.test(clause)
                 || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
         const active = activeIndices.map(index => clauses[index]);
         // A recommendation supplies a proposed count, not the issue's binding floor.
@@ -128027,7 +128051,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         }));
         const unique = [...new Set(values)];
         const outOfRangeExplicit = unique.some(value => value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM);
-        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
+        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => historicalClause(clause) && !stillCurrent.test(clause)
             && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
                 || wordNumberFirstRequired.test(clause) || matches(clause)
                 .some(match => historicalCaseRequirement.test(clause.slice(match.index + match[0].length))))

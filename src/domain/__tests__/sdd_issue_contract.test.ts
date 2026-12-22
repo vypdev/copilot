@@ -44,7 +44,7 @@ describe('SDD issue contract (#1253)', () => {
       plan(catalog[0].id, catalog[0].specs[0]), catalog).status).toBe('mismatch');
     expect(assessSddOwner('Guarded approval may remain mergeable', '',
       plan(catalog[0].id, catalog[0].specs[0]), catalog,
-      ['The issue-start-and-sdd-readiness documentation was mentioned.']).status).toBe('mismatch');
+      ['The issue-start-and-sdd-readiness documentation was mentioned.']).status).toBe('ambiguous');
   });
 
   it('lets the latest explicit maintainer answer supersede a prior issue owner declaration', () => {
@@ -63,6 +63,24 @@ describe('SDD issue contract (#1253)', () => {
       plan(nested.id, nested.specs[0]), [catalog[0], nested], ['`specs/team/guarded.md`']))
       .toEqual({ status: 'mismatch', candidates: [{ id: nested.id,
         paths: ['specs/team/guarded.md', nested.specs[0]] }] });
+  });
+
+  it('uses a latest natural-language owner selection instead of falling back to title ranking', () => {
+    const selected = catalog[0];
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(selected.id, selected.specs[0]), catalog,
+      ['The owner is issue-start-and-sdd-readiness.'])).toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog,
+      ['The owning SDD should be specs/pre-branch-sdd-gate.md.'])).toEqual({
+        status: 'mismatch', candidates: [{ id: selected.id, paths: selected.specs }],
+      });
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog,
+      [catalog[1].id, 'I cannot choose an owner yet.']).status).toBe('ambiguous');
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog,
+      ['The owner is not guarded-pull-request-approval.']).status).toBe('ambiguous');
   });
 
   it('preserves the case of registered SDD paths in direct answers and owner declarations', () => {
@@ -265,6 +283,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 7 });
     expect(assessSddCaseMinimum('Previously, at least 12 unique test cases were required.', []))
       .toEqual({ status: 'ambiguous' });
+  });
+
+  it('does not silently bind a past-tense case requirement without an explicit current reaffirmation', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases were required. Now at least 6 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 6 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases were required and still apply.', []))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('keeps a current minimum after historical context in the same sentence', () => {
