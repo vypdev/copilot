@@ -313,6 +313,24 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C183: a completed addition is evidence of past work, not a binding floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases have already been added.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases have already been added. Now at least 6 new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 6 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases must be added.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C184: comma-separated modifiers retain an explicit minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct, independent test cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct, independent test cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct, independent test cases have already been added.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('keeps a current minimum after historical context in the same sentence', () => {
     expect(assessSddCaseMinimum('The previous run had 174 cases, but now at least 12 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
@@ -754,6 +772,14 @@ describe('SDD issue contract (#1253)', () => {
   it('1253 review: asks about an explicitly unsupported zero minimum', () => {
     expect(assessSddCaseMinimum('At least 0 distinct new cases.', []))
       .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C182: zero requires an affirmative replacement, not a bare number', () => {
+    expect(assessSddCaseMinimum('At least 0 distinct new cases.', ['12']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 0 distinct new cases.',
+      ['This replaces the issue minimum with at least 12 distinct new cases.']))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('1253 review: does not bind an explicitly old minimum', () => {

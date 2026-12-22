@@ -135,6 +135,11 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     return claimed && !denied;
   };
   const minimum = (input: string, allowHistoricalOverride = false): ParsedSddCaseMinimum => {
+    // Keep source offsets stable for replacement clauses while accepting punctuation
+    // between case modifiers. Only a second recognized modifier licenses the comma.
+    const caseModifiers = (clause: string): string => clause.replace(
+      /\b(distinct|unique|independent|new|strengthened),(\s+)(?=(?:distinct|unique|independent|new|strengthened)\b)/giu,
+      (_, modifier: string, space: string) => `${modifier} ${space}`);
     const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)\s+not\b)|\s+(?:but|pero|now|ahora)\s+/iu);
     const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
@@ -144,9 +149,9 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
     const pastTenseRequirement = (clause: string): boolean =>
       /\b(?:were|was|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
-      && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause);
+      && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));
     const completedCaseObservation = (clause: string): boolean =>
-      /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|have been|has been)\s+(?:tested|run|executed|completed|validated|checked|covered|passed)|(?:passed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?))\b/iu.test(clause);
+      /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|passed|added|created|implemented)|(?:passed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?))\b/iu.test(caseModifiers(clause));
     const historicalClause = (clause: string): boolean => history.test(clause)
       || pastTenseRequirement(clause) || completedCaseObservation(clause);
     const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
@@ -180,8 +185,14 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
     const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
-    const matches = (clause: string): RegExpMatchArray[] =>
-      [...clause.matchAll(pattern), ...clause.matchAll(caseFloorPattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired), ...clause.matchAll(spanishVerbFirstRequired)];
+    const matches = (clause: string): RegExpMatchArray[] => {
+      const normalized = caseModifiers(clause);
+      return [...normalized.matchAll(pattern), ...normalized.matchAll(caseFloorPattern),
+        ...normalized.matchAll(numberFirstPattern), ...normalized.matchAll(numberFirstLowerBound),
+        ...normalized.matchAll(numberFirstPlus), ...normalized.matchAll(numberFirstRequired),
+        ...normalized.matchAll(numberFirstMandatoryAction), ...normalized.matchAll(modalFirstRequired),
+        ...normalized.matchAll(verbFirstRequired), ...normalized.matchAll(spanishVerbFirstRequired)];
+    };
     // RegExp matchAll always supplies index; its TypeScript declaration is broader than this API.
     const operativeMatches = (clause: string): { found: RegExpMatchArray[]; unresolved: boolean } => {
       const found = matches(clause);
@@ -257,7 +268,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
     }));
     const unique = [...new Set(values)];
-    const outOfRangeExplicit = unique.some(value => value > SDD_MAX_EXPLICIT_CASE_MINIMUM);
+    const outOfRangeExplicit = unique.some(value => !Number.isSafeInteger(value)
+      || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM);
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       historicalClause(clause) && !stillCurrent.test(clause)
       && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
