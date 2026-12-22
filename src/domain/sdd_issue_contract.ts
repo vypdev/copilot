@@ -47,7 +47,7 @@ function ownerDeclarations(markdown: string): Set<string> {
 
 /** An operational responsibility answer cannot amend the issue's catalog owner. */
 export function isSddOwnerQuestion(text: string): boolean {
-  const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
+  const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path|(?:should|must|would|could|can|will)\s+own|owns?)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
   const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
   const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
   return explicitSddOwner.test(text) || catalogCapability.test(text) && ownershipDecision.test(text);
@@ -131,6 +131,13 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && (!history.test(clause) || stillCurrent.test(clause)
         || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
     const active = activeIndices.map(index => clauses[index]);
+    // A recommendation supplies a proposed count, not the issue's binding floor.
+    // A separate mandatory clause may still state an unambiguous minimum.
+    const recommendationOnly = (clause: string): boolean =>
+      /\b(?:recommend(?:ed|ation)?|suggest(?:ed|ion)?|advised|se\s+recomienda(?:n)?|recomendad[oa]s?|se\s+sugiere(?:n)?|sugerid[oa]s?)\b/iu.test(clause)
+      && !/\b(?:required|mandatory|obligatory|must|shall|needs?|requires?|obligatori[oa]s?|requerid[oa]s?|exigid[oa]s?|debe(?:n)?)\b/iu.test(clause);
+    const recommended = active.filter(recommendationOnly);
+    const binding = active.filter(clause => !recommendationOnly(clause));
     const activeIndexSet = new Set(activeIndices);
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
@@ -212,7 +219,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const interrogativeMinimum = active.some(clause => hasMinimum(clause)
       && (/[?¿]/u.test(clause)
         || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
-    const operative = active.map(operativeMatches);
+    const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];
       const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
@@ -228,6 +235,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
     if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
+      || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
       return outOfRangeExplicit ? { status: 'ambiguous', outOfRangeExplicit: true } : { status: 'ambiguous' };

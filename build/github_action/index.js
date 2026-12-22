@@ -114897,9 +114897,8 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text))
         return false;
+    // Any slash between words asks about more than one value; HTTP/2 has a numeric side.
     if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text))
-        return false;
-    if (/\b(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\s*\/\s*(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\b/iu.test(text))
         return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
@@ -161250,7 +161249,7 @@ function ownerDeclarations(markdown) {
 }
 /** An operational responsibility answer cannot amend the issue's catalog owner. */
 function isSddOwnerQuestion(text) {
-    const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
+    const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path|(?:should|must|would|could|can|will)\s+own|owns?)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
     const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
     const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
     return explicitSddOwner.test(text) || catalogCapability.test(text) && ownershipDecision.test(text);
@@ -161327,6 +161326,12 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             && (!history.test(clause) || stillCurrent.test(clause)
                 || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
         const active = activeIndices.map(index => clauses[index]);
+        // A recommendation supplies a proposed count, not the issue's binding floor.
+        // A separate mandatory clause may still state an unambiguous minimum.
+        const recommendationOnly = (clause) => /\b(?:recommend(?:ed|ation)?|suggest(?:ed|ion)?|advised|se\s+recomienda(?:n)?|recomendad[oa]s?|se\s+sugiere(?:n)?|sugerid[oa]s?)\b/iu.test(clause)
+            && !/\b(?:required|mandatory|obligatory|must|shall|needs?|requires?|obligatori[oa]s?|requerid[oa]s?|exigid[oa]s?|debe(?:n)?)\b/iu.test(clause);
+        const recommended = active.filter(recommendationOnly);
+        const binding = active.filter(clause => !recommendationOnly(clause));
         const activeIndexSet = new Set(activeIndices);
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
         const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
@@ -161409,7 +161414,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
-        const operative = active.map(operativeMatches);
+        const operative = binding.map(operativeMatches);
         const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
             const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
@@ -161424,6 +161429,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
         if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
+            || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
             || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return outOfRangeExplicit ? { status: 'ambiguous', outOfRangeExplicit: true } : { status: 'ambiguous' };

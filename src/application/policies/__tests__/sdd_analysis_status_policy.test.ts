@@ -23,4 +23,11 @@ describe('SDD ownership status', () => {
     expect(renderSddAnalysisStatus(42, 'es-ES', 'behavior-owner-ambiguous', candidates))
       .toContain('Solo se muestran hasta cuatro propietarios; consulta el catálogo completo.');
   });
+
+  it('gives a specific blocked status when the catalog cannot supply any owner candidate', () => {
+    const status = renderSddAnalysisStatus(42, 'en-US', 'behavior-owner-ambiguous');
+    expect(status).toContain('The ownership evidence does not establish one catalog owner');
+    expect(status).toContain('Clarify the catalog capability ID and path');
+    expect(status).not.toContain('Only up to four owners are shown');
+  });
 });

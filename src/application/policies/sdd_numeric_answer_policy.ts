@@ -56,8 +56,8 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (isCaseBudgetQuestion(text)) return false;
   if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text)) return false;
   if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text)) return false;
+  // Any slash between words asks about more than one value; HTTP/2 has a numeric side.
   if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text)) return false;
-  if (/\b(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\s*\/\s*(?:status(?: code)?|http code|c[oó]digo de estado|ports?|puertos?|timeouts?|retries?|reintentos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
     .replace(/[^a-z0-9]+/gu, ' ').trim();
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words)) return false;

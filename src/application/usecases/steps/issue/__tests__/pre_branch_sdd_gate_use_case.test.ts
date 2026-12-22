@@ -341,6 +341,21 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.publish).not.toHaveBeenCalled();
   });
 
+  it('1253: rejects a saved clarification when its source comment body is unavailable', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: undefined as unknown as string, user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
+      answers: [{ questionId: 'Q1', questionOwner: 'maintainer', author: 'maintainer',
+        commentId: 101, round: prior.round, text: 'Preserve the existing behavior.' }] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(context())).status).toBe('blocked');
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it.each(['en-US', 'es-ES'])('1253 review: accepts a short answer to the exact %s canonical budget question', async issueLocale => {
     const h = harness();
     const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
@@ -2219,11 +2234,13 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
-  it('1253 review: a tentative case floor waits for a decision instead of binding the draft', async () => {
+  it.each([
+    'At least 12 distinct cases could be included if useful.',
+    'At least 12 distinct cases are recommended.',
+  ])('1253 review: a tentative case floor waits for a decision: %s', async issueBody => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
-    const outcome = await h.useCase.begin({ ...context(),
-      issueBody: 'At least 12 distinct cases could be included if useful.' });
+    const outcome = await h.useCase.begin({ ...context(), issueBody });
     expect(outcome.status).toBe('waiting');
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBeUndefined();
     expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions)
@@ -2268,6 +2285,26 @@ describe('safe ownership diagnostics (#636)', () => {
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
       .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
     expect((await h.useCase.begin(issue)).status).toBe('drafted');
+  });
+
+  it('1253 review: accepts a direct owner answer to an explicit SDD ownership question', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      snapshot.capabilities[0],
+      { ...snapshot.capabilities[0], id: 'billing', title: 'Billing', scope: 'Billing workflow',
+        specs: ['specs/billing.md'] },
+    ] });
+    const issue = { ...context(), issueTitle: 'Improve a workflow', issueBody: 'Change this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
+      text: 'Which SDD should own this behavior?' }], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(issue)).status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
   });
 
   it('1253 review: carries a numeric-only answer from a case-minimum question into the plan', async () => {
