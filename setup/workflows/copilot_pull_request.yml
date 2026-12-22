@@ -174,7 +174,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: vypdev/copilot
-          ref: 865a5807b009628625ad3a2491d9c3ab60b96428
+          ref: 9cb7e3e460a9363d1067915a4467e1a01bd5c504
           persist-credentials: false
           path: .copilot-trusted-gate
       - name: Verify the current Review and writer acknowledgment
