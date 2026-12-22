@@ -1,4 +1,52 @@
-import { sourceSnapshotFixtureGitFailure } from './source_snapshot_fixture';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanupSourceSnapshotFixtureDirectory, sourceSnapshotFixtureGitFailure } from './source_snapshot_fixture';
+
+describe('source snapshot fixture cleanup', () => {
+    it('allows a bounded retry for a transient ENOTEMPTY and removes the real tree', () => {
+        const directory = mkdtempSync(join(tmpdir(), 'copilot-source-cleanup-'));
+        writeFileSync(join(directory, 'fixture.txt'), 'fixture');
+        let attempts = 0;
+        const transient = Object.assign(new Error('Directory not empty'), { code: 'ENOTEMPTY' });
+        const remove: typeof rmSync = (path, options) => {
+            for (let retry = 0; retry <= (options?.maxRetries ?? 0); retry++) {
+                attempts++;
+                if (retry === 0) continue; // Deterministic first-attempt ENOTEMPTY in the filesystem adapter.
+                rmSync(path, options);
+                return;
+            }
+            throw transient;
+        };
+
+        try {
+            cleanupSourceSnapshotFixtureDirectory(directory, remove);
+            expect(attempts).toBe(2);
+            expect(existsSync(directory)).toBe(false);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('propagates a persistent ENOTEMPTY after the bounded native retry budget', () => {
+        const persistent = Object.assign(new Error('Directory not empty'), { code: 'ENOTEMPTY' });
+        let attempts = 0;
+        const remove: typeof rmSync = (_path, options) => {
+            for (let retry = 0; retry <= (options?.maxRetries ?? 0); retry++) attempts++;
+            throw persistent;
+        };
+
+        expect(() => cleanupSourceSnapshotFixtureDirectory('fixture', remove)).toThrow(persistent);
+        expect(attempts).toBe(5);
+    });
+
+    it('does not swallow an unrelated removal error', () => {
+        const denied = Object.assign(new Error('Permission denied'), { code: 'EACCES' });
+        const remove: typeof rmSync = () => { throw denied; };
+
+        expect(() => cleanupSourceSnapshotFixtureDirectory('fixture', remove)).toThrow(denied);
+    });
+});
 
 describe('source snapshot fixture Git diagnostics', () => {
     it('names a timed-out Git phase without retaining a circular process error or arguments', () => {

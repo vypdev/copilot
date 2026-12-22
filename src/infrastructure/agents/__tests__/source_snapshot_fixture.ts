@@ -37,6 +37,11 @@ export function sourceSnapshotFixtureGitFailure(args: readonly string[], cause: 
     return new Error(`Source snapshot fixture Git ${operation} ${timedOut ? `timed out after ${fixtureGitBudgetMs(args) / 1000} seconds` : `failed${status}`}.`);
 }
 
+/** Retry short-lived fixture teardown races while surfacing exhausted or unrelated errors. */
+export function cleanupSourceSnapshotFixtureDirectory(directory: string, remove: typeof rmSync = rmSync): void {
+    remove(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+}
+
 /** Native local-only fixture. Never invokes a provider, network, hooks or a task checkout mutation. */
 export function sourceSnapshotFixture(withSdd = false) {
     const directory = realpathSync(mkdtempSync(join(tmpdir(), 'copilot-source-context-fixture-')));
@@ -107,5 +112,5 @@ export function sourceSnapshotFixture(withSdd = false) {
     const outerFacts = () => ({ head: git('rev-parse', 'HEAD'), status: git('status', '--porcelain'),
         index: createHash('sha256').update(readFileSync(join(root, '.git', 'index'))).digest('hex'), worktrees: git('worktree', 'list', '--porcelain') });
     return { directory, root, hooks, git, anchor, selected, files, source, executable, planner, prepare, outerFacts,
-        cleanup: () => rmSync(directory, { recursive: true, force: true }) };
+        cleanup: () => cleanupSourceSnapshotFixtureDirectory(directory) };
 }
