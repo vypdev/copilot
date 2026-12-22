@@ -114839,9 +114839,10 @@ function hasMultipleQuestionClauses(text) {
     const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
     if (normalized.includes(';'))
         return true;
-    if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized))
+    if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:when|how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized))
         return true;
-    return (normalized.match(/\b(?:what|which|where|when|why|who|how many|how much|how long|how often|cuantos|cuantas|cual|cuales|que|donde|cuando|por que|quien)\b/gu) ?? []).length > 1;
+    // "When a request is invalid" is a condition; "when should it retry" is another decision.
+    return (normalized.match(/\b(?:what|which|where|when(?=\s+(?:should|must|can|could|would|will|do|does|did|is|are)\b)|why|who|how many|how much|how long|how often|cuantos|cuantas|cual|cuales|que|donde|cuando|por que|quien)\b/gu) ?? []).length > 1;
 }
 function isCaseBudgetQuestion(text) {
     if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text))
@@ -114860,10 +114861,10 @@ function isReplaceableBudgetQuestion(text) {
     if (!/^\s*¿?\s*(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text))
         return false;
     const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
-    number of distinct new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
+    number of distinct independent unique new or strengthened sdd case cases test tests control controls scenario scenarios issue should must need needs
     needed require requires required apply applies applicable add added include for to in be do does budget and change cover
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
-    casos caso pruebas prueba controles control escenario escenarios distintos distintas nuevos nuevas reforzados reforzadas
+    casos caso pruebas prueba controles control escenario escenarios distintos distintas independiente independientes unico unicos unica unicas nuevos nuevas reforzados reforzadas
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
         .split(/\s+/u));
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -114902,6 +114903,9 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
+    // A number cannot answer a request for the response artifact as well as its status.
+    if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words))
+        return false;
     if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words))
         return false;
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
@@ -114927,7 +114931,7 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     const fields = [
         /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
-        /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:is )?(?:the )?(?:(?:tcp|udp) )?(?:port|puerto))\b/u,
+        /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:(?:is|es) )?(?:(?:the|el|la) )?(?:(?:tcp|udp) )?(?:port|puerto))\b/u,
         /\b(?:timeout (?:duration|value|in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
         /\b(?:retry count|number of retries|how many retries|how many times(?:\s+[a-z0-9]+){0,5}\s+(?:retry|retries|retried)|cuantos reintentos|numero de reintentos)\b/u,
     ];
@@ -161393,7 +161397,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 || /\b(?:(?:do|does|did)\s+not|(?:don['’]t|doesn['’]t|didn['’]t))\s+(?:set|establish|impose|define|apply|enforce)\b.*\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
                 || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
                 || /\b(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:(?:hard|strict|binding)\s+)?(?:requirement|obligation|minimum)\b/iu.test(clause)
-                || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?)\b/iu.test(clause)));
+                || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?|(?:is|are|was|were) (?:not )?unnecessary|(?:es|son) innecesari[oa]s?)\b/iu.test(clause)));
         const hasMinimum = (clause) => !!clause
             && matches(clause).length > 0;
         const adjacentDenial = activeIndices.some(index => {

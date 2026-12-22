@@ -451,6 +451,8 @@ describe('PreBranchSddGateUseCase', () => {
   it.each([
     'How many cases are needed?',
     'How many cases should this change cover?',
+    'What is the minimum number of independent cases?',
+    'What is the minimum number of unique cases?',
     '¿Cuántos casos nuevos necesitamos?',
   ])('1253 review: reuses an atomic budget question with common inflection: %s', async text => {
     const h = harness();
@@ -477,7 +479,7 @@ describe('PreBranchSddGateUseCase', () => {
 
   it('1253 review: a numeric HTTP status answer remains scoped to its own question', async () => {
     const h = harness();
-    const statusQuestion = { ...question, text: 'What HTTP status code should the API return?' };
+    const statusQuestion = { ...question, text: 'What HTTP status code should the API return when a request is invalid?' };
     h.query.mockResolvedValueOnce({ ...plan, questions: [statusQuestion], newCapability: null });
     expect((await h.useCase.begin(context())).status).toBe('waiting');
     h.comments.push({ id: 101, body: 'SDD Q1: 401', user: { login: 'maintainer' } });
@@ -490,7 +492,8 @@ describe('PreBranchSddGateUseCase', () => {
 
   it.each(['What happens at the port?', 'What is the HTTP status code? What is the port number?',
     'What is the HTTP status code, port number?', 'Which cases use HTTP status code 503?',
-    "What is the HTTP status code's meaning?", 'What HTTP status code should success/error responses return?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
+    "What is the HTTP status code's meaning?", 'What HTTP status code should success/error responses return?',
+    'What HTTP status code should the API return, including the exact error payload?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
       const h = harness();
       h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text }], newCapability: null });
       expect((await h.useCase.begin(context())).status).toBe('waiting');
@@ -500,9 +503,9 @@ describe('PreBranchSddGateUseCase', () => {
       expect(h.validateDraft).not.toHaveBeenCalled();
     });
 
-  it('1253 review: an explicit atomic port-number question still accepts one number', async () => {
+  it.each(['What port number should the service use?', '¿Cuál es el puerto?'])('1253 review: an explicit atomic port question still accepts one number: %s', async text => {
     const h = harness();
-    const portQuestion = { ...question, text: 'What port number should the service use?' };
+    const portQuestion = { ...question, text };
     h.query.mockResolvedValueOnce({ ...plan, questions: [portQuestion], newCapability: null })
       .mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
     expect((await h.useCase.begin(context())).status).toBe('waiting');

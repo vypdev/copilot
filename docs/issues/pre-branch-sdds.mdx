@@ -186,6 +186,9 @@ When the current issue title, body or an authorized answer sets a minimum number
 and checked against the validated draft's section-14 case IDs before publication.
 "Unique" and "independent" test cases express the same distinct-case floor;
 historical requirements still require clarification before becoming current.
+An atomic question asking for the minimum number of independent or unique cases
+can be reused as the current budget clarification. A stated count described as
+unnecessary is not a binding floor and requires clarification.
 For an update, this check runs before the new draft is appended under the retained
 owner's headings; the published owner still remains intact. Explicit minima from
 1 through 8,191 are syntactically supported; the effective maximum is 8,192
@@ -206,6 +209,7 @@ A number alone answers an unrelated question only when it explicitly asks for on
 for example an HTTP status code; that answer never sets the case budget.
 A question about what happens at a port needs a behavioral answer; a numeric-only
 reply is reserved for a question asking which port to use or for its port number.
+This includes the Spanish question “¿Cuál es el puerto?”.
 An atomic timeout question also accepts a numeric reply when it asks how many
 seconds or minutes the timeout should be, including the equivalent Spanish
 wording. A combined timeout-and-port question still needs separate answers.
@@ -213,6 +217,10 @@ Two numeric fields, including a status code joined to a port by “as well as”
 or two question clauses still require a substantive answer for each decision.
 This includes a second clause introduced by "and should" or ", how" even when
 the whole question has only one question mark.
+A subordinate condition such as “when a request is invalid” does not add another
+decision to an HTTP status-code question. Asking when to retry does. A question
+that also requests an exact error payload or response headers needs that artifact
+specified; a number alone cannot close it.
 A mixed or nonnumeric decision still needs a substantive answer. Common forms such as “How many cases are needed?”
 and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget question,
 so the gate can reuse that question without combining it with another decision.

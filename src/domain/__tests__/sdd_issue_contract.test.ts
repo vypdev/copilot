@@ -321,6 +321,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: an unnecessary case count cannot become a binding floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct test cases are unnecessary.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct test cases are not unnecessary.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct test cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 review: a denied or tentative requirement never binds a case minimum', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases could be included if useful.', []))
       .toEqual({ status: 'ambiguous' });

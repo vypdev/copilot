@@ -92,3 +92,33 @@ it('keeps auxiliary-led and bare-how second decisions open', () => {
   expect(isReplaceableBudgetQuestion('What minimum number of cases should this change include?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('What port number should we use?')).toBe(true);
 });
+
+it('treats a subordinate condition as part of one status-code decision', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return when a request is invalid?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return, and when should it retry?'))
+    .toBe(false);
+});
+
+it('keeps an additional response payload decision open', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return, including the exact error payload?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return, including response headers?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for an invalid payload?'))
+    .toBe(true);
+});
+
+it('accepts a single Spanish port question', () => {
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto y qué error devuelve?')).toBe(false);
+});
+
+it('reuses an atomic independent or unique case-budget question', () => {
+  expect(isReplaceableBudgetQuestion('What is the minimum number of independent cases?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What is the minimum number of independent cases?')).toBe(true);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of unique cases?')).toBe(true);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of independent cases and which scenarios?'))
+    .toBe(false);
+});
