@@ -132,6 +132,20 @@ describe('buildCopilotEvidence', () => {
             results: [result('partial')] })!.summary, native, headSha)).toBeUndefined();
     });
 
+    it('does not attest an actionable failure while any finding state remains unknown', () => {
+        const headSha = 'a'.repeat(40);
+        const native = { repositoryId: 42, pullNumber: 7, baseSha: 'b'.repeat(40), runId: 88, attempt: 2 };
+        const evidence = buildCopilotEvidence({
+            eventName: 'pull_request', headSha, summary: 'Review summary', bugbotNativeAttempt: native,
+            failOnUnresolvedFindings: true,
+            results: [new Result({ id: 'review', success: true, executed: true,
+                payload: { ...telemetry('completed', headSha), findingStates: findingStates({ open: 1, unknown: 1 }) } })],
+        });
+
+        expect(evidence?.conclusion).toBe('failure');
+        expect(readBugbotActionableReviewMarker(evidence!.summary, native, headSha)).toBeUndefined();
+    });
+
     it('aggregates finding states across results and classifies every pull-request event as a review', () => {
         const evidence = buildCopilotEvidence({
             eventName: 'pull_request_review',

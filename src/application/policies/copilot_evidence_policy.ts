@@ -59,7 +59,7 @@ export function buildCopilotEvidence(context: CopilotEvidenceContext): CopilotEv
     const verifiedOutcome = bugbotTelemetry?.outcome === 'completed' || bugbotTelemetry?.outcome === 'no-findings';
     const receipt = isReviewEvent && verifiedOutcome && failures === 0 && receipts.length === 1
         ? renderBugbotApprovalReceipt(receipts[0], context.bugbotNativeAttempt, headSha) : undefined;
-    const actionableMarker = isReviewEvent && conclusion === 'failure' && failures === 0
+    const actionableMarker = isReviewEvent && conclusion === 'failure' && failures === 0 && !hasUnknownFindings
         && hasActionableFindings && context.failOnUnresolvedFindings === true && bugbotTelemetry?.outcome === 'completed'
         && findingStates && context.bugbotNativeAttempt
         ? buildBugbotActionableReviewMarker(context.bugbotNativeAttempt, headSha,

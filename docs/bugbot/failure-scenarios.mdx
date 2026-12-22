@@ -576,6 +576,10 @@ verified card intact and names the failed observation. Inspect the linked
 producer, Check and writer attempts, then rerun the complete Review on the
 current head after correcting the cause. A later clean Review can replace the
 failed card through the ordinary guarded gates.
+If the completed Review contains an unknown finding state alongside actionable
+findings, the producer cannot attest a verified finding-only failure to the
+writer. Keep the Review failed and investigate the unknown state before a
+fresh exact-head review; do not infer approval from the actionable count.
 
 A managed branch sync can leave the ordinary PR workflow `skipped` because the
 sync commit is bot-authored. A current `/copilot recheck` in the PR
