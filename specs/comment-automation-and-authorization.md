@@ -667,3 +667,11 @@ and assert localized recovery, no raw operand in the result, and no language,
 model or authorization effects. The grammar, limits, authorization, error code,
 reply correlation and publication mechanism remain unchanged. No configuration,
 provider call, migration or new permission is required.
+
+The first branch commit `524da657eb1fadefed275e56c507a6c90d3afbb6` passed
+the full hook, but a focused coverage audit found that its one-operand route
+fixtures reached only downstream option validation: both early-return
+statements remained unexecuted. That negative test result is retained. The
+replacement fixtures use 21 structured operands, assert the specific bounded
+argument-count recovery in both locales, and now execute each early return.
+They are still the same two distinct route controls in section 14.

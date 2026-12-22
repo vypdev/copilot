@@ -212,18 +212,20 @@ describe("PullRequestReviewCommentUseCase", () => {
   });
 
   it('preserves the specific safe diagnostic for an invalid review comment before any effects', async () => {
+    const invalidCommand = '/copilot recheck ' + Array.from({ length: 21 }, () => 'PRIVATE_OPERAND').join(' ');
     const results = await useCase.invoke(baseExecution({
       pullRequest: { isPullRequestReviewComment: true,
-        commentBody: '/copilot recheck PRIVATE_OPERAND', number: 42 } as Execution['pullRequest'],
+        commentBody: invalidCommand, number: 42 } as Execution['pullRequest'],
     }));
 
     expect(results).toMatchObject([{ success: false, executed: false,
       errors: [{ code: 'validation.invalid-input', recovery: {
-        id: 'comment-command-review-format', variables: { command: 'recheck' },
+        id: 'comment-command-argument-count', variables: { command: 'recheck' },
       } }],
     }]);
     const reply = renderApplicationErrorMarkdown(results[0].errors[0],
       resolveStaticApplicationErrorCatalog('es-ES').message);
+    expect(reply).toContain('20');
     expect(reply).toContain('/copilot recheck');
     expect(reply).not.toContain('PRIVATE_OPERAND');
     expect(JSON.stringify(results)).not.toContain('PRIVATE_OPERAND');
