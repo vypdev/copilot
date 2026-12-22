@@ -289,10 +289,11 @@ export class PreBranchSddGateUseCase {
         // Reused Q IDs and unrelated answers are context, never budget authority.
         const canonicalBudgetText = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US')
           .message('sddPreparation.caseMinimumQuestion');
-        const hasCanonicalBudgetAnswer = answers.some(answer => isCanonicalBudgetQuestion(answer.questionText ?? ''));
-        const budgetAnswers = answers.filter(answer => hasCanonicalBudgetAnswer
-          ? isCanonicalBudgetQuestion(answer.questionText ?? '')
-          : isReplaceableBudgetQuestion(answer.questionText ?? ''))
+        const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
+        const hasCanonicalBudgetAnswer = answerQuestionTexts.some(isCanonicalBudgetQuestion);
+        const budgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
+          ? isCanonicalBudgetQuestion(answerQuestionTexts[index])
+          : isReplaceableBudgetQuestion(answerQuestionTexts[index]))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
           && isSddOwnerQuestion(answer.questionText))

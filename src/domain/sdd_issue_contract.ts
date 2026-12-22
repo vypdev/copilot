@@ -150,21 +150,22 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const modalFirstRequired = /\b(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
     const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
     // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
-    const numberWord = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
-    const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos)\s+)?`
+    const numberWord = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
+    const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos)\s+)?`
       + String.raw`${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
     const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
     const matches = (clause: string): RegExpMatchArray[] =>
       [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired)];
+    // RegExp matchAll always supplies index; its TypeScript declaration is broader than this API.
     const operativeMatches = (clause: string): { found: RegExpMatchArray[]; unresolved: boolean } => {
       const found = matches(clause);
       if (!allowHistoricalOverride || !affirmativeOverride(clause)) return { found, unresolved: false };
       const reverse = clause.match(/\b(?:instead of|rather than)\b/iu);
       if (reverse?.index !== undefined) {
-        const current = found.filter(match => (match.index ?? -1) < reverse.index!);
-        const old = found.filter(match => (match.index ?? -1) >= reverse.index! + reverse[0].length);
+        const current = found.filter(match => match.index! < reverse.index!);
+        const old = found.filter(match => match.index! >= reverse.index! + reverse[0].length);
         const noCurrentMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu
           .test(clause.slice(0, reverse.index));
         const noOldMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu
@@ -178,15 +179,15 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       if (!replacement || replacement.index === undefined) return { found, unresolved: false };
       const oldStart = replacement.index;
       const currentStart = oldStart + replacement[0].length;
-      const oldMatches = found.filter(match => (match.index ?? -1) >= oldStart && (match.index ?? -1) < currentStart);
+      const oldMatches = found.filter(match => match.index! >= oldStart && match.index! < currentStart);
       if (!oldMatches.length) return { found, unresolved: false };
       const target = clause.slice(currentStart);
-      if (!found.some(match => (match.index ?? -1) >= currentStart)
+      if (!found.some(match => match.index! >= currentStart)
         && !/\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(target)) {
         return { found, unresolved: true };
       }
-      return { found: found.filter(match => (match.index ?? -1) < oldStart
-        || (match.index ?? -1) >= currentStart), unresolved: false };
+      return { found: found.filter(match => match.index! < oldStart
+        || match.index! >= currentStart), unresolved: false };
     };
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
     const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
@@ -203,8 +204,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && matches(clause).length > 0;
     const adjacentDenial = activeIndices.some(index => {
       const clause = clauses[index];
-      return /^\s*(?:this|that|it|the minimum|that minimum|esto|eso|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
-        && (/\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+      return /^\s*(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
+        && (/\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
           || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
     });
@@ -232,7 +233,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       history.test(clause) && !stillCurrent.test(clause)
       && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
         || wordNumberFirstRequired.test(clause) || matches(clause)
-        .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
+        .some(match => historicalCaseRequirement.test(clause.slice(match.index! + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
     if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
       || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))

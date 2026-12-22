@@ -28,8 +28,9 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
     casos caso pruebas prueba controles control escenario escenarios distintos distintas independiente independientes unico unicos unica unicas nuevos nuevas reforzados reforzadas
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
     .split(/\s+/u));
+  // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
+    .match(/[\p{L}\p{N}]+/gu)!;
   if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
   const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))

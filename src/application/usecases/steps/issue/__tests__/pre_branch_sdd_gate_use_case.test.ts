@@ -349,11 +349,27 @@ describe('PreBranchSddGateUseCase', () => {
     h.comments.push({ id: 101, body: undefined as unknown as string, user: { login: 'maintainer' } });
     h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
       answers: [{ questionId: 'Q1', questionOwner: 'maintainer', author: 'maintainer',
-        commentId: 101, round: prior.round, text: 'Preserve the existing behavior.' }] });
+        commentId: 101, text: 'Preserve the existing behavior.' }] });
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
       .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
     expect((await h.useCase.begin(context())).status).toBe('blocked');
+    expect(h.query).toHaveBeenCalledTimes(3);
     expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253: a legacy answer without question identity cannot claim a case budget', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: 'SDD Q1: Preserve the existing behavior.', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
+      answers: [{ questionId: 'Q1', questionOwner: 'maintainer', author: 'maintainer',
+        commentId: 101, text: 'Preserve the existing behavior.' }] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(context())).status).toBe('drafted');
+    expect(h.query).toHaveBeenCalledTimes(3);
   });
 
   it.each(['en-US', 'es-ES'])('1253 review: accepts a short answer to the exact %s canonical budget question', async issueLocale => {

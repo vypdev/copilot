@@ -412,6 +412,18 @@ describe('SDD issue contract (#1253)', () => {
       ['At least 15 distinct cases rather than the issue minimum of 12 distinct cases.']))
       .toEqual({ status: 'minimum', value: 15 });
     expect(assessSddCaseMinimum(issue,
+      ['At least 15 distinct cases rather than no minimum.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue,
+      ['No minimum instead of the issue minimum of 12 distinct cases.']))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum(issue,
+      ['At least 15 distinct cases rather than the issue minimum.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue,
+      ['Instead of the issue minimum of 12 distinct cases, choose a count later.']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue,
       ['At least 15 distinct cases instead of the issue minimum of 12 distinct cases or at least 20 distinct cases.']))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum(issue,
@@ -557,6 +569,12 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('At least 12 distinct cases; logging is not required.', []))
       .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. They are unnecessary.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. These cases are unnecessary.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Logging is unnecessary.', []))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('1253 review: an unrelated coordinated denial does not revoke a current case minimum', () => {
@@ -664,6 +682,12 @@ describe('SDD issue contract (#1253)', () => {
 
   it('1253 review: a spelled-out case floor asks for clarification instead of vanishing', () => {
     expect(assessSddCaseMinimum('At least twelve distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least zero distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos cero casos distintos son necesarios.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Debemos incluir doce casos distintos.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('We need twelve distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
