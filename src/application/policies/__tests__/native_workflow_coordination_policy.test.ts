@@ -19,6 +19,14 @@ const workflow = (concurrency: unknown = { group, 'cancel-in-progress': true }) 
 
 describe('native workflow coordination policy', () => {
   it.each(['.github/workflows', 'setup/workflows'])(
+    'grants the guarded gate job-local Checks read in %s', directory => {
+      const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
+        { schema: JSON_SCHEMA }) as { jobs: Record<string, { permissions?: Record<string, string> }> };
+      expect(source.jobs['guarded-review-merge-gate'].permissions?.checks).toBe('read');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
     'recognizes only the installed guarded max queue in %s', directory => {
       const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
         { schema: JSON_SCHEMA }) as { jobs: Record<string, unknown> };
