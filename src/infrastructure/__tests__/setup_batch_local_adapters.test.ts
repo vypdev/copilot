@@ -90,7 +90,7 @@ describe('isolated setup rendering and private durable receipts', () => {
     writeFileSync(lock, '{damaged'); await release(); expect(readFileSync(lock, 'utf8')).toBe('{damaged');
     writeFileSync(lock, JSON.stringify({ pid: process.pid + 1, nonce: 'foreign' }));
     await release(); expect(JSON.parse(readFileSync(lock, 'utf8')).pid).toBe(process.pid + 1);
-  });
+  }, 60_000); // The real lock acquisition includes fsync; CI observed a valid sync exceeding 22 seconds.
   it('generates independent valid operation identities', () => {
     const renderer = new SetupBatchWorkspaceAdapter(); const first = renderer.operationId();
     expect(first).toMatch(/^[a-f0-9-]{36}$/u); expect(renderer.operationId()).not.toBe(first);
