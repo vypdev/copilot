@@ -93,11 +93,12 @@ describe('validation at the actual command boundary', () => {
   it('reruns the protected workflow instead of invoking a parallel model Review in guarded mode', async () => {
     const h = harness();
     const port = { inspect: jest.fn().mockResolvedValue('guarded'),
-      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' }) };
+      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: false }) };
     Object.assign(h.options, { guardedReviewRecheckPort: port });
     const results = await h.run('/copilot recheck');
     expect(results).toMatchObject([{ success: true, executed: true }]);
-    expect(results[0].steps).toContain('Check its terminal gate result before treating the recheck as complete.');
+    expect(results[0].steps).toContain('Wait for the current attempt and check its terminal gate result before treating the recheck as complete.');
+    expect(results[0].steps?.[0]).toContain('its gate has not yet been observed');
     expect(h.authorization.isActorAllowedToModifyFiles).toHaveBeenCalledWith('contributor');
     expect(port.rerun).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
     expect(h.review.invoke).not.toHaveBeenCalled();

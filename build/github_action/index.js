@@ -124508,8 +124508,10 @@ async function runReviewCommand(param, options, command, actorAuthorizationPort)
             const gate = await options.guardedReviewRecheckPort.rerun(target);
             return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
                     steps: [
-                        `The required protected PR workflow is rerunning on this PR head: ${gate.runUrl}`,
-                        'Check its terminal gate result before treating the recheck as complete.',
+                        gate.gateObserved
+                            ? `The required protected PR workflow rerun and its pending gate were observed on this PR head: ${gate.runUrl}`
+                            : `The protected PR workflow rerun was accepted on this PR head; its gate has not yet been observed: ${gate.runUrl}`,
+                        'Wait for the current attempt and check its terminal gate result before treating the recheck as complete.',
                     ],
                 })];
         }
@@ -170284,7 +170286,13 @@ const fail = (reason) => new application_error_1.ApplicationError('workflow.inva
             ? 'Guarded Review recheck stopped (source-stale). The PR head, base, or branch changed; start a new recheck on the current revision.'
             : reason === 'source-revision-unavailable'
                 ? 'Guarded Review recheck stopped (source-revision-unavailable). GitHub did not return the current PR revision; inspect the PR before retrying.'
-                : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+                : reason === 'new-gate-inventory-unavailable'
+                    ? 'Guarded Review recheck stopped (new-gate-inventory-unavailable). The rerun was accepted, but the new attempt job inventory is unreadable. Inspect the linked workflow attempt and its terminal gate before retrying or treating the recheck as complete.'
+                    : reason === 'new-gate-already-terminal'
+                        ? 'Guarded Review recheck stopped (new-gate-already-terminal). The rerun reached a terminal gate before dispatch could be acknowledged. Inspect the linked workflow attempt and its gate conclusion; this command does not claim success.'
+                        : reason === 'new-attempt-not-observed'
+                            ? 'Guarded Review recheck stopped (new-attempt-not-observed). The rerun was requested, but GitHub did not show a new workflow attempt. Inspect the original run before retrying to avoid duplicate attempts.'
+                            : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const workflowRunFileQuery = `query($id: ID!) {
   node(id: $id) {
     ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
@@ -170488,9 +170496,12 @@ class GithubGuardedReviewRecheckAdapter {
         }
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
+        let attemptObserved = false;
         for (let poll = 0; poll < 20; poll++) {
             const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
-            if (current.run_attempt === nextAttempt && current.status !== 'completed') {
+            if (current.run_attempt === nextAttempt && typeof current.status === 'string'
+                && ['requested', 'waiting', 'pending', 'queued', 'in_progress'].includes(current.status)) {
+                attemptObserved = true;
                 if (current.head_sha !== head || current.head_repository?.id !== headRepositoryId
                     || current.head_branch !== pull.head.ref)
                     throw fail('source-run-unverified');
@@ -170499,16 +170510,20 @@ class GithubGuardedReviewRecheckAdapter {
                         run_id: run.id, attempt_number: nextAttempt, per_page: native_list_pagination_1.nativePageSize, page });
                     return { total: data.total_count, items: data.jobs };
                 }).catch(() => undefined);
-                if (currentJobs?.some(job => job.name === 'Copilot / Guarded Merge Gate'
-                    && job.head_sha === head && job.run_attempt === nextAttempt
-                    && job.status !== 'completed')) {
+                if (currentJobs) {
+                    const nextGates = currentJobs.filter(job => job.name === 'Copilot / Guarded Merge Gate');
+                    if (nextGates.some(job => job.head_sha !== head || job.run_attempt !== nextAttempt)
+                        || nextGates.length > 1)
+                        throw fail('source-gate-unverified');
+                    if (nextGates[0]?.status === 'completed')
+                        throw fail('new-gate-already-terminal');
                     await this.assertCurrentRevision(scope, target, expectedRevision);
-                    return { runUrl };
+                    return { runUrl, gateObserved: nextGates.length === 1 };
                 }
             }
             await this.pause(500);
         }
-        throw fail('new-gate-not-observed');
+        throw fail(attemptObserved ? 'new-gate-inventory-unavailable' : 'new-attempt-not-observed');
     }
 }
 exports.GithubGuardedReviewRecheckAdapter = GithubGuardedReviewRecheckAdapter;

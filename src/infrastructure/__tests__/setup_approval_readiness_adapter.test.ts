@@ -183,6 +183,18 @@ describe('GitHub approval readiness inspection', () => {
       humanReviewRequired: false }]);
   });
 
+  it('does not present classic-only approval as proven to the protected gate', async () => {
+    const octokit = client();
+    octokit.request.mockResolvedValue({ data: [] });
+    octokit.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_pull_request_reviews: { required_approving_review_count: 1, dismiss_stale_reviews: true },
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
+    expect(facts.rules[0]).toMatchObject({ readable: true, dismissesStaleReviews: true,
+      humanReviewRequired: false });
+  });
+
   it('retains independent branch evidence when workflow inspection is unavailable', async () => {
     const octokit = client();
     octokit.paginate.mockRejectedValue(new Error('offline'));

@@ -1052,6 +1052,16 @@ describe('PullRequestApprovalRepository', () => {
       rulesReadable: true, dismissesStaleReviews: true, humanReviewRequired: false,
     });
   });
+  it('does not authorize a classic-only minimum that the protected terminal gate cannot read', async () => {
+    const f = evidenceFixture();
+    f.pat.request.mockResolvedValue({ data: [] });
+    f.pat.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_pull_request_reviews: { required_approving_review_count: 1, dismiss_stale_reviews: true },
+    } });
+    expect(await f.repository.loadEvidence(target)).toMatchObject({
+      rulesReadable: true, dismissesStaleReviews: true, humanReviewRequired: false,
+    });
+  });
   it('keeps denied classic protection unreadable instead of assuming no rules', async () => {
     const f = evidenceFixture(); f.pat.rest.repos.getBranchProtection.mockRejectedValue({ status: 403 });
     expect(await f.repository.loadEvidence(target)).toMatchObject({ rulesReadable: false, dismissesStaleReviews: false, requiredChecks: [] });

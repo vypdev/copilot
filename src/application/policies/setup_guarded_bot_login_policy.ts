@@ -6,6 +6,7 @@ export function inspectGuardedBotLogin(remote: SetupRemoteConfiguration | undefi
     if (!remote || remote.repositoryVariablesAccess !== 'available') return 'unavailable';
     const repositoryValue = remote.repositoryVariables.find(variable => variable.name === 'COPILOT_BOT_LOGIN')?.value;
     if (repositoryValue !== undefined) return isValidGithubLogin(repositoryValue) ? 'ready' : 'invalid';
+    if (remote.ownerType === 'Unknown') return 'unavailable';
     if (remote.ownerType === 'Organization') {
         if (remote.organizationVariablesAccess !== 'available') return 'unavailable';
         const organizationValue = remote.organizationVariables.find(variable => variable.name === 'COPILOT_BOT_LOGIN')?.value;

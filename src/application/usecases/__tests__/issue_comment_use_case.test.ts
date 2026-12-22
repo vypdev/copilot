@@ -687,7 +687,7 @@ describe("IssueCommentUseCase", () => {
 
   it('routes a guarded PR-conversation recheck through the required workflow', async () => {
     const guarded = { inspect: jest.fn().mockResolvedValue('guarded'),
-      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/o/r/actions/runs/50/attempts/2' }) };
+      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/o/r/actions/runs/50/attempts/2', gateObserved: true }) };
     const routedUseCase = new IssueCommentUseCase(
       { invoke: mockCheckLanguageInvoke } as never,
       { invoke: mockDetectIntentInvoke } as never,

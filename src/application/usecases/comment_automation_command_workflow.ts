@@ -235,8 +235,10 @@ async function runReviewCommand(
             const gate = await options.guardedReviewRecheckPort.rerun(target);
             return [new Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
                 steps: [
-                    `The required protected PR workflow is rerunning on this PR head: ${gate.runUrl}`,
-                    'Check its terminal gate result before treating the recheck as complete.',
+                    gate.gateObserved
+                        ? `The required protected PR workflow rerun and its pending gate were observed on this PR head: ${gate.runUrl}`
+                        : `The protected PR workflow rerun was accepted on this PR head; its gate has not yet been observed: ${gate.runUrl}`,
+                    'Wait for the current attempt and check its terminal gate result before treating the recheck as complete.',
                 ],
             })];
         }

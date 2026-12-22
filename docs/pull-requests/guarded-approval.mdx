@@ -88,13 +88,12 @@ Guarded mode also needs an organization ruleset that requires the supplied
 `copilot_pull_request.yml` workflow from a reviewed, pinned `master` commit.
 The target branch also needs an effective pull-request review rule with at
 least one required approval and stale-approval dismissal enabled. The terminal
-gate reads effective rules with its existing Metadata permission. Setup and
+gate reads effective rulesets with its existing Metadata permission. Setup and
 doctor verify that rule before claiming guarded readiness. The approval observer
 reads the same effective rule at assessment and again immediately before posting
 a native approval; losing it blocks the POST with `human-approval-rule-missing`.
 If the rule disappears after an approval, the observer leaves the earlier review
-for operator assessment without an unsafe compensating review. A classic-only rule
-does not provide this gate with verifiable evidence. If a human approval is later
+for operator assessment without an unsafe compensating review. A classic-only rule does not provide this gate with verifiable evidence: the classic protection endpoint requires Administration read, which the protected gate job does not receive. If a human approval is later
 dismissed and no other qualifying approval remains, GitHub's native review
 requirement blocks merge even if an earlier terminal gate passed. Install the rule and rerun setup and doctor before the
 live fork and bot canaries. A missing or unreadable rule fails the gate with
@@ -150,8 +149,11 @@ append `@ref` to a workflow run path; the gate compares its canonical path
 while retaining the separate source identity checks. An ambiguous
 rule cannot route the command to an ordinary comment Review. The source check rejects enabled or dynamic `continue-on-error` on protected jobs and steps; a literal `false` is safe. Check the linked workflow
 attempt and required gate before treating the recheck as complete. A successful
-`/copilot recheck` receipt confirms dispatch of the protected workflow, not a
-passing terminal gate or a new model Review. Same-repository PRs run the analysis
+`/copilot recheck` receipt confirms a new protected workflow attempt, not a
+passing terminal gate or a new model Review. If the attempt exists but its
+terminal job has not appeared yet, the receipt says that the gate is unobserved;
+inspect the linked attempt until the gate reaches a terminal result. An unreadable
+job inventory or an attempt that never appears is an explicit error. Same-repository PRs run the analysis
 job. Fork PRs skip that job and use the verified current-head human-approval path
 through the terminal gate. A blocked gate reports its named reason in the job
 log and retains a failed result until a valid new attempt succeeds. A missing

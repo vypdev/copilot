@@ -8,5 +8,5 @@ export interface GuardedReviewRecheckTarget {
 /** A guarded comment command reruns the actual protected PR workflow. */
 export interface GuardedReviewRecheckPort {
     inspect(target: GuardedReviewRecheckTarget): Promise<'ordinary' | 'guarded'>;
-    rerun(target: GuardedReviewRecheckTarget): Promise<{ readonly runUrl: string }>;
+    rerun(target: GuardedReviewRecheckTarget): Promise<{ readonly runUrl: string; readonly gateObserved: boolean }>;
 }

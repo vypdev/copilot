@@ -25,6 +25,12 @@ describe('guarded bot login setup prerequisite', () => {
       { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' },
     ] }))).toBe('missing');
   });
+  it('does not call an absent override missing when owner type is unknown', () => {
+    expect(inspectGuardedBotLogin(remote({ ownerType: 'Unknown' }))).toBe('unavailable');
+    expect(inspectGuardedBotLogin(remote({ ownerType: 'Unknown', repositoryVariables: [
+      { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' },
+    ] }))).toBe('ready');
+  });
   it('does not trust an organization fallback when the repository override is unreadable', () => {
     expect(inspectGuardedBotLogin(remote({ repositoryVariablesAccess: 'unavailable',
       organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] }))).toBe('unavailable');
