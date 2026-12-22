@@ -107,6 +107,47 @@ describe('guarded Review terminal job', () => {
     expect(core.summary.write).toHaveBeenCalled();
   });
 
+  it('does not reinstate an older approval returned after a later changes request', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [
+      { ...humanApproval, id: 73, state: 'CHANGES_REQUESTED' }, humanApproval,
+    ] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.human-review-required');
+    expect(api.rest.repos.getCollaboratorPermissionLevel).not.toHaveBeenCalled();
+  });
+
+  it('reads the next review page before accepting a current-head human approval', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      ...humanApproval, id: 1000 + index, state: 'COMMENTED',
+      user: { id: 1000 + index, login: `reviewer-${index}`, type: 'User' },
+    }));
+    api.rest.pulls.listReviews.mockResolvedValueOnce({ data: firstPage })
+      .mockResolvedValue({ data: [humanApproval] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await runGuardedReviewWorkflowGate('job-token');
+    expect(api.rest.pulls.listReviews).toHaveBeenCalledTimes(2);
+    expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({
+      owner: 'vypdev', repo: 'copilot', username: 'reviewer',
+    });
+  });
+
+  it('rejects a same-repository PR with no authenticated author identity', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: undefined } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.author-unverified');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
   it('requires a human decision for a GitHub App bot author distinct from the configured PAT bot', async () => {
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
     const api = client();
@@ -386,12 +427,25 @@ describe('guarded Review terminal job', () => {
     ['unavailable bot identity', (api: ReturnType<typeof client>) => {
       api.rest.users.getByUsername.mockRejectedValue(new Error('unavailable'));
     }, 'bot-identity-unverified'],
+    ['bot login mismatch', (api: ReturnType<typeof client>) => {
+      api.rest.users.getByUsername.mockResolvedValue({ data: { id: 23, login: 'other-bot' } });
+    }, 'bot-identity-unverified'],
+    ['bot identity without a valid id', (api: ReturnType<typeof client>) => {
+      api.rest.users.getByUsername.mockResolvedValue({ data: { id: 0, login: 'vypbot' } });
+    }, 'bot-identity-unverified'],
     ['unavailable review history', (api: ReturnType<typeof client>) => {
       api.rest.pulls.listReviews.mockRejectedValue(new Error('denied'));
     }, 'review-history-incomplete'],
     ['malformed review history', (api: ReturnType<typeof client>) => {
       api.rest.pulls.listReviews.mockResolvedValue({ data: [{ state: 'APPROVED', user: { id: 23 } }] });
     }, 'review-history-incomplete'],
+    ['oversized review page', (api: ReturnType<typeof client>) => {
+      api.rest.pulls.listReviews.mockResolvedValue({ data: Array.from({ length: 101 }, () => humanApproval) });
+    }, 'review-history-incomplete'],
+    ['missing fork author identity', async (api: ReturnType<typeof client>) => {
+      const pull = (await api.rest.pulls.get()).data;
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: undefined } });
+    }, 'fork-unverified'],
     ['changed base ref', (api: ReturnType<typeof client>) => {
       api.rest.git.getRef.mockResolvedValue({ data: { ref: 'refs/heads/develop',
         object: { type: 'commit', sha: 'e'.repeat(40) } } });

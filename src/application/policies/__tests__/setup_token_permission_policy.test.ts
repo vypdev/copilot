@@ -404,7 +404,7 @@ describe('setup token permission policy', () => {
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const requirements = buildWorkflowPatPermissionRequirements(configuration);
         expect(requirements.map(item => item.permission)).toEqual([
-            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Checks', 'Variables',
+            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Variables',
         ]);
         expect(requirements.filter(item => item.level === 'write').map(item => item.permission)).toEqual(['Pull requests']);
     });
@@ -460,11 +460,12 @@ describe('setup token permission policy', () => {
             .some(item => item.permission === 'Administration')).toBe(false);
     });
 
-    it.each(['guarded', 'recommend'] as const)('adds Checks and Variables read for %s assessment', mode => {
+    it.each(['guarded', 'recommend'] as const)('uses job-local Checks access and PAT Variables read for %s assessment', mode => {
         const configuration = createDefaultSetupConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const permissions = buildWorkflowPatPermissionRequirements(configuration).map(item => `${item.permission}:${item.level}`);
-        expect(permissions).toEqual(expect.arrayContaining(['Checks:read', 'Variables:read']));
+        expect(permissions).toEqual(expect.arrayContaining(['Variables:read']));
+        expect(permissions).not.toContain('Checks:read');
     });
 
     it.each(['guarded', 'recommend'] as const)('adds %s organization permissions only for selected organization capabilities', mode => {

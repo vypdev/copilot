@@ -12,6 +12,12 @@ import { readCompleteNativeList, nativePageSize } from './native_list_pagination
 const fail = (reason: string): ApplicationError => new ApplicationError('workflow.invalid-event',
     reason === 'required-workflow-missing'
         ? 'Guarded Review recheck stopped (required-workflow-missing). Restore the pinned required PR workflow on this protected target branch before retrying; an ordinary comment Review cannot replace its merge gate.'
+        : reason === 'check-token-unavailable'
+            ? 'Guarded Review recheck stopped (check-token-unavailable). Restore the comment job GITHUB_TOKEN with Checks read before retrying; the workflow PAT cannot replace that read.'
+        : reason === 'source-stale'
+            ? 'Guarded Review recheck stopped (source-stale). The PR head, base, or branch changed; start a new recheck on the current revision.'
+            : reason === 'source-revision-unavailable'
+                ? 'Guarded Review recheck stopped (source-revision-unavailable). GitHub did not return the current PR revision; inspect the PR before retrying.'
         : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 
 const workflowRunFileQuery = `query($id: ID!) {
@@ -22,17 +28,41 @@ const workflowRunFileQuery = `query($id: ID!) {
 
 export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPort {
     private readonly api: ReturnType<typeof github.getOctokit>;
+    private readonly checkApi: ReturnType<typeof github.getOctokit> | undefined;
     constructor(token: string, private readonly pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
         private readonly branches: { readonly mainBranch: string; readonly developmentBranch: string } = {
             mainBranch: 'master', developmentBranch: 'develop',
-        }) {
+        }, checksToken = '') {
         this.api = github.getOctokit(token);
+        this.checkApi = checksToken.trim() ? github.getOctokit(checksToken.trim()) : undefined;
+    }
+
+    private checkClient(): ReturnType<typeof github.getOctokit> {
+        if (!this.checkApi) throw fail('check-token-unavailable');
+        return this.checkApi;
+    }
+
+    private async assertCurrentRevision(scope: { readonly owner: string; readonly repo: string },
+        target: GuardedReviewRecheckTarget, expected: {
+            readonly head: string; readonly base: string; readonly headRef: string; readonly baseRef: string;
+            readonly headRepositoryId: number; readonly baseRepositoryId: number;
+        }): Promise<void> {
+        let current: Awaited<ReturnType<typeof this.api.rest.pulls.get>>['data'];
+        try { ({ data: current } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber })); }
+        catch { throw fail('source-revision-unavailable'); }
+        if (current.state !== 'open' || current.number !== target.pullNumber
+            || current.head?.ref !== expected.headRef || current.base?.ref !== expected.baseRef
+            || current.head?.repo?.id !== expected.headRepositoryId
+            || current.base?.repo?.id !== expected.baseRepositoryId
+            || canonicalGitObjectId(current.head?.sha) !== expected.head
+            || canonicalGitObjectId(current.base?.sha) !== expected.base) throw fail('source-stale');
     }
 
     private async readForkGateIdentity(scope: { readonly owner: string; readonly repo: string },
         target: GuardedReviewRecheckTarget, head: string, base: string, baseRef: string): Promise<{ runId: number; attempt: number; gateJobId: number }> {
+        const checkApi = this.checkClient();
         const checks = await readCompleteNativeList(async page => {
-            const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+            const { data } = await checkApi.rest.checks.listForRef({ ...scope, ref: head,
                 check_name: 'Copilot / Guarded Merge Gate', filter: 'all', per_page: nativePageSize, page });
             return { total: data.total_count, items: data.check_runs };
         }).catch(() => undefined);
@@ -87,8 +117,11 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
     }
 
     async rerun(target: GuardedReviewRecheckTarget): Promise<{ readonly runUrl: string }> {
+        const checkApi = this.checkClient();
         const scope = { owner: target.owner, repo: target.repository };
-        const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
+        let pull: Awaited<ReturnType<typeof this.api.rest.pulls.get>>['data'];
+        try { ({ data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber })); }
+        catch { throw fail('source-revision-unavailable'); }
         const repositoryId = pull.base.repo.id;
         const headRepositoryId = pull.head.repo?.id;
         const head = canonicalGitObjectId(pull.head.sha);
@@ -114,7 +147,7 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             identity = await this.readForkGateIdentity(scope, target, head, base, pull.base.ref);
         } else {
             const checks = await readCompleteNativeList(async page => {
-                const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+                const { data } = await checkApi.rest.checks.listForRef({ ...scope, ref: head,
                     check_name: 'Copilot / Review', filter: 'all', per_page: nativePageSize, page });
                 return { total: data.total_count, items: data.check_runs };
             });
@@ -153,6 +186,9 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
         if (gates.length !== 1 || (identity.gateJobId !== undefined && gates[0].id !== identity.gateJobId))
             throw fail('source-gate-unverified');
+        const expectedRevision = { head, base, headRef: pull.head.ref, baseRef: pull.base.ref,
+            headRepositoryId, baseRepositoryId: repositoryId };
+        await this.assertCurrentRevision(scope, target, expectedRevision);
         try { await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id }); }
         catch (error) {
             if (typeof error === 'object' && error !== null && 'status' in error && error.status === 403) {
@@ -167,6 +203,8 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         for (let poll = 0; poll < 20; poll++) {
             const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
             if (current.run_attempt === nextAttempt && current.status !== 'completed') {
+                if (current.head_sha !== head || current.head_repository?.id !== headRepositoryId
+                    || current.head_branch !== pull.head.ref) throw fail('source-run-unverified');
                 const currentJobs = await readCompleteNativeList(async page => {
                     const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
                         run_id: run.id, attempt_number: nextAttempt, per_page: nativePageSize, page });
@@ -174,7 +212,10 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                 }).catch(() => undefined);
                 if (currentJobs?.some(job => job.name === 'Copilot / Guarded Merge Gate'
                     && job.head_sha === head && job.run_attempt === nextAttempt
-                    && job.status !== 'completed')) return { runUrl };
+                    && job.status !== 'completed')) {
+                    await this.assertCurrentRevision(scope, target, expectedRevision);
+                    return { runUrl };
+                }
             }
             await this.pause(500);
         }

@@ -345,9 +345,8 @@ export function buildWorkflowPatPermissionRequirements(
             role: 'workflow', scope: 'repository', permission: 'Administration', level: 'read',
             reason: 'Inspect branch protection and effective rulesets.', probe: 'administration',
         })] : []),
-        ...(approvalEnabled ? [
-            requirement({ role: 'workflow', scope: 'repository', permission: 'Checks', level: 'read', reason: 'Verify current-head required checks and producer identities.', probe: 'checks' }),
-        ] : []),
+        // Check Runs reads use the job-local GITHUB_TOKEN: GitHub does not admit
+        // fine-grained PATs on listForRef even when its Checks permission is named.
         ...(approvalEnabled || commentReviewRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Variables', level: 'read', reason: 'Load the PR approval assessment policy.', probe: 'variables' })] : []),
         ...(organizationMembers ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Members', level: 'read', reason: 'Select or authorize organization members for enabled workflows.', probe: 'members' })] : []),
         ...(organization && issueTypes ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Issue Types', level: 'write', reason: 'Assign configured organization issue types.', probe: 'issue-types' })] : []),

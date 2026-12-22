@@ -51,7 +51,6 @@ export const permissionTexts = [
   'Create managed branches, edit files, or merge selected release/hotfix changes.',
   'Manage selected issue lifecycles, comments, and progress.',
   'Manage selected pull request workflows, reviews, or autofix.',
-  'Verify current-head required checks and producer identities.',
   'Load the PR approval assessment policy.',
   'Select or authorize organization members for enabled workflows.',
   'Assign configured organization issue types.',

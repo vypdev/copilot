@@ -89,16 +89,94 @@ async function forkClient() {
   return { api, run };
 }
 
+function createAdapter(token: string, pause?: (ms: number) => Promise<void>,
+  branches?: { readonly mainBranch: string; readonly developmentBranch: string }) {
+  return new GithubGuardedReviewRecheckAdapter(token, pause, branches, 'checks-token');
+}
+
 describe('guarded Review comment rerun', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('reruns the exact completed PR workflow and observes a pending gate on the next attempt', async () => {
     const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
-    const adapter = new GithubGuardedReviewRecheckAdapter('pat');
+    const adapter = createAdapter('pat');
     expect(await adapter.inspect(target)).toBe('guarded');
     expect(await adapter.rerun(target)).toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
     expect(api.graphql).toHaveBeenCalledWith(expect.stringContaining('WorkflowRun'), { id: 'workflow-run-50' });
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', run_id: 50 });
+  });
+
+  it('reads native Checks with the job token while using the workflow PAT for the rerun', async () => {
+    const pat = client();
+    const checks = client();
+    (github.getOctokit as jest.Mock).mockImplementation((token: string) =>
+      token === 'pat' ? pat : token === 'checks-token' ? checks : undefined);
+    await createAdapter('pat').rerun(target);
+    expect(checks.rest.checks.listForRef).toHaveBeenCalled();
+    expect(pat.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(pat.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+    expect(checks.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('blocks guarded rechecks without the job-local Checks credential', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+      .rejects.toThrow('check-token-unavailable');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it.each(['head', 'base', 'base branch'] as const)(
+    'does not dispatch a guarded recheck after the PR %s changes during provenance reads', async changedPart => {
+      const api = client();
+      const initial = (await api.rest.pulls.get()).data;
+      const changed = changedPart === 'head'
+        ? { ...initial, head: { ...initial.head, sha: 'c'.repeat(40) } }
+        : changedPart === 'base'
+          ? { ...initial, base: { ...initial.base, sha: 'c'.repeat(40) } }
+          : { ...initial, base: { ...initial.base, ref: 'release' } };
+      api.rest.pulls.get.mockReset().mockResolvedValueOnce({ data: initial })
+        .mockResolvedValue({ data: changed });
+      (github.getOctokit as jest.Mock).mockReturnValue(api);
+      await expect(createAdapter('pat').rerun(target))
+        .rejects.toThrow('source-stale');
+      expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+    });
+
+  it('does not report a successful recheck after the PR changes during dispatch', async () => {
+    const api = client();
+    const initial = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockReset().mockResolvedValueOnce({ data: initial })
+      .mockResolvedValueOnce({ data: initial })
+      .mockResolvedValue({ data: { ...initial, head: { ...initial.head, sha: 'c'.repeat(40) } } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target))
+      .rejects.toThrow('source-stale');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['before', 'after'] as const)(
+    'names an unavailable PR revision %s dispatch without claiming a successful recheck', async phase => {
+      const api = client();
+      const initial = (await api.rest.pulls.get()).data;
+      api.rest.pulls.get.mockReset().mockResolvedValueOnce({ data: initial });
+      if (phase === 'after') api.rest.pulls.get.mockResolvedValueOnce({ data: initial });
+      api.rest.pulls.get.mockRejectedValue(new Error('unavailable'));
+      (github.getOctokit as jest.Mock).mockReturnValue(api);
+      await expect(createAdapter('pat').rerun(target))
+        .rejects.toThrow('source-revision-unavailable');
+      expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(phase === 'after' ? 1 : 0);
+    });
+
+  it('rejects a new gate attempt whose workflow run moved to a different head', async () => {
+    const api = client();
+    const run = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: run })
+      .mockResolvedValue({ data: { ...run, run_attempt: 2, status: 'in_progress',
+        head_sha: 'c'.repeat(40) } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('source-run-unverified');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
   });
 
   it('reruns the trusted human-decision workflow for an associated fork PR without a Review Check', async () => {
@@ -121,7 +199,7 @@ describe('guarded Review comment rerun', () => {
       check_run_url: 'https://api.github.com/repos/vypdev/copilot/check-runs/9001',
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    const adapter = new GithubGuardedReviewRecheckAdapter('pat');
+    const adapter = createAdapter('pat');
     expect(await adapter.inspect(target)).toBe('guarded');
     expect(await adapter.rerun(target))
       .toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
@@ -139,17 +217,22 @@ describe('guarded Review comment rerun', () => {
     const { api } = await forkClient();
     arrange(api);
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target)).rejects.toThrow(reason);
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow(reason);
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
-  it('rejects a fork source run associated with another PR', async () => {
+  it.each([
+    ['another PR', { number: 99, head: { sha: head }, base: { sha: base, ref: 'develop' } }],
+    ['another head', { number: 42, head: { sha: 'c'.repeat(40) }, base: { sha: base, ref: 'develop' } }],
+    ['another base commit', { number: 42, head: { sha: head }, base: { sha: 'c'.repeat(40), ref: 'develop' } }],
+    ['another base branch', { number: 42, head: { sha: head }, base: { sha: base, ref: 'release' } }],
+  ])('rejects a fork source run associated with %s', async (_label, association) => {
     const { api, run } = await forkClient();
     api.rest.actions.getWorkflowRun.mockReset().mockResolvedValue({ data: {
-      ...run, pull_requests: [{ number: 99, head: { sha: head }, base: { sha: base, ref: 'develop' } }],
+      ...run, pull_requests: [association],
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -163,7 +246,7 @@ describe('guarded Review comment rerun', () => {
       app: { slug: 'github-actions' }, status: 'completed', pull_requests: [],
     }] } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('fork-gate-association-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -179,7 +262,7 @@ describe('guarded Review comment rerun', () => {
         base: { sha: 'c'.repeat(40), ref: 'develop' } }],
     }] } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('fork-gate-association-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -195,7 +278,7 @@ describe('guarded Review comment rerun', () => {
       { ...check, id: 91 }, { ...check, id: 92, pull_requests: [] },
     ] } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('fork-gate-association-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -216,7 +299,7 @@ describe('guarded Review comment rerun', () => {
       check_run_url: 'https://api.github.com/repos/vypdev/copilot/check-runs/91',
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -237,7 +320,7 @@ describe('guarded Review comment rerun', () => {
       check_run_url: 'https://api.github.com/repos/vypdev/copilot/check-runs/9001',
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('fork-gate-job-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -261,7 +344,7 @@ describe('guarded Review comment rerun', () => {
       run_attempt: 1, status: 'completed', run_id: 50, check_run_url: checkRunUrl,
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('fork-gate-job-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -270,7 +353,7 @@ describe('guarded Review comment rerun', () => {
     const api = client();
     api.rest.actions.reRunWorkflow.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('Actions write');
   });
 
@@ -278,7 +361,7 @@ describe('guarded Review comment rerun', () => {
     const api = client();
     api.rest.actions.reRunWorkflow.mockRejectedValue(Object.assign(new Error('unavailable'), { status: 502 }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('could not confirm the workflow rerun request');
   });
 
@@ -289,7 +372,7 @@ describe('guarded Review comment rerun', () => {
       ...run, path: '.github/workflows/copilot_pull_request.yml@refs/heads/master',
     } }).mockResolvedValue({ data: { ...run, run_attempt: 2, status: 'in_progress' } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    expect(await new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    expect(await createAdapter('pat').rerun(target))
       .toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
   });
 
@@ -300,7 +383,7 @@ describe('guarded Review comment rerun', () => {
       ...run, path: '.github/workflows/other.yml@refs/heads/master',
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -311,7 +394,7 @@ describe('guarded Review comment rerun', () => {
     }) } });
     api.request.mockResolvedValue({ data: [] });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    expect(await new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).toBe('ordinary');
+    expect(await createAdapter('pat').inspect(target)).toBe('ordinary');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
@@ -320,7 +403,7 @@ describe('guarded Review comment rerun', () => {
     api.rest.pulls.get.mockResolvedValue({ data: { state: 'open', base: { ref: 'topic' } } });
     api.request.mockResolvedValue({ data: [] });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    expect(await new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).toBe('ordinary');
+    expect(await createAdapter('pat').inspect(target)).toBe('ordinary');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
@@ -328,7 +411,7 @@ describe('guarded Review comment rerun', () => {
     const api = client();
     api.request.mockResolvedValue({ data: [] });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').inspect(target))
+    await expect(createAdapter('pat').inspect(target))
       .rejects.toThrow('required-workflow-missing');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -338,17 +421,29 @@ describe('guarded Review comment rerun', () => {
     api.rest.pulls.get.mockResolvedValue({ data: { state: 'open', base: { ref: 'integration' } } });
     api.request.mockResolvedValue({ data: [] });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    const adapter = new GithubGuardedReviewRecheckAdapter('pat', undefined, {
+    const adapter = createAdapter('pat', undefined, {
       mainBranch: 'main', developmentBranch: 'integration',
     });
     await expect(adapter.inspect(target)).rejects.toThrow('required-workflow-missing');
+  });
+
+  it('blocks a missing required workflow on a guarded main branch', async () => {
+    const api = client();
+    api.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({
+      ...JSON.parse(policy), targetRoles: ['main'],
+    }) } });
+    api.rest.pulls.get.mockResolvedValue({ data: { state: 'open', base: { ref: 'master' } } });
+    api.request.mockResolvedValue({ data: [] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').inspect(target))
+      .rejects.toThrow('required-workflow-missing');
   });
 
   it('does not send an ordinary comment Review when a workflow rule contains a malformed entry', async () => {
     const api = client(); recommend(api);
     api.request.mockResolvedValue({ data: [{ type: 'workflows', parameters: { workflows: [{}] } }] });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    const adapter = new GithubGuardedReviewRecheckAdapter('pat');
+    const adapter = createAdapter('pat');
     expect(await adapter.inspect(target)).toBe('guarded');
     await expect(adapter.rerun(target)).rejects.toThrow('required-workflow-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
@@ -357,7 +452,7 @@ describe('guarded Review comment rerun', () => {
   it('does not start a model call when the required source cannot be proved', async () => {
     const api = client(); api.rest.repos.compareCommits.mockResolvedValue({ data: { status: 'diverged' } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('required-workflow-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -375,7 +470,7 @@ describe('guarded Review comment rerun', () => {
       created_at: new Date().toISOString(),
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -387,7 +482,7 @@ describe('guarded Review comment rerun', () => {
       repositoryFileUrl: `https://github.com/vypdev/copilot/blob/${head}/.github/workflows/copilot_pull_request.yml`,
     } } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -395,7 +490,7 @@ describe('guarded Review comment rerun', () => {
   it('fails closed when executed-file provenance is unavailable', async () => {
     const api = client(); api.graphql.mockRejectedValue(new Error('GraphQL unavailable'));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -404,44 +499,44 @@ describe('guarded Review comment rerun', () => {
     const policyUnavailable = client();
     policyUnavailable.rest.actions.getRepoVariable.mockRejectedValue(new Error('unavailable'));
     (github.getOctokit as jest.Mock).mockReturnValue(policyUnavailable);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).rejects.toThrow('policy-unavailable');
+    await expect(createAdapter('pat').inspect(target)).rejects.toThrow('policy-unavailable');
 
     const closed = client(); recommend(closed);
     closed.rest.pulls.get.mockResolvedValue({ data: { state: 'closed', base: { ref: 'develop' } } });
     (github.getOctokit as jest.Mock).mockReturnValue(closed);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).rejects.toThrow('pull-not-open');
+    await expect(createAdapter('pat').inspect(target)).rejects.toThrow('pull-not-open');
 
     const unreadable = client(); recommend(unreadable); unreadable.request.mockRejectedValue(new Error('unavailable'));
     (github.getOctokit as jest.Mock).mockReturnValue(unreadable);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).rejects.toThrow('rules-unavailable');
+    await expect(createAdapter('pat').inspect(target)).rejects.toThrow('rules-unavailable');
 
     const malformed = client(); recommend(malformed); malformed.request.mockResolvedValue({ data: {} });
     (github.getOctokit as jest.Mock).mockReturnValue(malformed);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).rejects.toThrow('rules-unavailable');
+    await expect(createAdapter('pat').inspect(target)).rejects.toThrow('rules-unavailable');
   });
 
   it('recognizes a required gate even when approval policy remains recommend', async () => {
     const api = client(); recommend(api);
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    expect(await new GithubGuardedReviewRecheckAdapter('pat').inspect(target)).toBe('guarded');
+    expect(await createAdapter('pat').inspect(target)).toBe('guarded');
   });
 
   it('rejects stale PR heads and unreadable or absent rules before selecting a Review', async () => {
     const stale = client(); (github.getOctokit as jest.Mock).mockReturnValue(stale);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun({ ...target, expectedHeadSha: base }))
+    await expect(createAdapter('pat').rerun({ ...target, expectedHeadSha: base }))
       .rejects.toThrow('source-stale');
 
     const unreadable = client(); unreadable.request.mockRejectedValue(new Error('unavailable'));
     (github.getOctokit as jest.Mock).mockReturnValue(unreadable);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target)).rejects.toThrow('rules-unavailable');
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('rules-unavailable');
 
     const malformed = client(); malformed.request.mockResolvedValue({ data: {} });
     (github.getOctokit as jest.Mock).mockReturnValue(malformed);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target)).rejects.toThrow('rules-unavailable');
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('rules-unavailable');
 
     const absent = client(); absent.request.mockResolvedValue({ data: [] });
     (github.getOctokit as jest.Mock).mockReturnValue(absent);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('required-workflow-unverified');
   });
 
@@ -450,21 +545,21 @@ describe('guarded Review comment rerun', () => {
       total_count: 1, check_runs: [],
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(incomplete);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('review-inventory-incomplete');
 
     const missing = client(); missing.rest.checks.listForRef.mockResolvedValue({ data: {
       total_count: 0, check_runs: [],
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(missing);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('review-source-unverified');
 
     const noGate = client(); noGate.rest.actions.listJobsForWorkflowRunAttempt.mockResolvedValue({ data: {
       total_count: 0, jobs: [],
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(noGate);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-gate-unverified');
     expect(noGate.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -477,7 +572,7 @@ describe('guarded Review comment rerun', () => {
         run_attempt: 1, status: 'completed', conclusion: 'success' }] : [],
     } }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat', async () => undefined).rerun(target))
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
       .rejects.toThrow('new-gate-not-observed');
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
   });
@@ -489,7 +584,7 @@ describe('guarded Review comment rerun', () => {
       { ...latest, id: 89, external_id: `bugbot:42:${base}:${head}:default:49:1` }, latest,
     ] } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    expect(await new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    expect(await createAdapter('pat').rerun(target))
       .toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2' });
   });
 
@@ -497,7 +592,7 @@ describe('guarded Review comment rerun', () => {
     const api = client(); const run = (await api.rest.actions.getWorkflowRun()).data;
     api.rest.actions.getWorkflowRun.mockReset().mockResolvedValue({ data: { ...run, node_id: '' } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-run-unverified');
     expect(api.graphql).not.toHaveBeenCalled();
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
@@ -508,7 +603,7 @@ describe('guarded Review comment rerun', () => {
       total_count: 1, jobs: [],
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
+    await expect(createAdapter('pat').rerun(target))
       .rejects.toThrow('source-gate-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
@@ -519,7 +614,7 @@ describe('guarded Review comment rerun', () => {
       ...run, run_attempt: 2, status: 'completed',
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat', async () => undefined).rerun(target))
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
       .rejects.toThrow('new-gate-not-observed');
   });
 
@@ -532,7 +627,7 @@ describe('guarded Review comment rerun', () => {
       return { data: { total_count: 1, jobs: [sourceGate] } };
     });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(new GithubGuardedReviewRecheckAdapter('pat', async () => undefined).rerun(target))
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
       .rejects.toThrow('new-gate-not-observed');
   });
 });

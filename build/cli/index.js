@@ -76906,9 +76906,8 @@ function buildWorkflowPatPermissionRequirements(configuration, remote) {
                 role: 'workflow', scope: 'repository', permission: 'Administration', level: 'read',
                 reason: 'Inspect branch protection and effective rulesets.', probe: 'administration',
             })] : []),
-        ...(approvalEnabled ? [
-            requirement({ role: 'workflow', scope: 'repository', permission: 'Checks', level: 'read', reason: 'Verify current-head required checks and producer identities.', probe: 'checks' }),
-        ] : []),
+        // Check Runs reads use the job-local GITHUB_TOKEN: GitHub does not admit
+        // fine-grained PATs on listForRef even when its Checks permission is named.
         ...(approvalEnabled || commentReviewRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Variables', level: 'read', reason: 'Load the PR approval assessment policy.', probe: 'variables' })] : []),
         ...(organizationMembers ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Members', level: 'read', reason: 'Select or authorize organization members for enabled workflows.', probe: 'members' })] : []),
         ...(organization && issueTypes ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Issue Types', level: 'write', reason: 'Assign configured organization issue types.', probe: 'issue-types' })] : []),
@@ -132613,7 +132612,7 @@ function createGuardedReviewRecheckAdapter(token) {
     return new github_guarded_review_recheck_adapter_1.GithubGuardedReviewRecheckAdapter(token, undefined, {
         mainBranch: (0, github_action_input_1.getGithubActionInput)('main-branch') || 'master',
         developmentBranch: (0, github_action_input_1.getGithubActionInput)('development-branch') || 'develop',
-    });
+    }, process.env.COPILOT_EVIDENCE_TOKEN?.trim() ?? '');
 }
 function createIssueCommentUseCaseCompositionRoot(binding, setup = verification_setup_ports_1.DISABLED_VERIFICATION_SETUP) {
     const bugbot = (0, bugbot_composition_root_1.createBugbotCompositionRoot)(binding);
@@ -134485,7 +134484,13 @@ const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
 const native_list_pagination_1 = __nccwpck_require__(60666);
 const fail = (reason) => new application_error_1.ApplicationError('workflow.invalid-event', reason === 'required-workflow-missing'
     ? 'Guarded Review recheck stopped (required-workflow-missing). Restore the pinned required PR workflow on this protected target branch before retrying; an ordinary comment Review cannot replace its merge gate.'
-    : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+    : reason === 'check-token-unavailable'
+        ? 'Guarded Review recheck stopped (check-token-unavailable). Restore the comment job GITHUB_TOKEN with Checks read before retrying; the workflow PAT cannot replace that read.'
+        : reason === 'source-stale'
+            ? 'Guarded Review recheck stopped (source-stale). The PR head, base, or branch changed; start a new recheck on the current revision.'
+            : reason === 'source-revision-unavailable'
+                ? 'Guarded Review recheck stopped (source-revision-unavailable). GitHub did not return the current PR revision; inspect the PR before retrying.'
+                : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const workflowRunFileQuery = `query($id: ID!) {
   node(id: $id) {
     ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
@@ -134494,14 +134499,37 @@ const workflowRunFileQuery = `query($id: ID!) {
 class GithubGuardedReviewRecheckAdapter {
     constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms)), branches = {
         mainBranch: 'master', developmentBranch: 'develop',
-    }) {
+    }, checksToken = '') {
         this.pause = pause;
         this.branches = branches;
         this.api = github.getOctokit(token);
+        this.checkApi = checksToken.trim() ? github.getOctokit(checksToken.trim()) : undefined;
+    }
+    checkClient() {
+        if (!this.checkApi)
+            throw fail('check-token-unavailable');
+        return this.checkApi;
+    }
+    async assertCurrentRevision(scope, target, expected) {
+        let current;
+        try {
+            ({ data: current } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber }));
+        }
+        catch {
+            throw fail('source-revision-unavailable');
+        }
+        if (current.state !== 'open' || current.number !== target.pullNumber
+            || current.head?.ref !== expected.headRef || current.base?.ref !== expected.baseRef
+            || current.head?.repo?.id !== expected.headRepositoryId
+            || current.base?.repo?.id !== expected.baseRepositoryId
+            || (0, git_object_id_1.canonicalGitObjectId)(current.head?.sha) !== expected.head
+            || (0, git_object_id_1.canonicalGitObjectId)(current.base?.sha) !== expected.base)
+            throw fail('source-stale');
     }
     async readForkGateIdentity(scope, target, head, base, baseRef) {
+        const checkApi = this.checkClient();
         const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
-            const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+            const { data } = await checkApi.rest.checks.listForRef({ ...scope, ref: head,
                 check_name: 'Copilot / Guarded Merge Gate', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page });
             return { total: data.total_count, items: data.check_runs };
         }).catch(() => undefined);
@@ -134569,8 +134597,15 @@ class GithubGuardedReviewRecheckAdapter {
         return 'ordinary';
     }
     async rerun(target) {
+        const checkApi = this.checkClient();
         const scope = { owner: target.owner, repo: target.repository };
-        const { data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber });
+        let pull;
+        try {
+            ({ data: pull } = await this.api.rest.pulls.get({ ...scope, pull_number: target.pullNumber }));
+        }
+        catch {
+            throw fail('source-revision-unavailable');
+        }
         const repositoryId = pull.base.repo.id;
         const headRepositoryId = pull.head.repo?.id;
         const head = (0, git_object_id_1.canonicalGitObjectId)(pull.head.sha);
@@ -134601,7 +134636,7 @@ class GithubGuardedReviewRecheckAdapter {
         }
         else {
             const checks = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
-                const { data } = await this.api.rest.checks.listForRef({ ...scope, ref: head,
+                const { data } = await checkApi.rest.checks.listForRef({ ...scope, ref: head,
                     check_name: 'Copilot / Review', filter: 'all', per_page: native_list_pagination_1.nativePageSize, page });
                 return { total: data.total_count, items: data.check_runs };
             });
@@ -134643,6 +134678,9 @@ class GithubGuardedReviewRecheckAdapter {
             && job.head_sha === head && job.run_attempt === identity.attempt) ?? [];
         if (gates.length !== 1 || (identity.gateJobId !== undefined && gates[0].id !== identity.gateJobId))
             throw fail('source-gate-unverified');
+        const expectedRevision = { head, base, headRef: pull.head.ref, baseRef: pull.base.ref,
+            headRepositoryId, baseRepositoryId: repositoryId };
+        await this.assertCurrentRevision(scope, target, expectedRevision);
         try {
             await this.api.rest.actions.reRunWorkflow({ ...scope, run_id: run.id });
         }
@@ -134657,6 +134695,9 @@ class GithubGuardedReviewRecheckAdapter {
         for (let poll = 0; poll < 20; poll++) {
             const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
             if (current.run_attempt === nextAttempt && current.status !== 'completed') {
+                if (current.head_sha !== head || current.head_repository?.id !== headRepositoryId
+                    || current.head_branch !== pull.head.ref)
+                    throw fail('source-run-unverified');
                 const currentJobs = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
                     const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
                         run_id: run.id, attempt_number: nextAttempt, per_page: native_list_pagination_1.nativePageSize, page });
@@ -134664,8 +134705,10 @@ class GithubGuardedReviewRecheckAdapter {
                 }).catch(() => undefined);
                 if (currentJobs?.some(job => job.name === 'Copilot / Guarded Merge Gate'
                     && job.head_sha === head && job.run_attempt === nextAttempt
-                    && job.status !== 'completed'))
+                    && job.status !== 'completed')) {
+                    await this.assertCurrentRevision(scope, target, expectedRevision);
                     return { runUrl };
+                }
             }
             await this.pause(500);
         }

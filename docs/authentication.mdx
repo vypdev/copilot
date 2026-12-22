@@ -485,7 +485,7 @@ For comment-driven assistance, read-only commands are available to anyone who ca
 
     - **Actions**: Read-only for the previous-run queue check when any runtime route is enabled; read and write for release/hotfix dispatch or either PR comment review route. A comment can rerun the trusted required PR workflow if guarded approval is enabled later, even when setup currently selects `off` or `recommend`.
     - **Administration**: Read-only when release/hotfix orchestration, PR approval assessment, or either PR comment review route is enabled. Comment review commands inspect effective branch rules before choosing the ordinary or guarded path.
-    - **Checks**: Read-only when PR approval assessment (`recommend` or `guarded`) is enabled, to verify current-head check runs and their producer App IDs. For ordinary pull-request automation, Checks is not required on the PAT: the supplied workflow grants job-local `checks: write` to its short-lived `GITHUB_TOKEN` for its own Check Run.
+    - **Checks**: Not requested on the workflow PAT. Approval assessment and guarded `/copilot recheck` read native Check identities with the job-local `GITHUB_TOKEN`; the supplied workflows grant that token `checks: write` for their own Check Runs. GitHub does not admit fine-grained PATs for the Check Runs list endpoint. If the job token is unavailable, the guarded recheck stops with `check-token-unavailable` before rerunning anything.
     - **Contents**: Read for enabled runtime routes; read and write for managed issue branches, file-editing comment routes, or release/hotfix operations
     - **Issues**: Read and write for issue automation, issue comments, commit-driven issue progress, inactive issue closure, or release/hotfix lifecycle
     - **Metadata**: Read-only

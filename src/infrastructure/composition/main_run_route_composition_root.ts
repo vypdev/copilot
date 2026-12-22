@@ -224,7 +224,7 @@ function createGuardedReviewRecheckAdapter(token: string): GithubGuardedReviewRe
   return new GithubGuardedReviewRecheckAdapter(token, undefined, {
     mainBranch: getGithubActionInput('main-branch') || 'master',
     developmentBranch: getGithubActionInput('development-branch') || 'develop',
-  });
+  }, process.env.COPILOT_EVIDENCE_TOKEN?.trim() ?? '');
 }
 
 export function createIssueCommentUseCaseCompositionRoot(binding: BugbotScmBinding, setup: PreparedVerificationSetup = DISABLED_VERIFICATION_SETUP): IssueCommentUseCase {

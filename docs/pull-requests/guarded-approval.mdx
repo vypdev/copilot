@@ -102,6 +102,12 @@ the runtime workflow PAT needs repository Actions write, Administration read and
 Variables read even if setup currently selects approval `off` or `recommend`:
 every comment Review first inspects the live policy and effective target rules.
 Organization Variables read is also needed when the policy is organization-scoped.
+The comment job passes its own `GITHUB_TOKEN` as `COPILOT_EVIDENCE_TOKEN` for
+native Checks reads; the workflow PAT is used for the authorized Actions rerun.
+If the job token is absent, recheck stops with `check-token-unavailable` before
+dispatch. A changed PR head, base commit or base branch stops with `source-stale`
+when checked immediately before dispatch or after the new gate is observed;
+start a new recheck on the current revision.
 The gate's job-local `GITHUB_TOKEN` has implicit Metadata read, which permits
 its collaborator-permission lookup for an eligible fork reviewer; the [protected
 job's token permissions](https://github.com/vypdev/copilot/actions/runs/50890279798/job/157126452613)
@@ -331,7 +337,7 @@ but failed validation: run doctor and correct the variable before retrying.
 
 Both active modes need evidence reads through Actions, Contents, Administration
 and Variables, plus Pull requests write for the assessment card. Native observer
-Checks reads use the job-local `GITHUB_TOKEN` supplied through
+Checks reads, including guarded comment rechecks, use the job-local `GITHUB_TOKEN` supplied through
 `COPILOT_APPROVAL_CHECK_TOKEN`, with the generated workflow's `checks: write`
 permission; that credential also publishes the supplemental Check. The runtime
 `PAT` retains bot identity, policy reads and native review writes. It does not
