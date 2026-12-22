@@ -102,6 +102,8 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
 export type SddCaseMinimum = { readonly status: 'none' | 'ambiguous' }
   | { readonly status: 'minimum'; readonly value: number };
 
+type ParsedSddCaseMinimum = SddCaseMinimum & { readonly outOfRangeExplicit?: boolean };
+
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
 export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[]): SddCaseMinimum {
   const affirmativeOverride = (answer: string): boolean => {
@@ -109,7 +111,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
     return claimed && !denied;
   };
-  const minimum = (input: string, allowHistoricalOverride = false): SddCaseMinimum => {
+  const minimum = (input: string, allowHistoricalOverride = false): ParsedSddCaseMinimum => {
     const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)\s+not\b)|\s+(?:but|pero|now|ahora)\s+/iu);
     const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still applies|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
@@ -137,6 +139,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos)\s+)?`
       + String.raw`${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
+    const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
+      + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
     const matches = (clause: string): RegExpMatchArray[] =>
       [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired)];
     const operativeMatches = (clause: string): { found: RegExpMatchArray[]; unresolved: boolean } => {
@@ -190,7 +194,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
     });
     const unparsedMinimum = active.some(clause => matches(clause).length === 0
-      && (wordNumberFloor.test(clause)
+      && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
         || /\b(?:must|shall|should|may|might|could|needs? to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
         || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
         || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
@@ -208,18 +212,22 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
     }));
     const unique = [...new Set(values)];
+    const outOfRangeExplicit = unique.some(value => value > SDD_MAX_EXPLICIT_CASE_MINIMUM);
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       history.test(clause) && !stillCurrent.test(clause)
-      && (historicalMinimum.test(clause) || wordNumberFloor.test(clause) || matches(clause)
+      && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
+        || wordNumberFirstRequired.test(clause) || matches(clause)
         .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
     if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
-      return { status: 'ambiguous' };
+      return outOfRangeExplicit ? { status: 'ambiguous', outOfRangeExplicit: true } : { status: 'ambiguous' };
     }
     return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
   };
+  const publicMinimum = (assessment: ParsedSddCaseMinimum): SddCaseMinimum => assessment.status === 'minimum'
+    ? { status: 'minimum', value: assessment.value } : { status: assessment.status };
   const issue = minimum(issueText);
   const resolution = [...authorizedAnswers].reverse().map(answer => {
     const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
@@ -229,10 +237,11 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
   })
     .find(({ result, answer }) => result.status !== 'none'
       || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
-  if (!resolution) return issue;
+  if (!resolution) return publicMinimum(issue);
   if (issue.status === 'minimum' && !resolution.override && (resolution.result.status !== 'minimum'
     || resolution.result.value !== issue.value)) return { status: 'ambiguous' };
-  return resolution.result;
+  if (issue.outOfRangeExplicit && !resolution.override) return { status: 'ambiguous' };
+  return publicMinimum(resolution.result);
 }
 
 /** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */

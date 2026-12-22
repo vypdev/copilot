@@ -392,6 +392,14 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 review: an out-of-range issue floor needs an explicit replacement before it can be lowered', () => {
+    const issue = 'At least 9000 distinct new cases are required.';
+    expect(assessSddCaseMinimum(issue, ['8191'])).toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(issue,
+      ['This replaces the issue minimum of 9000 distinct cases with at least 8191 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 8191 });
+  });
+
   it('1253 review: negated grouped minima never become binding', () => {
     expect(assessSddCaseMinimum('We do not need at least 1,000 distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
@@ -626,6 +634,15 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('The previous run needed twelve distinct cases.', []))
       .toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('The previous run tested twelve cases.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 review: a number-first spelled-out required floor asks for digits', () => {
+    expect(assessSddCaseMinimum('Twelve distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Doce casos son obligatorios.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Twelve distinct cases were tested.', []))
       .toEqual({ status: 'none' });
   });
 

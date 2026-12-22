@@ -127030,7 +127030,7 @@ function validateSddRiskBudget(markdown) {
         const normalizedRationale = ` ${phrase(rationale)} `;
         const disclaimed = /\b(?:not applicable|not covered|not tested|not included|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
-            || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
+            || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
             || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
         const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
         const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
@@ -127925,6 +127925,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos)\s+)?`
             + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
             + String.raw `\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
+        const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
+            + String.raw `\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
         const matches = (clause) => [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired)];
         const operativeMatches = (clause) => {
             const found = matches(clause);
@@ -127980,7 +127982,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
         });
         const unparsedMinimum = active.some(clause => matches(clause).length === 0
-            && (wordNumberFloor.test(clause)
+            && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
                 || /\b(?:must|shall|should|may|might|could|needs? to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
                 || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
                 || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
@@ -127998,17 +128000,21 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
         }));
         const unique = [...new Set(values)];
+        const outOfRangeExplicit = unique.some(value => value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM);
         const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => history.test(clause) && !stillCurrent.test(clause)
-            && (historicalMinimum.test(clause) || wordNumberFloor.test(clause) || matches(clause)
+            && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
+                || wordNumberFirstRequired.test(clause) || matches(clause)
                 .some(match => historicalCaseRequirement.test(clause.slice((match.index ?? 0) + match[0].length))))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
         if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || unresolvedHistory
             || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
-            return { status: 'ambiguous' };
+            return outOfRangeExplicit ? { status: 'ambiguous', outOfRangeExplicit: true } : { status: 'ambiguous' };
         }
         return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
     };
+    const publicMinimum = (assessment) => assessment.status === 'minimum'
+        ? { status: 'minimum', value: assessment.value } : { status: assessment.status };
     const issue = minimum(issueText);
     const resolution = [...authorizedAnswers].reverse().map(answer => {
         const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
@@ -128019,11 +128025,13 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         .find(({ result, answer }) => result.status !== 'none'
         || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
     if (!resolution)
-        return issue;
+        return publicMinimum(issue);
     if (issue.status === 'minimum' && !resolution.override && (resolution.result.status !== 'minimum'
         || resolution.result.value !== issue.value))
         return { status: 'ambiguous' };
-    return resolution.result;
+    if (issue.outOfRangeExplicit && !resolution.override)
+        return { status: 'ambiguous' };
+    return publicMinimum(resolution.result);
 }
 /** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
 function countNewDistinctSddCases(markdown, reservedCaseIds) {

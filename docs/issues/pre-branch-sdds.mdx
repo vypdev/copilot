@@ -193,6 +193,8 @@ minus the number of requirement rows. If the issue supplies two requirement rows
 8,191 cases cannot fit, and the gate reports `minimum-row-capacity` before drafting.
 A generated draft with additional requirement rows is checked again. A larger or
 malformed stated minimum requires clarification and cannot silently become "no minimum".
+If the stated minimum exceeds the supported envelope, a lower numeric-only reply
+does not replace it; the maintainer must explicitly replace the issue minimum.
 This includes an explicitly stated minimum of zero. A numeric-only reply such
 as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks
 for the current case minimum; it does not replace a different unambiguous issue
@@ -241,6 +243,8 @@ A minimum written in words, such as “at least thirty distinct cases” or
 “al menos treinta y dos casos”, also asks for a numeric clarification rather
 than silently dropping the floor. The same applies when a mandatory verb comes
 first, as in “The SDD must include twelve distinct new cases”.
+Number-first wording such as “Twelve distinct cases are required” or “Doce casos
+son obligatorios” also asks for digits before drafting.
 Contracted, modal or obligation negations such as “isn't needed”,
 “should not be required”, “shouldn't require”, “do not require”, “may be required”,
 “should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification
@@ -369,6 +373,8 @@ Calling a cited scenario “not covered” likewise cannot justify its allocatio
 same rationale quotes an inventory scenario.
 "No risks exist for" likewise denies the cited risk despite an exact scenario
 quote.
+The standalone plural disclaimer “No risks:” also invalidates a rationale that
+quotes an otherwise matching case scenario.
 The Spanish disclaimer “no es relevante” also invalidates an otherwise exact
 inventory citation. The syntax check rejects “no risk is associated with this allocation” even if the
 remainder quotes an inventory scenario. Plural contractions such as “aren't a
