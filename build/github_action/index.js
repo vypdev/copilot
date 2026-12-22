@@ -127880,7 +127880,7 @@ class PreBranchSddGateUseCase {
                     : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answer.questionText ?? ''))
                     .map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
-                    && /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+                    && (0, sdd_issue_contract_1.isSddOwnerQuestion)(answer.questionText))
                     .map(answer => answer.text);
                 const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
                 const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
@@ -161207,6 +161207,7 @@ function assertSddObligations(markdown, explicit) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isSddOwnerQuestion = isSddOwnerQuestion;
 exports.assessSddOwner = assessSddOwner;
 exports.assessSddCaseMinimum = assessSddCaseMinimum;
 exports.countNewDistinctSddCases = countNewDistinctSddCases;
@@ -161246,6 +161247,13 @@ function ownerDeclarations(markdown) {
                 ? declaration[1] : declaration[1].toLowerCase());
     }
     return declarations;
+}
+/** An operational responsibility answer cannot amend the issue's catalog owner. */
+function isSddOwnerQuestion(text) {
+    const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
+    const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
+    const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
+    return explicitSddOwner.test(text) || catalogCapability.test(text) && ownershipDecision.test(text);
 }
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
 function rankedOwners(title, issueText, capabilities) {
@@ -161371,7 +161379,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                     || (match.index ?? -1) >= currentStart), unresolved: false };
         };
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b/iu;
-        const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse)\b/iu;
+        const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || modalDenial.test(clause)

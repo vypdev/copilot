@@ -49,7 +49,7 @@ import { assembleAndValidateSdd, draftIncrementalSdd } from './pre_branch_sdd_in
 import { explicitSddObligations } from '../../../domain/sdd_incremental_plan';
 import { requireSddCapacity, SDD_RESOURCES, sddBytes, SddResourceFailure } from '../../../domain/sdd_resource_budget';
 import { isSddSeedReview, matchesSddSelection, readSddSeed, readSddSelectionAnswer, sddArtifactDigest, sddSelectionReceipt } from '../../policies/sdd_selection_policy';
-import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCaseIds } from '../../../domain/sdd_issue_contract';
+import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCaseIds, isSddOwnerQuestion } from '../../../domain/sdd_issue_contract';
 import { isAtomicBudgetQuestion, isAtomicNumericAnswerQuestion, isCanonicalBudgetQuestion, isCaseBudgetQuestion, isReplaceableBudgetQuestion } from '../../policies/sdd_numeric_answer_policy';
 
 export interface PreBranchSddContext {
@@ -295,7 +295,7 @@ export class PreBranchSddGateUseCase {
           : isReplaceableBudgetQuestion(answer.questionText ?? ''))
           .map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
-          && /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietario|SDD path|ruta del SDD)\b/iu.test(answer.questionText))
+          && isSddOwnerQuestion(answer.questionText))
           .map(answer => answer.text);
         const caseMinimum = assessSddCaseMinimum(
           `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);

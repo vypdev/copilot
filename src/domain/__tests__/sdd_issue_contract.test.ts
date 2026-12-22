@@ -1,4 +1,4 @@
-import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCases } from '../sdd_issue_contract';
+import { assessSddCaseMinimum, assessSddOwner, countNewDistinctSddCases, isSddOwnerQuestion } from '../sdd_issue_contract';
 import type { SddCatalogCapability } from '../sdd_catalog_compatibility';
 import type { SddPlan } from '../pre_branch_sdd';
 import { SddOwnershipFailure } from '../pre_branch_sdd';
@@ -16,6 +16,15 @@ const plan = (capabilityId: string, path: string): SddPlan => ({
 });
 
 describe('SDD issue contract (#1253)', () => {
+  it('accepts only questions that ask for the catalog capability or SDD owner/path', () => {
+    expect(isSddOwnerQuestion('Which catalog capability is responsible for this behavior?')).toBe(true);
+    expect(isSddOwnerQuestion('Which capability should own this behavior?')).toBe(true);
+    expect(isSddOwnerQuestion('What is the SDD owner/path?')).toBe(true);
+    expect(isSddOwnerQuestion('¿Qué capacidad del catálogo es responsable de este comportamiento?')).toBe(true);
+    expect(isSddOwnerQuestion('Who is responsible for the deployment task?')).toBe(false);
+    expect(isSddOwnerQuestion('Which workflow is responsible for the operational job?')).toBe(false);
+    expect(isSddOwnerQuestion('Who owns the review process?')).toBe(false);
+  });
   it('blocks the #1140 wrong owner before publication with the correct catalog candidate', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable after a neutral Review Check',
       'The SDD needs a numeric test budget.', plan(catalog[0].id, catalog[0].specs[0]), catalog))
@@ -296,6 +305,17 @@ describe('SDD issue contract (#1253)', () => {
   });
 
   it('1253 review: a denied or tentative requirement never binds a case minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases could be included if useful.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases may be included if useful.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos podrían ser incluidos si conviene.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases could be included if useful.',
+      ['At least 12 distinct cases are required.']))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Extra audit cases may be included.', []))
+      .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('We do not require at least 12 distinct new cases.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum("We don't require at least 12 distinct new cases.", []))

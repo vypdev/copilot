@@ -2219,6 +2219,18 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 review: a tentative case floor waits for a decision instead of binding the draft', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    const outcome = await h.useCase.begin({ ...context(),
+      issueBody: 'At least 12 distinct cases could be included if useful.' });
+    expect(outcome.status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBeUndefined();
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ owner: 'maintainer' })]));
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: accepts an authorized answer to which capability should own the behavior', async () => {
     const h = harness();
     h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
@@ -2479,6 +2491,27 @@ At least 8191 distinct new cases are required.
       .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
     expect((await h.useCase.begin(issue)).status).toBe('drafted');
     expect(h.validateDraft).toHaveBeenCalled();
+  });
+  it('1253 review: an operational responsibility answer cannot override the issue SDD owner', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      snapshot.capabilities[0],
+      { ...snapshot.capabilities[0], id: 'billing', title: 'Billing', scope: 'Billing workflow',
+        specs: ['specs/billing.md'] },
+    ] });
+    const issue = { ...context(), issueTitle: 'Improve workflow',
+      issueBody: 'SDD owner: billing\nChange this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
+      text: 'Which workflow is responsible for sending operational alerts?' }], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('blocked');
+    expect(h.comments.some(comment => comment.body.includes('behavior-owner-mismatch'))).toBe(true);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
   });
   it('does not overwrite a foreign diagnostic marker', async () => {
     const h = harness();
