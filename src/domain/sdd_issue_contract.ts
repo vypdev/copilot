@@ -39,7 +39,8 @@ function ownerDeclarations(markdown: string): Set<string> {
       continue;
     }
     const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[^\s`]+\.md)`?[ \t]*$/iu);
-    if (declaration) declarations.add(declaration[1].toLowerCase());
+    if (declaration) declarations.add(/^specs\//iu.test(declaration[1])
+      ? declaration[1] : declaration[1].toLowerCase());
   }
   return declarations;
 }
@@ -63,9 +64,10 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
   const selectedAnswer = [...authorizedAnswers].reverse().map(answer => {
     const declarations = ownerDeclarations(answer);
     if (declarations.size > 0) return { named: declarations, direct: false };
-    const literal = answer.trim().replace(/^`([^`]+)`$/u, '$1').toLowerCase();
-    return /^[a-z0-9][a-z0-9-]*$/u.test(literal) || isSddCatalogOwnerPath(literal)
-      ? { named: new Set([literal]), direct: true } : undefined;
+    const literal = answer.trim().replace(/^`([^`]+)`$/u, '$1');
+    const id = /^[a-z0-9][a-z0-9-]*$/iu.test(literal);
+    return id || isSddCatalogOwnerPath(literal)
+      ? { named: new Set([id ? literal.toLowerCase() : literal]), direct: true } : undefined;
   }).find(answer => answer !== undefined);
   const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
   const ranked = rankedOwners(title, issueText, capabilities);
@@ -93,9 +95,7 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
   const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
   const credible = ranked.filter(entry => strongest - entry.score <= 1)
     .slice(0, SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability));
-  if (support < 2 || credible.length > 1) return { status: 'ambiguous',
-    candidates: credible.length ? credible : ranked.slice(0, SDD_MAX_OWNER_CANDIDATES)
-      .map(entry => candidate(entry.capability)) };
+  if (support < 2 || credible.length > 1) return { status: 'ambiguous', candidates: credible };
   return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
 }
 
@@ -124,19 +124,19 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const activeIndexSet = new Set(activeIndices);
     const explicitlyNone = active.some(clause =>
       /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
-    const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
-    const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
-    const numberFirstPlus = /\b([0-9][\d,._]*)\s*\+\s*(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
-    const numberFirstRequired = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b(?=\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:not\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b)/giu;
-    const numberFirstMandatoryAction = /\b([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b(?=\s+(?:must|should|needs? to|has to|have to)\s+be\s+(?:included|added|covered|implemented)\b)/giu;
-    const modalFirstRequired = /\b(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
-    const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
+    const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+    const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
+    const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+    const numberFirstPlus = /\b([0-9][\d,._]*)\s*\+\s*(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+    const numberFirstRequired = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b(?=\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:not\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b)/giu;
+    const numberFirstMandatoryAction = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b(?=\s+(?:must|should|needs? to|has to|have to)\s+be\s+(?:included|added|covered|implemented)\b)/giu;
+    const modalFirstRequired = /\b(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
+    const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
     // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
     const numberWord = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
     const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos)\s+)?`
       + String.raw`${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
-      + String.raw`\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
+      + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
     const matches = (clause: string): RegExpMatchArray[] =>
       [...clause.matchAll(pattern), ...clause.matchAll(numberFirstPattern), ...clause.matchAll(numberFirstLowerBound), ...clause.matchAll(numberFirstPlus), ...clause.matchAll(numberFirstRequired), ...clause.matchAll(numberFirstMandatoryAction), ...clause.matchAll(modalFirstRequired), ...clause.matchAll(verbFirstRequired)];
     const operativeMatches = (clause: string): { found: RegExpMatchArray[]; unresolved: boolean } => {
@@ -191,12 +191,12 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     });
     const unparsedMinimum = active.some(clause => matches(clause).length === 0
       && (wordNumberFloor.test(clause)
-        || /\b(?:must|shall|should|may|might|could|needs? to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:distinct\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:distinct\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
-        || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
+        || /\b(?:must|shall|should|may|might|could|needs? to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
+        || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
         || (/\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
         && /[0-9][\d,._]*/u.test(clause)
         && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
-        || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)));
+        || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)));
     const interrogativeMinimum = active.some(clause => hasMinimum(clause)
       && (/[?¿]/u.test(clause)
         || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));

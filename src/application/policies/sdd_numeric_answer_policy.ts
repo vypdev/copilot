@@ -4,6 +4,7 @@ function hasMultipleQuestionClauses(text: string): boolean {
   if ((text.match(/\?/gu) ?? []).length > 1 || (text.match(/¿/gu) ?? []).length > 1) return true;
   const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   if (normalized.includes(';')) return true;
+  if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized)) return true;
   return (normalized.match(/\b(?:what|which|where|when|why|who|how many|how much|how long|how often|cuantos|cuantas|cual|cuales|que|donde|cuando|por que|quien)\b/gu) ?? []).length > 1;
 }
 

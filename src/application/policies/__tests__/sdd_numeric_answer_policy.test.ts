@@ -83,3 +83,12 @@ it('accepts one retry count phrased as how many times while rejecting a mixed de
   expect(isAtomicNumericAnswerQuestion('What port number should we use and when should it open?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto y dónde debe ejecutarse?')).toBe(false);
 });
+
+it('keeps auxiliary-led and bare-how second decisions open', () => {
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases and should tests include cases?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What port number should we use, how should it be configured?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('What minimum number of cases should this change include?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What port number should we use?')).toBe(true);
+});

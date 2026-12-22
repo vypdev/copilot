@@ -123,7 +123,7 @@ export function validateSddRiskBudget(markdown: string): void {
     const disclaimed = /\b(?:not applicable|not covered|not tested|not included|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
       || /\b(?:no risk|sin riesgo)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
-      || /\b(?:no risks? (?:for|from|to)|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
+      || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
     const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
     const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
       || (sharedAreaTerms.size >= 3 && scenarioTerms.some(found => [...found].filter(word => rationaleTerms.has(word)).length >= 2)));

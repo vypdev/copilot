@@ -54,6 +54,18 @@ describe('SDD issue contract (#1253)', () => {
         paths: ['specs/team/guarded.md', nested.specs[0]] }] });
   });
 
+  it('preserves the case of registered SDD paths in direct answers and owner declarations', () => {
+    const path = 'specs/team/Owner.md';
+    const owner = { ...catalog[1], specs: [...catalog[1].specs, path] };
+    const selected = plan(owner.id, path);
+    expect(assessSddOwner('Improve a workflow', 'Change the behavior.', selected,
+      [catalog[0], owner], [path])).toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Improve a workflow', `SDD owner: ${path}`, selected,
+      [catalog[0], owner])).toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Improve a workflow', 'Change the behavior.', selected,
+      [catalog[0], owner], ['specs/team/owner.md']).status).toBe('ambiguous');
+  });
+
   it('does not silently accept an unknown direct authorized owner', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable', '',
       plan(catalog[1].id, catalog[1].specs[0]), catalog, ['missing-capability']).status)
@@ -218,6 +230,15 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('Previously, at least 12 distinct cases failed.', [])).toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('Previous 174 cases failed\nAt least 12 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('treats unique and independent cases as distinct explicit minima', () => {
+    expect(assessSddCaseMinimum('At least 12 unique test cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The SDD requires at least 7 independent test cases.', []))
+      .toEqual({ status: 'minimum', value: 7 });
+    expect(assessSddCaseMinimum('Previously, at least 12 unique test cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
   });
 
   it('keeps a current minimum after historical context in the same sentence', () => {

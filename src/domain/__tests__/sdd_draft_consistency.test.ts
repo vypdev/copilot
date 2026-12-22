@@ -32,6 +32,18 @@ describe('generated SDD consistency', () => {
     }));
   });
 
+  it('rejects a grounded scenario when its rationale says no risks exist for it', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risks exist for Missing credentials return 401; valid credentials are accepted.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
   it('reserves every operative requirement row before admitting an explicit case minimum', () => {
     expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
     expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({
