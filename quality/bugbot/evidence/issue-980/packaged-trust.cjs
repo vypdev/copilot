@@ -140,7 +140,10 @@ function fixture(scenario) {
             'copilot-status-card-review-receipt.json'));
         if (resource === prefix + '/actions/runs/83/attempts/1/jobs') return reply({ total_count: 1, jobs: [{ check_run_url: 'https://api.github.com/repos/' + ownerRepo + '/check-runs/102' }] });
         if (resource === prefix + '/rules/branches/develop') return reply([
-            { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+            { type: 'pull_request', parameters: {
+                dismiss_stale_reviews_on_push: true,
+                required_approving_review_count: scenario.humanRuleMissing ? 0 : 1,
+            } },
             { type: 'workflows', parameters: { workflows: [{
                 path: '.github/workflows/copilot_pull_request.yml', repository_id: 891781467,
                 ref: 'refs/heads/master', sha: guardedSourceSha,
@@ -165,6 +168,7 @@ const cases = [
     { id: 'prior-policy', receipt: { policyDigest: '1'.repeat(64), generation: 1 }, decision: 'pending (bugbot-missing)' },
     { id: 'prior-attempt', receipt: { attempt: 2 }, decision: 'pending (bugbot-missing)' },
     { id: 'authorized-current', decision: 'already-approved (approved)', approvals: 1 },
+    { id: 'human-rule-missing', humanRuleMissing: true, decision: 'blocked (human-approval-rule-missing)' },
     { id: 'rollback-stale-same-sha', receipt: { mode: 'enforced', policyDigest: '1'.repeat(64), generation: 1 }, decision: 'pending (bugbot-missing)' },
     { id: 'rollback-fresh-same-sha', decision: 'already-approved (approved)', approvals: 1 },
     { id: 'human-approved', human: 'APPROVED', decision: 'recommend (human-approved)' },
