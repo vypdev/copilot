@@ -627,6 +627,23 @@ describe('guarded Review comment rerun', () => {
     await expect(createAdapter('pat').rerun(target)).rejects.toThrow('new-gate-already-terminal');
   });
 
+  it.each([
+    ['foreign head', (job: { head_sha: string; run_attempt: number }) => [{ ...job, head_sha: 'c'.repeat(40) }]],
+    ['wrong attempt', (job: { head_sha: string; run_attempt: number }) => [{ ...job, run_attempt: 3 }]],
+    ['duplicate gate', (job: { head_sha: string; run_attempt: number }) => [job, { ...job, id: 93 }]],
+  ])('refuses a %s in the new-attempt gate inventory', async (_case, makeJobs) => {
+    const api = client();
+    const sourceGate = (await api.rest.actions.listJobsForWorkflowRunAttempt({ attempt_number: 1 } as never)).data.jobs[0];
+    const newGate = { ...sourceGate, id: 92, run_attempt: 2, status: 'queued' };
+    api.rest.actions.listJobsForWorkflowRunAttempt.mockImplementation(async ({ attempt_number }: { attempt_number: number }) => {
+      const jobs = attempt_number === 1 ? [sourceGate] : makeJobs(newGate);
+      return { data: { total_count: jobs.length, jobs } };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('source-gate-unverified');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
+
   it('selects the latest Review after sorting multiple same-head checks', async () => {
     const api = client();
     const latest = (await api.rest.checks.listForRef()).data.check_runs[0];
