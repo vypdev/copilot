@@ -902,6 +902,45 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C176: fenced and inline examples cannot authorize an issue case floor', () => {
+    expect(assessSddCaseMinimum('Change the workflow.\n\n```text\nAt least 12 distinct new cases.\n```', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('Change the workflow. Example: `At least 12 distinct new cases.`', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases.\n\n```text\nAt least 8 distinct cases.\n```', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C177: necessity denials do not authorize a case floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases need not be included.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("At least 12 distinct cases needn't be included.", []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C178: a separate referential denial disputes the preceding case floor', () => {
+    expect(assessSddCaseMinimum('The case floor is at 12 distinct cases. The case floor is not required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The case floor is at 12 distinct cases. The case floor is required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C179: tentative sufficiency cannot become a binding minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases could be enough.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C180: fenced catalog examples cannot corroborate the selected SDD owner', () => {
+    const example = 'Change the workflow.\n\n```text\nGuarded pull-request approval and setup readiness.\n```';
+    expect(assessSddOwner('Improve a workflow', example,
+      plan(catalog[1].id, catalog[1].specs[0]), catalog).status).toBe('ambiguous');
+    expect(assessSddOwner('Improve a workflow',
+      'Guarded pull-request approval and setup readiness.',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog).status).toBe('aligned');
+  });
+
   it('counts only the validated section-14 inventory and excludes inherited cases', () => {
     const markdown = '## 13. Prior examples\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
       + '| example-C01 | Policy | G-01 | An example outside the inventory. |\n\n'

@@ -2,6 +2,7 @@ import { isSddCatalogOwnerPath, type SddCatalogCapability } from './sdd_catalog_
 import { SDD_MAX_OWNER_CANDIDATE_PATHS, SDD_MAX_OWNER_CANDIDATES, type SddPlan } from './pre_branch_sdd';
 import { readSddCaseInventoryIds } from './sdd_draft_consistency';
 import { SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
+import { readSddVisibleReferences, visibleSddContract } from './sdd_visible_references';
 
 export interface SddOwnerCandidate {
   readonly id: string;
@@ -17,6 +18,10 @@ const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case
   'selects', 'the', 'with']);
 const words = (value: string): Set<string> => new Set(value.toLowerCase().normalize('NFKD')
   .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 4 && !STOP.has(word)));
+
+/** Only visible prose can authorize a minimum or corroborate a catalog owner. */
+const visibleIssueProse = (source: string): string => readSddVisibleReferences(visibleSddContract(source))
+  .parts.filter(part => part.kind === 'text').map(part => part.value).join('');
 
 function candidate(capability: SddCatalogCapability, preferredPath?: string): SddOwnerCandidate {
   return { id: capability.id, paths: preferredPath
@@ -96,8 +101,8 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     }
     return mentions.size > 0 ? { named: mentions, direct: true } : undefined;
   })();
-  const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
-  const ranked = rankedOwners(title, issueText, capabilities);
+  const named = selectedAnswer?.named ?? ownerDeclarations(visibleSddContract(issueText));
+  const ranked = rankedOwners(title, visibleIssueProse(issueText), capabilities);
   if (latestAnswer !== undefined && !selectedAnswer) return { status: 'ambiguous',
     candidates: ranked.slice(0, SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
   if (named.size > 0) {
@@ -219,8 +224,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       return { found: found.filter(match => match.index! < oldStart
         || match.index! >= currentStart), unresolved: false };
     };
-    const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b/iu;
-    const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
+    const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
+    const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|enough|sufficient)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
     const negated = active.some(clause => matches(clause).length > 0
       && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
         || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
@@ -235,7 +240,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && matches(clause).length > 0;
     const adjacentDenial = activeIndices.some(index => {
       const clause = clauses[index];
-      return /^\s*(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
+      return /^\s*(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b/iu.test(clause)
         && (/\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
           || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
@@ -280,7 +285,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
   };
   const publicMinimum = (assessment: ParsedSddCaseMinimum): SddCaseMinimum => assessment.status === 'minimum'
     ? { status: 'minimum', value: assessment.value } : { status: assessment.status };
-  const issue = minimum(issueText);
+  const issue = minimum(visibleIssueProse(issueText));
   const resolution = [...authorizedAnswers].reverse().map(answer => {
     const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
     const override = affirmativeOverride(answer);

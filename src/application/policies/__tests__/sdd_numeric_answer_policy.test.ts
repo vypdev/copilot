@@ -22,6 +22,12 @@ it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isReplaceableBudgetQuestion('How many cases are needed? How many tests are needed?')).toBe(false);
 });
 
+it('1253 C181: accepts a subject-qualified atomic HTTP status question only', () => {
+  expect(isAtomicNumericAnswerQuestion('What should the API return as its HTTP status?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What should the API return as its HTTP status and error payload?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('Which endpoint returns HTTP status code 404?')).toBe(false);
+});
+
 it('keeps a case-selection question open even when it mentions an HTTP status code', () => {
   expect(isAtomicNumericAnswerQuestion('Which cases use HTTP status code 503?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('Which endpoint returns HTTP status code 404?')).toBe(false);
