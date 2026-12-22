@@ -123371,6 +123371,7 @@ function inspectGuardedRequiredWorkflow(rules) {
     if (entries.length === 0)
         return { required: false, pinnedToTrustedSource: false };
     const pinnedToTrustedSource = entries.length === 1
+        && entries[0]?.path === exports.GUARDED_REVIEW_WORKFLOW_PATH
         && entries[0]?.repository_id === exports.GUARDED_REVIEW_SOURCE_REPOSITORY_ID
         && entries[0]?.ref === exports.GUARDED_REVIEW_SOURCE_REF
         && typeof entries[0]?.sha === 'string'

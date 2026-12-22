@@ -32,6 +32,7 @@ describe('guarded required workflow rules', () => {
         [[rule([])], true],
         [[rule([{}])], true],
         [[rule([{ path: 42 }])], true],
+        [[rule([{ ...trusted, path: 42 }])], true],
         [[rule([{ ...trusted, path: '.github/workflows/other.yml' }, {}])], true],
         [[rule([trusted, { ...trusted, path: '.github/workflows/../other.yml' }])], true],
         [[rule([trusted, { ...trusted, path: '.github/workflows/other\nname.yml' }])], true],

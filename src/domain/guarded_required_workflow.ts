@@ -35,6 +35,7 @@ export function inspectGuardedRequiredWorkflow(rules: readonly unknown[]): Guard
             || !directWorkflowPath(entry.path));
     if (entries.length === 0) return { required: false, pinnedToTrustedSource: false };
     const pinnedToTrustedSource = entries.length === 1
+        && entries[0]?.path === GUARDED_REVIEW_WORKFLOW_PATH
         && entries[0]?.repository_id === GUARDED_REVIEW_SOURCE_REPOSITORY_ID
         && entries[0]?.ref === GUARDED_REVIEW_SOURCE_REF
         && typeof entries[0]?.sha === 'string'
