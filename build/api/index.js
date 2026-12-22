@@ -10489,10 +10489,15 @@ function publicationTargetToken(target) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.githubUsersMatch = githubUsersMatch;
+exports.isValidGithubLogin = isValidGithubLogin;
 function githubUsersMatch(left, right) {
     const normalizedLeft = left.trim().toLocaleLowerCase('en-US');
     const normalizedRight = right.trim().toLocaleLowerCase('en-US');
     return normalizedLeft.length > 0 && normalizedLeft === normalizedRight;
+}
+/** GitHub user login accepted by the guarded workflow's identity lookup. */
+function isValidGithubLogin(value) {
+    return /^[a-z\d][a-z\d-]{0,38}$/iu.test(value.trim());
 }
 
 

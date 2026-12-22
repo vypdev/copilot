@@ -3,6 +3,7 @@ import * as github from '@actions/github';
 import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
+import { isValidGithubLogin } from '../domain/github_user_policy';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
 import { ApplicationError } from '../application/errors/application_error';
@@ -30,7 +31,7 @@ type RepositoryScope = { owner: string; repo: string };
 
 async function resolveConfiguredBotId(api: GateApi): Promise<number> {
     const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
-    if (!/^[a-z\d][a-z\d-]{0,38}$/iu.test(botLogin)) stop('bot-identity-unverified');
+    if (!isValidGithubLogin(botLogin)) stop('bot-identity-unverified');
     try {
         const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
         const botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? parsePositiveSafeInteger(bot.id) : undefined;

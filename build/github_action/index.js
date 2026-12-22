@@ -96991,7 +96991,7 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
     const pendingResults = results.filter(result => (0, result_1.getResultPayload)(result.payload)?.statusCardOperation === 'pending');
     if (pendingStatusCard || pendingResults.length) {
         if (!pendingStatusCard || pendingResults.length !== 1) {
-            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no exact status card handoff.');
+            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-triggered PR review has no exact status card handoff.');
         }
     }
     // Omit an approval receipt: the bot-authored route can report its Review
@@ -97007,7 +97007,7 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
         || results.some(result => (0, result_1.getResultPayload)(result.payload)?.dryRun === true);
     const completionError = firstApplicationError(results)
         ?? (results.some(result => !result.success)
-            ? new application_error_1.ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
+            ? new application_error_1.ApplicationError('workflow.failed', 'Bot-triggered pull-request analysis did not complete.')
             : bugbotCompletionError(execution, results, dryRun));
     if (dryRun) {
         if (completionError)
@@ -97026,7 +97026,7 @@ async function finishBotAuthoredPullRequestReview(execution, results, evidencePo
             throw completionError;
         }
         if (pendingStatusCard)
-            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+            throw new application_error_1.ApplicationError('provider.contract-invalid', 'Bot-triggered PR review has no Review Check evidence.');
         return;
     }
     if (completionError) {
@@ -97836,6 +97836,7 @@ const github = __importStar(__nccwpck_require__(78227));
 const bugbot_deferred_status_card_handoff_policy_1 = __nccwpck_require__(20169);
 const guarded_review_workflow_gate_1 = __nccwpck_require__(99876);
 const git_object_id_1 = __nccwpck_require__(88623);
+const github_user_policy_1 = __nccwpck_require__(84403);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const native_list_pagination_1 = __nccwpck_require__(60666);
 const application_error_1 = __nccwpck_require__(75999);
@@ -97856,7 +97857,7 @@ function stop(reason) {
 }
 async function resolveConfiguredBotId(api) {
     const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
-    if (!/^[a-z\d][a-z\d-]{0,38}$/iu.test(botLogin))
+    if (!(0, github_user_policy_1.isValidGithubLogin)(botLogin))
         stop('bot-identity-unverified');
     try {
         const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
@@ -100026,7 +100027,7 @@ const ENGLISH_SIMPLE = Object.freeze({
     evidenceSkipped: 'Copilot review was skipped',
     evidenceNoActionableResult: 'Copilot review produced no actionable result',
     evidenceCompleted: 'Copilot completed successfully',
-    botAuthoredReview: 'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+    botAuthoredReview: 'Copilot analyzed this bot-triggered pull request. This review-only run does not submit a native approval.',
     optionalEvidenceHeading: "Optional Check Run publication not confirmed",
     optionalEvidenceImpact: "Impact: Native check status is not confirmed. The workflow result and existing Job Summary remain authoritative.",
     optionalEvidenceRetained: "Retained state: Required-stage results and completed external effects were preserved. This optional diagnostic does not change workflow success or failure.",
@@ -100094,7 +100095,7 @@ const SPANISH_SIMPLE = Object.freeze({
     evidenceSkipped: 'La revisión de Copilot fue omitida',
     evidenceNoActionableResult: 'La revisión de Copilot no produjo resultados que requieran atención',
     evidenceCompleted: 'Copilot terminó correctamente',
-    botAuthoredReview: 'Copilot analizó esta solicitud de cambio creada por el bot. El bot nunca puede aprobarla.',
+    botAuthoredReview: 'Copilot analizó esta solicitud de cambio activada por el bot. Esta ejecución de revisión no envía una aprobación nativa.',
     optionalEvidenceHeading: "Publicación del Check Run opcional no confirmada",
     optionalEvidenceImpact: "Impacto: El estado del check nativo no está confirmado. Se conservan el resultado del workflow y el Job Summary existente.",
     optionalEvidenceRetained: "Estado conservado: Se preservan los resultados de las etapas requeridas y los efectos externos completados. Este diagnóstico opcional no cambia el éxito o fallo del workflow.",
@@ -102727,7 +102728,7 @@ function selectConfirmedAssignees(requestedMembers, assignedMembers) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isBotPullRequestAnalysisEvent = isBotPullRequestAnalysisEvent;
 const github_user_policy_1 = __nccwpck_require__(84403);
-/** A PAT-authored PR may receive Bugbot analysis, but no lifecycle mutation. */
+/** A PAT-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
@@ -102742,7 +102743,8 @@ function isBotPullRequestAnalysisEvent(input) {
         && Number.isSafeInteger(pull?.number)
         && Number(pull?.number) > 0
         && headRepo?.id === input.repositoryId
-        && (0, github_user_policy_1.githubUsersMatch)(String(author?.login ?? ''), input.tokenUser);
+        && typeof author?.login === 'string'
+        && author.login.trim().length > 0;
 }
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -156890,10 +156892,15 @@ function isDoctorBranchReference(value) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.githubUsersMatch = githubUsersMatch;
+exports.isValidGithubLogin = isValidGithubLogin;
 function githubUsersMatch(left, right) {
     const normalizedLeft = left.trim().toLocaleLowerCase('en-US');
     const normalizedRight = right.trim().toLocaleLowerCase('en-US');
     return normalizedLeft.length > 0 && normalizedLeft === normalizedRight;
+}
+/** GitHub user login accepted by the guarded workflow's identity lookup. */
+function isValidGithubLogin(value) {
+    return /^[a-z\d][a-z\d-]{0,38}$/iu.test(value.trim());
 }
 
 

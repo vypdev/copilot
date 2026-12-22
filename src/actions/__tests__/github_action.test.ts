@@ -375,6 +375,24 @@ describe('runGitHubAction', () => {
     expect(finishActionSpy).not.toHaveBeenCalled();
   });
 
+  it('routes bot-triggered synchronize on a human PR to review only', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'synchronize',
+      pull_request: { number: 42, state: 'open', user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(finishActionSpy).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
   it('includes an optional bot-authored Review Check diagnostic in the Job Summary', async () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     github.context.eventName = 'pull_request';
@@ -419,7 +437,7 @@ describe('runGitHubAction', () => {
     expect(mockCreateLanguageQueryPort).not.toHaveBeenCalled();
     expect(mockReviewOnly).toHaveBeenCalledTimes(1);
     expect(core.summary.addRaw).toHaveBeenCalledWith(
-      'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+      'Copilot analyzed this bot-triggered pull request. This review-only run does not submit a native approval.',
     );
   });
 
@@ -565,7 +583,7 @@ describe('runGitHubAction', () => {
         base: { ref: 'develop' } },
     };
 
-    await expect(runGitHubAction()).rejects.toThrow('Bot-authored pull-request analysis did not complete.');
+    await expect(runGitHubAction()).rejects.toThrow('Bot-triggered pull-request analysis did not complete.');
 
     expect(mockReviewOnly).toHaveBeenCalledTimes(1);
     expect(mockMainRun).not.toHaveBeenCalled();

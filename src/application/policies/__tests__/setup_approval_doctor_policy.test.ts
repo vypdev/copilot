@@ -7,7 +7,7 @@ const configuration = createDefaultSetupConfiguration();
 const remote = (value?: string): SetupRemoteConfiguration => ({
   ownerType: 'Organization', repositoryId: 1, repositoryVisibility: 'private',
   repositorySecrets: ['PAT'], repositorySecretsAccess: 'available', organizationSecrets: [],
-  repositoryVariables: value === undefined ? [] : [{ name: 'PR_APPROVAL_POLICY', value }],
+  repositoryVariables: value === undefined ? [] : [{ name: 'PR_APPROVAL_POLICY', value }, { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }],
   repositoryVariablesAccess: 'available',
   organizationVariables: [],
   organizationAccess: 'available', organizationSecretsAccess: 'available', organizationVariablesAccess: 'available',
@@ -45,7 +45,7 @@ describe('approval doctor result policy', () => {
       botCredential: { id: 'credential.PAT', status: 'pass', summary: 'healthy', evidence: {}, blockedBy: [] },
     });
     expect(checks.map(check => check.id)).toEqual([
-      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.rules',
+      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules',
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
@@ -86,6 +86,15 @@ describe('approval doctor result policy', () => {
     });
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('fail');
     expect(checks.find(check => check.id === 'approval.producers')?.status).toBe('fail');
+  });
+  it.each(['missing', 'invalid', 'unavailable'] as const)('reports a %s guarded bot login as a blocker', state => {
+    const configured = remote(guarded);
+    const candidate = state === 'unavailable' ? { ...configured, repositoryVariablesAccess: 'unavailable' as const }
+      : { ...configured, repositoryVariables: configured.repositoryVariables.filter(variable => variable.name !== 'COPILOT_BOT_LOGIN')
+        .concat(state === 'invalid' ? [{ name: 'COPILOT_BOT_LOGIN', value: 'bad_login' }] : []) };
+    const checks = buildApprovalDoctorChecks({ configuration, remote: candidate, facts });
+    expect(checks.find(check => check.id === 'approval.bot-login')?.status).toBe(state === 'unavailable' ? 'skipped' : 'fail');
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.bot-login');
   });
   it('keeps numeric reporter readiness unverified until a current PR artifact exists', () => {
     const numeric = JSON.stringify({ ...JSON.parse(guarded), coverage: {

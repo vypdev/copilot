@@ -14,7 +14,7 @@ const remote = {
   repositorySecrets: ['PAT'],
   organizationSecrets: [] as string[],
   repositorySecretsAccess: 'available' as const,
-  repositoryVariables: [] as { name: string; value: string }[],
+  repositoryVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] as { name: string; value: string }[],
   repositoryVariablesAccess: 'available' as const,
   organizationVariables: [] as { name: string; value: string }[],
   organizationAccess: 'available' as const,
@@ -246,6 +246,28 @@ describe('SetupWizardUseCase', () => {
     });
     expect(result.status).toBe('completed');
     expect(approvalReadiness.inspect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['missing', 'invalid', 'unavailable'] as const)('blocks guarded setup when COPILOT_BOT_LOGIN is %s', async state => {
+    const repositoryVariables = state === 'missing' ? []
+      : [{ name: 'COPILOT_BOT_LOGIN', value: state === 'invalid' ? 'bad_login' : 'vypbot' }];
+    const candidate = { ...remote, repositoryVariables,
+      repositoryVariablesAccess: state === 'unavailable' ? 'unavailable' as const : 'available' as const };
+    const readiness = { inspect: jest.fn().mockResolvedValue({ defaultBranchWorkflow: 'matching',
+      missingWorkflowNames: [], rules: [] }) };
+    const deps = dependencies({ approvalReadiness: readiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(candidate) } });
+    const operation = new SetupWizardUseCase(deps).execute({ mode: 'non-interactive',
+      remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: { mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' } } },
+    });
+    if (state === 'unavailable') {
+      await expect(operation).resolves.toEqual(expect.objectContaining({ status: 'blocked',
+        errors: expect.arrayContaining([expect.stringContaining('COPILOT_BOT_LOGIN')]) }));
+    } else await expect(operation).rejects.toThrow('COPILOT_BOT_LOGIN');
+    expect(deps.planPresenter.present).not.toHaveBeenCalled();
   });
 
   it('turns the suggested approval mode off when PR automation was disabled before its stage', async () => {

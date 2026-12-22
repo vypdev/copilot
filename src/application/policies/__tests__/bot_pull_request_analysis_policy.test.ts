@@ -13,12 +13,17 @@ describe('PAT-authored pull-request analysis admission', () => {
   it.each(['ready_for_review', 'edited', 'closed', 'labeled', 'submitted'])('keeps %s loop-guarded', action => {
     expect(isBotPullRequestAnalysisEvent(event({ action }))).toBe(false);
   });
-  it('rejects fork, human-author, unrelated actor, malformed target, and review event', () => {
+  it('admits a bot-triggered synchronize on a human-authored same-repo PR', () => {
+    expect(isBotPullRequestAnalysisEvent(event({ action: 'synchronize', pullRequest: {
+      number: 42, state: 'open', user: { login: 'alice' }, head: { repo: { id: 17 } },
+    } }))).toBe(true);
+  });
+  it('rejects fork, unrelated actor, malformed author or target, and review event', () => {
     expect(isBotPullRequestAnalysisEvent(event({ pullRequest: {
       number: 42, state: 'open', user: { login: 'copilot-bot' }, head: { repo: { id: 18 } },
     } }))).toBe(false);
     expect(isBotPullRequestAnalysisEvent(event({ pullRequest: {
-      number: 42, state: 'open', user: { login: 'alice' }, head: { repo: { id: 17 } },
+      number: 42, state: 'open', user: {}, head: { repo: { id: 17 } },
     } }))).toBe(false);
     expect(isBotPullRequestAnalysisEvent(event({ actor: 'alice' }))).toBe(false);
     expect(isBotPullRequestAnalysisEvent(event({ pullRequest: null }))).toBe(false);

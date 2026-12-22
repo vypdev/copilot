@@ -37,6 +37,7 @@ import {
 import { cloneSetupConfiguration } from '../../policies/setup_configuration_clone_policy';
 import { resolveStaticSetupDoctorCatalog } from '../../policies/setup_doctor_message_catalog';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../../domain/pull_request_approval_policy';
+import { inspectGuardedBotLogin } from '../../policies/setup_guarded_bot_login_policy';
 import type { SetupApprovalReadinessPort } from '../../ports/setup_approval_readiness_port';
 import type { SetupApprovalCheckDiscoveryPort } from '../../ports/setup_approval_check_discovery_port';
 import type { SetupProjectDiscoveryPort } from '../../ports/setup_project_discovery_port';
@@ -324,12 +325,16 @@ export class SetupWizardUseCase {
         }),
       ];
       if (remoteStorageErrors.length > 0) {
+        const botLoginUnverified = configuration.pullRequestApproval.mode === 'guarded'
+          && inspectGuardedBotLogin(remoteConfiguration) !== 'ready';
         return {
           status: 'blocked',
           reason: 'remote-storage-unavailable',
           exitCode: 1,
           configuration: cloneSetupConfiguration(configuration),
-          errors: remoteStorageErrors,
+          errors: botLoginUnverified
+            ? [...remoteStorageErrors, 'COPILOT_BOT_LOGIN is missing, invalid, or unreadable; set the runtime PAT bot login and retry guarded setup.']
+            : remoteStorageErrors,
           remoteConfiguration,
         };
       }
@@ -348,6 +353,20 @@ export class SetupWizardUseCase {
       : [];
     const approvalReadiness: DoctorCheck[] = [];
     if (configuration.pullRequestApproval.mode !== 'off') {
+      if (configuration.pullRequestApproval.mode === 'guarded') {
+        const login = inspectGuardedBotLogin(remoteConfiguration);
+        const diagnosis = login === 'ready' ? 'The configured runtime bot login is present.'
+          : login === 'missing' ? 'COPILOT_BOT_LOGIN is missing from the effective GitHub Actions Variables.'
+            : login === 'invalid' ? 'COPILOT_BOT_LOGIN is invalid in the effective GitHub Actions Variables.'
+              : 'COPILOT_BOT_LOGIN could not be inspected in the effective GitHub Actions Variables.';
+        approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'pass' : login === 'unavailable' ? 'skipped' : 'fail',
+          summary: diagnosis,
+          ...(login === 'ready' ? {} : { action: 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.' }),
+          evidence: {}, blockedBy: [] });
+        if (login !== 'ready' && !request.previewOnly) {
+          throw new ApplicationError('configuration.invalid', `Guarded approval is blocked: ${diagnosis} Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.`);
+        }
+      }
       if (!request.remoteTarget || !this.dependencies.approvalReadiness) {
         approvalReadiness.push({
           id: 'approval.remote', status: 'skipped',

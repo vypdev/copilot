@@ -1,6 +1,6 @@
 import { githubUsersMatch } from '../../domain/github_user_policy';
 
-/** A PAT-authored PR may receive Bugbot analysis, but no lifecycle mutation. */
+/** A PAT-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 export function isBotPullRequestAnalysisEvent(input: {
     readonly eventName: string;
     readonly action: unknown;
@@ -21,7 +21,8 @@ export function isBotPullRequestAnalysisEvent(input: {
         && Number.isSafeInteger(pull?.number)
         && Number(pull?.number) > 0
         && headRepo?.id === input.repositoryId
-        && githubUsersMatch(String(author?.login ?? ''), input.tokenUser);
+        && typeof author?.login === 'string'
+        && author.login.trim().length > 0;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

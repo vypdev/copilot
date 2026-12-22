@@ -1,0 +1,27 @@
+import { inspectGuardedBotLogin } from '../setup_guarded_bot_login_policy';
+import type { SetupRemoteConfiguration } from '../../../domain/setup';
+
+const remote = (changes: Partial<SetupRemoteConfiguration> = {}): SetupRemoteConfiguration => ({
+  ownerType: 'Organization', repositoryVisibility: 'private', repositorySecrets: [],
+  repositorySecretsAccess: 'available', organizationSecrets: [], organizationSecretsAccess: 'available',
+  repositoryVariables: [], repositoryVariablesAccess: 'available', organizationVariables: [],
+  organizationVariablesAccess: 'available', organizationAccess: 'available', ...changes,
+});
+
+describe('guarded bot login setup prerequisite', () => {
+  it('resolves repository override before organization value', () => {
+    expect(inspectGuardedBotLogin(remote({ repositoryVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'bad_login' }],
+      organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] }))).toBe('invalid');
+  });
+  it('accepts a valid organization fallback when repository inventory is readable', () => {
+    expect(inspectGuardedBotLogin(remote({ organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] }))).toBe('ready');
+  });
+  it('does not trust an organization fallback when the repository override is unreadable', () => {
+    expect(inspectGuardedBotLogin(remote({ repositoryVariablesAccess: 'unavailable',
+      organizationVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] }))).toBe('unavailable');
+  });
+  it('distinguishes missing from unreadable organization inventory', () => {
+    expect(inspectGuardedBotLogin(remote())).toBe('missing');
+    expect(inspectGuardedBotLogin(remote({ organizationVariablesAccess: 'unavailable' }))).toBe('unavailable');
+  });
+});
