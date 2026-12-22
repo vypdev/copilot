@@ -149,7 +149,10 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const pastTenseRequirement = (clause: string): boolean =>
       /\b(?:were|was|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
       && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause);
-    const historicalClause = (clause: string): boolean => history.test(clause) || pastTenseRequirement(clause);
+    const completedCaseObservation = (clause: string): boolean =>
+      /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|have been|has been)\s+(?:tested|run|executed|completed|validated|checked|covered|passed)|(?:passed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?))\b/iu.test(clause);
+    const historicalClause = (clause: string): boolean => history.test(clause)
+      || pastTenseRequirement(clause) || completedCaseObservation(clause);
     const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
       && (!historicalClause(clause) || stillCurrent.test(clause)
         || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);

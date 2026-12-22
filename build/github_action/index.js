@@ -161357,7 +161357,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
         const pastTenseRequirement = (clause) => /\b(?:were|was|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
             && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause);
-        const historicalClause = (clause) => history.test(clause) || pastTenseRequirement(clause);
+        const completedCaseObservation = (clause) => /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|have been|has been)\s+(?:tested|run|executed|completed|validated|checked|covered|passed)|(?:passed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?))\b/iu.test(clause);
+        const historicalClause = (clause) => history.test(clause)
+            || pastTenseRequirement(clause) || completedCaseObservation(clause);
         const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
             && (!historicalClause(clause) || stillCurrent.test(clause)
                 || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);

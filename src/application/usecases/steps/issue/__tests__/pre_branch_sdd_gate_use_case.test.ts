@@ -169,6 +169,19 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 review: preserves a completed test count as evidence without storing a new floor', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+
+    const outcome = await h.useCase.begin({ ...context(), issueBody: 'At least 12 distinct cases were tested.' });
+
+    expect(outcome.status).toBe('waiting');
+    const stored = readSddGateRecord(h.comments[0].body, 42);
+    expect(stored?.plan.minimumDistinctCases).toBeUndefined();
+    expect(stored?.plan.questions).toEqual([expect.objectContaining({ text: question.text })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: asks the ambiguous minimum alongside an unrelated blocking question', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });

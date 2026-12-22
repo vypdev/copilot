@@ -297,6 +297,21 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: a completed test count does not become a new case floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases were tested.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases have been validated.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('Al menos 12 casos fueron probados.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases were tested. Now at least 6 new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 6 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases must be tested.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('keeps a current minimum after historical context in the same sentence', () => {
     expect(assessSddCaseMinimum('The previous run had 174 cases, but now at least 12 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
