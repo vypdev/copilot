@@ -65,14 +65,16 @@ it('source-context-C18/source-context-C20: creates independent metadata with no 
     fixture.git('config', 'core.fsmonitor', `echo sentinel > ${sentinel}`);
     fixture.git('config', 'remote.origin.url', 'https://credential:secret@example.invalid/private');
     try {
-        const plan = prepare(), metadata = join(plan.workspace, '.git');
+        // This case tests isolation, not the production deadline. Strict object
+        // import exceeded 30 seconds once under the full Linux coverage load.
+        const plan = prepare('codex', 90_000), metadata = join(plan.workspace, '.git');
         expect(readFileSync(join(metadata, 'config'), 'utf8')).not.toMatch(/secret|remote|credential/);
         expect(existsSync(join(metadata, 'objects/info/alternates'))).toBe(false);
         expect(() => execFileSync('git', ['--no-lazy-fetch', 'cat-file', '-e', fixture.anchor], { cwd: plan.workspace, stdio: 'pipe' })).toThrow();
         expect(existsSync(sentinel)).toBe(false); expect(readFileSync(join(metadata, 'shallow'), 'utf8')).toBe(`${fixture.selected}\n`);
         expect(() => verify(plan)).not.toThrow();
     } finally { fixture.git('config', '--unset', 'core.fsmonitor'); fixture.git('config', '--remove-section', 'remote.origin'); }
-});
+}, 120_000);
 it('source-context-C19: excludes dirty/untracked anchor state and retains it byte-for-byte', () => {
     writeFileSync(join(fixture.root, 'README.md'), 'uncommitted owner text'); writeFileSync(join(fixture.root, 'private-untracked.txt'), 'private-token');
     try {
