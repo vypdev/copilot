@@ -6,9 +6,10 @@ export function isConfiguredBotPullRequestActor(input: {
     readonly actor: string;
     readonly configuredBotLogin?: string;
 }): boolean {
+    const configuredBotLogin = input.configuredBotLogin ?? '';
     return input.eventName === 'pull_request'
-        && isValidGithubLogin(input.configuredBotLogin ?? '')
-        && githubUsersMatch(input.actor, input.configuredBotLogin ?? '');
+        && isValidGithubLogin(configuredBotLogin)
+        && githubUsersMatch(input.actor, configuredBotLogin);
 }
 
 /** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */

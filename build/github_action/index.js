@@ -102762,9 +102762,10 @@ exports.isBotPullRequestAnalysisEvent = isBotPullRequestAnalysisEvent;
 const github_user_policy_1 = __nccwpck_require__(84403);
 /** A configured bot may trigger analysis, but never the ordinary PR lifecycle route. */
 function isConfiguredBotPullRequestActor(input) {
+    const configuredBotLogin = input.configuredBotLogin ?? '';
     return input.eventName === 'pull_request'
-        && (0, github_user_policy_1.isValidGithubLogin)(input.configuredBotLogin ?? '')
-        && (0, github_user_policy_1.githubUsersMatch)(input.actor, input.configuredBotLogin ?? '');
+        && (0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin)
+        && (0, github_user_policy_1.githubUsersMatch)(input.actor, configuredBotLogin);
 }
 /** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 function isBotPullRequestAnalysisEvent(input) {

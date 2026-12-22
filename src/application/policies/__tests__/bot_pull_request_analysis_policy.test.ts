@@ -40,6 +40,7 @@ describe('PAT-authored pull-request analysis admission', () => {
       configuredBotLogin: 'configured-bot' })).toBe(false);
     expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'configured-bot',
       configuredBotLogin: 'invalid_login' })).toBe(false);
+    expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'configured-bot' })).toBe(false);
     expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'alice',
       configuredBotLogin: 'configured-bot' })).toBe(false);
   });
