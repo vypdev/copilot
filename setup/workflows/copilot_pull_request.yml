@@ -161,7 +161,7 @@ jobs:
     name: Copilot / Guarded Merge Gate
     needs: [copilot-pull-requests, acknowledge-bugbot-status-card]
     # A skipped source analysis (for example a fork or configured bot event) cannot authorize merge.
-    if: ${{ always() }}
+    if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

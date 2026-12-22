@@ -23,6 +23,11 @@ describe('native workflow coordination policy', () => {
       const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
         { schema: JSON_SCHEMA }) as { jobs: Record<string, unknown> };
       expect(hasNativeWorkflowCoordination(source, 'copilot-pull-requests', group)).toBe(true);
+      const openRunSkipped = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
+        ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>,
+        if: "${{ always() && github.event.action != 'synchronize' }}",
+      } } };
+      expect(hasNativeWorkflowCoordination(openRunSkipped, 'copilot-pull-requests', group)).toBe(false);
       const missingGate = { ...source, jobs: { ...source.jobs } };
       delete missingGate.jobs['guarded-review-merge-gate'];
       expect(hasNativeWorkflowCoordination(missingGate, 'copilot-pull-requests', group)).toBe(false);

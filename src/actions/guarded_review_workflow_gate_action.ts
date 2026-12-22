@@ -48,7 +48,7 @@ async function requireHumanApprovalRule(api: GateApi, scope: RepositoryScope, br
 }
 
 async function resolveConfiguredBotId(api: GateApi): Promise<number> {
-    const botLogin = (process.env.COPILOT_BOT_LOGIN ?? '').trim();
+    const botLogin = process.env.COPILOT_BOT_LOGIN ?? '';
     if (!isValidGithubLogin(botLogin)) stop('bot-identity-unverified');
     try {
         const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });

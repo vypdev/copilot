@@ -6,6 +6,5 @@ export function githubUsersMatch(left: string, right: string): boolean {
 
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 export function isValidGithubLogin(value: string): boolean {
-    const login = value.trim();
-    return login.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(login);
+    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.test(value);
 }

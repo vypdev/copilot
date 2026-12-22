@@ -71,7 +71,7 @@ function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
     const expectedPermissions = { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' };
     return gate?.name === 'Copilot / Guarded Merge Gate'
         && keysWithoutDisabledContinuation(gate) === 'if,name,needs,permissions,runs-on,steps,timeout-minutes'
-        && gate.if === '${{ always() }}' && gate['runs-on'] === 'ubuntu-latest'
+        && gate.if === "${{ always() && github.event.action != 'closed' }}" && gate['runs-on'] === 'ubuntu-latest'
         && gate['timeout-minutes'] === 10
         && Array.isArray(gate.needs) && gate.needs.length === 2
         && gate.needs[0] === 'copilot-pull-requests' && gate.needs[1] === 'acknowledge-bugbot-status-card'

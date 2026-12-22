@@ -18,7 +18,7 @@ describe('isValidGithubLogin', () => {
         expect(isValidGithubLogin('a'.repeat(39))).toBe(true);
     });
 
-    it.each(['bot--x', '-bot', 'bot-', 'bot_x', 'a'.repeat(40), ''])('rejects a username GitHub cannot create: %s', value => {
+    it.each(['bot--x', '-bot', 'bot-', 'bot_x', 'a'.repeat(40), '', ' vypbot ', 'vypbot\n'])('rejects a username GitHub cannot create: %s', value => {
         expect(isValidGithubLogin(value)).toBe(false);
     });
 

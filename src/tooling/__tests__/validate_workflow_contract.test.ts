@@ -1931,12 +1931,12 @@ describe('workflow contract validator', () => {
   );
 
   it.each(['.github/workflows', 'setup/workflows'])(
-    'keeps the guarded gate mandatory even for post-close runs in %s', directory => {
+    'keeps the guarded gate mandatory for open PR runs and skips only closed events in %s', directory => {
       const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
       const gate = workflow.jobs['guarded-review-merge-gate'];
-      expect(gate.if).toBe('${{ always() }}');
-      gate.if = "${{ always() && github.event.action != 'closed' }}";
-      expect(() => validateWorkflow(file, workflow)).toThrow('always-running, source-pinned guarded Review gate');
+      expect(gate.if).toBe("${{ always() && github.event.action != 'closed' }}");
+      gate.if = "${{ always() && github.event.action != 'synchronize' }}";
+      expect(() => validateWorkflow(file, workflow)).toThrow('open-PR, source-pinned guarded Review gate');
     },
   );
 

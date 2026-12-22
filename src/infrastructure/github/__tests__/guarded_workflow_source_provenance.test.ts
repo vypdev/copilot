@@ -41,7 +41,7 @@ describe('guarded workflow source provenance', () => {
     });
 
     it('rejects a trusted revision whose workflow lacks the gate', async () => {
-        const older = source.replace('if: ${{ always() }}', 'if: ${{ false }}');
+        const older = source.replace("if: ${{ always() && github.event.action != 'closed' }}", 'if: ${{ false }}');
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'identical' }), async () => file(older))).toBe(false);
     });
 
@@ -53,8 +53,9 @@ describe('guarded workflow source provenance', () => {
             async () => file(mutable))).toBe(false);
     });
 
-    it('does not trust a source that skips its terminal gate after PR closure', async () => {
-        const skipped = source.replace('if: ${{ always() }}', "if: ${{ always() && github.event.action != 'closed' }}");
+    it('trusts only the closed-event skip, never a skip for an open PR activity', async () => {
+        const skipped = source.replace("if: ${{ always() && github.event.action != 'closed' }}",
+            "if: ${{ always() && github.event.action != 'synchronize' }}");
         expect(skipped).not.toBe(source);
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(skipped))).toBe(false);
     });

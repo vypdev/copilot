@@ -462,6 +462,7 @@ describe('guarded Review terminal job', () => {
 
   it.each([
     ['missing bot identity', () => { delete process.env.COPILOT_BOT_LOGIN; }, 'bot-identity-unverified'],
+    ['padded bot identity', () => { process.env.COPILOT_BOT_LOGIN = ' vypbot '; }, 'bot-identity-unverified'],
     ['unavailable source metadata', (api: ReturnType<typeof client>) => {
       api.rest.actions.getWorkflowRun.mockRejectedValue(new Error('unavailable'));
     }, 'source-stale'],
