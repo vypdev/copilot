@@ -330,6 +330,9 @@ an unreadable status reports `new-attempt-status-unavailable`; a later attempt
 reports `new-attempt-superseded`. Inspect the attempt list and its terminal gate
 before retrying either case. None of these diagnostics certifies Review success
 or changes the native approval state.
+If the rerun was accepted but workflow-run reads failed during the bounded poll,
+`new-attempt-poll-unavailable` includes the accepted attempt URL. Inspect that
+attempt before sending another recheck; the error does not mean dispatch failed.
 
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.
@@ -364,7 +367,7 @@ If the assessment says `review-check-conflicts-with-gate`, no new native approva
 
 ## Diagnose and recover
 
-Run `copilot doctor` for ordered `approval.policy`, `approval.workflow`, `approval.bot`, `approval.bot-login` (guarded mode), `approval.rules`, `approval.producers`, `approval.bugbot`, and `approval.overall` checks. `pass` means the prerequisite was verified; `warn` or `skipped` never means native approval is ready. Doctor is read-only. Credential health cannot prove future `Pull requests: write` authorization without submitting a review, so `approval.bot` remains a warning even when the Secret is healthy; verify that permission in the bot token settings. `approval.bot-login` checks the effective GitHub Actions Variable `COPILOT_BOT_LOGIN` with repository precedence over organization; setup blocks guarded installation if the effective value is absent, invalid or unreadable. The protected workflow still resolves the live bot identity. An observer file copied locally but not yet on the default branch will be reported as pending installation.
+Run `copilot doctor` for ordered `approval.policy`, `approval.workflow`, `approval.bot`, `approval.bot-login` (guarded mode), `approval.rules`, `approval.producers`, `approval.bugbot`, and `approval.overall` checks. `pass` means the prerequisite was verified; `warn` or `skipped` never means native approval is ready. Doctor is read-only. Credential health cannot prove future `Pull requests: write` authorization without submitting a review, so `approval.bot` remains a warning even when the Secret is healthy; verify that permission in the bot token settings. `approval.bot-login` checks the effective GitHub Actions Variable `COPILOT_BOT_LOGIN` with repository precedence over organization; setup blocks guarded installation if the effective value is absent, invalid or unreadable. A valid format remains a warning because setup cannot read the runtime PAT Secret. On a protected same-repository PR run in guarded mode, the Action compares the effective login with the authenticated PAT user before analysis; a mismatch or unreadable approval mode blocks the job before Review or approval. The terminal gate still resolves the configured bot ID for human-review checks. Confirm a live protected run before guarded rollout and audit surviving native bot approvals when rotating the account. An observer file copied locally but not yet on the default branch will be reported as pending installation.
 
 Both `recommend` and `guarded` need the runtime `PAT` to read the effective
 `PR_APPROVAL_POLICY` through GitHub's Actions Variables API. For a fine-grained

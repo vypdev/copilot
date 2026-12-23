@@ -50,8 +50,12 @@ describe('approval doctor result policy', () => {
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
+    expect(checks.find(check => check.id === 'approval.bot-login')).toMatchObject({
+      status: 'warn', summary: expect.stringContaining('live identity'),
+    });
     expect(checks.find(check => check.id === 'approval.overall')?.status).toBe('warn');
-    expect(checks.filter(check => !['approval.bot', 'approval.overall'].includes(check.id)).every(check => check.status === 'pass')).toBe(true);
+    expect(checks.filter(check => !['approval.bot', 'approval.bot-login', 'approval.overall'].includes(check.id))
+      .every(check => check.status === 'pass')).toBe(true);
   });
   it('identifies an unsafe branch rule and an approval-check dependency cycle', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),

@@ -355,13 +355,15 @@ export class SetupWizardUseCase {
     if (configuration.pullRequestApproval.mode !== 'off') {
       if (configuration.pullRequestApproval.mode === 'guarded') {
         const login = inspectGuardedBotLogin(remoteConfiguration);
-        const diagnosis = login === 'ready' ? 'The configured runtime bot login is present.'
+        const diagnosis = login === 'ready' ? 'The configured runtime bot login has valid syntax; its match to the workflow PAT user is not yet verified by setup.'
           : login === 'missing' ? 'COPILOT_BOT_LOGIN is missing from the effective GitHub Actions Variables.'
             : login === 'invalid' ? 'COPILOT_BOT_LOGIN is invalid in the effective GitHub Actions Variables.'
               : 'COPILOT_BOT_LOGIN could not be inspected in the effective GitHub Actions Variables.';
-        approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'pass' : login === 'unavailable' ? 'skipped' : 'fail',
+        approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'warn' : login === 'unavailable' ? 'skipped' : 'fail',
           summary: diagnosis,
-          ...(login === 'ready' ? {} : { action: 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.' }),
+          action: login === 'ready'
+            ? 'Run the protected PR workflow and confirm the runtime identity check before guarded rollout.'
+            : 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.',
           evidence: {}, blockedBy: [] });
         if (login !== 'ready' && !request.previewOnly) {
           throw new ApplicationError('configuration.invalid', `Guarded approval is blocked: ${diagnosis} Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.`);

@@ -58,11 +58,11 @@ export function buildApprovalDoctorChecks(input: {
     if (policy.mode === 'guarded') {
         const login = inspectGuardedBotLogin(input.remote);
         const variable = { name: 'COPILOT_BOT_LOGIN' };
-        checks.push(check('approval.bot-login', login === 'ready' ? 'pass' : login === 'unavailable' ? 'skipped' : 'fail',
+        checks.push(check('approval.bot-login', login === 'ready' ? 'warn' : login === 'unavailable' ? 'skipped' : 'fail',
             message(login === 'ready' ? 'doctor.approval.botLoginReady'
                 : login === 'missing' ? 'doctor.approval.botLoginMissing'
                     : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable),
-            login === 'ready' ? undefined : message(login === 'unavailable'
+            message(login === 'ready' ? 'doctor.approval.botLoginReadyAction' : login === 'unavailable'
                 ? 'doctor.approval.botLoginUnavailableAction' : 'doctor.approval.botLoginAction', variable)));
     }
     const rules = input.facts?.rules ?? [];

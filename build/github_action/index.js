@@ -96349,6 +96349,9 @@ const isolated_bugbot_shadow_action_1 = __nccwpck_require__(91820);
 const github_bugbot_deferred_status_card_acknowledgment_1 = __nccwpck_require__(52931);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const guarded_review_workflow_gate_action_1 = __nccwpck_require__(36982);
+const github_user_policy_1 = __nccwpck_require__(84403);
+const pull_request_approval_policy_1 = __nccwpck_require__(98820);
+const pull_request_approval_repository_1 = __nccwpck_require__(23001);
 async function runGitHubAction(verificationAuthority) {
     if (process.env.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1') {
         await (0, guarded_review_workflow_gate_action_1.runGuardedReviewWorkflowGate)((0, github_action_input_1.getGithubActionInput)(input_keys_1.INPUT_KEYS.TOKEN, { required: true }));
@@ -96517,6 +96520,25 @@ async function runGitHubAction(verificationAuthority) {
         isSingleAction: singleAction.enabledSingleAction,
         validSingleAction: singleAction.validSingleAction,
     });
+    const configuredBotLogin = process.env.COPILOT_BOT_LOGIN;
+    const pullRequestContext = eventInputs.eventName.startsWith('pull_request')
+        || eventInputs.eventName === 'issue_comment' && Boolean(github.context.payload.issue?.pull_request);
+    if (pullRequestContext && configuredBotLogin
+        && (!(0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin) || !(0, github_user_policy_1.githubUsersMatch)(configuredBotLogin, admission.tokenUser))) {
+        let mode;
+        try {
+            const effective = await (0, pull_request_approval_repository_1.readEffectiveApprovalPolicy)(github.getOctokit(token), {
+                owner: github.context.repo.owner, repository: github.context.repo.repo,
+            });
+            mode = (0, pull_request_approval_policy_1.parsePullRequestApprovalPolicy)(effective?.value).mode;
+        }
+        catch {
+            throw new application_error_1.ApplicationError('configuration.invalid', 'The PR approval mode could not be read while COPILOT_BOT_LOGIN differs from the authenticated workflow PAT user. Restore Actions Variable read access, then rerun the PR workflow; no review or approval was posted.');
+        }
+        if (mode === 'guarded') {
+            throw new application_error_1.ApplicationError('configuration.invalid', 'COPILOT_BOT_LOGIN does not match the authenticated workflow PAT user. Correct the effective Actions Variable or PAT, then rerun the protected PR workflow. No review or approval was posted.');
+        }
+    }
     const botAnalysisOnly = !singleAction.enabledSingleAction && (0, bot_pull_request_analysis_policy_1.isBotPullRequestAnalysisEvent)({
         eventName: eventInputs.eventName,
         action: eventInputs.action,
@@ -170507,8 +170529,17 @@ class GithubGuardedReviewRecheckAdapter {
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         let attemptObserved = false;
+        let pollUnavailable = false;
         for (let poll = 0; poll < 20; poll++) {
-            const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
+            let current;
+            try {
+                ({ data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id }));
+            }
+            catch {
+                pollUnavailable = true;
+                await this.pause(500);
+                continue;
+            }
             if (typeof current.run_attempt === 'number' && current.run_attempt > nextAttempt)
                 throw fail('new-attempt-superseded');
             if (current.run_attempt === nextAttempt) {
@@ -170545,6 +170576,9 @@ class GithubGuardedReviewRecheckAdapter {
                     throw fail('new-gate-inventory-unavailable');
             }
             await this.pause(500);
+        }
+        if (pollUnavailable && !attemptObserved) {
+            throw new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-attempt-poll-unavailable). GitHub accepted the rerun, but its attempt could not be confirmed because workflow-run reads failed. Inspect ${runUrl} before retrying; no Review result was certified.`);
         }
         throw fail(attemptObserved ? 'new-gate-inventory-unavailable' : 'new-attempt-not-observed');
     }

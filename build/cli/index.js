@@ -57029,7 +57029,7 @@ exports.APPROVAL_DOCTOR_MESSAGE_IDS = Object.freeze([
     'doctor.approval.workflowReady', 'doctor.approval.workflowMissing', 'doctor.approval.workflowAction',
     'doctor.approval.botMissing', 'doctor.approval.botHealthyUnverified',
     'doctor.approval.botUnverified', 'doctor.approval.botAction',
-    'doctor.approval.botLoginReady', 'doctor.approval.botLoginMissing',
+    'doctor.approval.botLoginReady', 'doctor.approval.botLoginReadyAction', 'doctor.approval.botLoginMissing',
     'doctor.approval.botLoginInvalid', 'doctor.approval.botLoginUnavailable', 'doctor.approval.botLoginAction',
     'doctor.approval.botLoginUnavailableAction',
     'doctor.approval.rulesReady', 'doctor.approval.rulesUnsafe', 'doctor.approval.rulesAction',
@@ -57066,6 +57066,7 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botUnverified': 'Runtime PAT identity or Pull requests write capability is not verified.',
     'doctor.approval.botAction': 'Verify the runtime PAT has Pull requests write permission and belongs to a distinct bot account.',
     'doctor.approval.botLoginReady': 'The effective {name} Variable has a valid login format; live identity is checked by the guarded workflow.',
+    'doctor.approval.botLoginReadyAction': 'Run a protected PR workflow and confirm its runtime identity check before enabling guarded approval.',
     'doctor.approval.botLoginMissing': 'The effective {name} Variable is missing; the guarded workflow will block.',
     'doctor.approval.botLoginInvalid': 'The effective {name} Variable is invalid; the guarded workflow will block.',
     'doctor.approval.botLoginUnavailable': 'The effective {name} Variable could not be inspected; guarded readiness is unverified.',
@@ -57117,6 +57118,7 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botUnverified': 'No se ha verificado la identidad del PAT de ejecución ni su permiso de escritura sobre PRs.',
     'doctor.approval.botAction': 'Comprueba que el PAT permita escribir revisiones de PR y pertenezca a una cuenta de bot distinta.',
     'doctor.approval.botLoginReady': 'La Variable efectiva {name} tiene un formato válido; el workflow protegido comprueba la identidad en tiempo de ejecución.',
+    'doctor.approval.botLoginReadyAction': 'Ejecuta un workflow de PR protegido y confirma su comprobación de identidad antes de activar la aprobación guarded.',
     'doctor.approval.botLoginMissing': 'Falta la Variable efectiva {name}; el workflow protegido bloqueará la ejecución.',
     'doctor.approval.botLoginInvalid': 'La Variable efectiva {name} es inválida; el workflow protegido bloqueará la ejecución.',
     'doctor.approval.botLoginUnavailable': 'No se pudo inspeccionar la Variable efectiva {name}; la preparación no está verificada.',
@@ -69807,9 +69809,9 @@ function buildApprovalDoctorChecks(input) {
     if (policy.mode === 'guarded') {
         const login = (0, setup_guarded_bot_login_policy_1.inspectGuardedBotLogin)(input.remote);
         const variable = { name: 'COPILOT_BOT_LOGIN' };
-        checks.push(check('approval.bot-login', login === 'ready' ? 'pass' : login === 'unavailable' ? 'skipped' : 'fail', message(login === 'ready' ? 'doctor.approval.botLoginReady'
+        checks.push(check('approval.bot-login', login === 'ready' ? 'warn' : login === 'unavailable' ? 'skipped' : 'fail', message(login === 'ready' ? 'doctor.approval.botLoginReady'
             : login === 'missing' ? 'doctor.approval.botLoginMissing'
-                : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable), login === 'ready' ? undefined : message(login === 'unavailable'
+                : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable), message(login === 'ready' ? 'doctor.approval.botLoginReadyAction' : login === 'unavailable'
             ? 'doctor.approval.botLoginUnavailableAction' : 'doctor.approval.botLoginAction', variable)));
     }
     const rules = input.facts?.rules ?? [];
@@ -90682,13 +90684,15 @@ class SetupWizardUseCase {
         if (configuration.pullRequestApproval.mode !== 'off') {
             if (configuration.pullRequestApproval.mode === 'guarded') {
                 const login = (0, setup_guarded_bot_login_policy_1.inspectGuardedBotLogin)(remoteConfiguration);
-                const diagnosis = login === 'ready' ? 'The configured runtime bot login is present.'
+                const diagnosis = login === 'ready' ? 'The configured runtime bot login has valid syntax; its match to the workflow PAT user is not yet verified by setup.'
                     : login === 'missing' ? 'COPILOT_BOT_LOGIN is missing from the effective GitHub Actions Variables.'
                         : login === 'invalid' ? 'COPILOT_BOT_LOGIN is invalid in the effective GitHub Actions Variables.'
                             : 'COPILOT_BOT_LOGIN could not be inspected in the effective GitHub Actions Variables.';
-                approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'pass' : login === 'unavailable' ? 'skipped' : 'fail',
+                approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'warn' : login === 'unavailable' ? 'skipped' : 'fail',
                     summary: diagnosis,
-                    ...(login === 'ready' ? {} : { action: 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.' }),
+                    action: login === 'ready'
+                        ? 'Run the protected PR workflow and confirm the runtime identity check before guarded rollout.'
+                        : 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.',
                     evidence: {}, blockedBy: [] });
                 if (login !== 'ready' && !request.previewOnly) {
                     throw new application_error_1.ApplicationError('configuration.invalid', `Guarded approval is blocked: ${diagnosis} Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.`);
@@ -134862,8 +134866,17 @@ class GithubGuardedReviewRecheckAdapter {
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         let attemptObserved = false;
+        let pollUnavailable = false;
         for (let poll = 0; poll < 20; poll++) {
-            const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
+            let current;
+            try {
+                ({ data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id }));
+            }
+            catch {
+                pollUnavailable = true;
+                await this.pause(500);
+                continue;
+            }
             if (typeof current.run_attempt === 'number' && current.run_attempt > nextAttempt)
                 throw fail('new-attempt-superseded');
             if (current.run_attempt === nextAttempt) {
@@ -134900,6 +134913,9 @@ class GithubGuardedReviewRecheckAdapter {
                     throw fail('new-gate-inventory-unavailable');
             }
             await this.pause(500);
+        }
+        if (pollUnavailable && !attemptObserved) {
+            throw new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-attempt-poll-unavailable). GitHub accepted the rerun, but its attempt could not be confirmed because workflow-run reads failed. Inspect ${runUrl} before retrying; no Review result was certified.`);
         }
         throw fail(attemptObserved ? 'new-gate-inventory-unavailable' : 'new-attempt-not-observed');
     }

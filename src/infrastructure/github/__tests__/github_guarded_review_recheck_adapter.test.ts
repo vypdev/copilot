@@ -777,4 +777,26 @@ describe('guarded Review comment rerun', () => {
       .rejects.toThrow('new-attempt-superseded');
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
   });
+
+  it('recovers when the first workflow-run poll fails after GitHub accepts the rerun', async () => {
+    const api = client(); const original = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: original })
+      .mockRejectedValueOnce(new Error('transient read failure'))
+      .mockResolvedValue({ data: { ...original, run_attempt: 2, status: 'queued' } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
+      .resolves.toEqual({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2',
+        gateObserved: true });
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the accepted attempt URL when every workflow-run poll is unreadable', async () => {
+    const api = client(); const original = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: original })
+      .mockRejectedValue(new Error('read unavailable'));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
+      .rejects.toThrow('https://github.com/vypdev/copilot/actions/runs/50/attempts/2');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
 });

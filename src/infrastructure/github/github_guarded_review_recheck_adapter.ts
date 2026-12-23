@@ -221,8 +221,15 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         const nextAttempt = identity.attempt + 1;
         const runUrl = `https://github.com/${target.owner}/${target.repository}/actions/runs/${run.id}/attempts/${nextAttempt}`;
         let attemptObserved = false;
+        let pollUnavailable = false;
         for (let poll = 0; poll < 20; poll++) {
-            const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
+            let current: Awaited<ReturnType<typeof this.api.rest.actions.getWorkflowRun>>['data'];
+            try { ({ data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id })); }
+            catch {
+                pollUnavailable = true;
+                await this.pause(500);
+                continue;
+            }
             if (typeof current.run_attempt === 'number' && current.run_attempt > nextAttempt)
                 throw fail('new-attempt-superseded');
             if (current.run_attempt === nextAttempt) {
@@ -255,6 +262,10 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                 if (current.status === 'completed') throw fail('new-gate-inventory-unavailable');
             }
             await this.pause(500);
+        }
+        if (pollUnavailable && !attemptObserved) {
+            throw new ApplicationError('workflow.invalid-event',
+                `Guarded Review recheck stopped (new-attempt-poll-unavailable). GitHub accepted the rerun, but its attempt could not be confirmed because workflow-run reads failed. Inspect ${runUrl} before retrying; no Review result was certified.`);
         }
         throw fail(attemptObserved ? 'new-gate-inventory-unavailable' : 'new-attempt-not-observed');
     }

@@ -237,8 +237,9 @@ describe('SetupWizardUseCase', () => {
         humanReviewRequired: true,
       }],
     }) };
-    const result = await new SetupWizardUseCase(dependencies({ approvalReadiness,
-      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } })).execute({
+    const deps = dependencies({ approvalReadiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } });
+    const result = await new SetupWizardUseCase(deps).execute({
       mode: 'non-interactive', previewOnly: true,
       remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
       overrides: { pullRequestApproval: {
@@ -249,6 +250,12 @@ describe('SetupWizardUseCase', () => {
     });
     expect(result.status).toBe('completed');
     expect(approvalReadiness.inspect).toHaveBeenCalledTimes(1);
+    expect(deps.planPresenter.present).toHaveBeenCalledWith(expect.objectContaining({
+      approvalReadiness: expect.arrayContaining([expect.objectContaining({
+        id: 'approval.bot-login', status: 'warn',
+        summary: expect.stringContaining('not yet verified'),
+      })]),
+    }));
   });
 
   it.each(['missing', 'invalid', 'unavailable'] as const)('blocks guarded setup when COPILOT_BOT_LOGIN is %s', async state => {
