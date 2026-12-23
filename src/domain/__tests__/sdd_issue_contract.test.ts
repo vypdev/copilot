@@ -264,11 +264,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'aligned' });
   });
 
-  it('1253 review: an explicit owning SDD path permits a companion under that owner', () => {
+  it('1253 C65: an explicit owning SDD path permits only companions under that owner', () => {
     expect(assessSddOwner('Guarded approval setup',
       'SDD owner: specs/guarded-pull-request-approval.md',
       { ...plan(catalog[1].id, 'specs/guarded-approval-companion.md'), action: 'companion' }, catalog))
       .toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Guarded approval setup',
+      'SDD owner: specs/guarded-pull-request-approval.md',
+      { ...plan(catalog[0].id, 'specs/other-companion.md'), action: 'companion' }, catalog).status)
+      .toBe('mismatch');
   });
 
   it('reads the explicit #1140 budget but not unrelated historical counts', () => {
@@ -960,6 +964,17 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases failed. At least 4 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 4 });
     expect(assessSddCaseMinimum('Previously, at least 12 distinct cases failed.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 C203: an observed count is historical while a separate required floor still binds', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases were observed.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases have been observed.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases were observed. At least 4 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 4 });
+    expect(assessSddCaseMinimum('Al menos 12 casos fueron observados.', []))
       .toEqual({ status: 'none' });
   });
 

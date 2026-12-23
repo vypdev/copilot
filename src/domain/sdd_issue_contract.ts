@@ -107,11 +107,18 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
         .slice(0, SDD_MAX_OWNER_CANDIDATES).map(capability => candidate(capability)) };
     }
     const declaredPath = declaredPaths[0];
-    return matches[0].id === plan.capabilityId
-      && (plan.action === 'companion' || matches[0].specs.includes(plan.path))
-      && (plan.action === 'companion' || !declaredPath || plan.path === declaredPath)
+    const mismatch: SddOwnerAssessment = { status: 'mismatch',
+      candidates: [candidate(matches[0], declaredPath)] };
+    // A named registered SDD identifies a companion's owning capability. An
+    // update, by contrast, must target the exact path when one was declared.
+    if (plan.action === 'companion') return matches[0].id === plan.capabilityId
       ? { status: 'aligned' }
-      : { status: 'mismatch', candidates: [candidate(matches[0], declaredPath)] };
+      : mismatch;
+    return matches[0].id === plan.capabilityId
+      && matches[0].specs.includes(plan.path)
+      && (!declaredPath || plan.path === declaredPath)
+      ? { status: 'aligned' }
+      : mismatch;
   }
   const strongest = ranked[0]?.score ?? 0;
   const support = ranked[0]?.support ?? 0;
@@ -151,7 +158,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       /\b(?:were|was|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
       && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));
     const completedCaseObservation = (clause: string): boolean =>
-      /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|passed|added|created|implemented)|(?:passed|failed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?))\b/iu.test(caseModifiers(clause));
+      /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|observed|passed|added|created|implemented)|(?:passed|failed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?|observad[oa]s?))\b/iu.test(caseModifiers(clause));
     const historicalClause = (clause: string): boolean => history.test(clause)
       || pastTenseRequirement(clause) || completedCaseObservation(clause);
     const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
