@@ -161452,6 +161452,9 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             + String.raw `\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
         const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
             + String.raw `\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
+        // Unknown case modifiers may need clarification, but an unrelated count must
+        // stop at a clause connector or another quantity noun before reaching "cases".
+        const unparsedCopularCaseNoun = /\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?)\b/iu;
         const matches = (clause) => {
             const normalized = caseModifiers(clause);
             return [...normalized.matchAll(pattern), ...normalized.matchAll(caseFloorPattern),
@@ -161524,7 +161527,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                     && /[0-9][\d,._]*/u.test(clause)
                     && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
-                || /\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:[a-z-]+\s+)?(?:test\s+)?(?:cases?|tests?|controls?)\b/iu.test(clause)));
+                || unparsedCopularCaseNoun.test(clause)));
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)

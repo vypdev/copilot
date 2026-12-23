@@ -903,6 +903,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C189: a bounded multiword case phrase remains unresolved without absorbing other counts', () => {
+    expect(assessSddCaseMinimum('There must be 12 independent integration cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('There must be 12 new independent integration test cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('There must be 3 retry attempts before the test cases are rerun.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('There must be 3 retries and the test cases must run.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {
     expect(assessSddCaseMinimum('12 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });

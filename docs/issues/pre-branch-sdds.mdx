@@ -267,6 +267,9 @@ with an unsupported case description or an explicit negation asks for
 clarification rather than disappearing or becoming a requirement.
 A number about retries or another operation does not become a case minimum
 merely because the same sentence later mentions test cases.
+If the count directly precedes a bounded case description with unfamiliar
+modifiers, such as “12 independent integration cases”, the gate asks for a
+numeric clarification instead of silently treating the issue as having no floor.
 An authorized answer that explicitly removes the minimum also closes only the
 atomic case-budget question; a mixed question still needs its other answer.
 An unrecognized numeric case-minimum statement, such as “more than 5 distinct
