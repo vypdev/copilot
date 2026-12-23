@@ -874,6 +874,28 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C185: a copular modal sets a current floor and unresolved variants block', () => {
+    expect(assessSddCaseMinimum('There must be 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('There must be at least 12 distinct new cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('There must not be 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('There must be 12 different cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Previously, there must be 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C186: a dozen is an explicit unresolved floor, not completed history', () => {
+    expect(assessSddCaseMinimum('At least a dozen distinct test cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Previously, at least a dozen distinct test cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('A dozen cases were tested.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {
     expect(assessSddCaseMinimum('12 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });

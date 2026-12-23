@@ -20,10 +20,10 @@ export function isCaseBudgetQuestion(text?: string): boolean {
 /** Replace only an atomic budget question; an unknown word may name another decision. */
 export function isReplaceableBudgetQuestion(text: string): boolean {
   if (!isCaseBudgetQuestion(text) || hasMultipleQuestionClauses(text)) return false;
-  if (!/^\s*¿?\s*(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text)) return false;
+  if (!/^\s*¿?\s*(?:at\s+least\s+)?(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text)) return false;
   const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
     number of distinct independent unique new or strengthened sdd case cases test tests control controls scenario scenarios issue we should must need needs
-    needed require requires required apply applies applicable add added include for to in be do does budget and change cover
+    needed require requires required apply applies applicable add added include for to in be do does budget and change cover at least
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
     casos caso pruebas prueba controles control escenario escenarios distintos distintas independiente independientes unico unicos unica unicas nuevos nuevas reforzados reforzadas
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`

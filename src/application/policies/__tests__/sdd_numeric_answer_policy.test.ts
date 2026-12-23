@@ -70,6 +70,15 @@ it('retains a separate test-budget decision in a case-minimum question', () => {
   expect(isReplaceableBudgetQuestion('¿Cuáles escenarios debe incluir el mínimo de casos?')).toBe(false);
 });
 
+it('1253 C187: an at-least-prefixed atomic question accepts one numeric floor', () => {
+  expect(isReplaceableBudgetQuestion('At least how many distinct new cases should the issue include?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('At least how many distinct new cases should the issue include?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('At least how many cases and which cases should the issue include?'))
+    .toBe(false);
+});
+
 it('accepts an atomic timeout question when the unit precedes timeout in English or Spanish', () => {
   expect(isAtomicNumericAnswerQuestion('How many seconds should the timeout be?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuántos segundos debe durar el tiempo de espera?')).toBe(true);
