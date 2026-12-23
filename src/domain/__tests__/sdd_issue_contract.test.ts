@@ -998,6 +998,42 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C206: past-perfect requirements remain historical until reaffirmed', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases had been required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases had been required. Now at least 6 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 6 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases had been required and still apply.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases had been tested.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 C207: per-area case floors require clarification of scope', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases in each of 3 areas.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases per area.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases for every module.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases in each of 3 areas.', ['36']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases in each of 3 areas.',
+      ['The current global minimum is 36 distinct cases and replaces the previous minimum.']))
+      .toEqual({ status: 'minimum', value: 36 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases in each of 3 areas.',
+      ['Replaces the previous minimum of 12 distinct cases per area with a minimum of 36 distinct cases globally.']))
+      .toEqual({ status: 'minimum', value: 36 });
+    expect(assessSddCaseMinimum('Per area, at least 12 distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos en cada una de 3 áreas.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 12 casos por área.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases for the whole project.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C196: different cases states the same explicit distinct-case floor', () => {
     expect(assessSddCaseMinimum('At least 12 different cases.', []))
       .toEqual({ status: 'minimum', value: 12 });
