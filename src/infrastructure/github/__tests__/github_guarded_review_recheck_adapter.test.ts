@@ -747,4 +747,34 @@ describe('guarded Review comment rerun', () => {
       .resolves.toMatchObject({ gateObserved: true });
     expect(reads).toBe(2);
   });
+
+  it('distinguishes a rerun request that never appears from an unreadable gate', async () => {
+    const api = client(); const original = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValue({ data: original });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
+      .rejects.toThrow('new-attempt-not-observed');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([undefined, 'unknown'])(
+    'reports a new attempt with unreadable status %s without claiming it is absent', async status => {
+    const api = client(); const original = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: original })
+      .mockResolvedValue({ data: { ...original, run_attempt: 2, status } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
+      .rejects.toThrow('new-attempt-status-unavailable');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a later attempt that superseded the requested rerun', async () => {
+    const api = client(); const original = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: original })
+      .mockResolvedValue({ data: { ...original, run_attempt: 3, status: 'queued' } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat', async () => undefined).rerun(target))
+      .rejects.toThrow('new-attempt-superseded');
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+  });
 });

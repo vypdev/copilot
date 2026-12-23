@@ -170291,11 +170291,13 @@ const fail = (reason) => new application_error_1.ApplicationError('workflow.inva
                     ? 'Guarded Review recheck stopped (new-gate-inventory-unavailable). The rerun was accepted, but the new attempt job inventory is unreadable. Inspect the linked workflow attempt and its terminal gate before retrying or treating the recheck as complete.'
                     : reason === 'new-gate-missing'
                         ? 'Guarded Review recheck stopped (new-gate-missing). The new workflow attempt completed without a guarded merge gate in its job inventory. Inspect the linked attempt before retrying; no Review result was certified.'
-                        : reason === 'new-gate-already-terminal'
-                            ? 'Guarded Review recheck stopped (new-gate-already-terminal). The rerun reached a terminal gate before dispatch could be acknowledged. Inspect the linked workflow attempt and its gate conclusion; this command does not claim success.'
-                            : reason === 'new-attempt-not-observed'
-                                ? 'Guarded Review recheck stopped (new-attempt-not-observed). The rerun was requested, but GitHub did not show a new workflow attempt. Inspect the original run before retrying to avoid duplicate attempts.'
-                                : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+                        : reason === 'new-attempt-status-unavailable'
+                            ? 'Guarded Review recheck stopped (new-attempt-status-unavailable). GitHub showed the requested workflow attempt without a recognized status. Inspect that attempt before retrying or treating its gate as complete.'
+                            : reason === 'new-attempt-superseded'
+                                ? 'Guarded Review recheck stopped (new-attempt-superseded). A later workflow attempt replaced the requested attempt. Inspect the workflow attempts and their gates before retrying.'
+                                : reason === 'new-attempt-not-observed'
+                                    ? 'Guarded Review recheck stopped (new-attempt-not-observed). The rerun was requested, but GitHub did not show a new workflow attempt. Inspect the original run before retrying to avoid duplicate attempts.'
+                                    : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'skipped', 'timed_out',
     'neutral', 'action_required', 'stale', 'startup_failure']);
 function completedGateError(runUrl, conclusion) {
@@ -170507,12 +170509,16 @@ class GithubGuardedReviewRecheckAdapter {
         let attemptObserved = false;
         for (let poll = 0; poll < 20; poll++) {
             const { data: current } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: run.id });
-            if (current.run_attempt === nextAttempt && typeof current.status === 'string'
-                && ['requested', 'waiting', 'pending', 'queued', 'in_progress', 'completed'].includes(current.status)) {
+            if (typeof current.run_attempt === 'number' && current.run_attempt > nextAttempt)
+                throw fail('new-attempt-superseded');
+            if (current.run_attempt === nextAttempt) {
                 attemptObserved = true;
                 if (current.head_sha !== head || current.head_repository?.id !== headRepositoryId
                     || current.head_branch !== pull.head.ref)
                     throw fail('source-run-unverified');
+                if (typeof current.status !== 'string'
+                    || !['requested', 'waiting', 'pending', 'queued', 'in_progress', 'completed'].includes(current.status))
+                    throw fail('new-attempt-status-unavailable');
                 const currentJobs = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
                     const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
                         run_id: run.id, attempt_number: nextAttempt, per_page: native_list_pagination_1.nativePageSize, page });

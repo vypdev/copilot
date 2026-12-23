@@ -323,6 +323,13 @@ the evidence is blocked.
 For `review-executable` on an `issue_comment` recheck, inspect repository
 metadata read access and the authenticated source run's branch and Git object
 ID before retrying. The Review Check and writer receipt remain separate gates.
+If a guarded `/copilot recheck` reports `new-attempt-not-observed`, inspect the
+linked workflow run before requesting another rerun: GitHub did not expose the
+requested attempt during the bounded observation window. A visible attempt with
+an unreadable status reports `new-attempt-status-unavailable`; a later attempt
+reports `new-attempt-superseded`. Inspect the attempt list and its terminal gate
+before retrying either case. None of these diagnostics certifies Review success
+or changes the native approval state.
 
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.
