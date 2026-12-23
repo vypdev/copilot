@@ -782,6 +782,8 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('At least 12 distinct cases. At least 15 distinct cases.', ['12,']))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12, distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
   });
 
   it('1253 review: asks about an explicitly unsupported zero minimum', () => {
