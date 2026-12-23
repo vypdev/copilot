@@ -30,6 +30,9 @@ it('binds a completed actionable failure to the exact native Check and attempt',
     const complete = { ...run, status: 'completed', conclusion: 'failure' };
     expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, complete,
         { total_count: 1, check_runs: [finalCheck] })).toBe(44);
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl,
+        { ...complete, path: '.github/workflows/copilot_issue_comment.yml' },
+        { total_count: 1, check_runs: [finalCheck] })).toBeUndefined();
     for (const other of [
         { ...finalCheck, conclusion: 'success' },
         { ...finalCheck, app: { slug: 'other-app' } },

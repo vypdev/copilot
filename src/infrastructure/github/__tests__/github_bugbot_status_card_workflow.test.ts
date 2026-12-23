@@ -594,6 +594,44 @@ it('publishes the failed actionable Review with its exact failed producer and ac
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
 });
 
+it('publishes a completed actionable Check while GitHub still projects its run as active', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('rejects a failed actionable Check contradicted by a successful native run', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native run outcome contradicts the completed actionable Review Check.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('waits for the ACK after the exact failed actionable producer finishes', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], conclusion: 'failure' },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('rejects a completed finding from an earlier attempt of the same native run', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1,
+        workflow_runs: [{ ...run, run_attempt: 3 }] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native Review attempt changed before the actionable result was published.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it.each([
     ['completed ACK', { ...nativeJobs[1], status: 'completed', conclusion: 'success' }],
     ['foreign ACK attempt', { ...nativeJobs[1], run_attempt: 3 }],

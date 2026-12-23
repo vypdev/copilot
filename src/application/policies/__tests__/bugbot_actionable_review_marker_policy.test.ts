@@ -27,4 +27,8 @@ it('rejects duplicate, malformed and extended markers', () => {
     const value = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Record<string, unknown>;
     const extra = Buffer.from(JSON.stringify({ ...value, approved: true })).toString('base64url');
     expect(readBugbotActionableReviewMarker(marker.replace(encoded, extra), native, headSha)).toBeUndefined();
+    // Both strings pass the marker syntax; neither may authenticate a review.
+    expect(readBugbotActionableReviewMarker(marker.replace(encoded, encoded + 'B'), native, headSha)).toBeUndefined();
+    const invalidJson = Buffer.from('{').toString('base64url');
+    expect(readBugbotActionableReviewMarker(marker.replace(encoded, invalidJson), native, headSha)).toBeUndefined();
 });
