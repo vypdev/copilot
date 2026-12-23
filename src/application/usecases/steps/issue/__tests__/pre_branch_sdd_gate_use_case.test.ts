@@ -2410,6 +2410,21 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 C219: the issue locale controls grouped prose before drafting', async () => {
+    const english = harness();
+    english.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await english.useCase.begin({ ...context(), issueLocale: 'en-US',
+      issueBody: 'At least 1.000 distinct new cases are required.' })).status).toBe('waiting');
+    expect(english.validateDraft).not.toHaveBeenCalled();
+
+    const spanish = harness();
+    spanish.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValue({ markdown: writerDraft('# Draft') });
+    expect((await spanish.useCase.begin({ ...context(), issueLocale: 'es-ES',
+      issueBody: 'Al menos 1.000 casos nuevos distintos.' })).status).not.toBe('waiting');
+    expect(spanish.validateDraft).toHaveBeenCalled();
+  });
+
   it.each([174, 8191])('1253 review: retains a numeric-only %i-case authorized minimum', async minimum => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',

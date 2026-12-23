@@ -456,6 +456,12 @@ operative numeric floor, Copilot asks the maintainer to clarify the current
 number. An atomic numeric answer may end with a sentence period. Otherwise it must use
 ungrouped digits: `1,000` and `1.000` can mean different values by locale, so
 both leave a bare budget answer open in the gate and read-only status query.
+Grouped counts in issue prose follow the effective issue locale: an English
+`1,000` or Spanish `1.000` can state one thousand, while the opposite separator
+or an unsupported locale asks for clarification before drafting. A trailing
+comma on an executable scenario cannot make a second case ID distinct. A
+status question that requests a response body or payload “accompanied by” or
+“alongside” the status stays open until that artifact decision is answered.
 Malformed grouping such as `12,` also leaves it open. A relative request such
 as “need 12 more distinct cases” requires clarification of the absolute current
 floor. A named previous floor or previous need for cases also requires

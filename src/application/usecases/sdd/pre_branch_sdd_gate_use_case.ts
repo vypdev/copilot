@@ -299,7 +299,7 @@ export class PreBranchSddGateUseCase {
           && isSddOwnerQuestion(answer.questionText))
           .map(answer => answer.text);
         const caseMinimum = assessSddCaseMinimum(
-          `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
+          `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
         const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer =>
           /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
         const questions = blockingSddQuestions(parsed.questions)

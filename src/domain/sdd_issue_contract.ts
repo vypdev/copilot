@@ -139,7 +139,7 @@ type ParsedSddCaseMinimum = SddCaseMinimum & {
 };
 
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
-export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[]): SddCaseMinimum {
+export function assessSddCaseMinimum(issueText: string, authorizedAnswers: readonly string[], issueLocale = 'en-US'): SddCaseMinimum {
   const affirmativeOverride = (answer: string): boolean => {
     const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\s+(?:(?:the|this|that|issue|prior|previous|earlier|old|original|current|el|la|este|esta|anterior|indicado|del|de)\s+){0,5}(?:minimum|budget|requirement|m[ií]nimo|presupuesto|requisito)\b/iu.test(answer);
     const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
@@ -293,7 +293,12 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];
-      const canonical = canonicalSddNumericLiteral(literal, true);
+      const separators = [...literal.matchAll(/(?<=\d)[.,_](?=\d)/gu)].map(match => match[0]);
+      const expectedGrouping = /^es(?:-|$)/iu.test(issueLocale) ? '.'
+        : /^en(?:-|$)/iu.test(issueLocale) ? ',' : undefined;
+      const localeCompatible = new Set(separators).size <= 1
+        && separators.every(separator => separator === '_' || separator === expectedGrouping);
+      const canonical = localeCompatible ? canonicalSddNumericLiteral(literal, true) : undefined;
       return canonical === undefined ? Number.NaN : Number(canonical);
     }));
     const unique = [...new Set(values)];

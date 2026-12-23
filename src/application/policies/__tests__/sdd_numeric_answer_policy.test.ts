@@ -202,6 +202,15 @@ it('1253 C209: a status question with a corresponding response body is not numer
     .toBe(true);
 });
 
+it('1253 C218: a status question accompanied by a response body remains mixed', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return, accompanied by a response body describing the error?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return alongside an error payload?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return when the request body is invalid?'))
+    .toBe(true);
+});
+
 it('accepts a single Spanish port question', () => {
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);

@@ -39,6 +39,13 @@ describe('generated SDD consistency', () => {
       diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
   });
 
+  it('1253 C217: trailing comma cannot make a duplicate scenario distinct', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials return 401,');
+    expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+  });
+
   it('rejects a budget rationale that disclaims the very risk assigned to its cases', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

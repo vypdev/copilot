@@ -99,7 +99,7 @@ export function readSddCaseInventoryIds(markdown: string): readonly string[] {
 /** Different IDs cannot make one executable scenario count twice. */
 function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
   const normalize = (scenario: string): string => scenario.normalize('NFKC').toLowerCase()
-    .replace(/\s+/gu, ' ').replace(/[.!?;:]+$/u, '').trim();
+    .replace(/\s+/gu, ' ').trim().replace(/[.,!?;:]+$/u, '').trim();
   const scenarios = cases.map(row => normalize(row[3]));
   if (new Set(scenarios).size !== scenarios.length) {
     fail('case-identity', { detail: 'duplicate-scenario', section: 14,

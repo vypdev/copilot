@@ -564,12 +564,27 @@ describe('SDD issue contract (#1253)', () => {
   it('accepts supported four-digit minima and asks when the explicit value exceeds the row envelope', () => {
     expect(assessSddCaseMinimum('At least 1,000 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 1000 });
-    expect(assessSddCaseMinimum('Al menos 1.000 casos nuevos distintos.', []))
+    expect(assessSddCaseMinimum('Al menos 1.000 casos nuevos distintos.', [], 'es-ES'))
       .toEqual({ status: 'minimum', value: 1000 });
     expect(assessSddCaseMinimum('At least 8191 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 8191 });
     expect(assessSddCaseMinimum('At least 8192 distinct new cases are required.', []))
       .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C219: grouped prose counts follow the effective issue locale', () => {
+    expect(assessSddCaseMinimum('At least 1.000 distinct cases are required.', [], 'en-US'))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Al menos 1,000 casos distintos.', [], 'es-ES'))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 1,000 distinct cases are required.', [], 'fr-FR'))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 1,000.000 distinct cases are required.', [], 'en-US'))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 1,000 distinct cases are required.', [], 'en-US'))
+      .toEqual({ status: 'minimum', value: 1000 });
+    expect(assessSddCaseMinimum('Al menos 1.000 casos distintos.', [], 'es-ES'))
+      .toEqual({ status: 'minimum', value: 1000 });
   });
 
   it('1253 review: an out-of-range issue floor needs an explicit replacement before it can be lowered', () => {

@@ -114981,6 +114981,8 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words))
         return false;
+    if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words))
+        return false;
     if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words))
         return false;
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
@@ -127964,7 +127966,7 @@ class PreBranchSddGateUseCase {
                 const ownerAnswers = answers.filter(answer => answer.questionText
                     && (0, sdd_issue_contract_1.isSddOwnerQuestion)(answer.questionText))
                     .map(answer => answer.text);
-                const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers);
+                const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
                 const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
                     .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
@@ -160499,7 +160501,7 @@ function readSddCaseInventoryIds(markdown) {
 /** Different IDs cannot make one executable scenario count twice. */
 function assertDistinctScenarios(cases) {
     const normalize = (scenario) => scenario.normalize('NFKC').toLowerCase()
-        .replace(/\s+/gu, ' ').replace(/[.!?;:]+$/u, '').trim();
+        .replace(/\s+/gu, ' ').trim().replace(/[.,!?;:]+$/u, '').trim();
     const scenarios = cases.map(row => normalize(row[3]));
     if (new Set(scenarios).size !== scenarios.length) {
         fail('case-identity', { detail: 'duplicate-scenario', section: 14,
@@ -161430,7 +161432,7 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
     return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
 }
 /** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
-function assessSddCaseMinimum(issueText, authorizedAnswers) {
+function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US') {
     const affirmativeOverride = (answer) => {
         const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\s+(?:(?:the|this|that|issue|prior|previous|earlier|old|original|current|el|la|este|esta|anterior|indicado|del|de)\s+){0,5}(?:minimum|budget|requirement|m[ií]nimo|presupuesto|requisito)\b/iu.test(answer);
         const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
@@ -161581,7 +161583,12 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const operative = binding.map(operativeMatches);
         const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
-            const canonical = (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(literal, true);
+            const separators = [...literal.matchAll(/(?<=\d)[.,_](?=\d)/gu)].map(match => match[0]);
+            const expectedGrouping = /^es(?:-|$)/iu.test(issueLocale) ? '.'
+                : /^en(?:-|$)/iu.test(issueLocale) ? ',' : undefined;
+            const localeCompatible = new Set(separators).size <= 1
+                && separators.every(separator => separator === '_' || separator === expectedGrouping);
+            const canonical = localeCompatible ? (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(literal, true) : undefined;
             return canonical === undefined ? Number.NaN : Number(canonical);
         }));
         const unique = [...new Set(values)];
