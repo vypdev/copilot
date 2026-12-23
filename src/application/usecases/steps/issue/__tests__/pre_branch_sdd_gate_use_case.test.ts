@@ -9,6 +9,7 @@ import { PreBranchSddGateUseCase, type PreBranchSddContext } from '../../../sdd/
 import type { SddCatalogSnapshot, SddPreparedDraft } from '../../../../ports/pre_branch_sdd_ports';
 import { sddConsistencyFixture } from '../../../../../testing/sdd_consistency_fixture';
 import { readSddCaseInventoryIds, validateSddDraftConsistency } from '../../../../../domain/sdd_draft_consistency';
+import { resolveStaticSddPreparationCatalog } from '../../../../policies/sdd_preparation_message_catalog';
 
 // Synthetic writer fixtures satisfy the response minimum so these cases exercise later gates.
 const writerDraft = (markdown: string): string => markdown.padEnd(SDD_MIN_DRAFT_CHARACTERS, ' ');
@@ -2393,6 +2394,17 @@ describe('safe ownership diagnostics (#636)', () => {
       text: 'What is the current minimum number of distinct cases?' }], newCapability: null });
     expect((await h.useCase.begin(context())).status).toBe('waiting');
     h.comments.push({ id: 101, body: 'SDD Q1: 12,', user: { login: 'maintainer' } });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.answers ?? []).toHaveLength(0);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
+  it('1253 C216: keeps a locale-ambiguous grouped answer to the Spanish budget question pending', async () => {
+    const h = harness();
+    const text = resolveStaticSddPreparationCatalog('es-ES').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer', text }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 1,000', user: { login: 'maintainer' } });
     expect((await h.useCase.begin(context())).status).toBe('waiting');
     expect(readSddGateRecord(h.comments[0].body, 42)?.answers ?? []).toHaveLength(0);
     expect(h.validateDraft).not.toHaveBeenCalled();

@@ -1,4 +1,14 @@
 import { isAtomicNumericAnswerQuestion, isReplaceableBudgetQuestion } from '../sdd_numeric_answer_policy';
+import { resolveStaticSddPreparationCatalog } from '../sdd_preparation_message_catalog';
+
+it('1253 C216: both localized budget questions request ungrouped digits and remain atomic', () => {
+  for (const locale of ['en-US', 'es-ES'] as const) {
+    const text = resolveStaticSddPreparationCatalog(locale).message('sddPreparation.caseMinimumQuestion');
+    expect(text).toContain('1–8191');
+    expect(text).toContain(locale === 'es-ES' ? 'sin separadores' : 'without grouping separators');
+    expect(isAtomicNumericAnswerQuestion(text)).toBe(true);
+  }
+});
 
 it('keeps numeric-only replies scoped to one explicit decision', () => {
   expect(isReplaceableBudgetQuestion('How many cases do we need?')).toBe(true);

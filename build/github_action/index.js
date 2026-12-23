@@ -115101,8 +115101,8 @@ const UI = Object.freeze({
     "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct case scenarios with new IDs than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos con IDs nuevos de los que contiene este borrador."],
     "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. When extending an existing published owner, a strengthened assertion needs a new case ID because that owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Al ampliar un propietario publicado existente, una aserción reforzada necesita un ID de caso nuevo porque ese propietario se conserva; después reintenta el workflow de esta issue."],
     caseMinimumQuestion: [
-        'What is the current minimum number of distinct new or strengthened SDD cases (1–8,191)? If you change the issue minimum, answer explicitly: "This replaces the issue minimum: at least N distinct new cases" or "This replaces the issue minimum: no minimum applies".',
-        '¿Cuál es el mínimo actual de casos nuevos o reforzados y distintos del SDD (1–8.191)? Si cambias el mínimo de la issue, responde explícitamente: «Esta respuesta reemplaza el mínimo indicado: al menos N casos» o «Esta respuesta reemplaza el mínimo indicado: sin mínimo».',
+        'What is the current minimum number of distinct new or strengthened SDD cases (1–8191)? Reply with digits without grouping separators. If you change the issue minimum, answer explicitly: "This replaces the issue minimum: at least N distinct new cases" or "This replaces the issue minimum: no minimum applies".',
+        '¿Cuál es el mínimo actual de casos nuevos o reforzados y distintos del SDD (1–8191)? Responde con dígitos sin separadores de miles. Si cambias el mínimo de la issue, responde explícitamente: «Esta respuesta reemplaza el mínimo indicado: al menos N casos» o «Esta respuesta reemplaza el mínimo indicado: sin mínimo».',
     ],
     "retained": ["Existing answers and published specifications are retained. Publication validation does not establish implementation acceptance.", "Se conservan las respuestas y las especificaciones publicadas. La validación de publicación no demuestra la aceptación de la implementación."],
     "diagnostics": ["Validation diagnostics", "Diagnósticos de validación"],
@@ -161443,15 +161443,16 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu);
         const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-        const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
+        const historicalMinimum = /\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu;
         const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|had been|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
         const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
         const pastTenseRequirement = (clause) => /\b(?:were|was|had been|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
             && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));
         const completedCaseObservation = (clause) => /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|had been|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|observed|passed|added|created|implemented)|(?:passed|failed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?|observad[oa]s?))\b/iu.test(caseModifiers(clause));
+        const pastVerbFirstCaseRequirement = /\b(?:needed|required)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,5}(?:cases?|tests?|controls?)\b/iu;
         const historicalClause = (clause) => history.test(clause)
-            || pastTenseRequirement(clause) || completedCaseObservation(clause);
+            || pastTenseRequirement(clause) || pastVerbFirstCaseRequirement.test(clause) || completedCaseObservation(clause);
         const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
             && (!historicalClause(clause) || stillCurrent.test(clause)
                 || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
@@ -161477,7 +161478,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const spanishVerbFirstRequired = /\b(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\s+([0-9][\d,._]*)\s+(?:(?:nuevos?|nuevas?|distintos?|distintas?|de\s+prueba)\s+){0,3}(?:casos?|pruebas?|controles?)(?:\s+(?:nuevos?|nuevas?|distintos?|distintas?)){0,2}\b/giu;
         // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
         const numberWord = String.raw `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
-        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
+        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|needed|require|requires|required|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
             + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
             + String.raw `\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
         const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
@@ -161580,7 +161581,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const operative = binding.map(operativeMatches);
         const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
-            const canonical = (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(literal);
+            const canonical = (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(literal, true);
             return canonical === undefined ? Number.NaN : Number(canonical);
         }));
         const unique = [...new Set(values)];
@@ -161588,6 +161589,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM);
         const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => historicalClause(clause) && !stillCurrent.test(clause)
             && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
+                || pastVerbFirstCaseRequirement.test(clause)
                 || wordNumberFirstRequired.test(clause) || matches(clause)
                 .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
                 || historicalCaseRequirement.test(clause.slice(match.index + match[0].length))))
@@ -161646,13 +161648,13 @@ function countNewDistinctSddCaseIds(validatedDraftCaseIds, reservedCaseIds) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.canonicalSddNumericLiteral = canonicalSddNumericLiteral;
-/** Shared grammar for a bare numeric SDD answer and a binding case floor. */
-function canonicalSddNumericLiteral(input) {
+/** Bare answers lack locale context; explicit prose may use grouped integers. */
+function canonicalSddNumericLiteral(input, allowGrouping = false) {
     const text = input.trim();
     // A final full stop may end an answer sentence; a comma cannot.
     const literal = text.endsWith('.') ? text.slice(0, -1) : text;
     if (/^(?:0|[1-9]\d*)$/u.test(literal)
-        || /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal))
+        || allowGrouping && /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal))
         return literal.replace(/[.,_]/gu, '');
     return undefined;
 }

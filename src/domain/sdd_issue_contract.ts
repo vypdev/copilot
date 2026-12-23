@@ -154,7 +154,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu);
     const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
-    const historicalMinimum = /\b(?:minimum|m[ií]nimo)\b/iu;
+    const historicalMinimum = /\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu;
     const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|had been|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
     const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
     const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
@@ -163,8 +163,9 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));
     const completedCaseObservation = (clause: string): boolean =>
       /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|had been|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|observed|passed|added|created|implemented)|(?:passed|failed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?|observad[oa]s?))\b/iu.test(caseModifiers(clause));
+    const pastVerbFirstCaseRequirement = /\b(?:needed|required)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,5}(?:cases?|tests?|controls?)\b/iu;
     const historicalClause = (clause: string): boolean => history.test(clause)
-      || pastTenseRequirement(clause) || completedCaseObservation(clause);
+      || pastTenseRequirement(clause) || pastVerbFirstCaseRequirement.test(clause) || completedCaseObservation(clause);
     const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
       && (!historicalClause(clause) || stillCurrent.test(clause)
         || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
@@ -192,7 +193,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const spanishVerbFirstRequired = /\b(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\s+([0-9][\d,._]*)\s+(?:(?:nuevos?|nuevas?|distintos?|distintas?|de\s+prueba)\s+){0,3}(?:casos?|pruebas?|controles?)(?:\s+(?:nuevos?|nuevas?|distintos?|distintas?)){0,2}\b/giu;
     // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
     const numberWord = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
-    const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
+    const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|needed|require|requires|required|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
       + String.raw`${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
       + String.raw`\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
     const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
@@ -292,7 +293,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];
-      const canonical = canonicalSddNumericLiteral(literal);
+      const canonical = canonicalSddNumericLiteral(literal, true);
       return canonical === undefined ? Number.NaN : Number(canonical);
     }));
     const unique = [...new Set(values)];
@@ -301,6 +302,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause =>
       historicalClause(clause) && !stillCurrent.test(clause)
       && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
+        || pastVerbFirstCaseRequirement.test(clause)
         || wordNumberFirstRequired.test(clause) || matches(clause)
         .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
           || historicalCaseRequirement.test(clause.slice(match.index! + match[0].length))))

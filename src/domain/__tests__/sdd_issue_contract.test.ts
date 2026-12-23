@@ -866,7 +866,7 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('Previously, at least twelve distinct cases were required.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The previous run needed twelve distinct cases.', []))
-      .toEqual({ status: 'none' });
+      .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The previous run tested twelve cases.', []))
       .toEqual({ status: 'none' });
   });
@@ -999,7 +999,25 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('The case floor is not 12 distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The previous case floor was 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C215: clarifies a previous floor unless a separate current floor resolves it', () => {
+    expect(assessSddCaseMinimum('The previous case floor was 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The previous run needed 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The previous case floor was 12 distinct cases. Now at least 5 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 5 });
+    expect(assessSddCaseMinimum('The previous run tested twelve cases.', []))
       .toEqual({ status: 'none' });
+  });
+
+  it('1253 C216: bare grouped answers cannot override a locale-sensitive budget question', () => {
+    const conflicting = 'At least 12 distinct cases. At least 15 distinct cases.';
+    expect(assessSddCaseMinimum(conflicting, ['1,000'])).toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(conflicting, ['1.000'])).toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum(conflicting, ['1000'])).toEqual({ status: 'minimum', value: 1000 });
   });
 
   it('1253 C205: a bare denial after a case floor requires clarification', () => {

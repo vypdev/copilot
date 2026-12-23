@@ -1,5 +1,6 @@
 import { renderSddGateRecord, type SddGateRecord } from '../../../../domain/pre_branch_sdd';
 import { buildSddIssueDigest } from '../../../policies/sdd_issue_identity_policy';
+import { resolveStaticSddPreparationCatalog } from '../../../policies/sdd_preparation_message_catalog';
 import { bindSddEvidenceReadPorts, type SddEvidenceQueryContext, type SddEvidenceReadPorts } from '../../../ports/sdd_evidence_read_ports';
 import { readCopilotStatus } from '../../read_copilot_status_workflow';
 import type { CommentAutomationContext } from '../../comment_automation_context';
@@ -258,6 +259,15 @@ describe('read-only SDD authority and publication query', () => {
         const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
             questions: [{ id: 'Q1', text: 'What is the current minimum number of distinct cases?', owner: 'maintainer' }] } });
         const current = await f.comments(); current.value.push(f.comment('SDD Q1: 12,', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+    });
+    it('1253 C216: leaves the Spanish budget question open for a locale-ambiguous bare grouping', async () => {
+        const f = fixture();
+        const text = resolveStaticSddPreparationCatalog('es-ES').message('sddPreparation.caseMinimumQuestion');
+        Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 1,000', 9, 'maintainer'));
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
     });
