@@ -31,7 +31,7 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
   // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .match(/[\p{L}\p{N}]+/gu)!;
-  if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
+  if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const normalizedWords = words.join(' ');
   const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
   const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);

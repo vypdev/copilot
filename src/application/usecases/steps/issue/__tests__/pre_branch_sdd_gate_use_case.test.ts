@@ -387,17 +387,19 @@ describe('PreBranchSddGateUseCase', () => {
 
   it('1253: a legacy answer without question identity cannot claim a case budget', async () => {
     const h = harness();
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
     h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
-    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
     const prior = readSddGateRecord(h.comments[0].body, 42)!;
-    h.comments.push({ id: 101, body: 'SDD Q1: Preserve the existing behavior.', user: { login: 'maintainer' } });
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
     h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
       answers: [{ questionId: 'Q1', questionOwner: 'maintainer', author: 'maintainer',
-        commentId: 101, text: 'Preserve the existing behavior.' }] });
-    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
-      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
-    expect((await h.useCase.begin(context())).status).toBe('drafted');
-    expect(h.query).toHaveBeenCalledTimes(3);
+        commentId: 101, text: '12' }] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    expect(h.query).toHaveBeenCalledTimes(2);
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBeUndefined();
+    expect(h.publish).not.toHaveBeenCalled();
   });
 
   it.each(['en-US', 'es-ES'])('1253 review: accepts a short answer to the exact %s canonical budget question', async issueLocale => {

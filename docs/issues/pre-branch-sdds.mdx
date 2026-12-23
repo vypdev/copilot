@@ -240,7 +240,7 @@ and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget quest
 so the gate can reuse that question without combining it with another decision.
 When analysis repeats an ambiguous case-budget question, the gate keeps one
 canonical clarification and retains other decisions with consecutive numbers.
-A question asking for both the case minimum and a separate test budget is mixed;
+A question asking for both the case minimum and a separate test or scenario budget is mixed;
 its other decision remains open instead of being replaced by the clarification.
 The exact English and Spanish clarification questions also accept a one- or
 two-digit numeric answer; its authority is checked again before publication.
@@ -267,6 +267,8 @@ Phrases such as “the minimum is 12 distinct cases”, “el mínimo es de 12 c
 “Must include at least 12 distinct cases” and declarative Spanish modal wording
 also bind the count. Question syntax about whether that minimum should apply
 requires an authorized clarification instead.
+“The SDD must have 12 distinct new cases” and “The SDD has to include 12
+distinct cases” also bind twelve; a denied form asks for clarification.
 “There must be 12 distinct cases” also binds the count. A copular obligation
 with an unsupported case description or an explicit negation asks for
 clarification rather than disappearing or becoming a requirement.
@@ -353,7 +355,8 @@ If all eight slots are occupied, Copilot reuses a proven budget-only question
 for the canonical clarification. Otherwise it blocks before drafting and asks
 the maintainer to clarify the issue; it does not combine independent decisions
 under one answer. A legacy mixed question alone cannot authorize a case
-minimum. Wording such as “new
+minimum. A saved numeric answer without the identity of its original question
+cannot resolve conflicting issue minima. Wording such as “new
 distinct cases” counts as a minimum, while “no requirement to have at least
 N cases” asks for clarification and cannot impose N.
 Explicit lower bounds such as “no fewer than 12 cases,” “no less than 12 cases,”
@@ -378,7 +381,8 @@ at least 12 distinct cases were required”; a later current minimum remains bin
 A minimum conditional on broader coverage added later does not bind the current
 issue; a separately stated current minimum does. An unrelated denial about
 test-case logging leaves a current minimum intact even without a comma before
-“and”. A denial referring back to that same minimum still needs clarification.
+“and”, including a contracted “isn't required”. A denial referring back to
+that same minimum still needs clarification.
 Atomic questions that use a singular “case” or “scenario”, or ask how many
 cases a change should cover, can also supply the budget-only slot on a full
 eight-question card. A question asking whether a numeric minimum should apply

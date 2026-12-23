@@ -87,6 +87,17 @@ it('1253 C196: different cases can name one atomic count decision', () => {
     .toBe(false);
 });
 
+it('1253 C198: a scenario budget is a separate decision from the case minimum', () => {
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases and the scenario budget?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the minimum number of cases and the scenario budget?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('¿Cuál es el mínimo de casos y el presupuesto de escenarios?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases?'))
+    .toBe(true);
+});
+
 it('1253 C187: an at-least-prefixed atomic question accepts one numeric floor', () => {
   expect(isReplaceableBudgetQuestion('At least how many distinct new cases should the issue include?'))
     .toBe(true);

@@ -963,6 +963,26 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C197: mandatory have and has-to forms bind a distinct-case floor', () => {
+    expect(assessSddCaseMinimum('The SDD must have 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The SDD must have 12 distinct new cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The SDD has to include 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The SDD must not have 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C199: an unrelated contracted denial does not revoke a current floor', () => {
+    expect(assessSddCaseMinimum("At least 12 distinct cases are required and test case logging isn't required.", []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum("At least 12 distinct cases are required and the minimum isn't required.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum("At least 12 distinct cases are required and those cases aren't required.", []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {
     expect(assessSddCaseMinimum('12 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
