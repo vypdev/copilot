@@ -224,6 +224,9 @@ This includes the Spanish question “¿Cuál es el puerto?”.
 An atomic timeout question also accepts a numeric reply when it asks how many
 seconds or minutes the timeout should be, including the equivalent Spanish
 wording. A combined timeout-and-port question still needs separate answers.
+A single request-timeout question that names its unit, such as “What should the
+API request timeout be in milliseconds?”, also accepts one numeric reply;
+questions that add a port or compare clients remain mixed.
 Two numeric fields, including a status code joined to a port by “as well as”,
 or two question clauses still require a substantive answer for each decision.
 This includes a second clause introduced by "and should" or ", how" even when
@@ -280,6 +283,11 @@ A minimum written in words, such as “at least thirty distinct cases” or
 also asks for a numeric clarification rather
 than silently dropping the floor. The same applies when a mandatory verb comes
 first, as in “The SDD must include twelve distinct new cases”.
+“Twelve or more distinct cases are required” and “Doce o más casos son
+obligatorios” also require digits before drafting. A range such as “between
+12 and 15 distinct cases” requires clarification because the typed gate keeps
+one minimum; a range of retries does not become a case-budget question merely
+because a later clause mentions test cases.
 An atomic “At least how many distinct new cases should the issue include?”
 question accepts one authorized numeric answer; a question that also selects
 which cases needs a substantive answer for that second decision.

@@ -182,13 +182,15 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
     const numberWord = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
     const wordNumberFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos|a|an)\s+)?`
-      + String.raw`${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
+      + String.raw`${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
-    const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
+    const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
       + String.raw`\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
     // Unknown case modifiers may need clarification, but an unrelated count must
     // stop at a clause connector or another quantity noun before reaching "cases".
-    const unparsedCopularCaseNoun = /\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?)\b/iu;
+    const unparsedCaseNounPhrase = String.raw`(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`;
+    const unparsedCopularCaseNoun = new RegExp(String.raw`\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+${unparsedCaseNounPhrase}`, 'iu');
+    const numericCaseRange = new RegExp(String.raw`\b(?:(?:between|entre)\s+[0-9][\d,._]*\s+(?:and|y)\s+[0-9][\d,._]*|[0-9][\d,._]*\s*(?:-|–|—|to|a)\s*[0-9][\d,._]*)\s+${unparsedCaseNounPhrase}`, 'iu');
     const matches = (clause: string): RegExpMatchArray[] => {
       const normalized = caseModifiers(clause);
       return [...normalized.matchAll(pattern), ...normalized.matchAll(caseFloorPattern),
@@ -258,7 +260,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         && /[0-9][\d,._]*/u.test(clause)
         && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
         || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
-        || unparsedCopularCaseNoun.test(clause)));
+        || unparsedCopularCaseNoun.test(clause) || numericCaseRange.test(clause)));
     const interrogativeMinimum = active.some(clause => hasMinimum(clause)
       && (/[?¿]/u.test(clause)
         || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)

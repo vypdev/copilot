@@ -914,6 +914,26 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C190: spelled-out comparative floors require a numeric clarification', () => {
+    expect(assessSddCaseMinimum('Twelve or more distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Doce o más casos son obligatorios.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Twelve or more distinct cases were tested.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 C191: case ranges ask for clarification without absorbing retry ranges', () => {
+    expect(assessSddCaseMinimum('We need between 12 and 15 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Entre 12 y 15 casos distintos son necesarios.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('We need 12-15 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('We need between 3 and 5 retry attempts before the test cases run.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {
     expect(assessSddCaseMinimum('12 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });

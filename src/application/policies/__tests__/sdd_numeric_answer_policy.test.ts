@@ -85,6 +85,15 @@ it('accepts an atomic timeout question when the unit precedes timeout in English
   expect(isAtomicNumericAnswerQuestion('How many seconds should the timeout be, and which port?')).toBe(false);
 });
 
+it('1253 C192: a contextual request timeout with one unit accepts a numeric answer', () => {
+  expect(isAtomicNumericAnswerQuestion('What should the API request timeout be in milliseconds?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What should the API request timeout be in milliseconds, and which port?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What should the API request timeout be in milliseconds for mobile versus desktop?'))
+    .toBe(false);
+});
+
 it('rejects a slash-separated status and port question without rejecting an HTTP version', () => {
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code / port?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the port/status code?')).toBe(false);

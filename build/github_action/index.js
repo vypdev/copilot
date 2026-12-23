@@ -114974,6 +114974,7 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
+    const contextualTimeout = /^what (?:should|must) (?:(?:the|an?|this|that) )?(?:[a-z][a-z0-9]* ){1,6}timeout be in (?:milliseconds|seconds|minutes)\b/u.test(words);
     // A number cannot answer a request for the response artifact as well as its status.
     if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words))
         return false;
@@ -114991,7 +114992,8 @@ function isAtomicNumericAnswerQuestion(text) {
     // asks for an endpoint, while a number-only reply would discard that decision.
     if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
         && !/^(?:how many|cuantos|cuantas) (?:seconds|minutes|milliseconds|times|retries|segundos|minutos|milisegundos|veces|reintentos)\b/u.test(words)
-        && !/^what (?:should|must) (?:the|an?|this|that) (?:[a-z][a-z0-9]* ){1,6}(?:return|send|produce) as (?:its|the) http status(?: code)?\b/u.test(words))
+        && !/^what (?:should|must) (?:the|an?|this|that) (?:[a-z][a-z0-9]* ){1,6}(?:return|send|produce) as (?:its|the) http status(?: code)?\b/u.test(words)
+        && !contextualTimeout)
         return false;
     const mentionedFields = [
         /\b(?:status|codigo de estado)\b/u,
@@ -115004,7 +115006,7 @@ function isAtomicNumericAnswerQuestion(text) {
     const fields = [
         /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
         /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:(?:is|es) )?(?:(?:the|el|la) )?(?:(?:tcp|udp) )?(?:port|puerto))\b/u,
-        /\b(?:timeout (?:duration|value|in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
+        /\b(?:timeout (?:duration|value|(?:be )?in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
         /\b(?:retry count|number of retries|how many retries|how many times(?:\s+[a-z0-9]+){0,5}\s+(?:retry|retries|retried)|cuantos reintentos|numero de reintentos)\b/u,
     ];
     return fields.filter(field => field.test(words)).length === 1;
@@ -161448,13 +161450,15 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
         const numberWord = String.raw `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
         const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|require|requires|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:of|de|at least|al menos|a|an)\s+)?`
-            + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
+            + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
             + String.raw `\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
-        const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}`
+        const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
             + String.raw `\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
         // Unknown case modifiers may need clarification, but an unrelated count must
         // stop at a clause connector or another quantity noun before reaching "cases".
-        const unparsedCopularCaseNoun = /\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?)\b/iu;
+        const unparsedCaseNounPhrase = String.raw `(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`;
+        const unparsedCopularCaseNoun = new RegExp(String.raw `\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+${unparsedCaseNounPhrase}`, 'iu');
+        const numericCaseRange = new RegExp(String.raw `\b(?:(?:between|entre)\s+[0-9][\d,._]*\s+(?:and|y)\s+[0-9][\d,._]*|[0-9][\d,._]*\s*(?:-|–|—|to|a)\s*[0-9][\d,._]*)\s+${unparsedCaseNounPhrase}`, 'iu');
         const matches = (clause) => {
             const normalized = caseModifiers(clause);
             return [...normalized.matchAll(pattern), ...normalized.matchAll(caseFloorPattern),
@@ -161527,7 +161531,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                     && /[0-9][\d,._]*/u.test(clause)
                     && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
-                || unparsedCopularCaseNoun.test(clause)));
+                || unparsedCopularCaseNoun.test(clause) || numericCaseRange.test(clause)));
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)

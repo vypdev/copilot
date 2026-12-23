@@ -62,6 +62,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
     .replace(/[^a-z0-9]+/gu, ' ').trim();
+  const contextualTimeout = /^what (?:should|must) (?:(?:the|an?|this|that) )?(?:[a-z][a-z0-9]* ){1,6}timeout be in (?:milliseconds|seconds|minutes)\b/u.test(words);
   // A number cannot answer a request for the response artifact as well as its status.
   if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words)) return false;
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words)) return false;
@@ -75,7 +76,8 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   // asks for an endpoint, while a number-only reply would discard that decision.
   if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
     && !/^(?:how many|cuantos|cuantas) (?:seconds|minutes|milliseconds|times|retries|segundos|minutos|milisegundos|veces|reintentos)\b/u.test(words)
-    && !/^what (?:should|must) (?:the|an?|this|that) (?:[a-z][a-z0-9]* ){1,6}(?:return|send|produce) as (?:its|the) http status(?: code)?\b/u.test(words)) return false;
+    && !/^what (?:should|must) (?:the|an?|this|that) (?:[a-z][a-z0-9]* ){1,6}(?:return|send|produce) as (?:its|the) http status(?: code)?\b/u.test(words)
+    && !contextualTimeout) return false;
   const mentionedFields = [
     /\b(?:status|codigo de estado)\b/u,
     /\b(?:ports?|puertos?)\b/u,
@@ -86,7 +88,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   const fields = [
     /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
     /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:(?:is|es) )?(?:(?:the|el|la) )?(?:(?:tcp|udp) )?(?:port|puerto))\b/u,
-    /\b(?:timeout (?:duration|value|in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
+    /\b(?:timeout (?:duration|value|(?:be )?in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
     /\b(?:retry count|number of retries|how many retries|how many times(?:\s+[a-z0-9]+){0,5}\s+(?:retry|retries|retried)|cuantos reintentos|numero de reintentos)\b/u,
   ];
   return fields.filter(field => field.test(words)).length === 1;
