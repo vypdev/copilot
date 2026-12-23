@@ -68,7 +68,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words)) return false;
   if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words)) return false;
   if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words)) return false;
-  if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words)) return false;
+  if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|asi como|ademas de)\b/u.test(words)) return false;
   const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
   if (interrogatives.length !== 1) return false;
   const historicalCaseCount = /\b(?:previous|previously|prior|earlier|historical|old|last run|anterior(?:es)?|historico|historica)\b/u.test(words)

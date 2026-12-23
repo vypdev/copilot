@@ -211,6 +211,13 @@ it('1253 C218: a status question accompanied by a response body remains mixed', 
     .toBe(true);
 });
 
+it('1253 C220: a status question that also specifies response format remains mixed', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return while also specifying the response format?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return when the request format is invalid?'))
+    .toBe(true);
+});
+
 it('accepts a single Spanish port question', () => {
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);

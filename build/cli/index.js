@@ -68625,7 +68625,7 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words))
         return false;
-    if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|asi como|ademas de)\b/u.test(words))
+    if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|asi como|ademas de)\b/u.test(words))
         return false;
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
     if (interrogatives.length !== 1)

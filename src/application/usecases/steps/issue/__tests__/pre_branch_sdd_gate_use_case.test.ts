@@ -373,8 +373,9 @@ describe('PreBranchSddGateUseCase', () => {
   it('1253 review: revalidation rejects a legacy numeric answer to a mixed question', async () => {
     const h = harness();
     const mixed = 'Which behavior should be preserved and what minimum number of cases applies?';
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
-    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
     const prior = readSddGateRecord(h.comments[0].body, 42)!;
     h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
     h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
@@ -382,7 +383,9 @@ describe('PreBranchSddGateUseCase', () => {
         author: 'maintainer', commentId: 101, round: prior.round, text: '12' }] });
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
       .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
-    expect((await h.useCase.begin(context())).status).toBe('blocked');
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.minimumDistinctCases).toBeUndefined();
+    expect(h.validateDraft).not.toHaveBeenCalled();
     expect(h.publish).not.toHaveBeenCalled();
   });
 
@@ -559,7 +562,8 @@ describe('PreBranchSddGateUseCase', () => {
     'What is the HTTP status code, port number?', 'Which cases use HTTP status code 503?',
     "What is the HTTP status code's meaning?", 'What HTTP status code should success/error responses return?',
     'What HTTP status code should the API return, including the exact error payload?',
-    'What should the API return as its HTTP status code with a corresponding response body?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
+    'What should the API return as its HTTP status code with a corresponding response body?',
+    'What HTTP status code should the API return while also specifying the response format?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
       const h = harness();
       h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text }], newCapability: null });
       expect((await h.useCase.begin(context())).status).toBe('waiting');
