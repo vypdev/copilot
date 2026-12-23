@@ -563,6 +563,24 @@ trusted default, and run `/copilot recheck` on the same PR head after the
 publisher is repaired. A failed publication does not certify a clean review
 or approve the PR.
 
+A native producer may intentionally fail after publishing a complete
+`Copilot / Review` Check with actionable findings when
+`BUGBOT_FAIL_ON_UNRESOLVED=true`. That failed Check and producer remain red.
+The protected writer may still publish one terminal card and attempt-bound
+receipt if it verifies the exact failed Review, trusted workflow executable,
+current PR revision and active dependent acknowledgment job. The card reports
+the findings as unresolved; it never turns the failed Review into approval or
+merge eligibility. A missing or malformed completed Review Check, a technical
+provider failure, an ended acknowledgment, or a stale attempt leaves the prior
+verified card intact and names the failed observation. Inspect the linked
+producer, Check and writer attempts, then rerun the complete Review on the
+current head after correcting the cause. A later clean Review can replace the
+failed card through the ordinary guarded gates.
+If the completed Review contains an unknown finding state alongside actionable
+findings, the producer cannot attest a verified finding-only failure to the
+writer. Keep the Review failed and investigate the unknown state before a
+fresh exact-head review; do not infer approval from the actionable count.
+
 A managed branch sync can leave the ordinary PR workflow `skipped` because the
 sync commit is bot-authored. A current `/copilot recheck` in the PR
 conversation can then supply the review source if its issue-comment workflow
