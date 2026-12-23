@@ -453,7 +453,9 @@ indirectly whether the count is required. If the issue gives conflicting floors,
 say that the answer replaces the issue minimum to remove the floor. If a
 future-only count is called the minimum that applies now without restating an
 operative numeric floor, Copilot asks the maintainer to clarify the current
-number. A single “How many cases do we need?” question accepts a numeric answer;
+number. An atomic numeric answer may end with a sentence period; malformed grouping such as `12,` leaves the question open in both the gate and the read-only status query. A relative request such as “need 12 more distinct cases” requires clarification of the absolute current floor. Distinct case IDs must also define distinct executable scenarios; repeated scenario text under new IDs cannot satisfy a case minimum. A concrete risk involving unrelated users remains a valid risk rationale.
+
+A single “How many cases do we need?” question accepts a numeric answer;
 an additional case-selection question still requires a substantive answer.
 A lower-bound suggestion such as “At least 12 distinct cases could be included
 if useful” does not bind a minimum. Copilot asks the maintainer to decide;

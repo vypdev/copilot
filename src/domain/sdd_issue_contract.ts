@@ -1,6 +1,7 @@
 import { isSddCatalogOwnerPath, type SddCatalogCapability } from './sdd_catalog_compatibility';
 import { SDD_MAX_OWNER_CANDIDATE_PATHS, SDD_MAX_OWNER_CANDIDATES, type SddPlan } from './pre_branch_sdd';
 import { readSddCaseInventoryIds } from './sdd_draft_consistency';
+import { canonicalSddNumericLiteral } from './sdd_numeric_literal';
 import { SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 import { readSddVisibleReferences, visibleSddContract } from './sdd_visible_references';
 
@@ -273,6 +274,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const rangeAmbiguous = active.some(clause => numericCaseRange.test(clause));
     const unparsedMinimum = active.some(clause => matches(clause).length === 0
       && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
+        || /\b(?:need|needs|require|requires)\s+[0-9][\d,._]*\s+(?:more|additional|extra)\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,4}(?:cases?|tests?|controls?)\b/iu.test(clause)
         || /\b(?:must|shall|should|may|might|could|needs? to|has to|have to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
         || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
         || (/\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu.test(clause)
@@ -290,9 +292,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];
-      const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
-      const plain = /^[1-9]\d*$/u.test(literal);
-      return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
+      const canonical = canonicalSddNumericLiteral(literal);
+      return canonical === undefined ? Number.NaN : Number(canonical);
     }));
     const unique = [...new Set(values)];
     const outOfRangeExplicit = unique.some(value => !Number.isSafeInteger(value)
@@ -318,7 +319,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
   const issue = minimum(visibleIssueProse(issueText));
   const resolution = [...authorizedAnswers].reverse().map(answer => {
     const visibleAnswer = visibleIssueProse(answer);
-    const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
+    const bare = /^[\d,._]+$/u.test(answer.trim()) ? canonicalSddNumericLiteral(answer) : undefined;
     const override = affirmativeOverride(visibleAnswer);
     const result = bare === undefined ? minimum(visibleAnswer, override) : minimum(`At least ${bare} distinct cases.`);
     return { result, answer: visibleAnswer, override };

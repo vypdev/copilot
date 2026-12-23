@@ -20,6 +20,25 @@ describe('generated SDD consistency', () => {
     expect(() => validateSddRiskBudget(markdown)).not.toThrow();
   });
 
+  it('1253 C210: treats an unrelated user as the subject of a concrete protected-access risk', () => {
+    const markdown = sddConsistencyFixture().replace(/Missing credentials return 401\./gu,
+      'Deny unrelated users access to protected payment reports.').replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Deny unrelated users access to protected payment reports.');
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+    expect(() => validateSddRiskBudget(markdown.replace(
+      'Deny unrelated users access to protected payment reports. |',
+      'Deny unrelated users access to protected payment reports; unrelated to this risk. |')))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
+  it('1253 C212: rejects two case IDs with the same executable scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'missing credentials return 401!');
+    expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+  });
+
   it('rejects a budget rationale that disclaims the very risk assigned to its cases', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

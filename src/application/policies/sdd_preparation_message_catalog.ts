@@ -49,6 +49,7 @@ const UI = Object.freeze({
 } satisfies Record<string, readonly [string, string]>);
 
 const FACTS = Object.freeze({
+  'duplicate-scenario': ['Different case IDs repeat the same executable scenario; distinct scenarios are required.', 'Varios identificadores repiten el mismo escenario ejecutable; se requieren escenarios distintos.'] as const,
   'case-shorthand': ['Unqualified shorthand case references are present; their meaning cannot be established as a full case identity.', 'Hay referencias abreviadas a casos; no se puede establecer su significado como identidad completa.'] as const,
   'traceability-membership': ['The reverse mapping has the expected number of case IDs but different members; the count reports mismatched links.', 'El mapeo inverso tiene la cantidad esperada de casos, pero sus miembros no coinciden; la cantidad indica vínculos distintos.'] as const,
   'traceability-requirement': ['A reverse mapping row names an undefined or repeated requirement.', 'Una fila de mapeo inverso nombra un requisito no definido o repetido.'] as const,

@@ -1,4 +1,5 @@
 import { visibleSddContract } from './sdd_visible_references';
+import { canonicalSddNumericLiteral } from './sdd_numeric_literal';
 import { SDD_QUESTION_KINDS, type SddQuestionKind } from './sdd_clarification';
 import { admitSddArtifact, requireSddCapacity, sddBytes, SDD_RESOURCES, SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 import { SddCatalogCompatibilityFailure, isSddCatalogOwnerPath, type SddCatalogCapability } from './sdd_catalog_compatibility';
@@ -312,8 +313,9 @@ export function parseSddAnswer(body: string, questionId: string, allowNumericAns
   if (lines.length !== 1) return undefined;
   const text = lines[0].replace(prefix, '').trim();
   // A number alone answers only an explicit atomic numeric question.
-  if (!allowNumericAnswer && /^[\d.,_]+$/u.test(text)) return undefined;
-  return text.length <= 3000 && (text.length >= 3 || allowNumericAnswer && /^\d{1,2}$/u.test(text))
+  if (/^[\d.,_]+$/u.test(text)) return allowNumericAnswer && canonicalSddNumericLiteral(text) !== undefined
+    ? text : undefined;
+  return text.length <= 3000 && text.length >= 3
     ? text : undefined;
 }
 

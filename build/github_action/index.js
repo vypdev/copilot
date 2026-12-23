@@ -115129,6 +115129,7 @@ const UI = Object.freeze({
     "waiting": ["Waiting for the numbered answers in the specification question card. No new specification was published.", "Se esperan las respuestas numeradas de la tarjeta de preguntas. No se publicó ninguna especificación nueva."],
 });
 const FACTS = Object.freeze({
+    'duplicate-scenario': ['Different case IDs repeat the same executable scenario; distinct scenarios are required.', 'Varios identificadores repiten el mismo escenario ejecutable; se requieren escenarios distintos.'],
     'case-shorthand': ['Unqualified shorthand case references are present; their meaning cannot be established as a full case identity.', 'Hay referencias abreviadas a casos; no se puede establecer su significado como identidad completa.'],
     'traceability-membership': ['The reverse mapping has the expected number of case IDs but different members; the count reports mismatched links.', 'El mapeo inverso tiene la cantidad esperada de casos, pero sus miembros no coinciden; la cantidad indica vínculos distintos.'],
     'traceability-requirement': ['A reverse mapping row names an undefined or repeated requirement.', 'Una fila de mapeo inverso nombra un requisito no definido o repetido.'],
@@ -158216,6 +158217,7 @@ exports.parseSddAnswer = parseSddAnswer;
 exports.validateSddMarkdown = validateSddMarkdown;
 exports.composeSddUpdate = composeSddUpdate;
 const sdd_visible_references_1 = __nccwpck_require__(71766);
+const sdd_numeric_literal_1 = __nccwpck_require__(42727);
 const sdd_clarification_1 = __nccwpck_require__(93055);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const sdd_catalog_compatibility_1 = __nccwpck_require__(95312);
@@ -158488,9 +158490,10 @@ function parseSddAnswer(body, questionId, allowNumericAnswer = false) {
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
     // A number alone answers only an explicit atomic numeric question.
-    if (!allowNumericAnswer && /^[\d.,_]+$/u.test(text))
-        return undefined;
-    return text.length <= 3000 && (text.length >= 3 || allowNumericAnswer && /^\d{1,2}$/u.test(text))
+    if (/^[\d.,_]+$/u.test(text))
+        return allowNumericAnswer && (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(text) !== undefined
+            ? text : undefined;
+    return text.length <= 3000 && text.length >= 3
         ? text : undefined;
 }
 /** Only these content failures may trigger a bounded draft regeneration. */
@@ -160422,7 +160425,7 @@ exports.SDD_CONSISTENCY_PROMPT = `Consistency contract for the final assembled p
 In section 4 include one table: Requirement | Behavior. Give every goal a stable requirement ID. ${sdd_requirement_identity_1.SDD_REQUIREMENT_ID_INSTRUCTIONS}
 In section 14 include one budget table: Area | Minimum distinct cases | Behaviors/risks covered; positive integers and one Total.
 Also in section 14 include one inventory table: Case ID | Area | Requirements | Scenario.
-Each row is one distinct executable case with a fully qualified ID: one or more hyphen-separated namespace segments of letters/digits, each starting with a letter, followed by -C and decimal digits, such as capability-change-C01. Keep that exact case-ID grammar in both drafts and repairs. Each row has one exact budget area, comma-separated requirement IDs and an observable scenario. Never use shorthand C01, ranges or redefine an ID found in any owning SDD. Reference retained baseline cases in prose using their full IDs; count only the new inventory. Ordinary technical designators in prose, scenario text or non-case columns are not acceptance-case references solely because they resemble short IDs; preserve their original terminology. Case-reference fields, explicit references and adjacent case-ID lists still require full identities.
+Each row is one distinct executable scenario with a fully qualified ID: one or more hyphen-separated namespace segments of letters/digits, each starting with a letter, followed by -C and decimal digits, such as capability-change-C01. Keep that exact case-ID grammar in both drafts and repairs. Each row has one exact budget area, comma-separated requirement IDs and an observable scenario. Never use shorthand C01, ranges or redefine an ID found in any owning SDD. Reference retained baseline cases in prose using their full IDs; count only the new inventory. Ordinary technical designators in prose, scenario text or non-case columns are not acceptance-case references solely because they resemble short IDs; preserve their original terminology. Case-reference fields, explicit references and adjacent case-ID lists still require full identities.
 In section 17 include one table: Requirement | Cases. List comma-separated full case IDs for every requirement. Its links must exactly match the case inventory in both directions, with no undefined or generic documentation checks.
 In section 15 include one table: Path | Change. Path cells contain literal full repository-relative paths, optionally wrapped as code; do not format a Path cell as a Markdown link. Put navigation links outside this table. Change is update, reference or create. Include the selected SDD path itself with update for an existing SDD or create for a new/companion SDD. Use existing immutable-base files for update/reference. Only explicitly proposed new files may use create; never mark a missing current document as an existing artifact. Cite repository files as full repository-relative paths in backticks with a File or Path label when ambiguous, or relative Markdown file links. Put every planned new file in this table; a proposed parent directory is valid only as an ancestor of a declared new file, never as a file declaration. HTTP endpoints, media types, mode alternatives and module names are protocol notation, not file-existence claims. Label file-shaped relative asset addresses with URL or URI; do not relabel a repository citation to evade validation. Explicit Path/Change rows and relative Markdown destinations always receive strict repository checks. These tables are publication consistency checks, not runtime/security acceptance.`;
 const BUDGET_SLOT = '{{SDD_CASE_BUDGET}}';
@@ -160490,7 +160493,18 @@ function readSddCaseInventoryIds(markdown) {
     const rows = table((0, sdd_visible_references_1.visibleSddContract)(markdown), 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     const caseIds = rows.map(row => row[0]);
     uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    assertDistinctScenarios(rows);
     return caseIds;
+}
+/** Different IDs cannot make one executable scenario count twice. */
+function assertDistinctScenarios(cases) {
+    const normalize = (scenario) => scenario.normalize('NFKC').toLowerCase()
+        .replace(/\s+/gu, ' ').replace(/[.!?;:]+$/u, '').trim();
+    const scenarios = cases.map(row => normalize(row[3]));
+    if (new Set(scenarios).size !== scenarios.length) {
+        fail('case-identity', { detail: 'duplicate-scenario', section: 14,
+            expected: scenarios.length, observed: new Set(scenarios).size });
+    }
 }
 /** With no issue minimum, each positive area allocation must cite a concrete inventory behavior. */
 function validateSddRiskBudget(markdown) {
@@ -160518,7 +160532,7 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|not covered|not tested|not included|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
+        const disclaimed = /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
             || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
@@ -160709,6 +160723,7 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false, minimumDisti
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
     const caseIds = cases.map(row => row[0]);
     uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    assertDistinctScenarios(cases);
     const counts = new Map();
     for (const [, area] of cases) {
         if (area === 'Total')
@@ -160860,6 +160875,7 @@ function validateSddDraftConsistency(markdown, owners, inventory, sddPath, requi
     const caseIds = cases.map(row => row[0]);
     const reserved = new Set(reservedSddCaseIds(owners));
     uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    assertDistinctScenarios(cases);
     const collisions = caseIds.filter(id => reserved.has(id)).length;
     if (collisions)
         fail('case-identity', { detail: 'case-reserved', section: 14, expected: 0, observed: collisions });
@@ -161296,6 +161312,7 @@ exports.countNewDistinctSddCaseIds = countNewDistinctSddCaseIds;
 const sdd_catalog_compatibility_1 = __nccwpck_require__(95312);
 const pre_branch_sdd_1 = __nccwpck_require__(34730);
 const sdd_draft_consistency_1 = __nccwpck_require__(27910);
+const sdd_numeric_literal_1 = __nccwpck_require__(42727);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const sdd_visible_references_1 = __nccwpck_require__(71766);
 const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case', 'cases', 'change',
@@ -161545,6 +161562,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const rangeAmbiguous = active.some(clause => numericCaseRange.test(clause));
         const unparsedMinimum = active.some(clause => matches(clause).length === 0
             && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
+                || /\b(?:need|needs|require|requires)\s+[0-9][\d,._]*\s+(?:more|additional|extra)\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,4}(?:cases?|tests?|controls?)\b/iu.test(clause)
                 || /\b(?:must|shall|should|may|might|could|needs? to|has to|have to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
                 || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
                 || (/\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu.test(clause)
@@ -161562,9 +161580,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         const operative = binding.map(operativeMatches);
         const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
-            const grouped = /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal);
-            const plain = /^[1-9]\d*$/u.test(literal);
-            return plain || grouped ? Number(literal.replace(/[.,_]/gu, '')) : Number.NaN;
+            const canonical = (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(literal);
+            return canonical === undefined ? Number.NaN : Number(canonical);
         }));
         const unique = [...new Set(values)];
         const outOfRangeExplicit = unique.some(value => !Number.isSafeInteger(value)
@@ -161589,7 +161606,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
     const issue = minimum(visibleIssueProse(issueText));
     const resolution = [...authorizedAnswers].reverse().map(answer => {
         const visibleAnswer = visibleIssueProse(answer);
-        const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
+        const bare = /^[\d,._]+$/u.test(answer.trim()) ? (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(answer) : undefined;
         const override = affirmativeOverride(visibleAnswer);
         const result = bare === undefined ? minimum(visibleAnswer, override) : minimum(`At least ${bare} distinct cases.`);
         return { result, answer: visibleAnswer, override };
@@ -161617,6 +161634,27 @@ function countNewDistinctSddCases(markdown, reservedCaseIds) {
 function countNewDistinctSddCaseIds(validatedDraftCaseIds, reservedCaseIds) {
     const reserved = new Set(reservedCaseIds);
     return new Set(validatedDraftCaseIds.filter(id => !reserved.has(id))).size;
+}
+
+
+/***/ }),
+
+/***/ 42727:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.canonicalSddNumericLiteral = canonicalSddNumericLiteral;
+/** Shared grammar for a bare numeric SDD answer and a binding case floor. */
+function canonicalSddNumericLiteral(input) {
+    const text = input.trim();
+    // A final full stop may end an answer sentence; a comma cannot.
+    const literal = text.endsWith('.') ? text.slice(0, -1) : text;
+    if (/^(?:0|[1-9]\d*)$/u.test(literal)
+        || /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal))
+        return literal.replace(/[.,_]/gu, '');
+    return undefined;
 }
 
 
@@ -161866,7 +161904,7 @@ exports.SDD_VALIDATION_DETAILS = Object.freeze([
     'validation-contract', 'size-limit', 'response-shape', 'minimum-length', 'required-heading', 'numeric-budget',
     'section-count', 'table-count', 'table-separator', 'table-columns', 'table-empty-cell', 'table-empty',
     'derived-slot-count', 'derived-slot-placement',
-    'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'case-reference', 'case-shorthand',
+    'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'duplicate-scenario', 'case-reference', 'case-shorthand',
     'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases', 'minimum-row-capacity', 'risk-justification',
     'requirement-reference', 'requirement-coverage', 'traceability-links', 'traceability-membership', 'traceability-requirement',
     'owner-path', 'path-identity', 'create-existing-path', 'create-path-overlap', 'create-path-parent',

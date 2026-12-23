@@ -20,7 +20,7 @@ export const SDD_CONSISTENCY_PROMPT = `Consistency contract for the final assemb
 In section 4 include one table: Requirement | Behavior. Give every goal a stable requirement ID. ${SDD_REQUIREMENT_ID_INSTRUCTIONS}
 In section 14 include one budget table: Area | Minimum distinct cases | Behaviors/risks covered; positive integers and one Total.
 Also in section 14 include one inventory table: Case ID | Area | Requirements | Scenario.
-Each row is one distinct executable case with a fully qualified ID: one or more hyphen-separated namespace segments of letters/digits, each starting with a letter, followed by -C and decimal digits, such as capability-change-C01. Keep that exact case-ID grammar in both drafts and repairs. Each row has one exact budget area, comma-separated requirement IDs and an observable scenario. Never use shorthand C01, ranges or redefine an ID found in any owning SDD. Reference retained baseline cases in prose using their full IDs; count only the new inventory. Ordinary technical designators in prose, scenario text or non-case columns are not acceptance-case references solely because they resemble short IDs; preserve their original terminology. Case-reference fields, explicit references and adjacent case-ID lists still require full identities.
+Each row is one distinct executable scenario with a fully qualified ID: one or more hyphen-separated namespace segments of letters/digits, each starting with a letter, followed by -C and decimal digits, such as capability-change-C01. Keep that exact case-ID grammar in both drafts and repairs. Each row has one exact budget area, comma-separated requirement IDs and an observable scenario. Never use shorthand C01, ranges or redefine an ID found in any owning SDD. Reference retained baseline cases in prose using their full IDs; count only the new inventory. Ordinary technical designators in prose, scenario text or non-case columns are not acceptance-case references solely because they resemble short IDs; preserve their original terminology. Case-reference fields, explicit references and adjacent case-ID lists still require full identities.
 In section 17 include one table: Requirement | Cases. List comma-separated full case IDs for every requirement. Its links must exactly match the case inventory in both directions, with no undefined or generic documentation checks.
 In section 15 include one table: Path | Change. Path cells contain literal full repository-relative paths, optionally wrapped as code; do not format a Path cell as a Markdown link. Put navigation links outside this table. Change is update, reference or create. Include the selected SDD path itself with update for an existing SDD or create for a new/companion SDD. Use existing immutable-base files for update/reference. Only explicitly proposed new files may use create; never mark a missing current document as an existing artifact. Cite repository files as full repository-relative paths in backticks with a File or Path label when ambiguous, or relative Markdown file links. Put every planned new file in this table; a proposed parent directory is valid only as an ancestor of a declared new file, never as a file declaration. HTTP endpoints, media types, mode alternatives and module names are protocol notation, not file-existence claims. Label file-shaped relative asset addresses with URL or URI; do not relabel a repository citation to evade validation. Explicit Path/Change rows and relative Markdown destinations always receive strict repository checks. These tables are publication consistency checks, not runtime/security acceptance.`;
 
@@ -92,7 +92,19 @@ export function readSddCaseInventoryIds(markdown: string): readonly string[] {
     ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
   const caseIds = rows.map(row => row[0]);
   uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+  assertDistinctScenarios(rows);
   return caseIds;
+}
+
+/** Different IDs cannot make one executable scenario count twice. */
+function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
+  const normalize = (scenario: string): string => scenario.normalize('NFKC').toLowerCase()
+    .replace(/\s+/gu, ' ').replace(/[.!?;:]+$/u, '').trim();
+  const scenarios = cases.map(row => normalize(row[3]));
+  if (new Set(scenarios).size !== scenarios.length) {
+    fail('case-identity', { detail: 'duplicate-scenario', section: 14,
+      expected: scenarios.length, observed: new Set(scenarios).size });
+  }
 }
 
 /** With no issue minimum, each positive area allocation must cite a concrete inventory behavior. */
@@ -120,7 +132,7 @@ export function validateSddRiskBudget(markdown: string): void {
     const scenarioTerms = areaCases.map(row => specific(row[3]));
     const rationaleTerms = specific(rationale);
     const normalizedRationale = ` ${phrase(rationale)} `;
-    const disclaimed = /\b(?:not applicable|not covered|not tested|not included|unrelated|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
+    const disclaimed = /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
       || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
       || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
@@ -285,6 +297,7 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
   requireSddCapacity('assembly', 'rows', SDD_RESOURCES.rows, cases.length + requirements.length);
   const caseIds = cases.map(row => row[0]);
   uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+  assertDistinctScenarios(cases);
   const counts = new Map<string, number>();
   for (const [, area] of cases) {
     if (area === 'Total') fail('case-budget', { detail: 'budget-area', section: 14 });
@@ -432,6 +445,7 @@ export function validateSddDraftConsistency(
   const caseIds = cases.map(row => row[0]);
   const reserved = new Set(reservedSddCaseIds(owners));
   uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+  assertDistinctScenarios(cases);
   const collisions = caseIds.filter(id => reserved.has(id)).length;
   if (collisions) fail('case-identity', { detail: 'case-reserved', section: 14, expected: 0, observed: collisions });
   // References to existing owner cases are allowed, but cannot count as newly defined cases.
