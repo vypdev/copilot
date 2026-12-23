@@ -460,7 +460,7 @@ describe('setup token permission policy', () => {
             .some(item => item.permission === 'Administration')).toBe(false);
     });
 
-    it.each(['guarded', 'recommend'] as const)('requires PAT Variables read without a PAT Checks grant for %s assessment', mode => {
+    it.each(['guarded', 'recommend'] as const)('requires workflow PAT Variables read without a workflow PAT Checks grant for %s assessment', mode => {
         const configuration = createDefaultSetupConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const permissions = buildWorkflowPatPermissionRequirements(configuration).map(item => `${item.permission}:${item.level}`);
