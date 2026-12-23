@@ -984,9 +984,18 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('The case floor is at 12 distinct cases.', []))
       .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('The case floor is not 12 distinct cases.', []))
-      .not.toEqual({ status: 'minimum', value: 12 });
+      .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The previous case floor was 12 distinct cases.', []))
       .toEqual({ status: 'none' });
+  });
+
+  it('1253 C205: a bare denial after a case floor requires clarification', () => {
+    expect(assessSddCaseMinimum("The case floor is 12 distinct cases, but isn't required.", []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The case floor is 12 distinct cases, but logging is not required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum("The case floor is 12 distinct cases. It isn't required.", []))
+      .toEqual({ status: 'ambiguous' });
   });
 
   it('1253 C196: different cases states the same explicit distinct-case floor', () => {
