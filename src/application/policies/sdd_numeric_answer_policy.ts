@@ -22,7 +22,7 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
   if (!isCaseBudgetQuestion(text) || hasMultipleQuestionClauses(text)) return false;
   if (!/^\s*¿?\s*(?:at\s+least\s+)?(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text)) return false;
   const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
-    number of distinct independent unique new or strengthened sdd case cases test tests control controls scenario scenarios issue we should must need needs
+    number of distinct independent unique different new or strengthened sdd case cases test tests control controls scenario scenarios issue we should must need needs
     needed require requires required apply applies applicable add added include for to in be do does budget and change cover at least
     cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
     casos caso pruebas prueba controles control escenario escenarios distintos distintas independiente independientes unico unicos unica unicas nuevos nuevas reforzados reforzadas
@@ -33,7 +33,7 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
     .match(/[\p{L}\p{N}]+/gu)!;
   if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const normalizedWords = words.join(' ');
-  const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
+  const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
   const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
   const asksWhichScenarios = words.some(word => ['which', 'cual', 'cuales'].includes(word))
     && words.some(word => scenarios.has(word));

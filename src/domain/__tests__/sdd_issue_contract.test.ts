@@ -882,7 +882,7 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('There must not be 12 distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('There must be 12 different cases.', []))
-      .toEqual({ status: 'ambiguous' });
+      .toEqual({ status: 'minimum', value: 12 });
     expect(assessSddCaseMinimum('Previously, there must be 12 distinct cases.', []))
       .toEqual({ status: 'ambiguous' });
   });
@@ -900,7 +900,7 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('There must be 3 retry attempts before the test cases are rerun.', []))
       .toEqual({ status: 'none' });
     expect(assessSddCaseMinimum('There must be 12 different cases.', []))
-      .toEqual({ status: 'ambiguous' });
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('1253 C189: a bounded multiword case phrase remains unresolved without absorbing other counts', () => {
@@ -940,6 +940,26 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('Between 12 and 15 distinct cases are required.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The 2026-12-23 cases are tracked separately.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 C195: completed failed-case counts are observations, not current floors', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases failed.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases failed. At least 4 distinct new cases are required.', []))
+      .toEqual({ status: 'minimum', value: 4 });
+    expect(assessSddCaseMinimum('Previously, at least 12 distinct cases failed.', []))
+      .toEqual({ status: 'none' });
+  });
+
+  it('1253 C196: different cases states the same explicit distinct-case floor', () => {
+    expect(assessSddCaseMinimum('At least 12 different cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('12 different cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('There must be 12 different cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 different cases failed.', []))
       .toEqual({ status: 'none' });
   });
 

@@ -78,6 +78,15 @@ it('1253 C193: a case-selection question cannot be replaced by a numeric budget 
   expect(isReplaceableBudgetQuestion('What is the minimum number of cases?')).toBe(true);
 });
 
+it('1253 C196: different cases can name one atomic count decision', () => {
+  expect(isReplaceableBudgetQuestion('What minimum number of different cases should this change include?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What minimum number of different cases should this change include?'))
+    .toBe(true);
+  expect(isReplaceableBudgetQuestion('Which different cases does the minimum apply to?'))
+    .toBe(false);
+});
+
 it('1253 C187: an at-least-prefixed atomic question accepts one numeric floor', () => {
   expect(isReplaceableBudgetQuestion('At least how many distinct new cases should the issue include?'))
     .toBe(true);
