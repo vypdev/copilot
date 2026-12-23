@@ -4,10 +4,25 @@ description: Generation and verification of the ncc bundles consumed by the Acti
 ---
 # Build artifacts
 
-The source of truth is `src/`. Build artifacts are generated with:
+The source of truth is `src/`. Install the locked dependencies in this checkout,
+then generate the build artifacts:
 
 ```bash
+corepack pnpm@10.12.4 install --frozen-lockfile
 corepack pnpm@10.12.4 run build
 ```
 
-The build produces the Action and CLI bundles under `build/`. A successful build MUST be followed by `git diff --check`, the full test suite, and a review that no secret or prohibited transport was embedded.
+The build produces the Action and CLI bundles under `build/`. The build and
+`validate:build` check that `node_modules`, its pnpm virtual store, ncc, and
+TypeScript resolve inside this checkout, and that pnpm's installed lockfile
+matches `pnpm-lock.yaml`. A shared `node_modules` link to another checkout can
+change ncc module IDs even with identical source and lockfile bytes. The check
+fails before cleaning or rebuilding bundles and gives a specific
+`build.dependencies.*` diagnostic. If it reports a linked `node_modules`,
+unlink that link and install dependencies in this checkout before rebuilding;
+do not remove the other checkout's dependency directory.
+
+A successful build MUST be followed by `git diff --check`, the full test suite,
+and a review that no secret or prohibited transport was embedded. CI still
+rebuilds and compares the committed bundles; the local dependency check does
+not replace that gate.

@@ -2,6 +2,8 @@ import { IssueCommentUseCase } from "../issue_comment_use_case";
 import type { Execution } from "../../../data/model/execution";
 import { Ai } from "../../../data/model/ai";
 import { Result } from "../../../data/model/result";
+import { renderApplicationErrorMarkdown } from "../../policies/application_error_presentation_policy";
+import { resolveStaticApplicationErrorCatalog } from "../../policies/application_error_message_catalog";
 import { doctorFixture } from './fixtures/runtime_doctor_fixture';
 import type { BugbotContext } from "../steps/commit/bugbot/types";
 
@@ -204,6 +206,29 @@ describe("IssueCommentUseCase", () => {
       .mockResolvedValue({ success: true, committed: true });
     mockMarkFindingsResolved.mockReset().mockResolvedValue([]);
     mockDoUserRequestInvoke.mockReset();
+  });
+
+  it('preserves the specific safe diagnostic for an invalid issue command before any effects', async () => {
+    const invalidCommand = '/copilot recheck ' + Array.from({ length: 21 }, () => 'PRIVATE_OPERAND').join(' ');
+    const results = await useCase.invoke(baseExecution({
+      issue: { isIssueComment: true, isIssue: false, commentBody: invalidCommand,
+        number: 296, commentId: 42 } as Execution['issue'],
+    }));
+
+    expect(results).toMatchObject([{ success: false, executed: false,
+      errors: [{ code: 'validation.invalid-input', recovery: {
+        id: 'comment-command-argument-count', variables: { command: 'recheck' },
+      } }],
+    }]);
+    const reply = renderApplicationErrorMarkdown(results[0].errors[0],
+      resolveStaticApplicationErrorCatalog('en-US').message);
+    expect(reply).toContain('20');
+    expect(reply).toContain('/copilot recheck');
+    expect(reply).not.toContain('PRIVATE_OPERAND');
+    expect(JSON.stringify(results)).not.toContain('PRIVATE_OPERAND');
+    expect(mockCheckLanguageInvoke).not.toHaveBeenCalled();
+    expect(mockDetectIntentInvoke).not.toHaveBeenCalled();
+    expect(mockIsActorAllowedToModifyFiles).not.toHaveBeenCalled();
   });
 
   it('diagnoses incompatible SDD flags through the real issue route without evaluating the mutation gate', async () => {
