@@ -1,9 +1,13 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
-const { validateBuildDependencies } = require('../../../scripts/validate-build-dependencies.cjs') as {
+const script = resolve(__dirname, '../../../scripts/validate-build-dependencies.cjs');
+const filesystem = require('node:fs') as typeof import('node:fs');
+const { validateBuildDependencies, runBuildDependencyValidation } = require(script) as {
   validateBuildDependencies: (root: string) => void;
+  runBuildDependencyValidation: (root: string, report: (message: string) => void) => number;
 };
 
 const roots: string[] = [];
@@ -71,6 +75,15 @@ describe('build dependency layout', () => {
     expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.external: node_modules/@vercel/ncc');
   });
 
+  it('rejects a package path that is a file', () => {
+    const root = localPnpmLayout();
+    const link = join(root, 'node_modules', 'typescript');
+    rmSync(link, { recursive: true, force: true });
+    writeFileSync(link, 'not a directory');
+
+    expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.invalid: node_modules/typescript');
+  });
+
   it('identifies an installed lockfile that does not match the project', () => {
     const root = localPnpmLayout();
     writeFileSync(join(root, 'node_modules', '.pnpm', 'lock.yaml'), 'older dependencies\n');
@@ -118,6 +131,103 @@ describe('build dependency layout', () => {
       expect(message).toContain('build.dependencies.missing: node_modules');
       expect(message).toContain('pnpm install --frozen-lockfile');
       expect(message).not.toContain(root);
+    }
+  });
+
+  it('returns a closed diagnostic without an absolute path on failure', () => {
+    const root = temporaryRoot();
+    const messages: string[] = [];
+
+    expect(runBuildDependencyValidation(root, message => messages.push(message))).toBe(1);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('build.dependencies.missing: node_modules');
+    expect(messages[0]).not.toContain(root);
+  });
+
+  it('returns success without reporting an error for a local installation', () => {
+    const messages: string[] = [];
+
+    expect(runBuildDependencyValidation(localPnpmLayout(), message => messages.push(message))).toBe(0);
+    expect(messages).toEqual([]);
+  });
+
+  it('fails as a CLI before build when node_modules points to another checkout', () => {
+    const shared = localPnpmLayout();
+    const root = temporaryRoot();
+    const entry = join(root, 'scripts', 'validate-build-dependencies.cjs');
+    mkdirSync(dirname(entry), { recursive: true });
+    copyFileSync(script, entry);
+    linkDirectory(join(shared, 'node_modules'), join(root, 'node_modules'));
+
+    const child = spawnSync(process.execPath, [entry], { encoding: 'utf8' });
+    expect(child.status).toBe(1);
+    expect(child.stdout).toBe('');
+    expect(child.stderr).toContain('build.dependencies.linked: node_modules');
+    expect(child.stderr).not.toContain(root);
+    expect(child.stderr).not.toContain('at validateBuildDependencies');
+  });
+
+  it('reports an unexpected directory inspection error without a full path', () => {
+    const root = localPnpmLayout();
+    const failure = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    const spy = jest.spyOn(filesystem, 'lstatSync').mockImplementationOnce(() => { throw failure; });
+    try {
+      expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.inspect-failed: node_modules (EACCES)');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reports an unexpected link resolution error without a full path', () => {
+    const root = localPnpmLayout();
+    const failure = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    const spy = jest.spyOn(filesystem, 'realpathSync')
+      .mockReturnValueOnce(root)
+      .mockImplementationOnce(() => { throw failure; });
+    try {
+      expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.resolve-failed: node_modules (EACCES)');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reports an inaccessible checkout with its closed code', () => {
+    const root = temporaryRoot();
+    rmSync(root, { recursive: true, force: true });
+
+    expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.checkout-inaccessible: checkout (ENOENT)');
+  });
+
+  it('reports an unexpected package type inspection error', () => {
+    const root = localPnpmLayout();
+    const failure = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    const spy = jest.spyOn(filesystem, 'statSync').mockImplementationOnce(() => { throw failure; });
+    try {
+      expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.inspect-failed: node_modules (EACCES)');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('reports an unreadable lockfile without including the path', () => {
+    const root = localPnpmLayout();
+    const failure = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    const spy = jest.spyOn(filesystem, 'readFileSync').mockImplementationOnce(() => { throw failure; });
+    try {
+      expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.read-failed: pnpm-lock.yaml (EACCES)');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not echo an unexpected filesystem error code', () => {
+    const root = localPnpmLayout();
+    const failure = Object.assign(new Error('private path'), { code: 'private/path' });
+    const spy = jest.spyOn(filesystem, 'lstatSync').mockImplementationOnce(() => { throw failure; });
+    try {
+      expect(() => validateBuildDependencies(root)).toThrow('build.dependencies.inspect-failed: node_modules (unknown)');
+    } finally {
+      spy.mockRestore();
     }
   });
 });
