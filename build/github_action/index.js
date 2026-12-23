@@ -125251,7 +125251,7 @@ class IssueCommentUseCase {
     async invoke(param) {
         const historyCommand = (0, copilot_command_1.parseCopilotCommand)(param.issue.commentBody);
         if (historyCommand.kind === 'invalid')
-            return [(0, comment_automation_command_workflow_1.invalidCommentCommandResult)(this.taskId, historyCommand.reason)];
+            return [(0, comment_automation_command_workflow_1.invalidCommentCommandResult)(this.taskId, historyCommand.reason, historyCommand.validation)];
         if (historyCommand.kind === 'command' && historyCommand.command.name === 'history') {
             return [await (0, read_copilot_history_workflow_1.readCopilotHistory)({ owner: param.owner, repository: param.repo,
                     target: param.isPullRequest ? { kind: 'pr', number: param.pullRequest.number } : { kind: 'issue', number: param.issue.number }, queryId: param.issue.commentId,
@@ -126421,7 +126421,7 @@ class PullRequestReviewCommentUseCase {
     async invoke(param) {
         const historyCommand = (0, copilot_command_1.parseCopilotCommand)(param.pullRequest.commentBody);
         if (historyCommand.kind === 'invalid')
-            return [(0, comment_automation_command_workflow_1.invalidCommentCommandResult)(this.taskId, historyCommand.reason)];
+            return [(0, comment_automation_command_workflow_1.invalidCommentCommandResult)(this.taskId, historyCommand.reason, historyCommand.validation)];
         if (historyCommand.kind === 'command' && historyCommand.command.name === 'history') {
             return [await (0, read_copilot_history_workflow_1.readCopilotHistory)({ owner: param.owner, repository: param.repo,
                     target: { kind: 'pr', number: param.pullRequest.number }, queryId: param.pullRequest.commentId,
