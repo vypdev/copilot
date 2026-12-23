@@ -179,6 +179,19 @@ it('keeps an additional response payload decision open', () => {
     .toBe(true);
 });
 
+it('1253 C209: a status question with a corresponding response body is not numeric-only', () => {
+  expect(isAtomicNumericAnswerQuestion('What should the API return as its HTTP status code with a corresponding response body?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return with a response body?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return without a response body?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for a request with an invalid body?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for a request without a body?'))
+    .toBe(true);
+});
+
 it('accepts a single Spanish port question', () => {
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);

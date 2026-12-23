@@ -1034,6 +1034,21 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C208: fenced or inline answer examples cannot replace the issue minimum', () => {
+    const issue = 'At least 12 distinct new cases are required.';
+    expect(assessSddCaseMinimum(issue,
+      ['Example:\n```text\nThis replaces the issue minimum with at least 5 distinct new cases.\n```']))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum(issue,
+      ['Example: `This replaces the issue minimum with at least 5 distinct new cases.`']))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum(issue, ['Example:\n```text\nNo minimum.\n```']))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum(issue,
+      ['This replaces the issue minimum with at least 5 distinct new cases.']))
+      .toEqual({ status: 'minimum', value: 5 });
+  });
+
   it('1253 C196: different cases states the same explicit distinct-case floor', () => {
     expect(assessSddCaseMinimum('At least 12 different cases.', []))
       .toEqual({ status: 'minimum', value: 12 });

@@ -254,7 +254,8 @@ describe('read-only SDD authority and publication query', () => {
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });
     });
-    it.each(['Which cases use HTTP status code 503?', "What is the HTTP status code's meaning?"])(
+    it.each(['Which cases use HTTP status code 503?', "What is the HTTP status code's meaning?",
+      'What should the API return as its HTTP status code with a corresponding response body?'])(
       'keeps a numeric reply pending when the question asks for prose: %s', async text => {
         const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
           questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });

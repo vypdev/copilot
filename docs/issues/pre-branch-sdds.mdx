@@ -213,6 +213,9 @@ minimum without an explicit replacement statement.
 When a replacement explicitly names both the superseded minimum and the new
 minimum, the old count does not compete with the new one; conflicting or
 unspecified new counts still require clarification.
+Only visible prose in an authorized answer can replace the issue minimum.
+Fenced and inline code examples, including example replacement wording, cannot
+lower that floor or declare that no minimum applies.
 A number alone answers an unrelated question only when it explicitly asks for one numeric decision,
 for example an HTTP status code; that answer never sets the case budget.
 An atomic question such as “What should the HTTP status code be?” also accepts
@@ -235,6 +238,9 @@ A subordinate condition such as “when a request is invalid” does not add ano
 decision to an HTTP status-code question. Asking when to retry does. A question
 that also requests an exact error payload or response headers needs that artifact
 specified; a number alone cannot close it.
+The same applies when the question asks for a corresponding response body with
+or without the status code. A request with an invalid body is only a condition
+on the status decision and can still be answered by one status number.
 A mixed or nonnumeric decision still needs a substantive answer. Common forms such as “How many cases are needed?”
 and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget question,
 so the gate can reuse that question without combining it with another decision.

@@ -557,7 +557,8 @@ describe('PreBranchSddGateUseCase', () => {
   it.each(['What happens at the port?', 'What is the HTTP status code? What is the port number?',
     'What is the HTTP status code, port number?', 'Which cases use HTTP status code 503?',
     "What is the HTTP status code's meaning?", 'What HTTP status code should success/error responses return?',
-    'What HTTP status code should the API return, including the exact error payload?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
+    'What HTTP status code should the API return, including the exact error payload?',
+    'What should the API return as its HTTP status code with a corresponding response body?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
       const h = harness();
       h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text }], newCapability: null });
       expect((await h.useCase.begin(context())).status).toBe('waiting');
@@ -2489,23 +2490,37 @@ At least 8191 distinct new cases are required.
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
-  it('1253: rejects an undersized generated inventory before publication', async () => {
+  it('1253: rejects five generated cases against the issue minimum of twelve before publication', async () => {
     const h = harness();
+    const fiveCaseIds = Array.from({ length: 5 }, (_, index) =>
+      `payments-change-C${String(index + 1).padStart(2, '0')}`);
+    const fiveCases = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update')
+      .replace('| Policy | 2 |', '| Policy | 3 |')
+      .replace('| Adapter | 1 |', '| Adapter | 2 |')
+      .replace('| **Total** | **3** |', '| **Total** | **5** |')
+      .replace('| payments-change-C03 | Adapter | G-02 | Publishing preserves the principal. |',
+        '| payments-change-C03 | Adapter | G-02 | Publishing preserves the principal. |\n'
+        + '| payments-change-C04 | Policy | G-01 | Reject a second invalid credential. |\n'
+        + '| payments-change-C05 | Adapter | G-02 | Preserve a second accepted principal. |')
+      .replace('The three cases above', 'The five cases above')
+      .replace('| G-01 | payments-change-C01, payments-change-C02 |',
+        '| G-01 | payments-change-C01, payments-change-C02, payments-change-C04 |')
+      .replace('| G-02 | payments-change-C03 |', '| G-02 | payments-change-C03, payments-change-C05 |');
     h.validateDraft.mockResolvedValue({ ...prepared,
-      markdown: sddConsistencyFixture('payments-change', 'specs/payments.md', 'update'),
-      validatedDraftCaseIds: ['payments-change-C01', 'payments-change-C02', 'payments-change-C03'] });
-    const threeCases = sddConsistencyFixture('payments-change', 'specs/payments.md', 'update')
+      markdown: fiveCases, validatedDraftCaseIds: fiveCaseIds });
+    const draft = fiveCases
       .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
       .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
-      .mockResolvedValue({ markdown: writerDraft(threeCases) });
+      .mockResolvedValue({ markdown: writerDraft(draft) });
     const outcome = await h.useCase.begin({ ...context(), issueBody:
       'The SDD needs a numeric test budget of at least 12 distinct new or strengthened cases.' });
     expect(outcome.status).toBe('blocked');
     expect(h.validateDraft).toHaveBeenCalled();
     expect((await h.validateDraft.mock.results[0].value as SddPreparedDraft).validatedDraftCaseIds)
-      .toEqual(['payments-change-C01', 'payments-change-C02', 'payments-change-C03']);
-    expect(outcome.results.map(result => JSON.stringify(result)).join('\n')).toContain('case-budget');
+      .toEqual(fiveCaseIds);
+    expect(outcome.results.map(result => JSON.stringify(result)).join('\n'))
+      .toContain('"detail":"minimum-distinct-cases","section":14,"expected":12,"observed":5');
     expect(h.publish).not.toHaveBeenCalled();
     expect(h.labels()).not.toContain('branched');
   });

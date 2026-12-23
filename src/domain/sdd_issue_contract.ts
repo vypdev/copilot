@@ -317,10 +317,11 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     ? { status: 'minimum', value: assessment.value } : { status: assessment.status };
   const issue = minimum(visibleIssueProse(issueText));
   const resolution = [...authorizedAnswers].reverse().map(answer => {
+    const visibleAnswer = visibleIssueProse(answer);
     const bare = answer.trim().match(/^([\d,._]+)$/u)?.[1];
-    const override = affirmativeOverride(answer);
-    const result = bare === undefined ? minimum(answer, override) : minimum(`At least ${bare} distinct cases.`);
-    return { result, answer, override };
+    const override = affirmativeOverride(visibleAnswer);
+    const result = bare === undefined ? minimum(visibleAnswer, override) : minimum(`At least ${bare} distinct cases.`);
+    return { result, answer: visibleAnswer, override };
   })
     .find(({ result, answer }) => result.status !== 'none'
       || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
