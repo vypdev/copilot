@@ -240,7 +240,7 @@ and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget quest
 so the gate can reuse that question without combining it with another decision.
 When analysis repeats an ambiguous case-budget question, the gate keeps one
 canonical clarification and retains other decisions with consecutive numbers.
-A question asking for both the case minimum and a separate test or scenario budget is mixed;
+A question asking for the case minimum and an alternative or additional test or scenario budget is mixed;
 its other decision remains open instead of being replaced by the clarification.
 The exact English and Spanish clarification questions also accept a one- or
 two-digit numeric answer; its authority is checked again before publication.
@@ -286,7 +286,8 @@ A minimum written in words, such as “at least thirty distinct cases” or
 “al menos treinta y dos casos”, or “at least a dozen distinct test cases”,
 also asks for a numeric clarification rather
 than silently dropping the floor. The same applies when a mandatory verb comes
-first, as in “The SDD must include twelve distinct new cases”.
+first, as in “The SDD must include twelve distinct new cases”, or when the
+statement says “The minimum is five cases” or “El mínimo es cinco casos”.
 “Twelve or more distinct cases are required” and “Doce o más casos son
 obligatorios” also require digits before drafting. A range such as “between
 12 and 15 distinct cases” requires clarification because the typed gate keeps

@@ -854,6 +854,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C200: a copular written case minimum requires numeric clarification', () => {
+    expect(assessSddCaseMinimum('The minimum is five cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('El mínimo es cinco casos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The minimum is not five cases.', []))
+      .not.toEqual({ status: 'minimum', value: 5 });
+    expect(assessSddCaseMinimum('The previous run tested five cases.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review: a number-first spelled-out required floor asks for digits', () => {
     expect(assessSddCaseMinimum('Twelve distinct cases are required.', []))
       .toEqual({ status: 'ambiguous' });

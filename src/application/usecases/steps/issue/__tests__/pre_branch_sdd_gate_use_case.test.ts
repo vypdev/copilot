@@ -324,6 +324,22 @@ describe('PreBranchSddGateUseCase', () => {
     expect(questions?.[1]).toEqual(expect.objectContaining({ id: 'Q2', text: expect.stringContaining('minimum number') }));
   });
 
+  it('1253 C202: a bare number cannot resolve an alternative test-budget decision', async () => {
+    const h = harness();
+    const mixed = 'What is the minimum number of cases or the test budget?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    const issueBody = 'At least 12 distinct cases. At least 15 distinct cases.';
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: mixed }], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody })).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42);
+    expect(saved?.plan.minimumDistinctCases).toBeUndefined();
+    expect(saved?.plan.questions).toContainEqual(expect.objectContaining({ text: mixed }));
+    expect(saved?.answers).not.toContainEqual(expect.objectContaining({ questionText: mixed, text: '12' }));
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: keeps scenario selection separate from a numeric case minimum', async () => {
     const h = harness();
     const mixed = 'How many cases are needed and which scenarios apply?';
