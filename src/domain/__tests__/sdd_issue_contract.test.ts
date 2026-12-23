@@ -934,6 +934,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C194: a required range cannot bind its upper endpoint or a date', () => {
+    expect(assessSddCaseMinimum('12-15 distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Between 12 and 15 distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The 2026-12-23 cases are tracked separately.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review: a number-first required case floor binds without swallowing historical or denied wording', () => {
     expect(assessSddCaseMinimum('12 distinct cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });

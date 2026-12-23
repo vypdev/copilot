@@ -114942,11 +114942,12 @@ function isReplaceableBudgetQuestion(text) {
         .match(/[\p{L}\p{N}]+/gu);
     if (/\b(?:and|y)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
         return false;
+    const normalizedWords = words.join(' ');
+    const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
     const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
-    const asksWhichScenarios = (words.some(word => ['which', 'cual', 'cuales'].includes(word))
-        && words.some(word => scenarios.has(word)))
-        || words.some((word, index) => ['what', 'que'].includes(word) && scenarios.has(words[index + 1]));
-    if (asksWhichScenarios)
+    const asksWhichScenarios = words.some(word => ['which', 'cual', 'cuales'].includes(word))
+        && words.some(word => scenarios.has(word));
+    if (asksWhichCases || asksWhichScenarios)
         return false;
     return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
 }
@@ -161458,7 +161459,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
         // stop at a clause connector or another quantity noun before reaching "cases".
         const unparsedCaseNounPhrase = String.raw `(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`;
         const unparsedCopularCaseNoun = new RegExp(String.raw `\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+${unparsedCaseNounPhrase}`, 'iu');
-        const numericCaseRange = new RegExp(String.raw `\b(?:(?:between|entre)\s+[0-9][\d,._]*\s+(?:and|y)\s+[0-9][\d,._]*|[0-9][\d,._]*\s*(?:-|–|—|to|a)\s*[0-9][\d,._]*)\s+${unparsedCaseNounPhrase}`, 'iu');
+        const numericCaseRange = new RegExp(String.raw `(?<![\d-])\b(?:(?:between|entre)\s+[0-9][\d,._]*\s+(?:and|y)\s+[0-9][\d,._]*|[0-9][\d,._]*\s*(?:-|–|—|to|a)\s*[0-9][\d,._]*)\s+${unparsedCaseNounPhrase}`, 'iu');
         const matches = (clause) => {
             const normalized = caseModifiers(clause);
             return [...normalized.matchAll(pattern), ...normalized.matchAll(caseFloorPattern),
@@ -161523,6 +161524,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                     || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
                 && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
         });
+        const rangeAmbiguous = active.some(clause => numericCaseRange.test(clause));
         const unparsedMinimum = active.some(clause => matches(clause).length === 0
             && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
                 || /\b(?:must|shall|should|may|might|could|needs? to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
@@ -161531,7 +161533,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                     && /[0-9][\d,._]*/u.test(clause)
                     && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
-                || unparsedCopularCaseNoun.test(clause) || numericCaseRange.test(clause)));
+                || unparsedCopularCaseNoun.test(clause)));
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)
@@ -161555,7 +161557,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers) {
                 .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
                 || historicalCaseRequirement.test(clause.slice(match.index + match[0].length))))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
-        if (negated || adjacentDenial || unparsedMinimum || interrogativeMinimum || futureReaffirmation || unresolvedHistory
+        if (negated || adjacentDenial || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || unresolvedHistory
             || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
             || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

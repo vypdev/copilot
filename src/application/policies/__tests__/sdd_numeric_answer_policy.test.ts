@@ -70,6 +70,14 @@ it('retains a separate test-budget decision in a case-minimum question', () => {
   expect(isReplaceableBudgetQuestion('¿Cuáles escenarios debe incluir el mínimo de casos?')).toBe(false);
 });
 
+it('1253 C193: a case-selection question cannot be replaced by a numeric budget answer', () => {
+  expect(isReplaceableBudgetQuestion('Which cases does the minimum apply to?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('Which cases does the minimum apply to?')).toBe(false);
+  expect(isReplaceableBudgetQuestion('Which of the test cases does the minimum apply to?')).toBe(false);
+  expect(isReplaceableBudgetQuestion('What cases should the minimum include?')).toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases?')).toBe(true);
+});
+
 it('1253 C187: an at-least-prefixed atomic question accepts one numeric floor', () => {
   expect(isReplaceableBudgetQuestion('At least how many distinct new cases should the issue include?'))
     .toBe(true);

@@ -288,6 +288,9 @@ obligatorios” also require digits before drafting. A range such as “between
 12 and 15 distinct cases” requires clarification because the typed gate keeps
 one minimum; a range of retries does not become a case-budget question merely
 because a later clause mentions test cases.
+The same applies when the required case range is written as “12-15 distinct
+cases are required”; the upper endpoint cannot silently become the minimum.
+A date followed by a reference to cases does not establish a case range.
 An atomic “At least how many distinct new cases should the issue include?”
 question accepts one authorized numeric answer; a question that also selects
 which cases needs a substantive answer for that second decision.
@@ -382,6 +385,8 @@ A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
 answer that scenario selection. A standalone `N/A` risk rationale cannot justify
 a positive case allocation by copying an inventory scenario.
+Questions asking which cases the minimum applies to also require a case
+selection answer; they cannot be replaced by an atomic numeric budget question.
 Only an actual atomic budget question may be replaced by the canonical budget
 question. Declarative minimum prose remains issue evidence, and one numeric reply
 cannot close it. Likewise, a question asking which cases use a status or what a
