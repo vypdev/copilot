@@ -978,6 +978,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C204: a bare copular case floor binds without absorbing a denial or history', () => {
+    expect(assessSddCaseMinimum('The case floor is 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The case floor is at 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The case floor is not 12 distinct cases.', []))
+      .not.toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('The previous case floor was 12 distinct cases.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 C196: different cases states the same explicit distinct-case floor', () => {
     expect(assessSddCaseMinimum('At least 12 different cases.', []))
       .toEqual({ status: 'minimum', value: 12 });
