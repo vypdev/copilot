@@ -59,12 +59,13 @@ describe('guarded Review terminal job', () => {
   });
   afterAll(() => { process.env = old; });
 
-  it('passes only the exact current successful Review after writer acknowledgment', async () => {
+  it('allows a verified human-authored PR without human approval so native bot approval remains possible', async () => {
     const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
     await runGuardedReviewWorkflowGate('job-token');
     expect(api.rest.checks.listForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: head,
       check_name: 'Copilot / Review' }));
     expect(core.summary.write).toHaveBeenCalled();
+    expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
   });
 
   it('rejects a ready-for-review event before reading an unrequired Review', async () => {

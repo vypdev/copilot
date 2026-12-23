@@ -33,7 +33,7 @@ export function buildApprovalDoctorChecks(input: {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.human-rule', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -76,13 +76,15 @@ export function buildApprovalDoctorChecks(input: {
     rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
         ? 'doctor.approval.rulesUnavailableAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
-        const humanRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
-            ? 'skipped' : rules.some(rule => !rule.humanReviewRequired) ? 'fail' : 'pass';
-        checks.push(check('approval.human-rule', humanRuleStatus,
-            message(humanRuleStatus === 'pass' ? 'doctor.approval.humanRuleReady'
-                : humanRuleStatus === 'fail' ? 'doctor.approval.humanRuleMissing' : 'doctor.approval.humanRuleUnavailable'),
-            humanRuleStatus === 'pass' ? undefined : message(humanRuleStatus === 'skipped'
-                ? 'doctor.approval.humanRuleUnavailableAction' : 'doctor.approval.humanRuleAction')));
+        // An approval-count rule does not identify a human reviewer. The guarded gate
+        // verifies a human decision separately for forks and bot-authored PRs.
+        const staleApprovalRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
+            ? 'skipped' : rules.some(rule => !rule.staleApprovalRulePresent) ? 'fail' : 'pass';
+        checks.push(check('approval.stale-approval-rule', staleApprovalRuleStatus,
+            message(staleApprovalRuleStatus === 'pass' ? 'doctor.approval.staleApprovalRuleReady'
+                : staleApprovalRuleStatus === 'fail' ? 'doctor.approval.staleApprovalRuleMissing' : 'doctor.approval.staleApprovalRuleUnavailable'),
+            staleApprovalRuleStatus === 'pass' ? undefined : message(staleApprovalRuleStatus === 'skipped'
+                ? 'doctor.approval.staleApprovalRuleUnavailableAction' : 'doctor.approval.staleApprovalRuleAction')));
     }
     const producersStatus = !input.facts ? 'skipped'
         : input.facts.missingWorkflowNames.length > 0 || policy.testChecks.length === 0 ? 'fail'

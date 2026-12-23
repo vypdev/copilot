@@ -57034,9 +57034,9 @@ exports.APPROVAL_DOCTOR_MESSAGE_IDS = Object.freeze([
     'doctor.approval.botLoginUnavailableAction',
     'doctor.approval.rulesReady', 'doctor.approval.rulesUnsafe', 'doctor.approval.rulesAction',
     'doctor.approval.rulesUnavailableAction',
-    'doctor.approval.humanRuleReady', 'doctor.approval.humanRuleMissing',
-    'doctor.approval.humanRuleUnavailable', 'doctor.approval.humanRuleAction',
-    'doctor.approval.humanRuleUnavailableAction',
+    'doctor.approval.staleApprovalRuleReady', 'doctor.approval.staleApprovalRuleMissing',
+    'doctor.approval.staleApprovalRuleUnavailable', 'doctor.approval.staleApprovalRuleAction',
+    'doctor.approval.staleApprovalRuleUnavailableAction',
     'doctor.approval.producersReady', 'doctor.approval.producersUnsafe', 'doctor.approval.producersAction',
     'doctor.approval.numericAttested', 'doctor.approval.numericUnattested', 'doctor.approval.numericAction',
     'doctor.approval.bugbotReady', 'doctor.approval.bugbotUnsafe', 'doctor.approval.bugbotAction',
@@ -57076,11 +57076,11 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.rulesUnsafe': 'Selected branch rules are unsafe or could not be verified; native approval is blocked.',
     'doctor.approval.rulesAction': 'Enable stale-review dismissal, require the pinned guarded Review workflow, remove the separate Copilot / Review and Copilot / Approval required statuses, or grant rules read access.',
     'doctor.approval.rulesUnavailableAction': 'Restore read access to the effective branch rules, then rerun doctor before changing protection.',
-    'doctor.approval.humanRuleReady': 'An effective branch ruleset requires at least one approval and dismisses stale reviews.',
-    'doctor.approval.humanRuleMissing': 'No effective branch ruleset keeps a dismissed human approval blocking merge.',
-    'doctor.approval.humanRuleUnavailable': 'The required human-approval rule could not be verified.',
-    'doctor.approval.humanRuleAction': 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, then rerun doctor.',
-    'doctor.approval.humanRuleUnavailableAction': 'Restore read access to the effective human-review rule, then rerun doctor before changing protection.',
+    'doctor.approval.staleApprovalRuleReady': 'An effective branch ruleset requires at least one approval and dismisses stale reviews. This does not prove a human approval; the trusted gate verifies that separately for fork and bot-authored PRs.',
+    'doctor.approval.staleApprovalRuleMissing': 'No effective branch ruleset keeps a dismissed approval blocking merge.',
+    'doctor.approval.staleApprovalRuleUnavailable': 'The stale-approval rule could not be verified.',
+    'doctor.approval.staleApprovalRuleAction': 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, then rerun doctor.',
+    'doctor.approval.staleApprovalRuleUnavailableAction': 'Restore read access to the effective stale-approval rule, then rerun doctor before changing protection.',
     'doctor.approval.producersReady': 'Producer workflow names are active and their exact check/App identity and coverage gate were operator-attested; runtime rechecks current-head evidence.',
     'doctor.approval.producersUnsafe': 'One or more exact test/coverage producers are missing or not attested.',
     'doctor.approval.producersAction': 'Select active exact producers and attest their App identity and coverage-enforcing step in copilot setup.',
@@ -57128,11 +57128,11 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.rulesUnsafe': 'Las reglas de rama no son seguras o no se pudieron verificar; la aprobación nativa está bloqueada.',
     'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige el workflow guarded fijado a una revisión confiable, quita Copilot / Review y Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
     'doctor.approval.rulesUnavailableAction': 'Restablece el acceso de lectura a las reglas de rama efectivas y vuelve a ejecutar doctor antes de cambiar la protección.',
-    'doctor.approval.humanRuleReady': 'Una regla de rama efectiva exige al menos una aprobación y descarta las revisiones antiguas.',
-    'doctor.approval.humanRuleMissing': 'Ninguna regla de rama efectiva impide el merge tras descartar la aprobación humana.',
-    'doctor.approval.humanRuleUnavailable': 'No se pudo verificar la regla que exige una aprobación humana.',
-    'doctor.approval.humanRuleAction': 'Exige al menos una aprobación en una regla de rama efectiva que descarte las revisiones antiguas y vuelve a ejecutar doctor.',
-    'doctor.approval.humanRuleUnavailableAction': 'Restablece el acceso de lectura a la regla efectiva de revisión humana y vuelve a ejecutar doctor antes de cambiar la protección.',
+    'doctor.approval.staleApprovalRuleReady': 'Una regla de rama efectiva exige al menos una aprobación y descarta las revisiones antiguas. Esto no demuestra una aprobación humana; el gate de confianza la verifica por separado en PR de fork y de bot.',
+    'doctor.approval.staleApprovalRuleMissing': 'Ninguna regla de rama efectiva impide el merge tras descartar una aprobación.',
+    'doctor.approval.staleApprovalRuleUnavailable': 'No se pudo verificar la regla de descarte de aprobaciones antiguas.',
+    'doctor.approval.staleApprovalRuleAction': 'Exige al menos una aprobación en una regla de rama efectiva que descarte las revisiones antiguas y vuelve a ejecutar doctor.',
+    'doctor.approval.staleApprovalRuleUnavailableAction': 'Restablece el acceso de lectura a la regla efectiva de descarte de aprobaciones antiguas y vuelve a ejecutar doctor antes de cambiar la protección.',
     'doctor.approval.producersReady': 'Los workflows productores están activos y se ha atestiguado su check, App y paso de cobertura; la ejecución volverá a comprobar la revisión actual.',
     'doctor.approval.producersUnsafe': 'Faltan productores de test/cobertura o no se han atestiguado.',
     'doctor.approval.producersAction': 'Selecciona los productores exactos activos y atestigua la App y el paso obligatorio de cobertura en copilot setup.',
@@ -69787,7 +69787,7 @@ function buildApprovalDoctorChecks(input) {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.human-rule', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -69824,11 +69824,13 @@ function buildApprovalDoctorChecks(input) {
         : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
         ? 'doctor.approval.rulesUnavailableAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
-        const humanRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
-            ? 'skipped' : rules.some(rule => !rule.humanReviewRequired) ? 'fail' : 'pass';
-        checks.push(check('approval.human-rule', humanRuleStatus, message(humanRuleStatus === 'pass' ? 'doctor.approval.humanRuleReady'
-            : humanRuleStatus === 'fail' ? 'doctor.approval.humanRuleMissing' : 'doctor.approval.humanRuleUnavailable'), humanRuleStatus === 'pass' ? undefined : message(humanRuleStatus === 'skipped'
-            ? 'doctor.approval.humanRuleUnavailableAction' : 'doctor.approval.humanRuleAction')));
+        // An approval-count rule does not identify a human reviewer. The guarded gate
+        // verifies a human decision separately for forks and bot-authored PRs.
+        const staleApprovalRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
+            ? 'skipped' : rules.some(rule => !rule.staleApprovalRulePresent) ? 'fail' : 'pass';
+        checks.push(check('approval.stale-approval-rule', staleApprovalRuleStatus, message(staleApprovalRuleStatus === 'pass' ? 'doctor.approval.staleApprovalRuleReady'
+            : staleApprovalRuleStatus === 'fail' ? 'doctor.approval.staleApprovalRuleMissing' : 'doctor.approval.staleApprovalRuleUnavailable'), staleApprovalRuleStatus === 'pass' ? undefined : message(staleApprovalRuleStatus === 'skipped'
+            ? 'doctor.approval.staleApprovalRuleUnavailableAction' : 'doctor.approval.staleApprovalRuleAction')));
     }
     const producersStatus = !input.facts ? 'skipped'
         : input.facts.missingWorkflowNames.length > 0 || policy.testChecks.length === 0 ? 'fail'
@@ -90723,8 +90725,8 @@ class SetupWizardUseCase {
                                 : configuration.pullRequestApproval.mode === 'guarded' && rule.reviewCheckRequired
                                     ? { summary: `${rule.branch}: the separate required Copilot / Review status can block fork PRs.`,
                                         action: 'Require the trusted guarded Review workflow and remove the separate Copilot / Review status requirement, or choose recommend/off.' }
-                                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.humanReviewRequired
-                                        ? { summary: `${rule.branch}: no effective rule requires a human approval after a review is dismissed.`,
+                                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.staleApprovalRulePresent
+                                        ? { summary: `${rule.branch}: no effective rule requires an approval with stale-review dismissal.`,
                                             action: 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, or choose recommend/off.' }
                                         : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
                                             ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
@@ -117474,7 +117476,7 @@ const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
 const git_object_id_1 = __nccwpck_require__(88623);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
-const guarded_human_review_rule_1 = __nccwpck_require__(43715);
+const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -118034,7 +118036,7 @@ class PullRequestApprovalRepository {
                 }
             }
             return { readable: true, dismissesStaleReviews: hasStaleRule && allStale,
-                humanReviewRequired: (0, guarded_human_review_rule_1.hasGuardedHumanReviewRule)(rules), requiredChecks: [...requiredChecks],
+                humanReviewRequired: (0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules), requiredChecks: [...requiredChecks],
                 reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
                     && reviewSourceAppIds.every(id => id === 15368),
                 guardedWorkflowRequired: guardedWorkflow.required,
@@ -123309,35 +123311,6 @@ function isValidGithubLogin(value) {
 
 /***/ }),
 
-/***/ 43715:
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.hasGuardedHumanReviewRule = hasGuardedHumanReviewRule;
-function record(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value)
-        ? value : undefined;
-}
-/** Require native review protection after the only qualifying approval is dismissed. */
-function hasGuardedHumanReviewRule(effectiveRules) {
-    if (!Array.isArray(effectiveRules))
-        return false;
-    return effectiveRules.some(rule => {
-        const item = record(rule);
-        if (item?.type !== 'pull_request')
-            return false;
-        const parameters = record(item.parameters);
-        const count = parameters?.required_approving_review_count;
-        return parameters?.dismiss_stale_reviews_on_push === true
-            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
-    });
-}
-
-
-/***/ }),
-
 /***/ 7024:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -123385,6 +123358,35 @@ function inspectGuardedRequiredWorkflow(rules) {
         pinnedToTrustedSource,
         ...(pinnedToTrustedSource ? { sourceSha: entries[0].sha } : {}),
     };
+}
+
+
+/***/ }),
+
+/***/ 16371:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.hasGuardedStaleApprovalRule = hasGuardedStaleApprovalRule;
+function record(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value : undefined;
+}
+/** Check branch enforcement, not the identity of anyone who approved a PR. */
+function hasGuardedStaleApprovalRule(effectiveRules) {
+    if (!Array.isArray(effectiveRules))
+        return false;
+    return effectiveRules.some(rule => {
+        const item = record(rule);
+        if (item?.type !== 'pull_request')
+            return false;
+        const parameters = record(item.parameters);
+        const count = parameters?.required_approving_review_count;
+        return parameters?.dismiss_stale_reviews_on_push === true
+            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+    });
 }
 
 
@@ -136716,7 +136718,7 @@ const node_fs_1 = __nccwpck_require__(87561);
 const node_path_1 = __nccwpck_require__(49411);
 const setup_approval_workflow_1 = __nccwpck_require__(9512);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
-const guarded_human_review_rule_1 = __nccwpck_require__(43715);
+const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
 class GithubSetupApprovalReadinessAdapter {
     async inspect(owner, repository, setupToken, configuration) {
@@ -136778,13 +136780,13 @@ class GithubSetupApprovalReadinessAdapter {
                     reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368),
                     guardedWorkflowRequired: guardedWorkflow.required,
                     guardedWorkflowPinnedToTrustedSource: trustedWorkflow,
-                    humanReviewRequired: (0, guarded_human_review_rule_1.hasGuardedHumanReviewRule)(items) };
+                    staleApprovalRulePresent: (0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(items) };
             }
             catch {
                 return { role, branch, readable: false, dismissesStaleReviews: false,
                     approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
                     guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-                    humanReviewRequired: false };
+                    staleApprovalRulePresent: false };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);

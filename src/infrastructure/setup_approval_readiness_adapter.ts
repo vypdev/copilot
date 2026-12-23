@@ -5,7 +5,7 @@ import type { ApprovalReadinessFacts, SetupApprovalReadinessPort } from '../appl
 import type { SetupConfiguration } from '../domain/setup';
 import { renderApprovalObserverWorkflow } from '../domain/setup_approval_workflow';
 import { GUARDED_REVIEW_WORKFLOW_PATH, inspectGuardedRequiredWorkflow } from '../domain/guarded_required_workflow';
-import { hasGuardedHumanReviewRule } from '../domain/guarded_human_review_rule';
+import { hasGuardedStaleApprovalRule } from '../domain/guarded_stale_approval_rule';
 import { verifyGuardedWorkflowSource } from './github/guarded_workflow_source_provenance';
 
 export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadinessPort {
@@ -68,12 +68,12 @@ export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadine
                     reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368),
                     guardedWorkflowRequired: guardedWorkflow.required,
                     guardedWorkflowPinnedToTrustedSource: trustedWorkflow,
-                    humanReviewRequired: hasGuardedHumanReviewRule(items) };
+                    staleApprovalRulePresent: hasGuardedStaleApprovalRule(items) };
             } catch {
                 return { role, branch, readable: false, dismissesStaleReviews: false,
                     approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
                     guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-                    humanReviewRequired: false };
+                    staleApprovalRulePresent: false };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);

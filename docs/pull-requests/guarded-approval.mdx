@@ -89,7 +89,12 @@ Guarded mode also needs an organization ruleset that requires the supplied
 The target branch also needs an effective pull-request review rule with at
 least one required approval and stale-approval dismissal enabled. The terminal
 gate reads effective rulesets with its existing Metadata permission. Setup and
-doctor verify that rule before claiming guarded readiness. The approval observer
+doctor verify that rule before claiming guarded readiness. Doctor labels this
+prerequisite `approval.stale-approval-rule`: a passing rule proves only the
+approval count and stale dismissal, never that a person approved a particular
+PR. The protected gate verifies a current-head human decision separately for
+forks and bot-authored PRs. Eligible human-authored PRs may receive the bot's
+native approval after their independent evidence passes. The approval observer
 reads the same effective rule at assessment and again immediately before posting
 a native approval; losing it blocks the POST with `human-approval-rule-missing`.
 If the rule disappears after an approval, the observer leaves the earlier review

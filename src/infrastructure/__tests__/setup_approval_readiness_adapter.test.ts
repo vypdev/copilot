@@ -66,7 +66,7 @@ describe('GitHub approval readiness inspection', () => {
         readable: true, dismissesStaleReviews: true, approvalCheckCycle: false,
         reviewCheckRequired: true, reviewCheckPinnedToActions: true,
         guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-        humanReviewRequired: true }],
+        staleApprovalRulePresent: true }],
       missingWorkflowNames: [],
     });
     expect(octokit.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
@@ -180,7 +180,7 @@ describe('GitHub approval readiness inspection', () => {
       readable: true, dismissesStaleReviews: true, approvalCheckCycle: true,
       reviewCheckRequired: false, reviewCheckPinnedToActions: false,
       guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-      humanReviewRequired: false }]);
+      staleApprovalRulePresent: false }]);
   });
 
   it('does not present classic-only approval as proven to the protected gate', async () => {
@@ -192,7 +192,7 @@ describe('GitHub approval readiness inspection', () => {
     (github.getOctokit as jest.Mock).mockReturnValue(octokit);
     const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
     expect(facts.rules[0]).toMatchObject({ readable: true, dismissesStaleReviews: true,
-      humanReviewRequired: false });
+      staleApprovalRulePresent: false });
   });
 
   it('retains independent branch evidence when workflow inspection is unavailable', async () => {

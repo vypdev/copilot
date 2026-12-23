@@ -97866,7 +97866,7 @@ const github = __importStar(__nccwpck_require__(78227));
 const bugbot_deferred_status_card_handoff_policy_1 = __nccwpck_require__(20169);
 const guarded_review_workflow_gate_1 = __nccwpck_require__(99876);
 const git_object_id_1 = __nccwpck_require__(88623);
-const guarded_human_review_rule_1 = __nccwpck_require__(43715);
+const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 const github_user_policy_1 = __nccwpck_require__(84403);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const native_list_pagination_1 = __nccwpck_require__(60666);
@@ -97890,7 +97890,8 @@ function stop(reason) {
                                 : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
-async function requireHumanApprovalRule(api, scope, branch) {
+/** Enforce branch approval preservation; the separate human decision check proves reviewer identity. */
+async function requireStaleApprovalRule(api, scope, branch) {
     let rules;
     try {
         // GitHub documents Metadata read for this rules endpoint (and public read without a token):
@@ -97903,7 +97904,7 @@ async function requireHumanApprovalRule(api, scope, branch) {
     catch {
         stop('human-approval-rule-unverified');
     }
-    if (!(0, guarded_human_review_rule_1.hasGuardedHumanReviewRule)(rules))
+    if (!(0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules))
         stop('human-approval-rule-missing');
 }
 async function resolveConfiguredBotId(api) {
@@ -98032,7 +98033,7 @@ async function runGuardedForkWorkflowGate(token) {
     catch {
         stop('source-stale');
     }
-    await requireHumanApprovalRule(api, scope, pull.base.ref);
+    await requireStaleApprovalRule(api, scope, pull.base.ref);
     const botId = await resolveConfiguredBotId(api);
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
     if (!authorId)
@@ -98118,7 +98119,7 @@ async function runGuardedReviewWorkflowGate(token) {
     if (!authorId)
         stop('author-unverified');
     if (authorId === botId || pull.user?.type === 'Bot') {
-        await requireHumanApprovalRule(api, scope, baseRef);
+        await requireStaleApprovalRule(api, scope, baseRef);
         const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
         if (human.permissionUnverified && !human.eligibleHumanApproval)
             stop('human-permission-unverified');
@@ -151040,7 +151041,7 @@ const approval_status_card_review_receipt_1 = __nccwpck_require__(208);
 const git_object_id_1 = __nccwpck_require__(88623);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
-const guarded_human_review_rule_1 = __nccwpck_require__(43715);
+const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 /** GitHub DTOs terminate here. Every partial/forbidden read becomes non-authorizing evidence. */
 class PullRequestApprovalRepository {
     constructor(token, settings) {
@@ -151600,7 +151601,7 @@ class PullRequestApprovalRepository {
                 }
             }
             return { readable: true, dismissesStaleReviews: hasStaleRule && allStale,
-                humanReviewRequired: (0, guarded_human_review_rule_1.hasGuardedHumanReviewRule)(rules), requiredChecks: [...requiredChecks],
+                humanReviewRequired: (0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules), requiredChecks: [...requiredChecks],
                 reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
                     && reviewSourceAppIds.every(id => id === 15368),
                 guardedWorkflowRequired: guardedWorkflow.required,
@@ -156986,35 +156987,6 @@ function isValidGithubLogin(value) {
 
 /***/ }),
 
-/***/ 43715:
-/***/ ((__unused_webpack_module, exports) => {
-
-"use strict";
-
-Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.hasGuardedHumanReviewRule = hasGuardedHumanReviewRule;
-function record(value) {
-    return value !== null && typeof value === 'object' && !Array.isArray(value)
-        ? value : undefined;
-}
-/** Require native review protection after the only qualifying approval is dismissed. */
-function hasGuardedHumanReviewRule(effectiveRules) {
-    if (!Array.isArray(effectiveRules))
-        return false;
-    return effectiveRules.some(rule => {
-        const item = record(rule);
-        if (item?.type !== 'pull_request')
-            return false;
-        const parameters = record(item.parameters);
-        const count = parameters?.required_approving_review_count;
-        return parameters?.dismiss_stale_reviews_on_push === true
-            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
-    });
-}
-
-
-/***/ }),
-
 /***/ 7024:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -157111,6 +157083,35 @@ function decideGuardedReviewWorkflowGate(facts) {
     if (facts.currentReviewConclusion !== 'success')
         return { state: 'blocked', reason: 'review-inconclusive' };
     return { state: 'clean', reason: 'current-review-complete' };
+}
+
+
+/***/ }),
+
+/***/ 16371:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.hasGuardedStaleApprovalRule = hasGuardedStaleApprovalRule;
+function record(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? value : undefined;
+}
+/** Check branch enforcement, not the identity of anyone who approved a PR. */
+function hasGuardedStaleApprovalRule(effectiveRules) {
+    if (!Array.isArray(effectiveRules))
+        return false;
+    return effectiveRules.some(rule => {
+        const item = record(rule);
+        if (item?.type !== 'pull_request')
+            return false;
+        const parameters = record(item.parameters);
+        const count = parameters?.required_approving_review_count;
+        return parameters?.dismiss_stale_reviews_on_push === true
+            && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+    });
 }
 
 

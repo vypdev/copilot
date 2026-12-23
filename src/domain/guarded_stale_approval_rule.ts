@@ -3,8 +3,8 @@ function record(value: unknown): Record<string, unknown> | undefined {
         ? value as Record<string, unknown> : undefined;
 }
 
-/** Require native review protection after the only qualifying approval is dismissed. */
-export function hasGuardedHumanReviewRule(effectiveRules: unknown): boolean {
+/** Check branch enforcement, not the identity of anyone who approved a PR. */
+export function hasGuardedStaleApprovalRule(effectiveRules: unknown): boolean {
     if (!Array.isArray(effectiveRules)) return false;
     return effectiveRules.some(rule => {
         const item = record(rule);

@@ -35,7 +35,7 @@ import { readApprovalStatusCardReviewReceipt } from './approval_status_card_revi
 import { canonicalGitObjectId } from '../../../domain/git_object_id';
 import { GUARDED_REVIEW_WORKFLOW_PATH, inspectGuardedRequiredWorkflow } from '../../../domain/guarded_required_workflow';
 import { verifyGuardedWorkflowSource } from '../../../infrastructure/github/guarded_workflow_source_provenance';
-import { hasGuardedHumanReviewRule } from '../../../domain/guarded_human_review_rule';
+import { hasGuardedStaleApprovalRule } from '../../../domain/guarded_stale_approval_rule';
 
 export interface ApprovalRepositorySettings {
     readonly mainBranch: string;
@@ -615,7 +615,7 @@ export class PullRequestApprovalRepository implements PullRequestApprovalPort {
                 }
             }
             return { readable: true, dismissesStaleReviews: hasStaleRule && allStale,
-                humanReviewRequired: hasGuardedHumanReviewRule(rules), requiredChecks: [...requiredChecks],
+                humanReviewRequired: hasGuardedStaleApprovalRule(rules), requiredChecks: [...requiredChecks],
                 reviewCheckPinnedToActions: reviewSourceAppIds.length > 0
                     && reviewSourceAppIds.every(id => id === 15368),
                 guardedWorkflowRequired: guardedWorkflow.required,

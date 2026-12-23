@@ -200,7 +200,7 @@ describe('SetupWizardUseCase', () => {
     ['stale approvals', { dismissesStaleReviews: false }, 'develop: branch rules do not dismiss stale approvals.'],
     ['approval cycle', { approvalCheckCycle: true }, 'develop: Copilot / Approval is required by its own branch rule.'],
     ['separate Review', { reviewCheckRequired: true }, 'develop: the separate required Copilot / Review status can block fork PRs.'],
-    ['no mandatory human review', { humanReviewRequired: false }, 'develop: no effective rule requires a human approval after a review is dismissed.'],
+    ['no stale approval rule', { staleApprovalRulePresent: false }, 'develop: no effective rule requires an approval with stale-review dismissal.'],
     ['missing guarded workflow', { guardedWorkflowRequired: false }, 'develop: the guarded Review workflow is not required by branch rules.'],
     ['untrusted guarded workflow', { guardedWorkflowPinnedToTrustedSource: false }, 'develop: the guarded Review workflow is not pinned to the trusted source.'],
   ])('names the specific unsafe branch rule when guarded setup is %s',
@@ -210,7 +210,7 @@ describe('SetupWizardUseCase', () => {
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
-        humanReviewRequired: true,
+        staleApprovalRulePresent: true,
         ...ruleOverride,
       }],
     }) };
@@ -234,7 +234,7 @@ describe('SetupWizardUseCase', () => {
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
-        humanReviewRequired: true,
+        staleApprovalRulePresent: true,
       }],
     }) };
     const deps = dependencies({ approvalReadiness,

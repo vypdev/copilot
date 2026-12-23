@@ -21,7 +21,7 @@ const facts = {
   rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true,
     approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
     guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
-    humanReviewRequired: true }],
+    staleApprovalRulePresent: true }],
   missingWorkflowNames: [],
 };
 
@@ -46,7 +46,7 @@ describe('approval doctor result policy', () => {
       botCredential: { id: 'credential.PAT', status: 'pass', summary: 'healthy', evidence: {}, blockedBy: [] },
     });
     expect(checks.map(check => check.id)).toEqual([
-      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.human-rule',
+      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule',
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
@@ -77,23 +77,30 @@ describe('approval doctor result policy', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts });
     expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('pass');
   });
-  it('names the approval rule required to keep dismissal merge-blocking', () => {
-    const unsafe = { ...facts, rules: [{ ...facts.rules[0], humanReviewRequired: false }] };
+  it('names the approval rule required to keep dismissal merge-blocking without claiming a human approved', () => {
+    const unsafe = { ...facts, rules: [{ ...facts.rules[0], staleApprovalRulePresent: false }] };
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unsafe });
-    expect(checks.find(check => check.id === 'approval.human-rule')).toMatchObject({
-      status: 'fail', summary: expect.stringContaining('dismissed human approval'),
+    expect(checks.find(check => check.id === 'approval.stale-approval-rule')).toMatchObject({
+      status: 'fail', summary: expect.stringContaining('dismissed approval'),
       action: expect.stringContaining('at least one approving review'),
     });
-    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-rule');
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.stale-approval-rule');
   });
-  it.each([{ ...facts, rules: [] }, { ...facts, rules: [{ ...facts.rules[0], readable: false }] }])('reports unavailable human-rule evidence without claiming guarded readiness', unavailable => {
+  it.each([{ ...facts, rules: [] }, { ...facts, rules: [{ ...facts.rules[0], readable: false }] }])('reports unavailable approval-rule evidence without claiming guarded readiness', unavailable => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unavailable });
-    expect(checks.find(check => check.id === 'approval.human-rule')).toMatchObject({
+    expect(checks.find(check => check.id === 'approval.stale-approval-rule')).toMatchObject({
       status: 'skipped', summary: expect.stringContaining('could not be verified'),
     });
-    expect(checks.find(check => check.id === 'approval.human-rule')?.action).toContain('read access');
+    expect(checks.find(check => check.id === 'approval.stale-approval-rule')?.action).toContain('read access');
     expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('read access');
-    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-rule');
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.stale-approval-rule');
+  });
+  it('describes a passing rule without claiming that a human has approved this PR', () => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts });
+    const rule = checks.find(check => check.id === 'approval.stale-approval-rule');
+    expect(rule).toMatchObject({ status: 'pass' });
+    expect(rule?.summary).toContain('does not prove a human approval');
+    expect(rule?.summary).toContain('fork and bot-authored PRs');
   });
   it('fails guarded readiness when the required trusted workflow is absent or unpinned', () => {
     for (const change of [{ guardedWorkflowRequired: false }, { guardedWorkflowPinnedToTrustedSource: false }]) {

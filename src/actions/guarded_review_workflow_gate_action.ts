@@ -3,7 +3,7 @@ import * as github from '@actions/github';
 import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
-import { hasGuardedHumanReviewRule } from '../domain/guarded_human_review_rule';
+import { hasGuardedStaleApprovalRule } from '../domain/guarded_stale_approval_rule';
 import { isValidGithubLogin } from '../domain/github_user_policy';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
@@ -34,7 +34,8 @@ function stop(reason: string): never {
 type GateApi = ReturnType<typeof github.getOctokit>;
 type RepositoryScope = { owner: string; repo: string };
 
-async function requireHumanApprovalRule(api: GateApi, scope: RepositoryScope, branch: string): Promise<void> {
+/** Enforce branch approval preservation; the separate human decision check proves reviewer identity. */
+async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, branch: string): Promise<void> {
     let rules: unknown;
     try {
         // GitHub documents Metadata read for this rules endpoint (and public read without a token):
@@ -44,7 +45,7 @@ async function requireHumanApprovalRule(api: GateApi, scope: RepositoryScope, br
             ...scope, branch,
         }));
     } catch { stop('human-approval-rule-unverified'); }
-    if (!hasGuardedHumanReviewRule(rules)) stop('human-approval-rule-missing');
+    if (!hasGuardedStaleApprovalRule(rules)) stop('human-approval-rule-missing');
 }
 
 async function resolveConfiguredBotId(api: GateApi): Promise<number> {
@@ -155,7 +156,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
         if (ref.ref !== `refs/heads/${pull.base.ref}` || ref.object.type !== 'commit'
             || canonicalGitObjectId(ref.object.sha) !== eventBase) stop('source-stale');
     } catch { stop('source-stale'); }
-    await requireHumanApprovalRule(api, scope, pull.base.ref);
+    await requireStaleApprovalRule(api, scope, pull.base.ref);
     const botId = await resolveConfiguredBotId(api);
     const authorId = parsePositiveSafeInteger(pull.user?.id);
     if (!authorId) stop('fork-unverified');
@@ -230,7 +231,7 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     const authorId = parsePositiveSafeInteger(pull.user?.id);
     if (!authorId) stop('author-unverified');
     if (authorId === botId || pull.user?.type === 'Bot') {
-        await requireHumanApprovalRule(api, scope, baseRef);
+        await requireStaleApprovalRule(api, scope, baseRef);
         const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
         if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
         if (human.activeBotApproval) stop('prior-bot-approval');
