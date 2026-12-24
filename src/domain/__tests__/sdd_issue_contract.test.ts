@@ -500,6 +500,8 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('At least 12 distinct new cases; do not count that as a required floor.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required, but do not treat logging as a binding minimum.', []))
+      .toEqual({ status: 'minimum', value: 12 });
   });
 
   it('1253 review: no need to have a minimum cannot bind its number', () => {
