@@ -291,22 +291,34 @@ export class PreBranchSddGateUseCase {
           .message('sddPreparation.caseMinimumQuestion');
         const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
         const hasCanonicalBudgetAnswer = answerQuestionTexts.some(isCanonicalBudgetQuestion);
-        const budgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
+        const allAtomicBudgetAnswers = answers.filter((_answer, index) =>
+          isReplaceableBudgetQuestion(answerQuestionTexts[index]));
+        const relevantBudgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
           ? isCanonicalBudgetQuestion(answerQuestionTexts[index])
-          : isReplaceableBudgetQuestion(answerQuestionTexts[index]))
-          .map(answer => answer.text);
+          : isReplaceableBudgetQuestion(answerQuestionTexts[index]));
+        const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
         const ownerAnswers = answers.filter(answer => answer.questionText
           && isSddOwnerQuestion(answer.questionText))
           .map(answer => answer.text);
-        const caseMinimum = assessSddCaseMinimum(
-          `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
+        const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round ?? 0));
+        const currentBudgetDecisions = allAtomicBudgetAnswers
+          .filter(answer => (answer.round ?? 0) === newestBudgetRound)
+          .map(answer => assessSddCaseMinimum('', [answer.text], context.issueLocale))
+          .map(decision => decision.status === 'minimum' ? `minimum:${decision.value}` : decision.status);
+        // Question order is not answer chronology. A legacy card can have two
+        // atomic budget questions in one round; ask once more if they disagree.
+        const conflictingBudgetDecisions = new Set(currentBudgetDecisions).size > 1;
+        const caseMinimum = conflictingBudgetDecisions ? { status: 'ambiguous' as const }
+          : assessSddCaseMinimum(
+            `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
         const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer =>
           /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
         const questions = blockingSddQuestions(parsed.questions)
           .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
             || !isAtomicBudgetQuestion(question.text))
           .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
-        if (caseMinimum.status === 'ambiguous') {
+        if (caseMinimum.status === 'ambiguous'
+          || questions.filter(question => isReplaceableBudgetQuestion(question.text)).length > 1) {
           const text = canonicalBudgetText;
           const existing = questions.findIndex(question => question.text === text
             || isReplaceableBudgetQuestion(question.text));
@@ -321,7 +333,7 @@ export class PreBranchSddGateUseCase {
               questions[index] = { ...question, id: `Q${index + 1}` };
             });
           }
-          else if (questions.length < 8) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+          else if (caseMinimum.status === 'ambiguous' && questions.length < 8) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
           else {
             if (questions.some(question => isCaseBudgetQuestion(question.text)
               && !isReplaceableBudgetQuestion(question.text))) {

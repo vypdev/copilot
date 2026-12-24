@@ -281,6 +281,40 @@ describe('PreBranchSddGateUseCase', () => {
     expect(questions?.[1].text).toBe('Which behavior must be preserved?');
   });
 
+  it('1253 C231: an absent issue floor still collapses repeated atomic budget questions', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [
+      { ...question, id: 'Q1', text: 'What minimum number of distinct cases should the issue require?' },
+      { ...question, id: 'Q2', text: 'How many distinct new cases should the issue require?' },
+      { ...question, id: 'Q3', text: 'Which behavior must be preserved?' },
+    ], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions?.[0].text).toContain('minimum number');
+    expect(questions?.[1].text).toBe('Which behavior must be preserved?');
+  });
+
+  it('1253 C231: conflicting answers on a legacy same-round budget card require one new decision', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [
+      { id: 'Q1', owner: 'maintainer', text: 'What minimum number of distinct cases should the issue require?' },
+      { id: 'Q2', owner: 'maintainer', text: 'How many distinct new cases should the issue require?' },
+    ] } });
+    h.comments.push({ id: 101, body: 'SDD Q1: 15', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q2: 12', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42)?.plan;
+    expect(saved?.minimumDistinctCases).toBeUndefined();
+    expect(saved?.questions).toEqual([expect.objectContaining({ text: expect.stringContaining('minimum number') })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {
     const h = harness();
     const singular = 'What is the current minimum number of distinct new case scenarios?';
@@ -2460,6 +2494,8 @@ describe('safe ownership diagnostics (#636)', () => {
     expect((await spanish.useCase.begin({ ...context(), issueLocale: 'es-ES',
       issueBody: 'Al menos 1.000 casos nuevos distintos.' })).status).not.toBe('waiting');
     expect(spanish.validateDraft).toHaveBeenCalled();
+    expect(spanish.validateDraft.mock.calls[0][1].minimumDistinctCases).toBe(1000);
+    expect(spanish.publish).not.toHaveBeenCalled();
   });
 
   it.each([174, 8191])('1253 review: retains a numeric-only %i-case authorized minimum', async minimum => {

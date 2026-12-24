@@ -86,10 +86,12 @@ describe('SDD derived tables', () => {
 
   it('1253 review: a case explicitly excluded from coverage cannot justify its budget', () => {
     const markdown = sddConsistencyFixture().replace(
-      'Missing credentials return 401; valid credentials are accepted.',
-      'Not covered: Missing credentials return 401; valid credentials are accepted.');
+      '| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+      '| payments-change-C01 | Policy | G-01 | Not covered: Missing credentials return 401. |');
     expect(() => validateSddRiskBudget(markdown))
-      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+      .toThrow(expect.objectContaining({ reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }) }));
     expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
   });
 

@@ -250,7 +250,8 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       const after = clause.slice(match.index! + match[0].length);
       const scopedTail = after.replace(/^\s*(?:(?:are|is)\s+(?:required|needed|mandatory|obligatory)|must\s+be\s+(?:included|added|covered|implemented))\b/iu, '');
       return /^\s*(?:(?:in|for|across)\s+(?:each|every)(?:\s+of\s+[0-9][\d,._]*)?|per|por(?:\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)?|en\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)\s+\p{L}+/iu.test(scopedTail)
-        || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before);
+        || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before)
+        || /\b(?:each|every)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:(?:must|shall|should)\s+(?:have|include|contain|cover|provide)|needs?(?:\s+to\s+(?:have|include|contain|cover|provide))?)\s*$/iu.test(before);
     }));
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
     const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;

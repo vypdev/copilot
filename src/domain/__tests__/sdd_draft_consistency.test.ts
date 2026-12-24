@@ -94,6 +94,19 @@ describe('generated SDD consistency', () => {
     }));
   });
 
+  it('1253 C232: a scenario denying coverage cannot ground a copied area rationale', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401; valid credentials are accepted.',
+        'This case does not cover token expiry; valid credentials are accepted.')
+      .replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+        '| payments-change-C01 | Policy | G-01 | This case does not cover token expiry. |');
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
   it('reserves every operative requirement row before admitting an explicit case minimum', () => {
     expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
     expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({

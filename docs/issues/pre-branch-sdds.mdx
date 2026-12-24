@@ -490,7 +490,8 @@ an area allocation, even when the unchanged rationale shares its terms.
 risk disclaimer. A floor of twelve cases required **for every module** is
 not a global floor of twelve: Copilot asks for the total or another explicit
 resolution before publication, including when “are required” appears between
-the case count and “for every module.”
+the case count and “for every module.” A leading statement such as “Each module
+must have at least twelve cases” also stays scoped; a project-wide floor binds.
 
 A single “How many cases do we need?” question accepts a numeric answer;
 an additional case-selection question still requires a substantive answer.
@@ -499,8 +500,14 @@ if useful” does not bind a minimum. Copilot asks the maintainer to decide;
 a separate mandatory statement or an explicit authorized answer can still
 establish that floor.
 Without an explicit minimum, the positive numeric budget and risk
-justification apply, with no universal case threshold. Every
-case scenario must contain specific behavior; each area rationale must cite a concrete operative scenario, either with
+justification apply, with no universal case threshold.
+Repeated atomic budget questions are reduced to one decision. If an older card
+contains conflicting answers to two such questions in the same round, Copilot
+asks for one fresh clarification instead of choosing by question order. A
+status question that also asks for the response Content-Type needs an answer to
+both parts; a status number alone does not close it.
+
+Every case scenario must contain specific behavior; each area rationale must cite a concrete operative scenario, either with
 its full behavior phrase or with at least three specific terms shared with the
 area inventory, including two from one scenario. Concise protocol names, versions and error codes can provide
 specific behavior without two long English words. Derived rationales use that
@@ -511,6 +518,8 @@ check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” or “no longer relevant” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget.
 Calling a cited scenario “not covered” likewise cannot justify its allocation.
+The same applies when the scenario says it “does not cover” that risk, even if
+the area rationale copies the scenario.
 “No risk for” and “sin riesgo para” also deny the cited risk even when the
 same rationale quotes an inventory scenario.
 "No risks exist for" likewise denies the cited risk despite an exact scenario

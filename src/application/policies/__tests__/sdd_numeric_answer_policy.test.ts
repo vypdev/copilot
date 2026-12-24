@@ -234,6 +234,15 @@ it('1253 C221: a trailing or inline extra instruction cannot be closed by a numb
     .toBe(true);
 });
 
+it('1253 C230: a response Content-Type decision stays open beside its status code', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return with a Content-Type header?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return, including the response Content-Type?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return when the request Content-Type is invalid?'))
+    .toBe(true);
+});
+
 it('1253 C224: one number cannot answer a status mapping for each category', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for each error type?'))
     .toBe(false);

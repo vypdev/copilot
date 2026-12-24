@@ -71,6 +71,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words)) return false;
   if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words)) return false;
   if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words)) return false;
+  if (/\b(?:with|without|including|include|includes|accompanied by|alongside) (?:(?:the|an?|its|their|corresponding|associated|exact|response|error) )*(?:content type|media type)(?: (?:header|value))?\b/u.test(words)) return false;
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words)) return false;
   // A per-category decision needs a mapping unless the question explicitly asks for one shared value.
   if (/\b(?:for (?:each|every)|per|para cada|por cada)\b/u.test(words)

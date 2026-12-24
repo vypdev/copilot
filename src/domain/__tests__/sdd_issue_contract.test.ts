@@ -1089,6 +1089,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C229: a leading per-module obligation cannot become a global floor', () => {
+    expect(assessSddCaseMinimum('Each module must have at least 12 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Every component needs at least 8 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('The project must have at least 12 distinct cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C208: fenced or inline answer examples cannot replace the issue minimum', () => {
     const issue = 'At least 12 distinct new cases are required.';
     expect(assessSddCaseMinimum(issue,
