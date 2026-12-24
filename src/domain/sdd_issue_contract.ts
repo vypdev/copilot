@@ -43,10 +43,12 @@ function ownerDeclarations(markdown: string): Set<string> {
 /** An operational responsibility answer cannot amend the issue's catalog owner. */
 export function isSddOwnerQuestion(text: string): boolean {
   const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path|(?:should|must|would|could|can|will)\s+own|owns?)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
+  const verbFirstSddOwner = /\bowns?\s+(?:the|this|that)\s+SDD\b/iu;
   const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
   const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
   const requestedBehavior = /\b(?:behaviou?r|functionality|feature|change|requirement|comportamiento|funcionalidad|cambio|requisito)\b/iu;
   return explicitSddOwner.test(text)
+    || verbFirstSddOwner.test(text)
     || catalogCapability.test(text) && ownershipDecision.test(text) && requestedBehavior.test(text);
 }
 
@@ -65,7 +67,8 @@ function rankedOwners(title: string, issueText: string, capabilities: readonly S
 
 /** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
 export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
-  capabilities: readonly SddCatalogCapability[], authorizedAnswers: readonly string[] = []): SddOwnerAssessment {
+  capabilities: readonly SddCatalogCapability[], authorizedAnswers: readonly string[] = [],
+  conflictingConcurrentAnswers = false): SddOwnerAssessment {
   const latestAnswer = authorizedAnswers.at(-1);
   const selectedAnswer = latestAnswer === undefined ? undefined : (() => {
     const answer = latestAnswer;
@@ -93,6 +96,8 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
   })();
   const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
   const ranked = rankedOwners(title, visibleIssueProse(issueText), capabilities);
+  if (conflictingConcurrentAnswers) return { status: 'ambiguous',
+    candidates: ranked.slice(0, SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
   if (latestAnswer !== undefined && !selectedAnswer) return { status: 'ambiguous',
     candidates: ranked.slice(0, SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
   if (named.size > 0) {
@@ -254,11 +259,13 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || /\b(?:each|every)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:(?:must|shall|should)\s+(?:have|include|contain|cover|provide)|needs?(?:\s+to\s+(?:have|include|contain|cover|provide))?)\s*$/iu.test(before);
     }));
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
+    const nonBindingDirective = /\b(?:(?:do|does)\s+not|(?:don|doesn)['’]t|(?:should|must)\s+not|(?:shouldn|mustn)['’]t)\s+(?:treat|count|regard|consider|interpret|read)\b[^.!?;]*\b(?:binding|hard|strict|required|mandatory|obligatory|minimum|floor|requirement)\b/iu;
     const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
     const negated = active.some(clause => matches(clause).length > 0
       && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
         || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
         || modalDenial.test(clause)
+        || nonBindingDirective.test(clause)
         || tentative.test(clause)
         || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
         || /\b(?:(?:do|does|did)\s+not|(?:don['’]t|doesn['’]t|didn['’]t))\s+(?:set|establish|impose|define|apply|enforce)\b.*\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
@@ -269,8 +276,9 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && matches(clause).length > 0;
     const adjacentDenial = activeIndices.some(index => {
       const clause = clauses[index];
-      return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:is|are|was|were)\s+not\b|(?:isn|aren|wasn|weren)['’]t\b)/iu.test(clause)
+      return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
         && (/\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+          || nonBindingDirective.test(clause)
           || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
     });

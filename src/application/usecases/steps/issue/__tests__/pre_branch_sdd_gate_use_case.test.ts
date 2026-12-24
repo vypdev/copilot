@@ -2482,6 +2482,51 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).toHaveBeenCalled();
   });
 
+  it('1253 C235: the latest authorized owner comment wins over question order', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      snapshot.capabilities[0],
+      { ...snapshot.capabilities[0], id: 'billing', title: 'Billing', scope: 'Billing workflow',
+        specs: ['specs/billing.md'] },
+    ] });
+    const issue = { ...context(), issueTitle: 'Improve a workflow', issueBody: 'Change this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [
+      { id: 'Q1', owner: 'maintainer', text: 'Which SDD should own this behavior?' },
+      { id: 'Q2', owner: 'maintainer', text: 'What is the SDD owner/path?' },
+    ], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q2: billing', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(issue)).status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
+  it('1253 C235: conflicting owner choices in one comment remain blocked', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      snapshot.capabilities[0],
+      { ...snapshot.capabilities[0], id: 'billing', title: 'Billing', scope: 'Billing workflow',
+        specs: ['specs/billing.md'] },
+    ] });
+    const issue = { ...context(), issueTitle: 'Improve a workflow', issueBody: 'Change this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [
+      { id: 'Q1', owner: 'maintainer', text: 'Which SDD should own this behavior?' },
+      { id: 'Q2', owner: 'maintainer', text: 'What is the SDD owner/path?' },
+    ], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: billing\nSDD Q2: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('blocked');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.comments.some(comment => comment.body.includes('behavior-owner-ambiguous'))).toBe(true);
+  });
+
   it('1253 review: carries a numeric-only answer from a case-minimum question into the plan', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',

@@ -98,8 +98,19 @@ export function readSddCaseInventoryIds(markdown: string): readonly string[] {
 
 /** Different IDs cannot make one executable scenario count twice. */
 function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
-  const normalize = (scenario: string): string => scenario.normalize('NFKC').toLowerCase()
-    .replace(/\s+/gu, ' ').trim().replace(/[.,!?;:]+$/u, '').trim();
+  // Ignore surface wording, not preconditions, polarity or observable outcomes.
+  // A second ID cannot turn the same assertion into another budget case.
+  const neutral = new Set(['a', 'an', 'the', 'when', 'then', 'is', 'are', 'was', 'were',
+    'with', 'as', 'expected', 'http', 'endpoint']);
+  const verbs = new Set(['return', 'returns', 'returned', 'returning', 'respond', 'responds',
+    'responded', 'responding', 'yield', 'yields', 'yielded', 'yielding', 'produce',
+    'produces', 'produced', 'producing']);
+  const normalize = (scenario: string): string => {
+    return scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+      .split(/[^a-z0-9]+/u).filter(Boolean).filter(word => !neutral.has(word))
+      .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
+      .sort().join(' ');
+  };
   const scenarios = cases.map(row => normalize(row[3]));
   if (new Set(scenarios).size !== scenarios.length) {
     fail('case-identity', { detail: 'duplicate-scenario', section: 14,

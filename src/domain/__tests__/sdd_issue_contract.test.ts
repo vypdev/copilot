@@ -28,6 +28,11 @@ describe('SDD issue contract (#1253)', () => {
     expect(isSddOwnerQuestion('Which workflow is responsible for the operational job?')).toBe(false);
     expect(isSddOwnerQuestion('Who owns the review process?')).toBe(false);
   });
+  it('1253 C234: recognizes a verb-first question about who owns the SDD', () => {
+    expect(isSddOwnerQuestion('Who should own this SDD for the behavior?')).toBe(true);
+    expect(isSddOwnerQuestion('Who owns the SDD for this change?')).toBe(true);
+    expect(isSddOwnerQuestion('Who should own the operational review task?')).toBe(false);
+  });
   it('blocks the #1140 wrong owner before publication with the correct catalog candidate', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable after a neutral Review Check',
       'The SDD needs a numeric test budget.', plan(catalog[0].id, catalog[0].specs[0]), catalog))
@@ -488,6 +493,12 @@ describe('SDD issue contract (#1253)', () => {
 
   it('1253 review: a nonbinding minimum is a clarification, not a requirement', () => {
     expect(assessSddCaseMinimum('At least 12 distinct new cases are not a hard requirement.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+  it('1253 C233: a directive not to treat a number as binding cannot set a case floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are mentioned, but do not treat that as a binding minimum.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases; do not count that as a required floor.', []))
       .toEqual({ status: 'ambiguous' });
   });
 

@@ -1,4 +1,4 @@
-import { assertSddCaseMinimumCapacity, renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds,
+import { assertSddCaseMinimumCapacity, readSddCaseInventoryIds, renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds,
   validateSddRiskBudget,
   validateSuppliedSddCaseIds, validateSddDraftConsistency, type SddConsistencyReason } from '../sdd_draft_consistency';
 import { sddCaseReferenceFixture, sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
@@ -44,6 +44,17 @@ describe('generated SDD consistency', () => {
       'Valid credentials produce an accepted principal.', 'Missing credentials return 401,');
     expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
       diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+  });
+  it('1253 C236: paraphrasing the same precondition and outcome does not create another case', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.',
+      'When credentials are missing, the endpoint responds with HTTP 401 as expected.');
+    expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+    expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials return 403.'))).toHaveLength(3);
+    expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials do not return 401.'))).toHaveLength(3);
   });
 
   it('rejects a budget rationale that disclaims the very risk assigned to its cases', () => {

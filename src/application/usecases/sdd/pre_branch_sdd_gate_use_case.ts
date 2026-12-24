@@ -299,9 +299,16 @@ export class PreBranchSddGateUseCase {
           ? isCanonicalBudgetQuestion(answerQuestionTexts[index])
           : isReplaceableBudgetQuestion(answerQuestionTexts[index]));
         const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
-        const ownerAnswers = answers.filter(answer => answer.questionText
+        // The card retains answers in question order, which is not the order
+        // of authorized comments. The newest owner selection has authority.
+        const ownerResponses = answers.filter(answer => answer.questionText
           && isSddOwnerQuestion(answer.questionText))
-          .map(answer => answer.text);
+          .sort((left, right) => left.commentId - right.commentId);
+        const newestOwnerComment = ownerResponses.at(-1)?.commentId;
+        const conflictingConcurrentOwnerAnswers = newestOwnerComment !== undefined
+          && new Set(ownerResponses.filter(answer => answer.commentId === newestOwnerComment)
+            .map(answer => answer.text.trim())).size > 1;
+        const ownerAnswers = ownerResponses.map(answer => answer.text);
         const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round!));
         const currentBudgetDecisions = allAtomicBudgetAnswers
           .filter(answer => answer.round === newestBudgetRound)
@@ -350,7 +357,7 @@ export class PreBranchSddGateUseCase {
         plan = resolveRetainedSddMergeQuestion(plan, ownership);
         if (plan.questions.length === 0) {
           const owner = assessSddOwner(normalizeSddIssueTitle(context.issueTitle), seedInput.scope,
-            plan, snapshot.capabilities, ownerAnswers);
+            plan, snapshot.capabilities, ownerAnswers, conflictingConcurrentOwnerAnswers);
           if (owner.status !== 'aligned') throw new SddOwnershipFailure(
             owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
           await this.writeAnalysisStatus(context, allComments);

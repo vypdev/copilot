@@ -483,6 +483,10 @@ floor. A named previous floor or previous need for cases also requires
 clarification unless a separate current floor is stated; completed past test
 counts remain observations. Distinct case IDs must define distinct executable
 scenarios; repeated scenario text under new IDs cannot satisfy a case minimum.
+Minor paraphrases of the same precondition and observable outcome also count
+once; changing the outcome or explicitly negating it remains a separate case.
+A directive not to treat an observed count as a binding floor leaves the
+minimum unresolved, even when the count appears in current issue text.
 A concrete risk involving unrelated users remains a valid risk rationale.
 An inventory scenario that explicitly says it is not a risk cannot justify
 an area allocation, even when the unchanged rationale shares its terms.
@@ -908,14 +912,16 @@ After authorized answers resolve the current questions, analysis receives the
 preceding unpublished proposal and its round together with the retained answers.
 That proposal is planning context: an authorized clarification can change its
 route before publication. The latest authorized owner clarification supersedes
-an earlier answer or owner declaration in the issue. An exact catalog ID or
-registered SDD path can appear alone or in an affirmative owner selection such
+an earlier answer or owner declaration in the issue. Comment chronology, not
+question order in the card, determines which authorized owner answer is latest.
+Conflicting owner choices in one comment leave the owner unresolved. An exact
+catalog ID or registered SDD path can appear alone or in an affirmative owner selection such
 as “The owner is ...”. A negated, incidental or unresolved latest answer cannot
 select an owner by title fallback. An ID and its exact registered path name the
 same owner. If the owner or path remains ambiguous, Copilot asks a
 focused question with a valid provisional target and keeps drafting blocked.
 Only a question explicitly asking for the catalog capability or SDD owner/path,
-including “Which SDD should own this behavior?”,
+including “Which SDD should own this behavior?” or “Who should own this SDD?”,
 can carry that owner clarification. A reply about who handles an operational
 task cannot override the issue's declared SDD owner, even if it happens to
 name another catalog capability.
