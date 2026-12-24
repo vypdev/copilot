@@ -33,6 +33,13 @@ describe('SDD issue contract (#1253)', () => {
     expect(isSddOwnerQuestion('Who owns the SDD for this change?')).toBe(true);
     expect(isSddOwnerQuestion('Who should own the operational review task?')).toBe(false);
   });
+
+  it('1253 C239: a catalog-owner question can refer to this change deictically', () => {
+    expect(isSddOwnerQuestion('Which catalog capability should own this?')).toBe(true);
+    expect(isSddOwnerQuestion('Which catalog capability is responsible for it?')).toBe(true);
+    expect(isSddOwnerQuestion('Which catalog capability should own this operational job?')).toBe(false);
+    expect(isSddOwnerQuestion('Who is responsible for this?')).toBe(false);
+  });
   it('blocks the #1140 wrong owner before publication with the correct catalog candidate', () => {
     expect(assessSddOwner('Guarded approval may remain mergeable after a neutral Review Check',
       'The SDD needs a numeric test budget.', plan(catalog[0].id, catalog[0].specs[0]), catalog))

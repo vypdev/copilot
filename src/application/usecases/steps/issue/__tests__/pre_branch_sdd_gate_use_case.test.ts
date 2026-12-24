@@ -350,6 +350,53 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 C238: a newer atomic budget round supersedes an older canonical nonnumeric reply', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    const currentQuestion = { ...question, owner: 'maintainer' as const,
+      text: 'How many distinct new cases should the issue require?' };
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: 'SDD Q1: Preserve the existing behavior.', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, round: 2,
+      plan: { ...prior.plan, questions: [currentQuestion] },
+      answers: [{ questionId: 'Q1', questionText: canonical, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: 1, text: 'Preserve the existing behavior.' }] });
+    h.comments.push({ id: 102, body: 'SDD Q1: 4', user: { login: 'maintainer' } });
+    h.validateDraft.mockResolvedValue({ ...prepared,
+      validatedDraftCaseIds: Array.from({ length: 4 }, (_, index) => `payments-change-C${index + 1}`) });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(context())).status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ minimumDistinctCases: 4 }), expect.anything(), undefined);
+  });
+
+  it('1253 C238: a later nonnumeric budget reply cannot silently discard an earlier floor', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    const replacement = 'How many distinct new cases should the issue require?';
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: 'SDD Q1: 4', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q1: Preserve the existing behavior.', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, round: 2,
+      plan: { ...prior.plan, questions: [] }, answers: [
+        { questionId: 'Q1', questionText: canonical, questionOwner: 'maintainer',
+          author: 'maintainer', commentId: 101, round: 1, text: '4' },
+        { questionId: 'Q1', questionText: replacement, questionOwner: 'maintainer',
+          author: 'maintainer', commentId: 102, round: 2, text: 'Preserve the existing behavior.' },
+      ] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions)
+      .toEqual([expect.objectContaining({ text: canonical })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {
     const h = harness();
     const singular = 'What is the current minimum number of distinct new case scenarios?';
@@ -2474,6 +2521,26 @@ describe('safe ownership diagnostics (#636)', () => {
     h.getDescription.mockResolvedValue(issue.issueBody);
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
       text: 'Which SDD should own this behavior?' }], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(issue)).status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
+  it('1253 C239: a deictic catalog owner question carries the authorized selection into the gate', async () => {
+    const h = harness();
+    h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
+      snapshot.capabilities[0],
+      { ...snapshot.capabilities[0], id: 'billing', title: 'Billing', scope: 'Billing workflow',
+        specs: ['specs/billing.md'] },
+    ] });
+    const issue = { ...context(), issueTitle: 'Improve a workflow', issueBody: 'Change this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',
+      text: 'Which catalog capability should own this?' }], newCapability: null });
     expect((await h.useCase.begin(issue)).status).toBe('waiting');
     h.comments.push({ id: 101, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
     h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })

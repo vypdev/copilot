@@ -57,6 +57,14 @@ describe('generated SDD consistency', () => {
       'Valid credentials produce an accepted principal.', 'Missing credentials do not return 401.'))).toHaveLength(3);
   });
 
+  it('1253 C237: reversing ordered actions creates a distinct executable scenario', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401.', 'Authenticate the user, then authorize the payment.')
+      .replace('Valid credentials produce an accepted principal.',
+        'Authorize the payment, then authenticate the user.');
+    expect(readSddCaseInventoryIds(markdown)).toHaveLength(3);
+  });
+
   it('rejects a budget rationale that disclaims the very risk assigned to its cases', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

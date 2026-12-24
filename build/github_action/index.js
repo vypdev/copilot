@@ -127970,14 +127970,15 @@ class PreBranchSddGateUseCase {
                 // Reused Q IDs and unrelated answers are context, never budget authority.
                 const canonicalBudgetText = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US')
                     .message('sddPreparation.caseMinimumQuestion');
-                const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
-                const hasCanonicalBudgetAnswer = answerQuestionTexts.some(sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion);
                 // A qualifying answer has question provenance; the card decoder
                 // requires its round, and freshly collected answers always set it.
-                const allAtomicBudgetAnswers = answers.filter((_answer, index) => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answerQuestionTexts[index]));
-                const relevantBudgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
-                    ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answerQuestionTexts[index])
-                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answerQuestionTexts[index]));
+                const allAtomicBudgetAnswers = answers.filter(answer => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText ?? ''));
+                const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round));
+                const currentBudgetAnswers = allAtomicBudgetAnswers.filter(answer => answer.round === newestBudgetRound);
+                const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText ?? ''));
+                const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
+                    ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText ?? '')
+                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answer.questionText ?? ''));
                 const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
                 // The card retains answers in question order, which is not the order
                 // of authorized comments. The newest owner selection has authority.
@@ -127989,17 +127990,18 @@ class PreBranchSddGateUseCase {
                     && new Set(ownerResponses.filter(answer => answer.commentId === newestOwnerComment)
                         .map(answer => answer.text.trim())).size > 1;
                 const ownerAnswers = ownerResponses.map(answer => answer.text);
-                const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round));
-                const currentBudgetDecisions = allAtomicBudgetAnswers
-                    .filter(answer => answer.round === newestBudgetRound)
+                const currentBudgetDecisions = currentBudgetAnswers
                     .map(answer => (0, sdd_issue_contract_1.assessSddCaseMinimum)('', [answer.text], context.issueLocale))
                     .map(decision => decision.status === 'minimum' ? `minimum:${decision.value}` : decision.status);
                 // Question order is not answer chronology. A legacy card can have two
                 // atomic budget questions in one round; ask once more if they disagree.
                 const conflictingBudgetDecisions = new Set(currentBudgetDecisions).size > 1;
-                const caseMinimum = conflictingBudgetDecisions ? { status: 'ambiguous' }
+                const explicitNoMinimum = (text) => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(text);
+                const unresolvedBudgetReply = relevantBudgetAnswers.some(answer => (0, sdd_issue_contract_1.assessSddCaseMinimum)('', [answer.text], context.issueLocale).status !== 'minimum'
+                    && !explicitNoMinimum(answer.text));
+                const caseMinimum = conflictingBudgetDecisions || unresolvedBudgetReply ? { status: 'ambiguous' }
                     : (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
-                const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
+                const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => explicitNoMinimum(answer));
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
                     .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
                     || !(0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text))
@@ -160539,11 +160541,25 @@ function assertDistinctScenarios(cases) {
     const verbs = new Set(['return', 'returns', 'returned', 'returning', 'respond', 'responds',
         'responded', 'responding', 'yield', 'yields', 'yielded', 'yielding', 'produce',
         'produces', 'produced', 'producing']);
+    const copulas = new Set(['is', 'are', 'was', 'were']);
+    const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
     const normalize = (scenario) => {
-        return scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
-            .split(/[^a-z0-9]+/u).filter(Boolean).filter(word => !neutral.has(word))
+        const words = scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+            .split(/[^a-z0-9]+/u).filter(Boolean);
+        const ordered = [];
+        for (let index = 0; index < words.length; index += 1) {
+            // "Credentials are missing" and "missing credentials" name one state;
+            // actions on either side of "then" must keep their executable order.
+            if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
+                ordered.push(words[index + 2], words[index]);
+                index += 2;
+            }
+            else
+                ordered.push(words[index]);
+        }
+        return ordered.filter(word => !neutral.has(word))
             .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
-            .sort().join(' ');
+            .join(' ');
     };
     const scenarios = cases.map(row => normalize(row[3]));
     if (new Set(scenarios).size !== scenarios.length) {
@@ -161394,9 +161410,11 @@ function isSddOwnerQuestion(text) {
     const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
     const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
     const requestedBehavior = /\b(?:behaviou?r|functionality|feature|change|requirement|comportamiento|funcionalidad|cambio|requisito)\b/iu;
+    const deicticTarget = /\b(?:this|that|it)\s*[?.!]*$/iu;
     return explicitSddOwner.test(text)
         || verbFirstSddOwner.test(text)
-        || catalogCapability.test(text) && ownershipDecision.test(text) && requestedBehavior.test(text);
+        || catalogCapability.test(text) && ownershipDecision.test(text)
+            && (requestedBehavior.test(text) || deicticTarget.test(text));
 }
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */
 function rankedOwners(title, issueText, capabilities) {

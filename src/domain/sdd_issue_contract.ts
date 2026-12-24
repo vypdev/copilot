@@ -47,9 +47,11 @@ export function isSddOwnerQuestion(text: string): boolean {
   const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
   const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
   const requestedBehavior = /\b(?:behaviou?r|functionality|feature|change|requirement|comportamiento|funcionalidad|cambio|requisito)\b/iu;
+  const deicticTarget = /\b(?:this|that|it)\s*[?.!]*$/iu;
   return explicitSddOwner.test(text)
     || verbFirstSddOwner.test(text)
-    || catalogCapability.test(text) && ownershipDecision.test(text) && requestedBehavior.test(text);
+    || catalogCapability.test(text) && ownershipDecision.test(text)
+      && (requestedBehavior.test(text) || deicticTarget.test(text));
 }
 
 /** A title is strong evidence; the issue's requested behavior resolves generic titles. */

@@ -105,11 +105,23 @@ function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
   const verbs = new Set(['return', 'returns', 'returned', 'returning', 'respond', 'responds',
     'responded', 'responding', 'yield', 'yields', 'yielded', 'yielding', 'produce',
     'produces', 'produced', 'producing']);
+  const copulas = new Set(['is', 'are', 'was', 'were']);
+  const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
   const normalize = (scenario: string): string => {
-    return scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
-      .split(/[^a-z0-9]+/u).filter(Boolean).filter(word => !neutral.has(word))
+    const words = scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+      .split(/[^a-z0-9]+/u).filter(Boolean);
+    const ordered: string[] = [];
+    for (let index = 0; index < words.length; index += 1) {
+      // "Credentials are missing" and "missing credentials" name one state;
+      // actions on either side of "then" must keep their executable order.
+      if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
+        ordered.push(words[index + 2], words[index]);
+        index += 2;
+      } else ordered.push(words[index]);
+    }
+    return ordered.filter(word => !neutral.has(word))
       .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
-      .sort().join(' ');
+      .join(' ');
   };
   const scenarios = cases.map(row => normalize(row[3]));
   if (new Set(scenarios).size !== scenarios.length) {

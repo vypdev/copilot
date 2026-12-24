@@ -289,15 +289,17 @@ export class PreBranchSddGateUseCase {
         // Reused Q IDs and unrelated answers are context, never budget authority.
         const canonicalBudgetText = resolveStaticSddPreparationCatalog(context.issueLocale ?? 'en-US')
           .message('sddPreparation.caseMinimumQuestion');
-        const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
-        const hasCanonicalBudgetAnswer = answerQuestionTexts.some(isCanonicalBudgetQuestion);
         // A qualifying answer has question provenance; the card decoder
         // requires its round, and freshly collected answers always set it.
-        const allAtomicBudgetAnswers = answers.filter((_answer, index) =>
-          isAtomicBudgetQuestion(answerQuestionTexts[index]));
-        const relevantBudgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
-          ? isCanonicalBudgetQuestion(answerQuestionTexts[index])
-          : isReplaceableBudgetQuestion(answerQuestionTexts[index]));
+        const allAtomicBudgetAnswers = answers.filter(answer =>
+          isAtomicBudgetQuestion(answer.questionText ?? ''));
+        const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round!));
+        const currentBudgetAnswers = allAtomicBudgetAnswers.filter(answer => answer.round === newestBudgetRound);
+        const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer =>
+          isCanonicalBudgetQuestion(answer.questionText ?? ''));
+        const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
+          ? isCanonicalBudgetQuestion(answer.questionText ?? '')
+          : isReplaceableBudgetQuestion(answer.questionText ?? ''));
         const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
         // The card retains answers in question order, which is not the order
         // of authorized comments. The newest owner selection has authority.
@@ -309,19 +311,22 @@ export class PreBranchSddGateUseCase {
           && new Set(ownerResponses.filter(answer => answer.commentId === newestOwnerComment)
             .map(answer => answer.text.trim())).size > 1;
         const ownerAnswers = ownerResponses.map(answer => answer.text);
-        const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round!));
-        const currentBudgetDecisions = allAtomicBudgetAnswers
-          .filter(answer => answer.round === newestBudgetRound)
+        const currentBudgetDecisions = currentBudgetAnswers
           .map(answer => assessSddCaseMinimum('', [answer.text], context.issueLocale))
           .map(decision => decision.status === 'minimum' ? `minimum:${decision.value}` : decision.status);
         // Question order is not answer chronology. A legacy card can have two
         // atomic budget questions in one round; ask once more if they disagree.
         const conflictingBudgetDecisions = new Set(currentBudgetDecisions).size > 1;
-        const caseMinimum = conflictingBudgetDecisions ? { status: 'ambiguous' as const }
+        const explicitNoMinimum = (text: string): boolean =>
+          /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(text);
+        const unresolvedBudgetReply = relevantBudgetAnswers.some(answer =>
+          assessSddCaseMinimum('', [answer.text], context.issueLocale).status !== 'minimum'
+          && !explicitNoMinimum(answer.text));
+        const caseMinimum = conflictingBudgetDecisions || unresolvedBudgetReply ? { status: 'ambiguous' as const }
           : assessSddCaseMinimum(
             `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
         const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer =>
-          /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
+          explicitNoMinimum(answer));
         const questions = blockingSddQuestions(parsed.questions)
           .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
             || !isAtomicBudgetQuestion(question.text))

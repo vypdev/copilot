@@ -509,6 +509,12 @@ Repeated atomic budget questions, including a canonical question beside a
 replaceable one, are reduced to one decision. If an older card
 contains conflicting answers to two such questions in the same round, Copilot
 asks for one fresh clarification instead of choosing by question order. A
+newer applicable budget round takes precedence over retained older answers:
+an older canonical nonnumeric reply cannot hide a later numeric answer to an
+atomic budget question. Canonical wording resolves duplicates within one round;
+conflicting same-round decisions still require clarification. A nonnumeric
+reply to the current budget question asks for clarification instead of silently
+dropping an earlier floor. A
 status question that also asks for the response Content-Type needs an answer to
 both parts; a status number alone does not close it.
 
@@ -539,6 +545,11 @@ allocation even when they share scenario terms. The publication consistency
 gate applies the risk check when no explicit minimum is present, even when a
 complete budget table is supplied without assembly slots. With an explicit
 minimum, publication checks the distinct new case count against that minimum.
+Scenario comparison preserves the order of executable actions. Authenticating
+and then authorizing differs from authorizing and then authenticating, even when
+the same words occur in both rows. A wording change that describes the same
+precondition and outcome does not create another case; human review still
+checks semantics beyond this bounded normalization.
 Inherited case IDs do not satisfy a minimum for newly defined
 cases, including when that minimum equals the old inventory count. The syntax
 check does not treat a domain term such as “no risk score” as a disclaimer.
@@ -924,7 +935,9 @@ Only a question explicitly asking for the catalog capability or SDD owner/path,
 including “Which SDD should own this behavior?” or “Who should own this SDD?”,
 can carry that owner clarification. A reply about who handles an operational
 task cannot override the issue's declared SDD owner, even if it happens to
-name another catalog capability.
+name another catalog capability. “Which catalog capability should own this?”
+also asks for the current change's owner; “Which catalog capability should own
+this operational job?” does not.
 Unanswered, unauthorized or stale answers cannot authorize proposal reuse. Once
 a linked publication owns the work, its existing owner and path remain locked
 for updates. Each response numbers its current questions from **Q1** again.
