@@ -295,6 +295,21 @@ describe('PreBranchSddGateUseCase', () => {
     expect(questions?.[1].text).toBe('Which behavior must be preserved?');
   });
 
+  it('1253 C231: an absent floor collapses canonical and replaceable budget questions', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [
+      { ...question, id: 'Q1', text: canonical },
+      { ...question, id: 'Q2', text: 'How many distinct new cases should the issue require?' },
+      { ...question, id: 'Q3', text: 'Which behavior must be preserved?' },
+    ], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const questions = readSddGateRecord(h.comments[0].body, 42)?.plan.questions;
+    expect(questions).toHaveLength(2);
+    expect(questions?.[0].text).toBe(canonical);
+    expect(questions?.[1].text).toBe('Which behavior must be preserved?');
+  });
+
   it('1253 C231: conflicting answers on a legacy same-round budget card require one new decision', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
@@ -313,6 +328,26 @@ describe('PreBranchSddGateUseCase', () => {
     expect(saved?.questions).toEqual([expect.objectContaining({ text: expect.stringContaining('minimum number') })]);
     expect(h.validateDraft).not.toHaveBeenCalled();
     expect(h.publish).not.toHaveBeenCalled();
+  });
+
+  it('1253 C231: canonical and replaceable same-round answers must not silently choose one', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [
+      { id: 'Q1', owner: 'maintainer', text: canonical },
+      { id: 'Q2', owner: 'maintainer', text: 'How many distinct new cases should the issue require?' },
+    ] } });
+    h.comments.push({ id: 101, body: 'SDD Q1: 15', user: { login: 'maintainer' } });
+    h.comments.push({ id: 102, body: 'SDD Q2: 12', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42)?.plan;
+    expect(saved?.minimumDistinctCases).toBeUndefined();
+    expect(saved?.questions).toEqual([expect.objectContaining({ text: canonical })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {

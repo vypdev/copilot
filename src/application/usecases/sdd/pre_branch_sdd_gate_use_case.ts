@@ -292,7 +292,7 @@ export class PreBranchSddGateUseCase {
         const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
         const hasCanonicalBudgetAnswer = answerQuestionTexts.some(isCanonicalBudgetQuestion);
         const allAtomicBudgetAnswers = answers.filter((_answer, index) =>
-          isReplaceableBudgetQuestion(answerQuestionTexts[index]));
+          isAtomicBudgetQuestion(answerQuestionTexts[index]));
         const relevantBudgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
           ? isCanonicalBudgetQuestion(answerQuestionTexts[index])
           : isReplaceableBudgetQuestion(answerQuestionTexts[index]));
@@ -318,14 +318,13 @@ export class PreBranchSddGateUseCase {
             || !isAtomicBudgetQuestion(question.text))
           .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
         if (caseMinimum.status === 'ambiguous'
-          || questions.filter(question => isReplaceableBudgetQuestion(question.text)).length > 1) {
+          || questions.filter(question => isAtomicBudgetQuestion(question.text)).length > 1) {
           const text = canonicalBudgetText;
-          const existing = questions.findIndex(question => question.text === text
-            || isReplaceableBudgetQuestion(question.text));
+          const existing = questions.findIndex(question => isAtomicBudgetQuestion(question.text));
           if (existing >= 0) {
             questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
             for (let index = questions.length - 1; index > existing; index -= 1) {
-              if (questions[index].text === text || isReplaceableBudgetQuestion(questions[index].text)) {
+              if (isAtomicBudgetQuestion(questions[index].text)) {
                 questions.splice(index, 1);
               }
             }

@@ -68630,6 +68630,8 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words))
         return false;
+    if (/\b(?:with|without|including|include|includes|accompanied by|alongside) (?:(?:the|an?|its|their|corresponding|associated|exact|response|error) )*(?:content type|media type)(?: (?:header|value))?\b/u.test(words))
+        return false;
     if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words))
         return false;
     // A per-category decision needs a mapping unless the question explicitly asks for one shared value.
@@ -86318,27 +86320,37 @@ class PreBranchSddGateUseCase {
                     .message('sddPreparation.caseMinimumQuestion');
                 const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
                 const hasCanonicalBudgetAnswer = answerQuestionTexts.some(sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion);
-                const budgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
+                const allAtomicBudgetAnswers = answers.filter((_answer, index) => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answerQuestionTexts[index]));
+                const relevantBudgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
                     ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answerQuestionTexts[index])
-                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answerQuestionTexts[index]))
-                    .map(answer => answer.text);
+                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answerQuestionTexts[index]));
+                const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
                 const ownerAnswers = answers.filter(answer => answer.questionText
                     && (0, sdd_issue_contract_1.isSddOwnerQuestion)(answer.questionText))
                     .map(answer => answer.text);
-                const caseMinimum = (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
+                const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round ?? 0));
+                const currentBudgetDecisions = allAtomicBudgetAnswers
+                    .filter(answer => (answer.round ?? 0) === newestBudgetRound)
+                    .map(answer => (0, sdd_issue_contract_1.assessSddCaseMinimum)('', [answer.text], context.issueLocale))
+                    .map(decision => decision.status === 'minimum' ? `minimum:${decision.value}` : decision.status);
+                // Question order is not answer chronology. A legacy card can have two
+                // atomic budget questions in one round; ask once more if they disagree.
+                const conflictingBudgetDecisions = new Set(currentBudgetDecisions).size > 1;
+                const caseMinimum = conflictingBudgetDecisions ? { status: 'ambiguous' }
+                    : (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
                 const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
                     .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
                     || !(0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text))
                     .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
-                if (caseMinimum.status === 'ambiguous') {
+                if (caseMinimum.status === 'ambiguous'
+                    || questions.filter(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text)).length > 1) {
                     const text = canonicalBudgetText;
-                    const existing = questions.findIndex(question => question.text === text
-                        || (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(question.text));
+                    const existing = questions.findIndex(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text));
                     if (existing >= 0) {
                         questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
                         for (let index = questions.length - 1; index > existing; index -= 1) {
-                            if (questions[index].text === text || (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(questions[index].text)) {
+                            if ((0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(questions[index].text)) {
                                 questions.splice(index, 1);
                             }
                         }
@@ -86346,7 +86358,7 @@ class PreBranchSddGateUseCase {
                             questions[index] = { ...question, id: `Q${index + 1}` };
                         });
                     }
-                    else if (questions.length < 8)
+                    else if (caseMinimum.status === 'ambiguous' && questions.length < 8)
                         questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
                     else {
                         if (questions.some(question => (0, sdd_numeric_answer_policy_1.isCaseBudgetQuestion)(question.text)
@@ -127067,7 +127079,7 @@ function validateSddRiskBudget(markdown) {
     const specific = (value) => new Set([...terms(value)].filter(word => !generic.has(word)));
     const disclaimsRisk = (value) => {
         const normalized = ` ${phrase(value)} `;
-        return /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+        return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
             || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
@@ -128082,7 +128094,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
             const after = clause.slice(match.index + match[0].length);
             const scopedTail = after.replace(/^\s*(?:(?:are|is)\s+(?:required|needed|mandatory|obligatory)|must\s+be\s+(?:included|added|covered|implemented))\b/iu, '');
             return /^\s*(?:(?:in|for|across)\s+(?:each|every)(?:\s+of\s+[0-9][\d,._]*)?|per|por(?:\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)?|en\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)\s+\p{L}+/iu.test(scopedTail)
-                || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before);
+                || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before)
+                || /\b(?:each|every)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:(?:must|shall|should)\s+(?:have|include|contain|cover|provide)|needs?(?:\s+to\s+(?:have|include|contain|cover|provide))?)\s*$/iu.test(before);
         }));
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
