@@ -664,6 +664,7 @@ describe('runGitHubAction', () => {
 
   it('keeps guarded PR analysis available when the configured login matches the authenticated PAT user', async () => {
     process.env.COPILOT_BOT_LOGIN = 'TEST-ACTOR';
+    approvalMode('guarded');
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     github.context.eventName = 'pull_request';
     github.context.payload = {

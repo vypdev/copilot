@@ -4,7 +4,7 @@ import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bug
 import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
 import { hasGuardedStaleApprovalRule } from '../domain/guarded_stale_approval_rule';
-import { isValidGithubLogin } from '../domain/github_user_policy';
+import { githubUsersMatch, isValidGithubLogin } from '../domain/github_user_policy';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
 import { ApplicationError } from '../application/errors/application_error';
@@ -227,10 +227,17 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     if (ref.ref !== `refs/heads/${baseRef}` || ref.object.type !== 'commit'
         || canonicalGitObjectId(ref.object.sha) !== handoff.baseRefSha) stop('source-stale');
 
-    const botId = await resolveConfiguredBotId(api);
     const authorId = parsePositiveSafeInteger(pull.user?.id);
-    if (!authorId) stop('author-unverified');
-    if (authorId === botId || pull.user?.type === 'Bot') {
+    const authorLogin = pull.user?.login;
+    const authorType = pull.user?.type;
+    if (!authorId || typeof authorLogin !== 'string' || !authorLogin
+        || (authorType !== 'User' && authorType !== 'Bot')) stop('author-unverified');
+    const configuredBotLogin = process.env.COPILOT_BOT_LOGIN ?? '';
+    const configuredBotAuthor = isValidGithubLogin(configuredBotLogin)
+        && githubUsersMatch(authorLogin, configuredBotLogin);
+    if (configuredBotAuthor || authorType === 'Bot') {
+        const botId = await resolveConfiguredBotId(api);
+        if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
         await requireStaleApprovalRule(api, scope, baseRef);
         const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
         if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');

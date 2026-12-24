@@ -35,7 +35,7 @@ function client(conclusion: string = 'success') {
     status: 'completed', conclusion };
   return { request: jest.fn().mockResolvedValue({ data: [humanRule] }), rest: {
     pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42, draft: false,
-      user: { id: 31 }, base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
+      user: { id: 31, login: 'alice', type: 'User' }, base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
     } }), listReviews: jest.fn().mockResolvedValue({ data: [] }) },
     users: { getByUsername: jest.fn().mockResolvedValue({ data: { id: 23, login: 'vypbot' } }) },
     repos: { getCollaboratorPermissionLevel: jest.fn().mockResolvedValue({ data: { permission: 'write' } }) },
@@ -66,7 +66,21 @@ describe('guarded Review terminal job', () => {
       check_name: 'Copilot / Review' }));
     expect(core.summary.write).toHaveBeenCalled();
     expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
+    expect(api.rest.users.getByUsername).not.toHaveBeenCalled();
   });
+
+  it.each(['missing', 'invalid', 'unavailable'] as const)(
+    'accepts a human PR with clean evidence when the optional bot identity is %s', async condition => {
+      const api = client();
+      if (condition === 'missing') delete process.env.COPILOT_BOT_LOGIN;
+      if (condition === 'invalid') process.env.COPILOT_BOT_LOGIN = ' invalid ';
+      if (condition === 'unavailable') api.rest.users.getByUsername.mockRejectedValue(new Error('unavailable'));
+      (github.getOctokit as jest.Mock).mockReturnValue(api);
+      await runGuardedReviewWorkflowGate('job-token');
+      expect(api.rest.users.getByUsername).not.toHaveBeenCalled();
+      expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
+      expect(core.summary.write).toHaveBeenCalled();
+    });
 
   it('rejects a ready-for-review event before reading an unrequired Review', async () => {
     const event = github.context.payload as { action?: string };
@@ -88,7 +102,7 @@ describe('guarded Review terminal job', () => {
       process.env.COPILOT_BOT_LOGIN = 'vypbot';
       const api = client();
       const pull = (await api.rest.pulls.get()).data;
-      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23, login: 'vypbot', type: 'User' } } });
       api.rest.pulls.listReviews.mockResolvedValue({ data: reviews });
       if (permission === 'error') api.rest.repos.getCollaboratorPermissionLevel.mockRejectedValue(new Error('denied'));
       else api.rest.repos.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission } });
@@ -101,7 +115,7 @@ describe('guarded Review terminal job', () => {
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
-    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23, login: 'vypbot', type: 'User' } } });
     api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await runGuardedReviewWorkflowGate('job-token');
@@ -118,7 +132,7 @@ describe('guarded Review terminal job', () => {
   ])('blocks a bot PR with a human approval when the branch has %s', async (_label, rules, reason) => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
-    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23, login: 'vypbot', type: 'User' } } });
     api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
     if (rules) api.request.mockResolvedValue({ data: rules });
     else api.request.mockRejectedValue(new Error('unavailable'));
@@ -132,7 +146,7 @@ describe('guarded Review terminal job', () => {
   it('does not reinstate an older approval returned after a later changes request', async () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
-    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23, login: 'vypbot', type: 'User' } } });
     api.rest.pulls.listReviews.mockResolvedValue({ data: [
       { ...humanApproval, id: 73, state: 'CHANGES_REQUESTED' }, humanApproval,
     ] });
@@ -145,7 +159,7 @@ describe('guarded Review terminal job', () => {
   it('reads the next review page before accepting a current-head human approval', async () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
-    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23, login: 'vypbot', type: 'User' } } });
     const firstPage = Array.from({ length: 100 }, (_, index) => ({
       ...humanApproval, id: 1000 + index, state: 'COMMENTED',
       user: { id: 1000 + index, login: `reviewer-${index}`, type: 'User' },
@@ -170,6 +184,33 @@ describe('guarded Review terminal job', () => {
     expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['missing login', { id: 31, type: 'User' }],
+    ['missing type', { id: 31, login: 'alice' }],
+    ['unrecognized type', { id: 31, login: 'alice', type: 'Organization' }],
+  ])('rejects a same-repository PR with %s', async (_label, author) => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: author } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.author-unverified');
+    expect(api.rest.users.getByUsername).not.toHaveBeenCalled();
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it('rejects inconsistent author and configured bot IDs before accepting a bot PR', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull,
+      user: { id: 31, login: 'vypbot', type: 'User' },
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.bot-identity-unverified');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
   it('requires a human decision for a GitHub App bot author distinct from the configured PAT bot', async () => {
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
     const api = client();
@@ -187,7 +228,10 @@ describe('guarded Review terminal job', () => {
       process.env.COPILOT_BOT_LOGIN = 'vypbot';
       const api = client();
       const pull = (await api.rest.pulls.get()).data;
-      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23 } } });
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, user: { id: 23, login: 'vypbot', type: 'User' } } });
+      if (condition === 'missing-identity') api.rest.pulls.get.mockResolvedValue({ data: {
+        ...pull, user: { id: 23, login: 'vypbot', type: 'Bot' },
+      } });
       api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
       if (condition === 'missing-identity') delete process.env.COPILOT_BOT_LOGIN;
       if (condition === 'incomplete-history') api.rest.pulls.listReviews.mockRejectedValue(new Error('unavailable'));

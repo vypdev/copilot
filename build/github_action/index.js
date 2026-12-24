@@ -98114,11 +98114,19 @@ async function runGuardedReviewWorkflowGate(token) {
     if (ref.ref !== `refs/heads/${baseRef}` || ref.object.type !== 'commit'
         || (0, git_object_id_1.canonicalGitObjectId)(ref.object.sha) !== handoff.baseRefSha)
         stop('source-stale');
-    const botId = await resolveConfiguredBotId(api);
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
-    if (!authorId)
+    const authorLogin = pull.user?.login;
+    const authorType = pull.user?.type;
+    if (!authorId || typeof authorLogin !== 'string' || !authorLogin
+        || (authorType !== 'User' && authorType !== 'Bot'))
         stop('author-unverified');
-    if (authorId === botId || pull.user?.type === 'Bot') {
+    const configuredBotLogin = process.env.COPILOT_BOT_LOGIN ?? '';
+    const configuredBotAuthor = (0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin)
+        && (0, github_user_policy_1.githubUsersMatch)(authorLogin, configuredBotLogin);
+    if (configuredBotAuthor || authorType === 'Bot') {
+        const botId = await resolveConfiguredBotId(api);
+        if (configuredBotAuthor && authorId !== botId)
+            stop('bot-identity-unverified');
         await requireStaleApprovalRule(api, scope, baseRef);
         const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
         if (human.permissionUnverified && !human.eligibleHumanApproval)
