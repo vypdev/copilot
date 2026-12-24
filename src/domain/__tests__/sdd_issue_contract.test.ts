@@ -1226,6 +1226,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C226: a spelled-out copular requirement asks for digits', () => {
+    expect(assessSddCaseMinimum('There must be a dozen cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('There should be a dozen distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('There must be 12 cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C180: fenced catalog examples cannot corroborate the selected SDD owner', () => {
     const example = 'Change the workflow.\n\n```text\nGuarded pull-request approval and setup readiness.\n```';
     expect(assessSddOwner('Improve a workflow', example,

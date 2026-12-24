@@ -72,6 +72,13 @@ it('accepts a single historical case count without admitting a mixed or current 
   expect(isAtomicNumericAnswerQuestion('What was the previous case count and the current minimum?')).toBe(false);
 });
 
+it('1253 C225: historical context cannot make a causal question numeric', () => {
+  expect(isAtomicNumericAnswerQuestion('What caused the previous number of cases?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('Why did the prior case count change?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What was the previous case count?')).toBe(true);
+  expect(isAtomicNumericAnswerQuestion('How many cases were in the prior run?')).toBe(true);
+});
+
 it('retains a separate test-budget decision in a case-minimum question', () => {
   expect(isReplaceableBudgetQuestion('What is the minimum number of cases and the test budget?')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('What is the minimum number of cases and the test budget?')).toBe(false);

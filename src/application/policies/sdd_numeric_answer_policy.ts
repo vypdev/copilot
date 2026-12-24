@@ -80,7 +80,10 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   const historicalCaseCount = /\b(?:previous|previously|prior|earlier|historical|old|last run|anterior(?:es)?|historico|historica)\b/u.test(words)
     && !/\b(?:current|actual|vigente)\b/u.test(words)
     && /\b(?:(?:(?:minimum|total)\s+)?(?:number|count)\s+of\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:case|test|control)\s+count|how many\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:numero|cantidad)\s+de\s+(?:casos|pruebas|controles)|cuantos\s+(?:casos|pruebas|controles))\b/u.test(words);
-  if (historicalCaseCount) return true;
+  if (historicalCaseCount) {
+    // Historical context alone does not turn a cause or explanation into a count request.
+    return /^(?:what (?:was|is|were|are) (?:(?:the|a) )?(?:(?:previous|prior|historical|old|earlier|minimum|total) )*(?:(?:number|count) of (?:distinct )?(?:cases|tests|controls)|(?:case|test|control) count)|(?:how many|cuantos) (?:(?:previous|prior|historical|old|earlier|distinct) )*(?:cases|tests|controls|casos|pruebas|controles)|(?:cual|que) (?:fue|era|es) (?:(?:el|la) )?(?:numero|cantidad) de (?:casos|pruebas|controles))\b/u.test(words);
+  }
   // Mentioning a numeric field is insufficient: "Which endpoint returns status 404?"
   // asks for an endpoint, while a number-only reply would discard that decision.
   if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
