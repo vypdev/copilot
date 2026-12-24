@@ -1210,6 +1210,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C222: should or would be sufficient asks before imposing a case floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases should be enough.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases would be sufficient.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases must be included.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C180: fenced catalog examples cannot corroborate the selected SDD owner', () => {
     const example = 'Change the workflow.\n\n```text\nGuarded pull-request approval and setup readiness.\n```';
     expect(assessSddOwner('Improve a workflow', example,

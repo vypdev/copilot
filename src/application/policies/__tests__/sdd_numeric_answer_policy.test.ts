@@ -218,6 +218,15 @@ it('1253 C220: a status question that also specifies response format remains mix
     .toBe(true);
 });
 
+it('1253 C221: a trailing or inline extra instruction cannot be closed by a number', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return? Also specify the response format.'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return, also specify the response format?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return when the request format is invalid?'))
+    .toBe(true);
+});
+
 it('accepts a single Spanish port question', () => {
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);

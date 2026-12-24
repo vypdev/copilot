@@ -273,7 +273,8 @@ describe('read-only SDD authority and publication query', () => {
     });
     it.each(['Which cases use HTTP status code 503?', "What is the HTTP status code's meaning?",
       'What should the API return as its HTTP status code with a corresponding response body?',
-      'What HTTP status code should the API return while also specifying the response format?'])(
+      'What HTTP status code should the API return while also specifying the response format?',
+      'What HTTP status code should the API return? Also specify the response format.'])(
       'keeps a numeric reply pending when the question asks for prose: %s', async text => {
         const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
           questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });

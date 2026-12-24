@@ -2,6 +2,7 @@ import { resolveStaticSddPreparationCatalog } from './sdd_preparation_message_ca
 
 function hasMultipleQuestionClauses(text: string): boolean {
   if ((text.match(/\?/gu) ?? []).length > 1 || (text.match(/¿/gu) ?? []).length > 1) return true;
+  if (/\?\s*\S/u.test(text)) return true;
   const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   if (normalized.includes(';')) return true;
   if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:when|how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized)) return true;
@@ -54,8 +55,10 @@ export function isAtomicBudgetQuestion(text: string): boolean {
 
 /** Numeric-only replies are accepted for one explicit numeric decision, not a mixed question. */
 export function isAtomicNumericAnswerQuestion(text: string): boolean {
+  // The trusted localized budget card includes an instruction to use ungrouped digits.
+  if (isCanonicalBudgetQuestion(text)) return true;
   if (hasMultipleQuestionClauses(text)) return false;
-  if (isAtomicBudgetQuestion(text)) return true;
+  if (isReplaceableBudgetQuestion(text)) return true;
   if (isCaseBudgetQuestion(text)) return false;
   if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text)) return false;
   if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text)) return false;
@@ -68,7 +71,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words)) return false;
   if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words)) return false;
   if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words)) return false;
-  if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|asi como|ademas de)\b/u.test(words)) return false;
+  if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words)) return false;
   const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
   if (interrogatives.length !== 1) return false;
   const historicalCaseCount = /\b(?:previous|previously|prior|earlier|historical|old|last run|anterior(?:es)?|historico|historica)\b/u.test(words)

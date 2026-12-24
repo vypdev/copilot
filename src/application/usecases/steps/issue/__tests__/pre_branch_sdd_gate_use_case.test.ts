@@ -563,7 +563,8 @@ describe('PreBranchSddGateUseCase', () => {
     "What is the HTTP status code's meaning?", 'What HTTP status code should success/error responses return?',
     'What HTTP status code should the API return, including the exact error payload?',
     'What should the API return as its HTTP status code with a corresponding response body?',
-    'What HTTP status code should the API return while also specifying the response format?'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
+    'What HTTP status code should the API return while also specifying the response format?',
+    'What HTTP status code should the API return? Also specify the response format.'])('1253 review: numeric-only reply cannot close a behavior or multi-value question: %s', async text => {
       const h = harness();
       h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text }], newCapability: null });
       expect((await h.useCase.begin(context())).status).toBe('waiting');
@@ -616,6 +617,16 @@ describe('PreBranchSddGateUseCase', () => {
     const prompt = readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text;
     expect(prompt).toContain('reemplaza el mínimo indicado');
     expect(prompt).toContain('sin mínimo');
+  });
+
+  it('1253 C222: tentative sufficiency requests a budget clarification before drafting', async () => {
+    const h = harness();
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin({ ...context(), issueBody:
+      'At least 12 distinct cases should be enough.' })).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions[0].text)
+      .toContain('minimum');
+    expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
   it('1253: applies the maintainer answer to the budget question without losing its provenance', async () => {
