@@ -291,6 +291,8 @@ export class PreBranchSddGateUseCase {
           .message('sddPreparation.caseMinimumQuestion');
         const answerQuestionTexts = answers.map(answer => answer.questionText ?? '');
         const hasCanonicalBudgetAnswer = answerQuestionTexts.some(isCanonicalBudgetQuestion);
+        // A qualifying answer has question provenance; the card decoder
+        // requires its round, and freshly collected answers always set it.
         const allAtomicBudgetAnswers = answers.filter((_answer, index) =>
           isAtomicBudgetQuestion(answerQuestionTexts[index]));
         const relevantBudgetAnswers = answers.filter((_answer, index) => hasCanonicalBudgetAnswer
@@ -300,9 +302,9 @@ export class PreBranchSddGateUseCase {
         const ownerAnswers = answers.filter(answer => answer.questionText
           && isSddOwnerQuestion(answer.questionText))
           .map(answer => answer.text);
-        const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round ?? 0));
+        const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round!));
         const currentBudgetDecisions = allAtomicBudgetAnswers
-          .filter(answer => (answer.round ?? 0) === newestBudgetRound)
+          .filter(answer => answer.round === newestBudgetRound)
           .map(answer => assessSddCaseMinimum('', [answer.text], context.issueLocale))
           .map(decision => decision.status === 'minimum' ? `minimum:${decision.value}` : decision.status);
         // Question order is not answer chronology. A legacy card can have two
