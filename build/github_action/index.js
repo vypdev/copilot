@@ -114990,6 +114990,10 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words))
         return false;
+    // A per-category decision needs a mapping unless the question explicitly asks for one shared value.
+    if (/\b(?:for (?:each|every)|per|para cada|por cada)\b/u.test(words)
+        && !/\b(?:one shared (?:numeric )?value|(?:the )?same (?:http )?(?:status code|port number|numeric value)|un mismo valor|un unico valor)\b/u.test(words))
+        return false;
     const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
     if (interrogatives.length !== 1)
         return false;
@@ -161485,7 +161489,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const spanishVerbFirstRequired = /\b(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\s+([0-9][\d,._]*)\s+(?:(?:nuevos?|nuevas?|distintos?|distintas?|de\s+prueba)\s+){0,3}(?:casos?|pruebas?|controles?)(?:\s+(?:nuevos?|nuevas?|distintos?|distintas?)){0,2}\b/giu;
         // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
         const numberWord = String.raw `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
-        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|needed|require|requires|required|necesit(?:a|an|amos|o)|requier(?:e|en|o)|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
+        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|needed|require|requires|required|necesit(?:a|an|amos|o)|requier(?:e|en|o)|requerimos|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
             + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
             + String.raw `\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
         const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`

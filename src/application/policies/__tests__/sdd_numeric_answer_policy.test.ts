@@ -227,6 +227,19 @@ it('1253 C221: a trailing or inline extra instruction cannot be closed by a numb
     .toBe(true);
 });
 
+it('1253 C224: one number cannot answer a status mapping for each category', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for each error type?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return per error type?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto para cada servicio?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for each error type using one shared value?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for an invalid error type?'))
+    .toBe(true);
+});
+
 it('accepts a single Spanish port question', () => {
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);

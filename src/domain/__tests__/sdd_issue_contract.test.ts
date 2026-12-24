@@ -1219,6 +1219,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C223: a Spanish spelled-out first-person floor asks for digits', () => {
+    expect(assessSddCaseMinimum('Requerimos doce casos distintos.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Requerimos 12 casos distintos.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C180: fenced catalog examples cannot corroborate the selected SDD owner', () => {
     const example = 'Change the workflow.\n\n```text\nGuarded pull-request approval and setup readiness.\n```';
     expect(assessSddOwner('Improve a workflow', example,
