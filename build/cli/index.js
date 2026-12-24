@@ -127065,6 +127065,13 @@ function validateSddRiskBudget(markdown) {
         'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
         'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);
     const specific = (value) => new Set([...terms(value)].filter(word => !generic.has(word)));
+    const disclaimsRisk = (value) => {
+        const normalized = ` ${phrase(value)} `;
+        return /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+            || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
+            || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
+            || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
+    };
     for (const [area, count, rationale] of budget) {
         if (area === 'Total')
             continue;
@@ -127072,10 +127079,7 @@ function validateSddRiskBudget(markdown) {
         const scenarioTerms = areaCases.map(row => specific(row[3]));
         const rationaleTerms = specific(rationale);
         const normalizedRationale = ` ${phrase(rationale)} `;
-        const disclaimed = /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
-            || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
-            || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
-            || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
+        const disclaimed = disclaimsRisk(rationale) || areaCases.some(row => disclaimsRisk(row[3]));
         const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
         const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
             || (sharedAreaTerms.size >= 3 && scenarioTerms.some(found => [...found].filter(word => rationaleTerms.has(word)).length >= 2)));
@@ -128076,7 +128080,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const scopedCaseFloor = binding.some(clause => operativeMatches(clause).found.some(match => {
             const before = clause.slice(0, match.index);
             const after = clause.slice(match.index + match[0].length);
-            return /^\s*(?:(?:in|for|across)\s+(?:each|every)(?:\s+of\s+[0-9][\d,._]*)?|per|por(?:\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)?|en\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)\s+\p{L}+/iu.test(after)
+            const scopedTail = after.replace(/^\s*(?:(?:are|is)\s+(?:required|needed|mandatory|obligatory)|must\s+be\s+(?:included|added|covered|implemented))\b/iu, '');
+            return /^\s*(?:(?:in|for|across)\s+(?:each|every)(?:\s+of\s+[0-9][\d,._]*)?|per|por(?:\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)?|en\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)\s+\p{L}+/iu.test(scopedTail)
                 || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before);
         }));
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;

@@ -1080,6 +1080,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C228: a mandatory per-module floor stays scoped after a copular obligation', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required for every module.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases must be included in each of 3 modules.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required for the whole project.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C208: fenced or inline answer examples cannot replace the issue minimum', () => {
     const issue = 'At least 12 distinct new cases are required.';
     expect(assessSddCaseMinimum(issue,

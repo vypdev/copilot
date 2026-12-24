@@ -113,10 +113,10 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
   it('1253 review: rejects a copied scenario explicitly called not a risk in the real workspace', async () => {
     const workspace = new PreBranchSddWorkspaceAdapter(repo);
     const snapshot = await workspace.loadSnapshot('develop');
-    const disclaimed = draft().replace('Missing credentials return 401; valid credentials are accepted.',
-      'This is not a risk: Missing credentials return 401; valid credentials are accepted.');
+    const disclaimed = draft().replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+      '| payments-change-C01 | Policy | G-01 | This is not a risk: Missing credentials return 401. |');
     await expect(workspace.validateDraft(snapshot, plan, disclaimed))
-      .rejects.toMatchObject({ reason: 'case-budget' });
+      .rejects.toMatchObject({ reason: 'case-budget', diagnostic: { facts: [{ detail: 'risk-justification' }] } });
   });
 
   it('1253 review: accepts a risk-score scenario without treating its domain term as a disclaimer', async () => {

@@ -126,16 +126,20 @@ export function validateSddRiskBudget(markdown: string): void {
     'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
     'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);
   const specific = (value: string): Set<string> => new Set([...terms(value)].filter(word => !generic.has(word)));
+  const disclaimsRisk = (value: string): boolean => {
+    const normalized = ` ${phrase(value)} `;
+    return /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+      || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
+      || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
+      || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
+  };
   for (const [area, count, rationale] of budget) {
     if (area === 'Total') continue;
     const areaCases = cases.filter(row => row[1] === area);
     const scenarioTerms = areaCases.map(row => specific(row[3]));
     const rationaleTerms = specific(rationale);
     const normalizedRationale = ` ${phrase(rationale)} `;
-    const disclaimed = /\b(?:not applicable|not covered|not tested|not included|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalizedRationale)
-      || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(rationale)
-      || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(rationale)
-      || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalizedRationale);
+    const disclaimed = disclaimsRisk(rationale) || areaCases.some(row => disclaimsRisk(row[3]));
     const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
     const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
       || (sharedAreaTerms.size >= 3 && scenarioTerms.some(found => [...found].filter(word => rationaleTerms.has(word)).length >= 2)));

@@ -82,6 +82,18 @@ describe('generated SDD consistency', () => {
     }));
   });
 
+  it('1253 C227: a disclaimed inventory scenario cannot ground an unchanged risk rationale', () => {
+    const markdown = sddConsistencyFixture().replace(
+      '| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+      '| payments-change-C01 | Policy | G-01 | This is not a risk: Missing credentials return 401. |',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
   it('reserves every operative requirement row before admitting an explicit case minimum', () => {
     expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
     expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({
