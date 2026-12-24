@@ -86323,10 +86323,11 @@ class PreBranchSddGateUseCase {
                 const allAtomicBudgetAnswers = answers.filter(answer => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText ?? ''));
                 const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round));
                 const currentBudgetAnswers = allAtomicBudgetAnswers.filter(answer => answer.round === newestBudgetRound);
-                const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText ?? ''));
+                // The atomic filter above excludes answers without question provenance.
+                const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText));
                 const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
-                    ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText ?? '')
-                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answer.questionText ?? ''));
+                    ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText)
+                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answer.questionText));
                 const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
                 // The card retains answers in question order, which is not the order
                 // of authorized comments. The newest owner selection has authority.

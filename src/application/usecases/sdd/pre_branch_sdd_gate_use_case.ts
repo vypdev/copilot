@@ -295,11 +295,12 @@ export class PreBranchSddGateUseCase {
           isAtomicBudgetQuestion(answer.questionText ?? ''));
         const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round!));
         const currentBudgetAnswers = allAtomicBudgetAnswers.filter(answer => answer.round === newestBudgetRound);
+        // The atomic filter above excludes answers without question provenance.
         const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer =>
-          isCanonicalBudgetQuestion(answer.questionText ?? ''));
+          isCanonicalBudgetQuestion(answer.questionText!));
         const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
-          ? isCanonicalBudgetQuestion(answer.questionText ?? '')
-          : isReplaceableBudgetQuestion(answer.questionText ?? ''));
+          ? isCanonicalBudgetQuestion(answer.questionText!)
+          : isReplaceableBudgetQuestion(answer.questionText!));
         const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
         // The card retains answers in question order, which is not the order
         // of authorized comments. The newest owner selection has authority.
