@@ -513,8 +513,8 @@ A lower-bound suggestion such as “At least 12 distinct cases could be included
 if useful” does not bind a minimum. Copilot asks the maintainer to decide;
 a separate mandatory statement or an explicit authorized answer can still
 establish that floor.
-Without an explicit minimum, the positive numeric budget and risk
-justification apply, with no universal case threshold.
+Every draft needs a positive numeric per-area budget and a concrete risk
+justification, even when the issue sets an explicit case minimum. No universal case threshold applies.
 Repeated atomic budget questions, including a canonical question beside a
 replaceable one, are reduced to one decision. If an older card
 contains conflicting answers to two such questions in the same round, Copilot
@@ -541,6 +541,7 @@ relevance or saying “this is not a risk” or “no risk applies” cannot jus
 Calling a cited scenario “not covered” likewise cannot justify its allocation.
 The same applies when the scenario says it “does not cover” that risk, even if
 the area rationale copies the scenario.
+“Not considered a risk” also denies the cited scenario.
 “No risk for” and “sin riesgo para” also deny the cited risk even when the
 same rationale quotes an inventory scenario.
 "No risks exist for" likewise denies the cited risk despite an exact scenario
@@ -552,9 +553,9 @@ inventory citation. The syntax check rejects “no risk is associated with this 
 remainder quotes an inventory scenario. Plural contractions such as “aren't a
 risk” and causal denials such as “no risk arises from” also reject an area
 allocation even when they share scenario terms. The publication consistency
-gate applies the risk check when no explicit minimum is present, even when a
+gate applies the risk check with or without an explicit minimum, even when a
 complete budget table is supplied without assembly slots. With an explicit
-minimum, publication checks the distinct new case count against that minimum.
+minimum, publication also checks the distinct new case count against that minimum.
 Scenario comparison preserves the order of executable actions. Authenticating
 and then authorizing differs from authorizing and then authenticating, even when
 the same words occur in both rows. A wording change that describes the same

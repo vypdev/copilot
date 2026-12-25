@@ -320,7 +320,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
     const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
       && matches(clause).length > 0)
-      && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|m[ií]nimo)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
+      && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|case\s+count|count|number|m[ií]nimo|recuento|cantidad)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];

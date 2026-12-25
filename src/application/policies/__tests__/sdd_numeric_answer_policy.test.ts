@@ -59,6 +59,15 @@ it('does not use one number for slash-separated response classes', () => {
   expect(isAtomicNumericAnswerQuestion('What is the HTTP/2 status code?')).toBe(true);
 });
 
+it('1253 C252: comma-separated response classes need separate decisions', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should success, failure responses return?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for invalid requests?'))
+    .toBe(true);
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP status code, at minimum?'))
+    .toBe(true);
+});
+
 it('requires an actual question before treating case-budget prose as replaceable', () => {
   expect(isReplaceableBudgetQuestion('The minimum number of cases should be 12.')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('The minimum number of cases should be 12.')).toBe(false);

@@ -406,6 +406,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C250: a future-only floor reaffirmed as the current count needs clarification', () => {
+    expect(assessSddCaseMinimum('If we need 12 cases later, that count is required now.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('If we need 12 cases later, that count will be considered then.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 review C174: binds an explicit case floor and clarifies a denial', () => {
     expect(assessSddCaseMinimum('The case floor is at 12 distinct cases.', []))
       .toEqual({ status: 'minimum', value: 12 });

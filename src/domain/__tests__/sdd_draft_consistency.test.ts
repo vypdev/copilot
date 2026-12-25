@@ -89,6 +89,18 @@ describe('generated SDD consistency', () => {
     }));
   });
 
+  it('1253 C251: a copied scenario described as not considered a risk cannot ground its rationale', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials return 401; valid credentials are accepted, but this is not considered a risk.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
   it('rejects a grounded scenario preceded by a plural no-risks disclaimer', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',

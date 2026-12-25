@@ -155,7 +155,7 @@ export class PreBranchSddWorkspaceAdapter implements PreBranchSddWorkspacePort {
         owners.push({ path: file, markdown: owner });
       }
       validateSddDraftConsistency(markdown, owners, inventory, plan.path,
-        plan.minimumDistinctCases === undefined, plan.minimumDistinctCases);
+        true, plan.minimumDistinctCases);
       const validatedDraftCaseIds = readSddCaseInventoryIds(markdown);
       if (plan.action === 'update') {
         assertRegularSpecFile(target);
