@@ -114983,6 +114983,9 @@ function isAtomicNumericAnswerQuestion(text) {
     // Any slash between words asks about more than one value; HTTP/2 has a numeric side.
     if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text))
         return false;
+    // A list of request/response classes asks for a mapping, even with one question mark.
+    if (/\b(?:[\p{L}][\p{L}-]*\s*,\s*)+[\p{L}][\p{L}-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text))
+        return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
     const contextualTimeout = /^what (?:should|must) (?:(?:the|an?|this|that) )?(?:[a-z][a-z0-9]* ){1,6}timeout be in (?:milliseconds|seconds|minutes)\b/u.test(words);
@@ -160573,7 +160576,7 @@ function assertDistinctScenarios(cases) {
             expected: scenarios.length, observed: new Set(scenarios).size });
     }
 }
-/** With no issue minimum, each positive area allocation must cite a concrete inventory behavior. */
+/** Every positive area allocation must cite a concrete inventory behavior, regardless of the issue floor. */
 function validateSddRiskBudget(markdown) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
@@ -160594,7 +160597,7 @@ function validateSddRiskBudget(markdown) {
     const specific = (value) => new Set([...terms(value)].filter(word => !generic.has(word)));
     const disclaimsRisk = (value) => {
         const normalized = ` ${phrase(value)} `;
-        return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+        return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
             || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
@@ -161681,7 +161684,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                 || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
         const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
             && matches(clause).length > 0)
-            && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|m[ií]nimo)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
+            && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|case\s+count|count|number|m[ií]nimo|recuento|cantidad)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
         const operative = binding.map(operativeMatches);
         const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
@@ -171964,7 +171967,7 @@ class PreBranchSddWorkspaceAdapter {
                 (0, sdd_resource_budget_1.requireSddCapacity)('owner', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.sourceBytes, ownerBytes += (0, sdd_resource_budget_1.sddBytes)(owner));
                 owners.push({ path: file, markdown: owner });
             }
-            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path, plan.minimumDistinctCases === undefined, plan.minimumDistinctCases);
+            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path, true, plan.minimumDistinctCases);
             const validatedDraftCaseIds = (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown);
             if (plan.action === 'update') {
                 assertRegularSpecFile(target);
