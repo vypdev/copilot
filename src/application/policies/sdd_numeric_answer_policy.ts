@@ -32,6 +32,10 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
   // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
   const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .match(/[\p{L}\p{N}]+/gu)!;
+  const counts = words.join(' ');
+  const separateCaseAndTestCounts = /\b(?:number|count) of (?:distinct )?cases?\b/u.test(counts)
+    && /\b(?:number|count) of (?:distinct )?tests?\b/u.test(counts);
+  if (separateCaseAndTestCounts) return false;
   if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const normalizedWords = words.join(' ');
   const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
@@ -69,7 +73,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   const contextualTimeout = /^what (?:should|must) (?:(?:the|an?|this|that) )?(?:[a-z][a-z0-9]* ){1,6}timeout be in (?:milliseconds|seconds|minutes)\b/u.test(words);
   // A number cannot answer a request for the response artifact as well as its status.
   if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words)) return false;
-  if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words)) return false;
+  if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:json|xml|html|text|plain text) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words)) return false;
   if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words)) return false;
   if (/\b(?:with|without|including|include|includes|accompanied by|alongside) (?:(?:the|an?|its|their|corresponding|associated|exact|response|error) )*(?:content type|media type)(?: (?:header|value))?\b/u.test(words)) return false;
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words)) return false;

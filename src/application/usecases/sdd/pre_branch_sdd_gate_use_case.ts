@@ -308,9 +308,11 @@ export class PreBranchSddGateUseCase {
           && isSddOwnerQuestion(answer.questionText))
           .sort((left, right) => left.commentId - right.commentId);
         const newestOwnerComment = ownerResponses.at(-1)?.commentId;
-        const conflictingConcurrentOwnerAnswers = newestOwnerComment !== undefined
-          && new Set(ownerResponses.filter(answer => answer.commentId === newestOwnerComment)
-            .map(answer => answer.text.trim())).size > 1;
+        const concurrentOwnerAnswers = ownerResponses.filter(answer => answer.commentId === newestOwnerComment);
+        const conflictingConcurrentOwnerAnswers = concurrentOwnerAnswers.length > 1
+          && concurrentOwnerAnswers.some(answer => assessSddOwner(
+            normalizeSddIssueTitle(context.issueTitle), seedInput.scope,
+            parsed, snapshot.capabilities, [answer.text]).status !== 'aligned');
         const ownerAnswers = ownerResponses.map(answer => answer.text);
         const currentBudgetDecisions = currentBudgetAnswers
           .map(answer => assessSddCaseMinimum('', [answer.text], context.issueLocale))

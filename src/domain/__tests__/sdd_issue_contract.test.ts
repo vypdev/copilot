@@ -581,6 +581,31 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C241: a current-first replacement supersedes the older minimum without a connector', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.',
+      ['A current minimum of 5 distinct cases replaces the previous minimum of 12 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 5 });
+  });
+
+  it('1253 C242: additional distinct test cases establish an explicit floor', () => {
+    expect(assessSddCaseMinimum('At least 12 additional distinct test cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C244: a propositional denial cannot establish a case floor', () => {
+    expect(assessSddCaseMinimum('It is not the case that at least 12 distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required while it is not the case that logging is required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C245: a denied obligation to add cases cannot establish a floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases do not have to be added.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required while logs do not have to be added.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('accepts supported four-digit minima and asks when the explicit value exceeds the row envelope', () => {
     expect(assessSddCaseMinimum('At least 1,000 distinct new cases are required.', []))
       .toEqual({ status: 'minimum', value: 1000 });

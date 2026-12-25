@@ -243,6 +243,19 @@ it('1253 C230: a response Content-Type decision stays open beside its status cod
     .toBe(true);
 });
 
+it('1253 C240: a JSON response body remains a separate decision beside its status', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return with the JSON error body?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for an invalid JSON body?'))
+    .toBe(true);
+});
+
+it('1253 C243: a case minimum and a separate test count cannot share one numeric-only answer', () => {
+  const question = 'What is the minimum number of cases and the number of tests?';
+  expect(isReplaceableBudgetQuestion(question)).toBe(false);
+  expect(isAtomicNumericAnswerQuestion(question)).toBe(false);
+});
+
 it('1253 C224: one number cannot answer a status mapping for each category', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for each error type?'))
     .toBe(false);

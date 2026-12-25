@@ -2594,6 +2594,23 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.comments.some(comment => comment.body.includes('behavior-owner-ambiguous'))).toBe(true);
   });
 
+  it('1253 C246: one comment may answer the capability ID and its registered SDD path', async () => {
+    const h = harness();
+    const issue = { ...context(), issueTitle: 'Improve a workflow', issueBody: 'Change this behavior.' };
+    h.getTitle.mockResolvedValue(issue.issueTitle);
+    h.getDescription.mockResolvedValue(issue.issueBody);
+    h.query.mockResolvedValueOnce({ ...plan, questions: [
+      { id: 'Q1', owner: 'maintainer', text: 'Which catalog capability should own this behavior?' },
+      { id: 'Q2', owner: 'maintainer', text: 'Which SDD should own this behavior?' },
+    ], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: payments\nSDD Q2: specs/payments.md', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(issue)).status).toBe('drafted');
+    expect(h.validateDraft).toHaveBeenCalled();
+  });
+
   it('1253 review: carries a numeric-only answer from a case-minimum question into the plan', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',

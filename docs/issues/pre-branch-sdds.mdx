@@ -435,7 +435,11 @@ binds twelve new cases; a denied inclusion asks for clarification.
 A modal-first numeric requirement such as “Must include 12 distinct new cases”
 also binds twelve. An authorized answer saying “at least 15 distinct cases
 instead of the issue minimum of 12” or “rather than the issue minimum of 12”
-keeps 15 as the operative minimum.
+keeps 15 as the operative minimum. A current minimum of 5 distinct cases that
+explicitly replaces a previous minimum of 12 binds five. “At least 12
+additional distinct test cases are required” binds twelve new cases. “It is
+not the case that...” and “do not have to be added” deny the apparent floor and
+require clarification.
 A verb-first requirement such as “We need 12 distinct cases” also binds the floor;
 a supported spelled-out value such as “We need twelve distinct cases” asks for
 numeric clarification. This includes spelled zero and “Debemos incluir doce casos
@@ -464,7 +468,10 @@ status question that requests a response body or payload “accompanied by” or
 “alongside” the status stays open until that artifact decision is answered.
 A status question that asks “while also specifying” a response format likewise
 cannot be completed by a numeric-only answer. A saved legacy answer to a mixed
-question remains unresolved even when it contains digits.
+question remains unresolved even when it contains digits. A JSON response body
+requested “with” the status also stays open; an invalid JSON request body
+remains a condition on an atomic status question. The minimum number of cases
+and a separate number of tests are two decisions; one number cannot close both.
 An extra instruction after a numeric question, such as “Also specify the
 response format,” stays open; the trusted budget card's instruction to use
 ungrouped digits remains part of its single numeric answer. A proposal that
@@ -925,8 +932,10 @@ That proposal is planning context: an authorized clarification can change its
 route before publication. The latest authorized owner clarification supersedes
 an earlier answer or owner declaration in the issue. Comment chronology, not
 question order in the card, determines which authorized owner answer is latest.
-Conflicting owner choices in one comment leave the owner unresolved. An exact
-catalog ID or registered SDD path can appear alone or in an affirmative owner selection such
+Conflicting owner choices in one comment leave the owner unresolved. One
+comment may answer separate owner questions with a catalog ID and its registered
+SDD path when both name the same owner; another capability or a different path
+still blocks drafting. An exact catalog ID or registered SDD path can appear alone or in an affirmative owner selection such
 as “The owner is ...”. A negated, incidental or unresolved latest answer cannot
 select an owner by title fallback. An ID and its exact registered path name the
 same owner. If the owner or path remains ambiguous, Copilot asks a

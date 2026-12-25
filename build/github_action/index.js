@@ -114942,6 +114942,11 @@ function isReplaceableBudgetQuestion(text) {
     // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[\p{L}\p{N}]+/gu);
+    const counts = words.join(' ');
+    const separateCaseAndTestCounts = /\b(?:number|count) of (?:distinct )?cases?\b/u.test(counts)
+        && /\b(?:number|count) of (?:distinct )?tests?\b/u.test(counts);
+    if (separateCaseAndTestCounts)
+        return false;
     if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
         return false;
     const normalizedWords = words.join(' ');
@@ -114984,7 +114989,7 @@ function isAtomicNumericAnswerQuestion(text) {
     // A number cannot answer a request for the response artifact as well as its status.
     if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words))
         return false;
-    if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words))
+    if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:json|xml|html|text|plain text) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words))
         return false;
     if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words))
         return false;
@@ -127987,9 +127992,9 @@ class PreBranchSddGateUseCase {
                     && (0, sdd_issue_contract_1.isSddOwnerQuestion)(answer.questionText))
                     .sort((left, right) => left.commentId - right.commentId);
                 const newestOwnerComment = ownerResponses.at(-1)?.commentId;
-                const conflictingConcurrentOwnerAnswers = newestOwnerComment !== undefined
-                    && new Set(ownerResponses.filter(answer => answer.commentId === newestOwnerComment)
-                        .map(answer => answer.text.trim())).size > 1;
+                const concurrentOwnerAnswers = ownerResponses.filter(answer => answer.commentId === newestOwnerComment);
+                const conflictingConcurrentOwnerAnswers = concurrentOwnerAnswers.length > 1
+                    && concurrentOwnerAnswers.some(answer => (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, parsed, snapshot.capabilities, [answer.text]).status !== 'aligned');
                 const ownerAnswers = ownerResponses.map(answer => answer.text);
                 const currentBudgetDecisions = currentBudgetAnswers
                     .map(answer => (0, sdd_issue_contract_1.assessSddCaseMinimum)('', [answer.text], context.issueLocale))
@@ -161538,7 +161543,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const binding = active.filter(clause => !recommendationOnly(clause));
         const activeIndexSet = new Set(activeIndices);
         const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
-        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:(?:additional|extra)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
         const caseFloorPattern = /\bcase\s+floor\s+(?:(?:is|set)\s+)?(?:(?:at|of)\s+)?([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases)\b/giu;
         const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
         const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
@@ -161589,8 +161594,21 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                     : { found, unresolved: true };
             }
             const replacement = clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza|corrige)\b[\s\S]*?\b(?:with|by|por)\b/iu);
-            if (!replacement || replacement.index === undefined)
-                return { found, unresolved: false };
+            if (!replacement || replacement.index === undefined) {
+                const verb = clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza)\b/iu);
+                if (verb?.index === undefined)
+                    return { found, unresolved: false };
+                const current = found.filter(match => match.index < verb.index);
+                const old = found.filter(match => match.index >= verb.index + verb[0].length);
+                const currentSide = clause.slice(0, verb.index);
+                const oldSide = clause.slice(verb.index + verb[0].length);
+                if (!/\b(?:current|new|actual|nuevo|vigente)\b/iu.test(currentSide)
+                    || !/\b(?:previous|prior|earlier|old|original|anterior|previo)\b/iu.test(oldSide)
+                    || current.length === 0 || old.length === 0)
+                    return { found, unresolved: false };
+                return current.length === 1 && old.length === 1
+                    ? { found: current, unresolved: false } : { found, unresolved: true };
+            }
             const oldStart = replacement.index;
             const currentStart = oldStart + replacement[0].length;
             const oldMatches = found.filter(match => match.index >= oldStart && match.index < currentStart);
@@ -161619,6 +161637,8 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+                || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)
+                || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:do|does)\s+not|(?:don['’]t|doesn['’]t))\s+have\s+to\s+be\s+(?:added|included|provided|covered|implemented)\b/iu.test(clause)
                 || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
                 || modalDenial.test(clause)
                 || nonBindingDirective.test(clause)
