@@ -161606,6 +161606,12 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                     || !/\b(?:previous|prior|earlier|old|original|anterior|previo)\b/iu.test(oldSide)
                     || current.length === 0 || old.length === 0)
                     return { found, unresolved: false };
+                // A second current-side count can be an alternative floor even when it
+                // lacks its own "minimum" keyword and is absent from the floor matches.
+                const competingCurrent = new RegExp(String.raw `\b(?:or|o)\s+(?:(?:at least|al menos)\s+)?[0-9][\d,._]*\s+${unparsedCaseNounPhrase}`, 'iu')
+                    .test(currentSide);
+                if (competingCurrent)
+                    return { found, unresolved: true };
                 return current.length === 1 && old.length === 1
                     ? { found: current, unresolved: false } : { found, unresolved: true };
             }
