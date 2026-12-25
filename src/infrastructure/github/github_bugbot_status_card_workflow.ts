@@ -8,7 +8,8 @@ import { createPullRequestLifecycleClient } from '../composition/github_pull_req
 import { createBugbotCompositionRoot } from '../composition/bugbot_composition_root';
 import { decodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } from './github_bugbot_status_card_handoff';
 import { runAdmittedGithubBugbotStatusCardJob } from './github_bugbot_status_card_lane';
-import { nativeBugbotAnalysisPath, readNativeBugbotSourceReviewCheckId, readNativeBugbotStatusCardReview,
+import { nativeBugbotAnalysisPath, readNativeBugbotCompletedFindingCheckId,
+    readNativeBugbotSourceReviewCheckId, readNativeBugbotStatusCardReview,
     type NativeGithubRun, type NativeGithubCheck } from './github_bugbot_status_card_observation';
 import { bugbotStatusCardPath } from './github_bugbot_status_card_installation';
 import { publishGithubBugbotStatusCardReviewReceipt } from './github_bugbot_status_card_review_receipt';
@@ -212,16 +213,42 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                     retryable: false };
             }
         }
+        const readChecks = () => readCompleteNativeList<NativeGithubCheck>(async page => {
+            const { data } = await api.rest.checks.listForRef({
+                ...scope, ref: source.head, check_name: 'Copilot / Review', filter: 'all', per_page: nativePageSize, page,
+            });
+            return { total: data.total_count, items: data.check_runs };
+        });
+        const findingChecks = kind === 'analysis-result' && origin.path === nativeBugbotAnalysisPath
+            ? await readChecks() : undefined;
+        if (kind === 'analysis-result' && origin.path === nativeBugbotAnalysisPath && !findingChecks) {
+            return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        }
+        const findingCheckRunId = findingChecks ? readNativeBugbotCompletedFindingCheckId(
+            { source, runId, attempt, dryRun: false }, repositoryUrl, origin,
+            { total_count: findingChecks.length, check_runs: findingChecks }) : undefined;
+        const completedFinding = findingCheckRunId !== undefined;
+        if (kind === 'analysis-result' && origin.status === 'completed'
+            && origin.conclusion === 'failure' && !completedFinding) {
+            return { reason: 'The failed native Review has no authenticated completed actionable Check for this attempt.',
+                retryable: false };
+        }
+        if (completedFinding && !(origin.status === 'in_progress' && origin.conclusion == null
+            || origin.status === 'completed' && origin.conclusion === 'failure')) {
+            return { reason: 'The native run outcome contradicts the completed actionable Review Check.', retryable: false };
+        }
         let observedOrigin = origin;
-        if (kind !== 'progress' && origin.status !== 'in_progress') {
+        if (kind !== 'progress' && (origin.status !== 'in_progress' || completedFinding)) {
             // GitHub can project the native run as completed between the producer
             // finishing and its dependent acknowledgment becoming visible. Only
             // exact, currently active jobs from this run/attempt may bridge it.
             // originEvent above has already established that the path is present.
             const jobNames = deferredJobNames.get(origin.path!);
             if (!jobNames
-                || origin.status === 'completed' && origin.conclusion !== 'success' && origin.conclusion !== null
-                || !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
+                || origin.status === 'completed' && origin.conclusion !== 'success' && !completedFinding
+                    && origin.conclusion !== null
+                || origin.status !== 'in_progress'
+                    && !['completed', 'queued', 'waiting', 'pending', 'requested'].includes(origin.status ?? '')) {
                 return { reason: 'The source workflow run is no longer active for this status card handoff.', retryable: false };
             }
             const jobs = await readCompleteNativeList<NativeGithubJob>(async page => {
@@ -250,9 +277,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 const [producer] = jobs ?? [];
                 const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
                     && producer.head_sha === jobHead && producer.run_attempt === attempt
-                    && producer.status === 'completed' && producer.conclusion === 'success';
+                    && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');
                 return { reason: missingAcknowledgment
-                    ? 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
+                    ? completedFinding
+                        ? 'The completed actionable Review has no visible dependent acknowledgment job for this handoff.'
+                        : 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
                     : 'The native producer and acknowledgment jobs are not yet visible together.',
                 retryable: true, missingAcknowledgment };
             } else {
@@ -260,8 +289,10 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
                 if (jobs.length !== 2 || !producer || !acknowledgment
                     || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
-                    || producer.status !== 'completed' || producer.conclusion !== 'success') {
-                    return { reason: 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
+                    || producer.status !== 'completed' || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: completedFinding
+                        ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
+                        : 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
                 }
                 if (acknowledgment.status !== 'in_progress' || acknowledgment.conclusion !== null) {
                     return { reason: acknowledgment.status === 'completed'
@@ -287,13 +318,13 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };
         }
         if (!active && kind !== 'state-refresh') return { reason: 'The native review run is not yet visible.', retryable: true };
-        const checks = await readCompleteNativeList<NativeGithubCheck>(async page => {
-            const { data } = await api.rest.checks.listForRef({
-                ...scope, ref: source.head, check_name: 'Copilot / Review', filter: 'all', per_page: nativePageSize, page,
-            });
-            return { total: data.total_count, items: data.check_runs };
-        });
+        const checks = findingChecks ?? await readChecks();
         if (!checks) return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        if (completedFinding) {
+            return active?.run_attempt === attempt
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
+                : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
+        }
         const sourceCheckRunId = kind === 'state-refresh'
             ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
                 observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;

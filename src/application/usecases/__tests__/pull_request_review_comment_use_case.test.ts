@@ -2,6 +2,8 @@ import { PullRequestReviewCommentUseCase } from "../pull_request_review_comment_
 import type { Execution } from "../../../data/model/execution";
 import { Ai } from "../../../data/model/ai";
 import { Result } from "../../../data/model/result";
+import { renderApplicationErrorMarkdown } from "../../policies/application_error_presentation_policy";
+import { resolveStaticApplicationErrorCatalog } from "../../policies/application_error_message_catalog";
 import type { BugbotContext } from "../steps/commit/bugbot/types";
 
 const mockLogInfo = jest.fn();
@@ -207,6 +209,29 @@ describe("PullRequestReviewCommentUseCase", () => {
       .mockResolvedValue({ success: true, committed: true });
     mockMarkFindingsResolved.mockReset().mockResolvedValue([]);
     mockDoUserRequestInvoke.mockReset();
+  });
+
+  it('preserves the specific safe diagnostic for an invalid review comment before any effects', async () => {
+    const invalidCommand = '/copilot recheck ' + Array.from({ length: 21 }, () => 'PRIVATE_OPERAND').join(' ');
+    const results = await useCase.invoke(baseExecution({
+      pullRequest: { isPullRequestReviewComment: true,
+        commentBody: invalidCommand, number: 42 } as Execution['pullRequest'],
+    }));
+
+    expect(results).toMatchObject([{ success: false, executed: false,
+      errors: [{ code: 'validation.invalid-input', recovery: {
+        id: 'comment-command-argument-count', variables: { command: 'recheck' },
+      } }],
+    }]);
+    const reply = renderApplicationErrorMarkdown(results[0].errors[0],
+      resolveStaticApplicationErrorCatalog('es-ES').message);
+    expect(reply).toContain('20');
+    expect(reply).toContain('/copilot recheck');
+    expect(reply).not.toContain('PRIVATE_OPERAND');
+    expect(JSON.stringify(results)).not.toContain('PRIVATE_OPERAND');
+    expect(mockCheckLanguageInvoke).not.toHaveBeenCalled();
+    expect(mockDetectIntentInvoke).not.toHaveBeenCalled();
+    expect(mockIsActorAllowedToModifyFiles).not.toHaveBeenCalled();
   });
 
   it("runs CheckPullRequestCommentLanguage and DetectBugbotFixIntent in order", async () => {

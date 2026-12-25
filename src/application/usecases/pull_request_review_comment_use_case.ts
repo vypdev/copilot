@@ -64,7 +64,7 @@ export class PullRequestReviewCommentUseCase implements ParamUseCase<
 
   async invoke(param: Execution): Promise<Result[]> {
     const historyCommand = parseCopilotCommand(param.pullRequest.commentBody);
-    if (historyCommand.kind === 'invalid') return [invalidCommentCommandResult(this.taskId, historyCommand.reason)];
+    if (historyCommand.kind === 'invalid') return [invalidCommentCommandResult(this.taskId, historyCommand.reason, historyCommand.validation)];
     if (historyCommand.kind === 'command' && historyCommand.command.name === 'history') {
       return [await readCopilotHistory({ owner: param.owner, repository: param.repo,
         target: { kind: 'pr', number: param.pullRequest.number }, queryId: param.pullRequest.commentId,

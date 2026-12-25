@@ -88,7 +88,10 @@ whitespace-separated; quoted finding IDs count as one operand. The complete
 command remains limited to 2,000 characters. Structured commands allow at most
 20 arguments; prose and rule commands listed below retain their existing
 exemption from that argument count. Missing or malformed required arguments produce a validation reply;
-they never mean “all” or authorize a broad change.
+they never mean “all” or authorize a broad change. The specific cause and a
+safe correction appear for commands rejected at the start of an issue comment
+or PR review comment too, including in the run's Job Summary. The rejected
+operand is not repeated in the reply.
 
 `help`, `status`, `sdd-diff`, `doctor`, `history`, `dismiss`, `remember` and
 rejected commands do not run a model or change the temporary agent activity label. `sync-branch --dry-run`
