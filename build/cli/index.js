@@ -82763,6 +82763,7 @@ const commit_user_request_workflow_1 = __nccwpck_require__(43393);
 const logging_ports_1 = __nccwpck_require__(6152);
 const application_error_1 = __nccwpck_require__(75999);
 const comment_mutation_target_workflow_1 = __nccwpck_require__(81324);
+const guarded_comment_review_workflow_1 = __nccwpck_require__(3665);
 /** Runs the selected mutating action and returns any result records it produces. */
 async function runCommentAutomationAction(param, options, route, intentPayload) {
     if (route === "review")
@@ -82832,13 +82833,19 @@ async function runAutofixAction(param, options, intentPayload) {
         return autofixResults;
     }
     if (autofixResults.at(-1)?.success && options.reviewPotentialProblemsUseCase) {
-        (0, logging_ports_1.logInfo)('Running an independent post-autofix review because bot-authored push workflows are intentionally discarded.');
-        let reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
-        if (reviewResults.some(isSupersededReviewResult)) {
-            (0, logging_ports_1.logInfo)('Post-autofix review was superseded; reloading the current PR for one bounded read-only retry.');
-            reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
+        const guarded = await (0, guarded_comment_review_workflow_1.routeGuardedCommentReview)(param, options, { afterMutation: true });
+        if (guarded) {
+            autofixResults.push(...guarded);
         }
-        autofixResults.push(...reviewResults);
+        else {
+            (0, logging_ports_1.logInfo)('Running an independent post-autofix review because bot-authored push workflows are intentionally discarded.');
+            let reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
+            if (reviewResults.some(isSupersededReviewResult)) {
+                (0, logging_ports_1.logInfo)('Post-autofix review was superseded; reloading the current PR for one bounded read-only retry.');
+                reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
+            }
+            autofixResults.push(...reviewResults);
+        }
     }
     if (completedOutcome)
         autofixResults.push(new result_1.Result({ id: 'CommentAutomation.FixReply', success: true, executed: true,
@@ -82916,6 +82923,7 @@ const branch_sync_comment_command_1 = __nccwpck_require__(4643);
 const application_error_1 = __nccwpck_require__(75999);
 const bugbot_review_operation_context_1 = __nccwpck_require__(16660);
 const comment_mutation_target_workflow_1 = __nccwpck_require__(81324);
+const guarded_comment_review_workflow_1 = __nccwpck_require__(3665);
 const LEARNED_BUGBOT_RULE_PATH = '.copilot/BUGBOT.learned.md';
 /** Executes deterministic /copilot commands without routing them through intent detection. */
 async function runExplicitCommentCommand(param, options, command, actorAuthorizationPort) {
@@ -83072,34 +83080,9 @@ async function runReviewCommand(param, options, command, actorAuthorizationPort)
     const parsedOptions = (0, review_command_1.parseBugbotReviewCommandOptions)(command.arguments);
     if (!parsedOptions.valid)
         return [invalidCommentCommandResult(options.taskId, parsedOptions.reason, { reason: parsedOptions.validationReason, command: command.name })];
-    if (command.name === 'recheck' && param.bugbot.review.target.isPullRequest && options.guardedReviewRecheckPort) {
-        const target = { owner: param.bugbot.review.repository.owner,
-            repository: param.bugbot.review.repository.name,
-            pullNumber: param.bugbot.review.target.pullRequestNumber,
-            expectedHeadSha: param.bugbot.review.trigger.expectedHeadSha };
-        const mode = await options.guardedReviewRecheckPort.inspect(target);
-        if (mode === 'guarded') {
-            if (Object.keys(parsedOptions.overrides).length > 0) {
-                return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: false, executed: false,
-                        errors: [new application_error_1.ApplicationError('configuration.unsupported', 'Guarded Review reruns use the installed project configuration; remove comment-level review overrides.')],
-                    })];
-            }
-            if (!await actorAuthorizationPort.isActorAllowedToModifyFiles(param.actor)) {
-                return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: false, executed: false,
-                        errors: [new application_error_1.ApplicationError('workflow.invalid-event', 'Guarded Review reruns require repository write permission for the comment author.')],
-                    })];
-            }
-            const gate = await options.guardedReviewRecheckPort.rerun(target);
-            return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
-                    steps: [
-                        gate.gateObserved
-                            ? `The required protected PR workflow rerun and its pending gate were observed on this PR head: ${gate.runUrl}`
-                            : `The protected PR workflow rerun was accepted on this PR head; its gate has not yet been observed: ${gate.runUrl}`,
-                        'Wait for the current attempt and check its terminal gate result before treating the recheck as complete.',
-                    ],
-                })];
-        }
-    }
+    const guarded = await (0, guarded_comment_review_workflow_1.routeGuardedCommentReview)(param, options, { actorAuthorizationPort, overrides: parsedOptions.overrides });
+    if (guarded)
+        return guarded;
     const results = [new result_1.Result({
             id: `${options.taskId}.ExplicitCommand`,
             success: true,
@@ -83360,9 +83343,15 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runNaturalLanguageCommentAutomation = runNaturalLanguageCommentAutomation;
 const comment_automation_decision_workflow_1 = __nccwpck_require__(46175);
 const comment_automation_completion_workflow_1 = __nccwpck_require__(46187);
+const guarded_comment_review_workflow_1 = __nccwpck_require__(3665);
 /** Runs the natural-language comment pipeline after deterministic commands are excluded. */
 async function runNaturalLanguageCommentAutomation(param, options, actorAuthorizationPort, languageResults) {
     const decision = await (0, comment_automation_decision_workflow_1.resolveCommentAutomationDecision)(param, options, actorAuthorizationPort);
+    if (decision.route === 'review') {
+        const guarded = await (0, guarded_comment_review_workflow_1.routeGuardedCommentReview)(param, options, { actorAuthorizationPort });
+        if (guarded)
+            return [...languageResults, ...decision.intentResults, ...guarded];
+    }
     return [
         ...languageResults,
         ...decision.intentResults,
@@ -84075,6 +84064,55 @@ function setupState(previousConfiguration, currentIssueLabels, currentPullReques
 }
 function positiveIssueNumberOrUndefined(value) {
     return typeof value === 'number' && value > 0 && Number.isSafeInteger(value) ? value : undefined;
+}
+
+
+/***/ }),
+
+/***/ 3665:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.routeGuardedCommentReview = routeGuardedCommentReview;
+const result_1 = __nccwpck_require__(73817);
+const application_error_1 = __nccwpck_require__(75999);
+/** A comment must not publish a Review outside the required workflow when its PR is guarded. */
+async function routeGuardedCommentReview(param, options, request) {
+    if (!param.bugbot.review.target.isPullRequest)
+        return undefined;
+    const port = options.guardedReviewRecheckPort;
+    if (!port)
+        return [blocked(options.taskId, 'configuration.unsupported', 'PR comment Review requires a guarded-policy inspector; no Review was published.')];
+    const target = { owner: param.bugbot.review.repository.owner,
+        repository: param.bugbot.review.repository.name,
+        pullNumber: param.bugbot.review.target.pullRequestNumber,
+        expectedHeadSha: param.bugbot.review.trigger.expectedHeadSha };
+    if (await port.inspect(target) !== 'guarded')
+        return undefined;
+    if (request.afterMutation)
+        return [blocked(options.taskId, 'workflow.invalid-event', 'Guarded autofix did not publish an immediate comment Review. Request a fresh protected PR workflow attempt on the current head; the autofix outcome and findings remain as recorded.')];
+    if (request.overrides && Object.keys(request.overrides).length > 0) {
+        return [blocked(options.taskId, 'configuration.unsupported', 'Guarded Review reruns use the installed project configuration; remove comment-level review overrides.')];
+    }
+    if (!request.actorAuthorizationPort
+        || !await request.actorAuthorizationPort.isActorAllowedToModifyFiles(param.actor)) {
+        return [blocked(options.taskId, 'workflow.invalid-event', 'Guarded Review reruns require repository write permission for the comment author.')];
+    }
+    const gate = await port.rerun(target);
+    return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
+            steps: [
+                gate.gateObserved
+                    ? `The required protected PR workflow rerun and its pending gate were observed on this PR head: ${gate.runUrl}`
+                    : `The protected PR workflow rerun was accepted on this PR head; its gate has not yet been observed: ${gate.runUrl}`,
+                'Wait for the current attempt and check its terminal gate result before treating the recheck as complete.',
+            ],
+        })];
+}
+function blocked(taskId, code, message) {
+    return new result_1.Result({ id: `${taskId}.GuardedReview`, success: false, executed: false,
+        errors: [new application_error_1.ApplicationError(code, message)] });
 }
 
 

@@ -117,9 +117,14 @@ its `neutral` or `skipped` conclusion as a required status, which is why the
 separate required status must be replaced by the trusted workflow gate. The terminal
 job fails for inconclusive analysis, missing writer acknowledgment, or a stale
 same-repository PR. If the workflow rule or pinned source is unavailable, setup,
-doctor, and native approval report a blocker. An authorized `/copilot recheck` on the same head,
-whether posted in the PR conversation or as an inline review comment, reruns
-the complete required PR workflow. With guarded issue-comment automation for
+doctor, and native approval report a blocker. An authorized `/copilot recheck`,
+`/copilot analyze`, `/copilot review`, `/copilot findings`, or natural-language
+review request on the same head reruns the complete required PR workflow,
+whether posted in the PR conversation or as an inline review comment. It does
+not publish a separate comment Review. After a guarded autofix changes the
+head, the comment run reports that a fresh protected PR workflow attempt is
+required; it cannot treat an immediate read-only review as gate evidence.
+With guarded issue-comment automation for
 the PR conversation or PR review-comment automation for inline comments enabled,
 the runtime workflow PAT needs repository Actions write, Administration read and
 Variables read even if setup currently selects approval `off` or `recommend`:

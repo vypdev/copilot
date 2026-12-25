@@ -16,6 +16,7 @@ function harness() {
   const options = { taskId: 'CommentAutomation', languageUseCase: services[0], intentUseCase: services[1],
     thinkUseCase: services[2], autofixUseCase: services[3], doUserRequestUseCase: services[4],
     reviewPotentialProblemsUseCase: review, syncBranchUseCase: { invoke: jest.fn().mockResolvedValue([]) },
+    guardedReviewRecheckPort: { inspect: jest.fn().mockResolvedValue('ordinary'), rerun: jest.fn() },
     bugbotGitMutationPort: {} } as unknown as CommentAutomationOptions;
   const authorization = { isActorAllowedToUseMemberOnlyAutomation: jest.fn().mockResolvedValue(true),
     isActorAllowedToModifyFiles: jest.fn().mockResolvedValue(true) };
@@ -117,21 +118,31 @@ describe('validation at the actual command boundary', () => {
     expect(h.review.invoke).not.toHaveBeenCalled();
   });
 
-  it.each(['/copilot analyze', '/copilot review effort=high', '/copilot findings'])(
-    'keeps %s on its explicit review route when guarded approval is configured', async command => {
+  it.each(['/copilot analyze', '/copilot findings'])(
+    'routes %s through the protected workflow when guarded approval is configured', async command => {
       const h = harness();
-      const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+      const port = { inspect: jest.fn().mockResolvedValue('guarded'),
+        rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: false }) };
       Object.assign(h.options, { guardedReviewRecheckPort: port });
       const results = await h.run(command);
-      expect(results).toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: 'review', success: true, executed: true }),
-      ]));
-      expect(port.inspect).not.toHaveBeenCalled();
-      expect(port.rerun).not.toHaveBeenCalled();
-      expect(h.authorization.isActorAllowedToModifyFiles).not.toHaveBeenCalled();
-      expect(h.review.invoke).toHaveBeenCalledTimes(1);
+      expect(results).toMatchObject([{ id: 'CommentAutomation.GuardedReview', success: true, executed: true }]);
+      expect(port.inspect).toHaveBeenCalledTimes(1);
+      expect(port.rerun).toHaveBeenCalledTimes(1);
+      expect(h.authorization.isActorAllowedToModifyFiles).toHaveBeenCalledWith('contributor');
+      expect(h.review.invoke).not.toHaveBeenCalled();
     },
   );
+
+  it('rejects explicit review overrides in guarded mode before rerun', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+    expect(await h.run('/copilot review effort=high')).toMatchObject([{
+      success: false, executed: false, errors: [{ code: 'configuration.unsupported' }],
+    }]);
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.review.invoke).not.toHaveBeenCalled();
+  });
 
   it('keeps ordinary PR review commands on the normal Review path', async () => {
     const h = harness();

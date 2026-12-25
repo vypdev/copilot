@@ -65,12 +65,15 @@ Commands are recognized at the beginning of a comment, case-insensitively. The c
 | `/copilot remember <rule...>` | Save a learned Bugbot rule. | Yes, if authorized |
 | `/copilot sync-branch [--dry-run] [--no-agent] [--from <branch>]` | Merge the issue/PR parent into its working branch; use the fixer only if eligible conflicts occur. | Yes, if authorized |
 
-On a PR governed by guarded approval, `/copilot recheck` reruns the trusted
-required protected PR workflow. Its receipt confirms dispatch; the terminal gate
-must still finish. Fork PRs use the human-approval gate path without model
-analysis. `/copilot analyze`, `/copilot review`, and
-`/copilot findings` keep their explicit review route; they do not rerun that
-workflow or replace its required gate result.
+On a PR governed by guarded approval, `/copilot analyze`, `/copilot review`,
+`/copilot findings`, `/copilot recheck`, and natural-language review requests
+rerun the trusted required protected PR workflow. The author needs repository
+write permission; comment-level review overrides are unavailable on this route.
+Its receipt confirms dispatch, and the terminal gate must still finish. Fork
+PRs use the human-approval gate path without model analysis. If policy or the
+required workflow cannot be inspected, the request stops with a specific
+failure and does not publish an ordinary comment Review. Other PRs use the
+ordinary review route after that inspection.
 
 `/copilot fix`, `/copilot dismiss`, `/copilot implement`, and `/copilot remember`
 require at least one argument. Give `fix` and `dismiss` one or more finding IDs;
