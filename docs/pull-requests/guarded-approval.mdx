@@ -124,6 +124,9 @@ whether posted in the PR conversation or as an inline review comment. It does
 not publish a separate comment Review. After a guarded autofix changes the
 head, the comment run reports that a fresh protected PR workflow attempt is
 required; it cannot treat an immediate read-only review as gate evidence.
+If policy inspection fails after that push, the fix receipt remains visible and
+a specific failure blocks comment Review. Repair the policy read, then inspect
+or start the protected attempt on the current head; the findings stay open.
 With guarded issue-comment automation for
 the PR conversation or PR review-comment automation for inline comments enabled,
 the runtime workflow PAT needs repository Actions write, Administration read and

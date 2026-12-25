@@ -84089,7 +84089,16 @@ async function routeGuardedCommentReview(param, options, request) {
         repository: param.bugbot.review.repository.name,
         pullNumber: param.bugbot.review.target.pullRequestNumber,
         expectedHeadSha: param.bugbot.review.trigger.expectedHeadSha };
-    if (await port.inspect(target) !== 'guarded')
+    let mode;
+    try {
+        mode = await port.inspect(target);
+    }
+    catch (error) {
+        return [new result_1.Result({ id: `${options.taskId}.GuardedReview`, success: false, executed: false,
+                errors: [(0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Guarded Review policy inspection could not complete. No comment Review was published; inspect the protected PR workflow and retry on the current head.')],
+            })];
+    }
+    if (mode !== 'guarded')
         return undefined;
     if (request.afterMutation)
         return [blocked(options.taskId, 'workflow.invalid-event', 'Guarded autofix did not publish an immediate comment Review. Request a fresh protected PR workflow attempt on the current head; the autofix outcome and findings remain as recorded.')];

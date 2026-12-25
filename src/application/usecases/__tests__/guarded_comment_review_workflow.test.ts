@@ -1,4 +1,5 @@
 import { routeGuardedCommentReview } from '../guarded_comment_review_workflow';
+import { ApplicationError } from '../../errors/application_error';
 
 const head = 'a'.repeat(40);
 const pull = { actor: 'maintainer', bugbot: { review: { target: { isPullRequest: true, pullRequestNumber: 42 },
@@ -25,6 +26,25 @@ describe('guarded PR comment review boundary', () => {
     const result = await routeGuardedCommentReview(pull, { taskId: 'CommentAutomation' } as never, { actorAuthorizationPort: authorized });
     expect(result?.[0]).toMatchObject({ success: false, executed: false,
       errors: [expect.objectContaining({ code: 'configuration.unsupported' })] });
+  });
+
+  it('C115: turns an unreadable guarded policy into a specific failed result', async () => {
+    const { port, value } = options();
+    port.inspect.mockRejectedValue(new ApplicationError('workflow.invalid-event',
+      'Guarded Review recheck stopped (rules-unavailable).'));
+    const result = await routeGuardedCommentReview(pull, value, { afterMutation: true });
+    expect(result?.[0]).toMatchObject({ success: false, executed: false,
+      errors: [expect.objectContaining({ code: 'workflow.invalid-event' })] });
+    expect(port.rerun).not.toHaveBeenCalled();
+  });
+
+  it('C115: keeps unexpected policy-read failures out of a direct comment Review', async () => {
+    const { port, value } = options();
+    port.inspect.mockRejectedValue(new Error('API unavailable'));
+    const result = await routeGuardedCommentReview(pull, value, { actorAuthorizationPort: authorized });
+    expect(result?.[0]).toMatchObject({ success: false, executed: false,
+      errors: [expect.objectContaining({ code: 'provider.unavailable' })] });
+    expect(port.rerun).not.toHaveBeenCalled();
   });
 
   it('preserves direct review for an ordinary PR after inspecting live policy', async () => {

@@ -1,5 +1,5 @@
 import { Result } from '../../data/model/result';
-import { ApplicationError } from '../errors/application_error';
+import { ApplicationError, toApplicationError } from '../errors/application_error';
 import type { BoundActorAuthorizationPort } from '../ports/actor_authorization_ports';
 import type { CommentAutomationContext } from './comment_automation_context';
 import type { CommentAutomationOptions } from './comment_automation_contracts';
@@ -19,7 +19,15 @@ export async function routeGuardedCommentReview(
         repository: param.bugbot.review.repository.name,
         pullNumber: param.bugbot.review.target.pullRequestNumber,
         expectedHeadSha: param.bugbot.review.trigger.expectedHeadSha };
-    if (await port.inspect(target) !== 'guarded') return undefined;
+    let mode: 'ordinary' | 'guarded';
+    try { mode = await port.inspect(target); }
+    catch (error) {
+        return [new Result({ id: `${options.taskId}.GuardedReview`, success: false, executed: false,
+            errors: [toApplicationError(error, 'provider.unavailable',
+                'Guarded Review policy inspection could not complete. No comment Review was published; inspect the protected PR workflow and retry on the current head.')],
+        })];
+    }
+    if (mode !== 'guarded') return undefined;
     if (request.afterMutation) return [blocked(options.taskId, 'workflow.invalid-event',
         'Guarded autofix did not publish an immediate comment Review. Request a fresh protected PR workflow attempt on the current head; the autofix outcome and findings remain as recorded.')];
     if (request.overrides && Object.keys(request.overrides).length > 0) {

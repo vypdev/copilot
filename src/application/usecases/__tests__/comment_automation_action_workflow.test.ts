@@ -105,6 +105,44 @@ describe('runCommentAutomationAction', () => {
     expect(results.at(-1)).toMatchObject({ success: false, executed: false });
   });
 
+  it('C115: retains the successful autofix receipt when guarded policy inspection fails', async () => {
+    mockCommitAutofix.mockImplementation(async (_operation, _intent, _results, _port, onOutcome) => {
+      onOutcome('changes-pushed');
+      return [];
+    });
+    const review = { invoke: jest.fn() };
+    const guarded = { inspect: jest.fn().mockRejectedValue(new Error('API unavailable')),
+      rerun: jest.fn() };
+    const autofix = { invoke: jest.fn().mockResolvedValue([new Result({ id: 'autofix', success: true, executed: true })]) };
+    const branch = 'feature/42-managed';
+    const context = { userComment: '@vypbot fix finding-1', status: { branch },
+      bugbot: { publicationMode: 'publish', autofix: {}, commit: {},
+        fixIntent: { repository: { owner: 'o', name: 'r' },
+          target: { isPullRequest: true, pullRequestNumber: 42, headBranch: branch },
+          trigger: { kind: 'issue_comment', headOwner: 'o' }, ignorePatterns: [], organizationRules: [] },
+        review: { target: { isPullRequest: true, pullRequestNumber: 42 },
+          repository: { owner: 'o', name: 'r' }, trigger: { expectedHeadSha: 'a'.repeat(40) } },
+      },
+    } as never;
+    const results = await runCommentAutomationAction(context,
+      options({ autofixUseCase: autofix, reviewPotentialProblemsUseCase: review,
+        guardedReviewRecheckPort: guarded,
+        rememberBranchPorts: { linkedBranches: { getLinkedBranch: jest.fn() },
+          pullRequests: { getPullRequest: jest.fn().mockResolvedValue({ number: 42, state: 'open', draft: false,
+            baseRepository: { owner: 'o', name: 'r' }, headRepositoryOwner: 'o', headRepositoryName: 'r',
+            headRef: branch, headSha: 'a'.repeat(40) }) } } }),
+      'autofix', { targetFindingIds: ['finding-1'] } as never);
+    expect(mockCommitAutofix).toHaveBeenCalledTimes(1);
+    expect(review.invoke).not.toHaveBeenCalled();
+    expect(guarded.rerun).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'CommentAutomation.GuardedReview', success: false,
+        errors: [expect.objectContaining({ code: 'provider.unavailable' })] }),
+      expect.objectContaining({ id: 'CommentAutomation.FixReply', success: true,
+        payload: expect.objectContaining({ publication: { kind: 'fix-result', outcome: 'changes-pushed' } }) }),
+    ]));
+  });
+
   it('blocks autofix mutations in global dry-run mode', async () => {
     const autofix = { invoke: jest.fn() };
     const results = await runCommentAutomationAction(

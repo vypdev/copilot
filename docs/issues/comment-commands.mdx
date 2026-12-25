@@ -76,6 +76,9 @@ PRs use the human-approval gate path without model analysis. If policy or the
 required workflow cannot be inspected, the request stops with a specific
 failure and does not publish an ordinary comment Review. Other PRs use the
 ordinary review route after that inspection.
+After a successful guarded autofix push, an unavailable policy read reports a
+separate failure while retaining the fix receipt; it never starts a direct
+comment Review or marks the findings verified.
 
 `/copilot fix`, `/copilot dismiss`, `/copilot implement`, and `/copilot remember`
 require at least one argument. Give `fix` and `dismiss` one or more finding IDs;
