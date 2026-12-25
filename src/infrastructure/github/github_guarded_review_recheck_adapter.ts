@@ -4,7 +4,7 @@ import { inspectGuardedRequiredWorkflow, GUARDED_REVIEW_WORKFLOW_PATH } from '..
 import { readApprovalReviewCheckIdentity, isApprovalReviewCheckForOtherPull } from '../../domain/pull_request_approval';
 import { canonicalGitObjectId } from '../../domain/git_object_id';
 import { ApplicationError } from '../../application/errors/application_error';
-import type { GuardedReviewRecheckPort, GuardedReviewRecheckTarget } from '../../application/ports/guarded_review_recheck_port';
+import type { GuardedReviewRecheckPort, GuardedReviewRecheckReceipt, GuardedReviewRecheckTarget } from '../../application/ports/guarded_review_recheck_port';
 import { readEffectiveApprovalPolicy } from '../../data/repository/pull_request/pull_request_approval_repository';
 import { verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from './guarded_workflow_source_provenance';
 import { readCompleteNativeList, nativePageSize } from './native_list_pagination';
@@ -136,7 +136,7 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         return 'ordinary';
     }
 
-    async rerun(target: GuardedReviewRecheckTarget): Promise<{ readonly runUrl: string; readonly gateObserved: boolean }> {
+    async rerun(target: GuardedReviewRecheckTarget): Promise<GuardedReviewRecheckReceipt> {
         const checkApi = this.checkClient();
         const scope = { owner: target.owner, repo: target.repository };
         let pull: Awaited<ReturnType<typeof this.api.rest.pulls.get>>['data'];
@@ -253,6 +253,8 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                         const conclusion = nextGates[0].conclusion;
                         if (typeof conclusion !== 'string' || !terminalGateConclusions.has(conclusion))
                             throw fail('new-gate-inventory-unavailable');
+                        if (conclusion === 'success') return { runUrl, gateObserved: true,
+                            terminalGateConclusion: 'success' };
                         throw completedGateError(runUrl, conclusion);
                     }
                     if (current.status === 'completed') throw fail(nextGates.length === 0

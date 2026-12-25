@@ -55,4 +55,14 @@ describe('guarded PR comment review boundary', () => {
     expect(result?.[0]).toMatchObject({ success: true, executed: true });
     expect(result?.[0].steps.join(' ')).toContain('Wait for the current attempt');
   });
+
+  it('C114: reports a fast successful gate as complete without a pending instruction', async () => {
+    const { port, value } = options();
+    port.rerun.mockResolvedValue({ runUrl: 'https://github.com/o/r/actions/runs/50/attempts/2',
+      gateObserved: true, terminalGateConclusion: 'success' });
+    const result = await routeGuardedCommentReview(pull, value, { actorAuthorizationPort: authorized });
+    expect(result?.[0]).toMatchObject({ success: true, executed: true });
+    expect(result?.[0].steps.join(' ')).toContain('completed successfully');
+    expect(result?.[0].steps.join(' ')).not.toContain('Wait for the current attempt');
+  });
 });

@@ -32,12 +32,17 @@ export async function routeGuardedCommentReview(
             'Guarded Review reruns require repository write permission for the comment author.')];
     }
     const gate = await port.rerun(target);
+    const completed = gate.terminalGateConclusion === 'success';
     return [new Result({ id: `${options.taskId}.GuardedReview`, success: true, executed: true,
         steps: [
-            gate.gateObserved
+            completed
+                ? `The required protected PR workflow rerun and its gate completed successfully on this PR head: ${gate.runUrl}`
+                : gate.gateObserved
                 ? `The required protected PR workflow rerun and its pending gate were observed on this PR head: ${gate.runUrl}`
                 : `The protected PR workflow rerun was accepted on this PR head; its gate has not yet been observed: ${gate.runUrl}`,
-            'Wait for the current attempt and check its terminal gate result before treating the recheck as complete.',
+            completed
+                ? 'Inspect the current attempt and its exact Review Check before making a merge decision.'
+                : 'Wait for the current attempt and check its terminal gate result before treating the recheck as complete.',
         ],
     })];
 }

@@ -166,7 +166,7 @@ attempt and required gate before treating the recheck as complete. A successful
 passing terminal gate or a new model Review. If the attempt exists but its
 terminal job has not appeared yet, the receipt says that the gate is unobserved;
 inspect the linked attempt until the gate reaches a terminal result. An unreadable
-job inventory or an attempt that never appears is an explicit error. If the first poll already finds a completed attempt, the command reads the required gate's terminal conclusion and links that exact attempt instead of reporting it as unseen or pending. A completed attempt with no gate or a stale gate inventory also stops with a specific recovery reason. Same-repository PRs run the analysis
+job inventory or an attempt that never appears is an explicit error. If the first poll already finds a completed successful gate, the command reports that exact attempt as complete and asks the maintainer to inspect its Review Check before merging. A completed blocked gate remains a specific failure; neither result is reported as pending. A completed attempt with no gate or a stale gate inventory also stops with a specific recovery reason. Same-repository PRs run the analysis
 job. Fork PRs skip that job and use the verified current-head human-approval path
 through the terminal gate. A blocked gate reports its named reason in the job
 log and retains a failed result until a valid new attempt succeeds. A missing

@@ -69,7 +69,9 @@ On a PR governed by guarded approval, `/copilot analyze`, `/copilot review`,
 `/copilot findings`, `/copilot recheck`, and natural-language review requests
 rerun the trusted required protected PR workflow. The author needs repository
 write permission; comment-level review overrides are unavailable on this route.
-Its receipt confirms dispatch, and the terminal gate must still finish. Fork
+Its receipt confirms dispatch and says whether the gate is still pending or
+already passed on that exact attempt; a fast terminal success is reported as
+complete. A blocked terminal gate remains a specific failure. Fork
 PRs use the human-approval gate path without model analysis. If policy or the
 required workflow cannot be inspected, the request stops with a specific
 failure and does not publish an ordinary comment Review. Other PRs use the

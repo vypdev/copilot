@@ -614,7 +614,7 @@ describe('guarded Review comment rerun', () => {
     await expect(createAdapter('pat').rerun(target)).resolves.toMatchObject({ gateObserved: false });
   });
 
-  it('does not describe a completed new gate as pending', async () => {
+  it('returns a completed successful gate as a terminal receipt', async () => {
     const api = client();
     const initial = (await api.rest.actions.getWorkflowRun()).data;
     api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: initial })
@@ -624,7 +624,9 @@ describe('guarded Review comment rerun', () => {
         head_sha: head, run_attempt: attempt_number, status: 'completed', conclusion: 'success' }],
     } }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('new-gate-already-terminal');
+    await expect(createAdapter('pat').rerun(target)).resolves.toMatchObject({
+      gateObserved: true, terminalGateConclusion: 'success',
+    });
   });
 
   it.each([
@@ -687,8 +689,12 @@ describe('guarded Review comment rerun', () => {
         id: 92, run_attempt: 2, status: 'completed', conclusion }],
     } }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
-    await expect(createAdapter('pat', async () => undefined).rerun(target))
-      .rejects.toThrow(`gate concluded ${conclusion}`);
+    const receipt = createAdapter('pat', async () => undefined).rerun(target);
+    if (conclusion === 'success') {
+      await expect(receipt).resolves.toMatchObject({ gateObserved: true, terminalGateConclusion: 'success' });
+    } else {
+      await expect(receipt).rejects.toThrow(`gate concluded ${conclusion}`);
+    }
   });
 
   it.each([
