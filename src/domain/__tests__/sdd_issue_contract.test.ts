@@ -602,6 +602,12 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C249: two asserted current floors before a replacement require clarification', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.',
+      ['A current minimum of 5 distinct cases and another current minimum of 6 distinct cases replace the previous minimum of 12 distinct cases.']))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 C242: additional distinct test cases establish an explicit floor', () => {
     expect(assessSddCaseMinimum('At least 12 additional distinct test cases are required.', []))
       .toEqual({ status: 'minimum', value: 12 });
