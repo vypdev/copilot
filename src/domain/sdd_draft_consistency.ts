@@ -333,7 +333,8 @@ export function renderSddDerivedTables(markdown: string, groundRiskBudget = fals
   const edges = sddRequirementCaseEdges(requirements, cases);
   const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
     ...[...counts].map(([area, count]) => {
-      const rationale = groundRiskBudget ? cases.find(row => row[1] === area)![3].replace(/\|/gu, ' ')
+      const rationale = groundRiskBudget || minimumDistinctCases !== undefined
+        ? cases.find(row => row[1] === area)![3].replace(/\|/gu, ' ')
         : 'Observable scenarios in the case inventory.';
       return `| ${area} | ${count} | ${rationale} |`;
     }),

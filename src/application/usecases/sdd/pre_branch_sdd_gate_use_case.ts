@@ -295,7 +295,7 @@ export class PreBranchSddGateUseCase {
         // answer must not become current merely because this card asks no budget question.
         const activeRound = card?.record.round;
         const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
-          && isAtomicBudgetQuestion(answer.questionText ?? ''));
+          && isAtomicBudgetQuestion(answer.questionText!));
         // The atomic filter above excludes answers without question provenance.
         const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer =>
           isCanonicalBudgetQuestion(answer.questionText!));

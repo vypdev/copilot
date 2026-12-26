@@ -68585,8 +68585,8 @@ function isReplaceableBudgetQuestion(text) {
     const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
         .match(/[\p{L}\p{N}]+/gu);
     const counts = words.join(' ');
-    const separateCaseAndTestCounts = /\b(?:number|count) of (?:distinct )?cases?\b/u.test(counts)
-        && /\b(?:number|count) of (?:distinct )?tests?\b/u.test(counts);
+    const separateCaseAndTestCounts = /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:cases?|casos?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts)
+        && /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:tests?|pruebas?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts);
     if (separateCaseAndTestCounts)
         return false;
     if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
@@ -86332,7 +86332,7 @@ class PreBranchSddGateUseCase {
                 // answer must not become current merely because this card asks no budget question.
                 const activeRound = card?.record.round;
                 const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
-                    && (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText ?? ''));
+                    && (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText));
                 // The atomic filter above excludes answers without question provenance.
                 const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText));
                 const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
@@ -87218,7 +87218,7 @@ function findInventoryRepair(error, inventory, units, source) {
 }
 async function assembleAndValidateSdd(markdown, plan, explicit, validate, groundRiskBudget = false) {
     (0, sdd_resource_budget_1.admitSddArtifact)(markdown);
-    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, groundRiskBudget && plan.minimumDistinctCases === undefined, plan.minimumDistinctCases);
+    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, groundRiskBudget, plan.minimumDistinctCases);
     (0, sdd_resource_budget_1.admitSddArtifact)(tables);
     const links = (0, sdd_draft_consistency_1.renderSddFileLinks)(tables, plan.path);
     (0, sdd_resource_budget_1.admitSddArtifact)(links);
@@ -127339,7 +127339,8 @@ function renderSddDerivedTables(markdown, groundRiskBudget = false, minimumDisti
     const edges = sddRequirementCaseEdges(requirements, cases);
     const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
         ...[...counts].map(([area, count]) => {
-            const rationale = groundRiskBudget ? cases.find(row => row[1] === area)[3].replace(/\|/gu, ' ')
+            const rationale = groundRiskBudget || minimumDistinctCases !== undefined
+                ? cases.find(row => row[1] === area)[3].replace(/\|/gu, ' ')
                 : 'Observable scenarios in the case inventory.';
             return `| ${area} | ${count} | ${rationale} |`;
         }),

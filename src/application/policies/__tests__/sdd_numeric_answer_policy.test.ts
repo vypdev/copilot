@@ -265,6 +265,14 @@ it('1253 C243: a case minimum and a separate test count cannot share one numeric
   expect(isAtomicNumericAnswerQuestion(question)).toBe(false);
 });
 
+it.each([
+  'What is the minimum number of independent cases and the number of unique tests?',
+  '¿Cuál es el número mínimo de casos independientes y el número de pruebas distintas?',
+])('1253 C260: independent case and test counts remain separate: %s', question => {
+  expect(isReplaceableBudgetQuestion(question)).toBe(false);
+  expect(isAtomicNumericAnswerQuestion(question)).toBe(false);
+});
+
 it('1253 C224: one number cannot answer a status mapping for each category', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for each error type?'))
     .toBe(false);

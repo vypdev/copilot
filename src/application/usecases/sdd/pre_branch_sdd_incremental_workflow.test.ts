@@ -36,6 +36,20 @@ function run(inputs: readonly string[], query: jest.Mock, validate = jest.fn(asy
 }
 
 describe('bounded incremental SDD drafting (#763)', () => {
+  it('1253 C259: incremental assembly grounds the risk table with an explicit minimum', async () => {
+    const complete = sddConsistencyFixture('impact', plan.path, 'update');
+    const source = complete
+      .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
+      .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
+    const selected = { ...plan, minimumDistinctCases: 3 };
+    const validate = jest.fn(async (markdown: string) => validateSddDraftConsistency(markdown, [], inventory,
+      plan.path, true, selected.minimumDistinctCases));
+    const assembled = await assembleAndValidateSdd(source, selected, explicitSddObligations([complete]), validate, true);
+    expect(assembled).toContain('| Policy | 2 | Missing credentials return 401. |');
+    expect(assembled).not.toContain('Observable scenarios in the case inventory.');
+    expect(validate).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves exact Unicode source boundaries and admits each byte only once', () => {
     const input = '界'.repeat(8_001) + '😀' + ' Last resolved decision.';
     const schedule = planSddUnits([input]);

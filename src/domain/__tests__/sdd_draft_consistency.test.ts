@@ -413,6 +413,13 @@ describe('Technical prose with literal48-case consistency', () => {
     expect(markdown.match(/^\| entry-prose-C\d+ \|/gm)).toHaveLength(48);
     expect(() => validate(markdown)).not.toThrow();
   });
+  it('1253 C261: the 48-case fixture stays distinct without ordinal labels', () => {
+    const markdown = sddCaseReferenceFixture(original);
+    const scenarios = [...markdown.matchAll(/^\| entry-prose-C\d+ \| [^|]+ \| [^|]+ \| ([^|]+) \|$/gmu)]
+      .map(match => match[1]);
+    expect(scenarios).toHaveLength(48);
+    expect(new Set(scenarios.map(scenario => scenario.replace(/\d+/gu, '#'))).size).toBe(48);
+  });
   it('sdd-case-ref-C26 retains byte-identical case rows and reverse mappings across technical wording', () => {
     const a = sddCaseReferenceFixture(original), b = sddCaseReferenceFixture(original.replace('DEL/C1', 'DEL and U+0080–U+009F'));
     expect(a.match(/^\| entry-prose-C\d+ \|.*$/gm)).toEqual(b.match(/^\| entry-prose-C\d+ \|.*$/gm));

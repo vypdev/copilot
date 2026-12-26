@@ -29,6 +29,13 @@ describe('SDD derived tables', () => {
     expect(() => validate(renderSddDerivedTables(draft(), true))).not.toThrow();
   });
 
+  it('1253 C259: an explicit case minimum still produces a grounded area rationale', () => {
+    const markdown = renderSddDerivedTables(draft(), false, 3);
+    expect(markdown).toContain('| Policy | 2 | Missing credentials return 401. |');
+    expect(markdown).not.toContain('Observable scenarios in the case inventory.');
+    expect(() => validateSddDraftConsistency(markdown, [], inventory, 'specs/change.md', true, 3)).not.toThrow();
+  });
+
   it('1253: rejects a positive but generic or ungrounded area budget', () => {
     const markdown = sddConsistencyFixture();
     expect(() => validateSddRiskBudget(markdown)).not.toThrow();
