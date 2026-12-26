@@ -2747,6 +2747,20 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 C293: the gate keeps a per-area floor unresolved after a bare numeric answer', async () => {
+    const h = harness();
+    const ctx = { ...context(), issueBody: 'Each area has to include 3 distinct cases.' };
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(ctx)).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 3', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(ctx)).status).toBe('waiting');
+    const saved = readSddGateRecord(h.comments[0].body, 42);
+    expect(saved?.plan.minimumDistinctCases).toBeUndefined();
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 C213: keeps a malformed numeric case-minimum reply pending', async () => {
     const h = harness();
     h.query.mockResolvedValueOnce({ ...plan, questions: [{ id: 'Q1', owner: 'maintainer',

@@ -68642,6 +68642,8 @@ function isAtomicNumericAnswerQuestion(text) {
     // Slash-separated response classes need a mapping; HTTP/2 is one protocol version.
     if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text))
         return false;
+    if (/\b\d(?:xx|\d{2})\s*,\s*\d(?:xx|\d{2})\b/iu.test(text))
+        return false;
     // A list of request/response classes asks for a mapping, even with one question mark.
     if (/\b(?:[\p{L}0-9][\p{L}0-9-]*\s*,\s*)+[\p{L}0-9][\p{L}0-9-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text))
         return false;
@@ -127134,7 +127136,11 @@ function normalizedScenario(scenario) {
     // A row number or variant label is not an executable precondition/outcome.
     // Retain meaningful numbers such as HTTP status codes and retry counts.
     const withoutOrdinalLabels = scenario.replace(/\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu, '');
-    const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+    const auxiliaries = { isn: 'is', aren: 'are', wasn: 'was', weren: 'were',
+        doesn: 'does', don: 'do', didn: 'did', shouldn: 'should', mustn: 'must',
+        couldn: 'could', wouldn: 'would', can: 'can', won: 'will' };
+    const expanded = withoutOrdinalLabels.replace(/\b(?:isn|aren|wasn|weren|doesn|don|didn|shouldn|mustn|couldn|wouldn|can|won)['’]t\b/giu, contraction => `${auxiliaries[contraction.slice(0, -2).toLowerCase()]} not`);
+    const words = expanded.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
         .split(/[^a-z0-9]+/u).filter(Boolean);
     const ordered = [];
     for (let index = 0; index < words.length; index += 1) {
@@ -127197,6 +127203,7 @@ function validateSddRiskBudget(markdown) {
     const disclaimsRisk = (value) => {
         const normalized = ` ${phrase(value)} `;
         return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:does|do|did) not (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:doesn|don|didn) t (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+            || /\bno meaningful risks? (?:comes?|arises?) from\b/u.test(normalized)
             || /\b(?:not (?:an? )?(?:real|genuine|actual|material) risk|no (?:real|genuine|actual|material) risks?)\b/u.test(normalized)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
@@ -128187,7 +128194,16 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         };
         // RegExp matchAll always supplies index; its TypeScript declaration is broader than this API.
         const operativeMatches = (clause) => {
-            const found = matches(clause);
+            // Several accepted phrasings overlap on one numeric token. Count that
+            // token once, while retaining genuinely separate current or old floors.
+            const positions = new Set();
+            const found = matches(clause).filter(match => {
+                const position = match.index + match[0].indexOf(match[1]);
+                if (positions.has(position))
+                    return false;
+                positions.add(position);
+                return true;
+            });
             if (!allowHistoricalOverride || !affirmativeOverride(clause))
                 return { found, unresolved: false };
             const reverse = clause.match(/\b(?:instead of|rather than)\b/iu);
@@ -128270,6 +128286,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|have|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
             && (/\b(?:never required|never needed|never mandatory|never obligatory|not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+                || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:is|are|es|son)\s+(?:not|no)\s+binding\b/iu.test(clause)
                 || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)
                 || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:do|does)\s+not|(?:don['’]t|doesn['’]t))\s+have\s+to\s+be\s+(?:added|included|provided|covered|implemented)\b/iu.test(clause)
                 || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
@@ -128285,7 +128302,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
             && matches(clause).length > 0;
         const adjacentDenial = activeIndices.some(index => {
             const clause = clauses[index];
-            return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
+            return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:the|these|those)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|test)\s+){0,3}(?:cases?|tests?|controls?)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
                 && (/\b(?:not (?:(?:considered|regarded|treated)\s+(?:as\s+)?)?binding|not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:binding|required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
                     || nonBindingDirective.test(clause)
                     || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
@@ -128348,7 +128365,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
             || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
             return { status: 'ambiguous', ...(outOfRangeExplicit ? { outOfRangeExplicit: true } : {}),
-                ...(scopedCaseFloor ? { scopedCaseFloor: true } : {}) };
+                ...(scopedCaseFloor || perAreaCaseCount ? { scopedCaseFloor: true } : {}) };
         }
         return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
     };

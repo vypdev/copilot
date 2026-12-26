@@ -101,6 +101,15 @@ describe('generated SDD consistency', () => {
     expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
       'Valid credentials produce an accepted principal.', 'Missing credentials return 403 (scenario 2).'))).toHaveLength(3);
   });
+  it('1253 C296: a contraction does not create a second executable scenario', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401.', 'The token is not valid and returns 401.')
+      .replace('Valid credentials produce an accepted principal.', "The token isn't valid and returns 401.");
+    expect(() => readSddCaseInventoryIds(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+    expect(readSddCaseInventoryIds(markdown.replace("The token isn't valid and returns 401.",
+      'The token is valid and returns 401.'))).toHaveLength(3);
+  });
   it('1253 C236: paraphrasing the same precondition and outcome does not create another case', () => {
     const markdown = sddConsistencyFixture().replace(
       'Valid credentials produce an accepted principal.',
@@ -198,6 +207,18 @@ describe('generated SDD consistency', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',
       'Missing credentials return 401; valid credentials are accepted. This is not a real risk.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('1253 C298: a meaningful-risk denial cannot ground a copied scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials return 401; valid credentials are accepted. No meaningful risk comes from this change.',
     );
     expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
       reason: 'case-budget', diagnostic: expect.objectContaining({

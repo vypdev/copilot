@@ -113,7 +113,14 @@ function normalizedScenario(scenario: string): string {
     /\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu,
     '',
   );
-  const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+  const auxiliaries: Record<string, string> = { isn: 'is', aren: 'are', wasn: 'was', weren: 'were',
+    doesn: 'does', don: 'do', didn: 'did', shouldn: 'should', mustn: 'must',
+    couldn: 'could', wouldn: 'would', can: 'can', won: 'will' };
+  const expanded = withoutOrdinalLabels.replace(
+    /\b(?:isn|aren|wasn|weren|doesn|don|didn|shouldn|mustn|couldn|wouldn|can|won)['’]t\b/giu,
+    contraction => `${auxiliaries[contraction.slice(0, -2).toLowerCase()]} not`,
+  );
+  const words = expanded.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
     .split(/[^a-z0-9]+/u).filter(Boolean);
   const ordered: string[] = [];
   for (let index = 0; index < words.length; index += 1) {
@@ -174,6 +181,7 @@ export function validateSddRiskBudget(markdown: string): void {
   const disclaimsRisk = (value: string): boolean => {
     const normalized = ` ${phrase(value)} `;
     return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:does|do|did) not (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:doesn|don|didn) t (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+      || /\bno meaningful risks? (?:comes?|arises?) from\b/u.test(normalized)
       || /\b(?:not (?:an? )?(?:real|genuine|actual|material) risk|no (?:real|genuine|actual|material) risks?)\b/u.test(normalized)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
       || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)

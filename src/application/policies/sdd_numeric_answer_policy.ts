@@ -80,6 +80,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text)) return false;
   // Slash-separated response classes need a mapping; HTTP/2 is one protocol version.
   if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text)) return false;
+  if (/\b\d(?:xx|\d{2})\s*,\s*\d(?:xx|\d{2})\b/iu.test(text)) return false;
   // A list of request/response classes asks for a mapping, even with one question mark.
   if (/\b(?:[\p{L}0-9][\p{L}0-9-]*\s*,\s*)+[\p{L}0-9][\p{L}0-9-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')

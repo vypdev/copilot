@@ -223,7 +223,15 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     };
     // RegExp matchAll always supplies index; its TypeScript declaration is broader than this API.
     const operativeMatches = (clause: string): { found: RegExpMatchArray[]; unresolved: boolean } => {
-      const found = matches(clause);
+      // Several accepted phrasings overlap on one numeric token. Count that
+      // token once, while retaining genuinely separate current or old floors.
+      const positions = new Set<number>();
+      const found = matches(clause).filter(match => {
+        const position = match.index! + match[0].indexOf(match[1]);
+        if (positions.has(position)) return false;
+        positions.add(position);
+        return true;
+      });
       if (!allowHistoricalOverride || !affirmativeOverride(clause)) return { found, unresolved: false };
       const reverse = clause.match(/\b(?:instead of|rather than)\b/iu);
       if (reverse?.index !== undefined) {
@@ -301,6 +309,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|have|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
     const negated = active.some(clause => matches(clause).length > 0
       && (/\b(?:never required|never needed|never mandatory|never obligatory|not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+        || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:is|are|es|son)\s+(?:not|no)\s+binding\b/iu.test(clause)
         || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)
         || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:do|does)\s+not|(?:don['’]t|doesn['’]t))\s+have\s+to\s+be\s+(?:added|included|provided|covered|implemented)\b/iu.test(clause)
         || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
@@ -316,7 +325,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       && matches(clause).length > 0;
     const adjacentDenial = activeIndices.some(index => {
       const clause = clauses[index];
-      return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
+      return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:the|these|those)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|test)\s+){0,3}(?:cases?|tests?|controls?)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
         && (/\b(?:not (?:(?:considered|regarded|treated)\s+(?:as\s+)?)?binding|not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:binding|required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
           || nonBindingDirective.test(clause)
           || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
@@ -379,7 +388,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
       return { status: 'ambiguous', ...(outOfRangeExplicit ? { outOfRangeExplicit: true } : {}),
-        ...(scopedCaseFloor ? { scopedCaseFloor: true } : {}) };
+        ...(scopedCaseFloor || perAreaCaseCount ? { scopedCaseFloor: true } : {}) };
     }
     return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
   };

@@ -364,6 +364,15 @@ it('1253 C224: one number cannot answer a status mapping for each category', () 
     .toBe(true);
 });
 
+it('1253 C297: comma-separated numeric response classes need separate answers', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for 2xx, 4xx?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for 200, 404?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for a 4xx response?'))
+    .toBe(true);
+});
+
 it('accepts a single Spanish port question', () => {
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el puerto?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto?')).toBe(true);

@@ -1458,6 +1458,33 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C292: overlapping floor grammar cannot invalidate one historical replacement', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.',
+      ['At least 15 distinct cases are required instead of the issue minimum of 12 distinct cases.']))
+      .toEqual({ status: 'minimum', value: 15 });
+  });
+
+  it('1253 C293: an answer cannot collapse a per-area allocation into a global floor', () => {
+    expect(assessSddCaseMinimum('Each area has to include 3 distinct cases.', ['3']))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('All areas should include 3 distinct cases.', ['3']))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C294: a same-clause binding denial blocks an explicit floor', () => {
+    expect(assessSddCaseMinimum('Minimum of 12 distinct cases is not binding.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Minimum of 12 distinct cases is binding.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C295: a numbered adjacent denial cannot leave the floor binding', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. The 12 distinct cases are not a requirement.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. The 12 distinct cases remain a requirement.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C275: historical observations cannot settle a denied written minimum', () => {
     expect(assessSddCaseMinimum('The minimum is not five cases. The previous run tested five cases.', []))
       .toEqual({ status: 'ambiguous' });
