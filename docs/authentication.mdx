@@ -484,11 +484,11 @@ For comment-driven assistance, read-only commands are available to anyone who ca
     For the default installation, set these permissions for the repository:
 
     - **Actions**: Read-only for the previous-run queue check when any runtime route is enabled; read and write for release/hotfix dispatch or either PR comment review route. A comment can rerun the trusted required PR workflow if guarded approval is enabled later, even when setup currently selects `off` or `recommend`.
-    - **Administration**: Read-only when release/hotfix orchestration, PR approval assessment, or either PR comment review route is enabled. Comment review commands inspect effective branch rules before choosing the ordinary or guarded path.
+    - **Administration**: Read-only when release/hotfix orchestration or PR approval assessment is enabled. Those routes may inspect classic branch protection. Comment-only Review routing reads effective branch rules with the Metadata grant below.
     - **Checks**: Not requested on the workflow PAT. Approval assessment and guarded `/copilot recheck` read native Check identities with the job-local `GITHUB_TOKEN`; the supplied workflows grant that token `checks: write` for their own Check Runs. GitHub does not admit fine-grained PATs for the Check Runs list endpoint. If the job token is unavailable, the guarded recheck stops with `check-token-unavailable` before rerunning anything.
     - **Contents**: Read for enabled runtime routes; read and write for managed issue branches, file-editing comment routes, or release/hotfix operations
     - **Issues**: Read and write for issue automation, issue comments, commit-driven issue progress, inactive issue closure, or release/hotfix lifecycle
-    - **Metadata**: Read-only
+    - **Metadata**: Read-only, including effective branch-rule reads before comment Review routing
     - **Pull requests**: Read and write for PR automation/comments, commit-driven Bugbot review, issue-comment autofix, PR approval assessment cards (`recommend` or `guarded`), or release/hotfix promotion; native approval remains limited to `guarded` mode
     - **Variables**: Read-only when PR approval assessment or either PR comment review route is enabled, to load the effective `PR_APPROVAL_POLICY` before dispatch. If the policy is organization-scoped, grant organization Variables read as well.
 

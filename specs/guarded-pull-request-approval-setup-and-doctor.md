@@ -170,13 +170,17 @@ These grants enable the observer's reads and card; only the runtime policy can
 authorize a native approval, and `recommend` never does so.
 When issue-comment automation handles PR conversations or PR review-comment
 automation handles inline comments, every PR Review command first reads the live
-approval policy and effective target rules. The workflow PAT therefore needs
-repository Variables read and Administration read and, for a possible guarded
+approval policy and effective target rules. The branch-rules read uses the
+existing repository Metadata grant; the workflow PAT therefore needs
+repository Variables read and, for a possible guarded
 rerun, Actions write even if setup currently selects `off` or `recommend`.
 Organization Variables read is needed when the effective policy is stored at
 organization scope. With both comment routes disabled, recommendation mode
 retains Actions read and `off` adds no approval grants. Setup audits these
 conditional grants before installation; a denied rerun names Actions write.
+Administration read remains conditional on release/hotfix orchestration or
+approval assessment, which may inspect classic branch protection. Comment-only
+routing does not inspect that endpoint.
 
 ### 6.2 Doctor sequence
 

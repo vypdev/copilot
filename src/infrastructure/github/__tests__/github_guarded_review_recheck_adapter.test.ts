@@ -439,6 +439,18 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
+  it('inspects effective branch rules for a comment Review even while approval is off', async () => {
+    const api = client(); api.rest.actions.getRepoVariable.mockResolvedValue({ data: { value: JSON.stringify({
+      ...JSON.parse(policy), mode: 'off',
+    }) } });
+    api.request.mockResolvedValue({ data: [] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    expect(await createAdapter('pat').inspect(target)).toBe('ordinary');
+    expect(api.request).toHaveBeenCalledWith('GET /repos/{owner}/{repo}/rules/branches/{branch}',
+      expect.objectContaining({ branch: 'develop' }));
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it('uses the ordinary Review path when guarded policy has no required workflow on the PR base', async () => {
     const api = client();
     api.rest.pulls.get.mockResolvedValue({ data: { state: 'open', base: { ref: 'topic' } } });
