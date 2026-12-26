@@ -532,6 +532,25 @@ target and exact workflow revision, then use an authorized `/copilot recheck`
 on the current head while the native workflow versions are reconciled. A
 missing authoritative workflow read is an observation failure; it must not
 produce a clean card or an Approval receipt.
+
+If the PR itself changes `.github/workflows/copilot_pull_request.yml`, its
+native run reports that it cannot attest itself. This is a workflow migration
+blocker, not an ordinary model finding. Before installing a guarded required
+workflow rule, a maintainer may request a same-head Review from the existing
+trusted default-branch comment workflow, then inspect that run's source, exact
+head, terminal Review Check, CI, coverage and the workflow diff. The failed
+native run remains failed and cannot supply an Approval receipt or a guarded
+gate. Any merge despite that failed native check requires an explicit
+maintainer decision under the current branch rules; never reinterpret it as
+green or bypass a required rule. Promote the reviewed workflow through the
+normal release path to the trusted default, verify that target and default
+workflow bytes agree, then configure the guarded required workflow and run a
+fresh PR canary. If the required guarded rule is already active, its comment
+recheck reruns the required workflow rather than substituting an ordinary
+Review; keep the migration blocked until a separately trusted source can
+verify the candidate. A changed base or head requires a new review. The
+[guarded approval guide](../pull-requests/guarded-approval.mdx) lists the
+remaining live canaries and activation prerequisites.
 `workflow.status-card-observation-unavailable` means the exact
 native run or Review Check did not become visible within the bounded read
 window. The terminal writer checks identity before admission, while reading

@@ -173,9 +173,12 @@ it.each([
     ['local Action', trustedWorkflow.replace('vypdev/copilot@v3', './')],
 ] as const)('rejects a native PR status-card source with %s', async (_label, headWorkflow) => {
     mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
-        data: workflowFile(ref === source.base ? trustedWorkflow : headWorkflow),
+        data: workflowFile(ref === source.head ? headWorkflow : trustedWorkflow),
     }));
-    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        publicReason: expect.stringContaining('Its native run cannot attest itself'),
+    });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -193,7 +196,10 @@ it('rejects equal PR-controlled workflows that differ from the authoritative def
     mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
         data: workflowFile(ref === 'develop' ? trustedWorkflow : attackerWorkflow),
     }));
-    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: expect.stringContaining('target branch Review workflow differs'),
+    });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -205,6 +211,16 @@ it('fails closed when the authoritative default workflow cannot be read', async 
         return original(params);
     });
     await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('distinguishes malformed workflow content from a candidate workflow migration', async () => {
+    mockApi.rest.repos.getContent.mockResolvedValueOnce({ data: { type: 'symlink' } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        publicReason: expect.stringContaining('incomplete or invalid'),
+    });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -345,6 +361,20 @@ it('binds a delayed recheck Check after a failed native Check on the same head',
 
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockApi.rest.checks.listForRef.mock.calls.length).toBeGreaterThan(1);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('uses only the trusted-default comment source for a workflow-changing PR migration review', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
+        data: workflowFile(ref === source.head ? trustedWorkflow + '# candidate workflow change\n' : trustedWorkflow),
+    }));
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockApi.rest.repos.getContent).not.toHaveBeenCalled();
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
     expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
 });

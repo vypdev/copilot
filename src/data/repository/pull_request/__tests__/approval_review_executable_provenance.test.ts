@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from '../approval_review_executable_provenance';
+import { classifyPullRequestReviewExecutable, hasTrustedPullRequestReviewExecutable,
+    readApprovalWorkflowFile } from '../approval_review_executable_provenance';
 
 const workflow = (uses: string) => Buffer.from(`jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: ${uses}\n`);
 
@@ -16,6 +17,7 @@ describe('guarded Review executable provenance', () => {
 
     it('rejects a head workflow changed from the trusted base, including a changed checkout step', () => {
         const base = workflow('vypdev/copilot@v3');
+        expect(classifyPullRequestReviewExecutable(base, workflow('./'), base)).toBe('head-changes-workflow');
         expect(hasTrustedPullRequestReviewExecutable(base, workflow('./'), base)).toBe(false);
         expect(hasTrustedPullRequestReviewExecutable(base, Buffer.concat([base, Buffer.from('# altered\n')]), base)).toBe(false);
     });
@@ -23,7 +25,13 @@ describe('guarded Review executable provenance', () => {
     it('rejects equal PR-controlled workflows with extra executable steps absent from the trusted default', () => {
         const authoritative = workflow('vypdev/copilot@v3');
         const candidate = Buffer.concat([authoritative, Buffer.from('      - run: echo untrusted\n')]);
+        expect(classifyPullRequestReviewExecutable(candidate, candidate, authoritative)).toBe('base-differs-from-default');
         expect(hasTrustedPullRequestReviewExecutable(candidate, candidate, authoritative)).toBe(false);
+    });
+
+    it('distinguishes an untrusted published-action selection from a workflow migration', () => {
+        const bytes = workflow('./');
+        expect(classifyPullRequestReviewExecutable(bytes, bytes, bytes)).toBe('published-action-unverified');
     });
 
     it.each([
