@@ -74,6 +74,15 @@ it('1253 C267: a directive after a comma cannot be answered with one number', ()
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code, at minimum?')).toBe(true);
 });
 
+it('1253 C268: a status code and its response body need separate answers', () => {
+  for (const suffix of ['including the response body', 'with the response body']) {
+    expect(isAtomicNumericAnswerQuestion(`What HTTP status code should the API return ${suffix}?`))
+      .toBe(false);
+  }
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return?'))
+    .toBe(true);
+});
+
 it('1253 C252: comma-separated response classes need separate decisions', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should success, failure responses return?'))
     .toBe(false);
