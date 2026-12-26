@@ -470,6 +470,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253-C257: a possible case count does not become an operative floor', () => {
+    expect(assessSddCaseMinimum('We could have at least 12 distinct new cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct new cases are required. We could have extra cases.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 review: an unnecessary case count cannot become a binding floor', () => {
     expect(assessSddCaseMinimum('At least 12 distinct test cases are unnecessary.', []))
       .toEqual({ status: 'ambiguous' });

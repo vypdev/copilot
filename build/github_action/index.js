@@ -127980,9 +127980,11 @@ class PreBranchSddGateUseCase {
                     .message('sddPreparation.caseMinimumQuestion');
                 // A qualifying answer has question provenance; the card decoder
                 // requires its round, and freshly collected answers always set it.
-                const allAtomicBudgetAnswers = answers.filter(answer => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText ?? ''));
-                const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round));
-                const currentBudgetAnswers = allAtomicBudgetAnswers.filter(answer => answer.round === newestBudgetRound);
+                // Only the current card can authorize a budget decision. An older atomic
+                // answer must not become current merely because this card asks no budget question.
+                const activeRound = card?.record.round;
+                const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
+                    && (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText ?? ''));
                 // The atomic filter above excludes answers without question provenance.
                 const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText));
                 const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
@@ -161646,7 +161648,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         }));
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
         const nonBindingDirective = /\b(?:(?:do|does)\s+not|(?:don|doesn)['’]t|(?:should|must)\s+not|(?:shouldn|mustn)['’]t)\s+(?:treat|count|regard|consider|interpret|read)\s+(?:(?:that|this|it|these cases|those cases|these tests|those tests|(?:the|this|that)\s+(?:count|number|minimum|case floor))\s+)?(?:as|like)\s+(?:an?\s+)?(?:binding|hard|strict|required|mandatory|obligatory|minimum|floor|requirement)\b/iu;
-        const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
+        const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|have|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
             && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)

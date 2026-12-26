@@ -291,10 +291,11 @@ export class PreBranchSddGateUseCase {
           .message('sddPreparation.caseMinimumQuestion');
         // A qualifying answer has question provenance; the card decoder
         // requires its round, and freshly collected answers always set it.
-        const allAtomicBudgetAnswers = answers.filter(answer =>
-          isAtomicBudgetQuestion(answer.questionText ?? ''));
-        const newestBudgetRound = Math.max(0, ...allAtomicBudgetAnswers.map(answer => answer.round!));
-        const currentBudgetAnswers = allAtomicBudgetAnswers.filter(answer => answer.round === newestBudgetRound);
+        // Only the current card can authorize a budget decision. An older atomic
+        // answer must not become current merely because this card asks no budget question.
+        const activeRound = card?.record.round;
+        const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
+          && isAtomicBudgetQuestion(answer.questionText ?? ''));
         // The atomic filter above excludes answers without question provenance.
         const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer =>
           isCanonicalBudgetQuestion(answer.questionText!));
