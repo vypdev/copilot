@@ -196,6 +196,12 @@ ownership. Describe the requested behavior in visible issue prose.
 When the current issue title, body or an authorized answer sets a minimum number of
 **distinct new or strengthened cases**, that minimum is retained in the gate record
 and checked against the validated draft's section-14 case IDs before publication.
+If an accepted minimum is already in the trusted gate record, an unrelated later
+clarification cannot silently erase it. The gate retains that floor while asking
+for a current budget decision before drafting. An older answer that was never
+accepted into the plan does not gain authority from this rule.
+A pending publication retry keeps the accepted plan minimum and checks the
+validated cases against it without asking the same budget question again.
 "Unique", "independent" and "different" test cases express the same distinct-case floor;
 historical requirements still require clarification before becoming current.
 An atomic question asking for the minimum number of independent, unique or different cases
@@ -416,6 +422,8 @@ areas cannot be checked by counting twelve, or even thirty-six, cases globally.
 A bare numeric reply cannot turn that per-area obligation into a global floor;
 the maintainer must explicitly replace it with a global minimum if that is the
 intended contract.
+"All areas should include three cases" is also a per-area allocation, not one
+global minimum.
 If the issue also gives a global count, that count alone cannot discharge the
 separate per-area obligation; Copilot keeps the scope unresolved for clarification.
 The same applies when a separate clause assigns a specified case count to
@@ -593,6 +601,7 @@ check is bounded evidence; review confirms the risk relationship. The syntax
 check also rejects an explicit disclaimer such as “not applicable” or
 “unrelated” or “no longer relevant” around the cited scenario; copying a scenario while denying its
 relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget.
+An explicit denial such as “not a real risk” also blocks a copied rationale.
 Calling a cited scenario “not covered” likewise cannot justify its allocation.
 The same applies when the scenario says it “does not cover” that risk, even if
 the area rationale copies the scenario.

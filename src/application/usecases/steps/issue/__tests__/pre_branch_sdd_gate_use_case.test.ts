@@ -417,6 +417,28 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft.mock.calls[0][1].minimumDistinctCases).toBeUndefined();
   });
 
+  it('1253 C289: a previously accepted minimum cannot disappear during a later unrelated clarification', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior, round: 2,
+      plan: { ...prior.plan, minimumDistinctCases: 12,
+        questions: [{ id: 'Q1', owner: 'maintainer', text: 'Which chronology should the report use?' }] },
+      answers: [{ questionId: 'Q1', questionText: canonical, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: 1, text: '12' }] });
+    h.comments.push({ id: 102, body: 'SDD Q1: Show newest operations first.', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const retained = readSddGateRecord(h.comments[0].body, 42)?.plan;
+    expect(retained?.minimumDistinctCases).toBe(12);
+    expect(retained?.questions).toContainEqual(expect.objectContaining({ text: canonical }));
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('1253 C270: a retained same-round budget reply cannot bind a card without that question', async () => {
     const h = harness();
     const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
@@ -1819,6 +1841,31 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.query).toHaveBeenCalledTimes(1);
     expect(h.query.mock.calls[0][0].agentId).toBe('pre-branch-sdd-draft');
     if (retry.status === 'drafted') expect(retry.record).toMatchObject({ round: 3, plan, branchName: 'feature/42-change' });
+  });
+
+  it('1253 C291: publication retry retains an accepted minimum without another budget question', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    h.comments.push({ id: 101, body: 'SDD Q1: 12', user: { login: 'maintainer' } });
+    h.validateDraft.mockResolvedValue({ ...prepared,
+      validatedDraftCaseIds: Array.from({ length: 12 }, (_, index) => `payments-change-C${index + 1}`) });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    const first = await h.useCase.begin(context());
+    expect(first.status).toBe('drafted');
+    if (first.status !== 'drafted') return;
+    expect(first.record.plan.minimumDistinctCases).toBe(12);
+    h.publish.mockRejectedValueOnce(new Error('Hook failure'));
+    await h.useCase.publish(context(), { ...first, record: { ...first.record, round: 3 } }, 'feature/42-change');
+    h.query.mockClear();
+    h.query.mockResolvedValueOnce({ markdown: writerDraft('# Retried appendix') });
+
+    const retry = await h.useCase.begin(context());
+    expect(retry.status).toBe('drafted');
+    if (retry.status === 'drafted') expect(retry.record.plan.minimumDistinctCases).toBe(12);
+    expect(h.validateDraft.mock.calls.at(-1)?.[1].minimumDistinctCases).toBe(12);
   });
 
   it('retries a failed first publication for a new capability without losing the validated catalog proposal', async () => {

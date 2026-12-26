@@ -194,6 +194,18 @@ describe('generated SDD consistency', () => {
     }));
   });
 
+  it('1253 C290: an explicit real-risk denial cannot ground a copied scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials return 401; valid credentials are accepted. This is not a real risk.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
   it('reserves every operative requirement row before admitting an explicit case minimum', () => {
     expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
     expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({

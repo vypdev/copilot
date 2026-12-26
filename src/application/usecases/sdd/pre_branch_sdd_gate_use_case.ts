@@ -342,11 +342,21 @@ export class PreBranchSddGateUseCase {
             `${normalizeSddIssueTitle(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
         const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer =>
           explicitNoMinimum(answer));
+        // A trusted prior plan may carry an accepted floor through unrelated
+        // clarification rounds. Without a current budget answer, ask again
+        // instead of silently publishing a smaller draft.
+        const retainedMinimum = card?.record.issueDigest === digest && !staleAwaiting
+          ? card.record.plan.minimumDistinctCases : undefined;
+        const preservesPublicationRetryMinimum = publicationRetry && retainedMinimum !== undefined
+          && caseMinimum.status === 'none' && currentBudgetAnswers.length === 0;
+        const requiresBudgetReconfirmation = retainedMinimum !== undefined
+          && caseMinimum.status !== 'minimum' && !answeredNoMinimum
+          && currentBudgetAnswers.length === 0 && !preservesPublicationRetryMinimum;
         const questions = blockingSddQuestions(parsed.questions)
           .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
             || !isAtomicBudgetQuestion(question.text))
           .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
-        if (caseMinimum.status === 'ambiguous'
+        if (caseMinimum.status === 'ambiguous' || requiresBudgetReconfirmation
           || questions.filter(question => isAtomicBudgetQuestion(question.text)).length > 1) {
           const text = canonicalBudgetText;
           const existing = questions.findIndex(question => isAtomicBudgetQuestion(question.text));
@@ -361,7 +371,8 @@ export class PreBranchSddGateUseCase {
               questions[index] = { ...question, id: `Q${index + 1}` };
             });
           }
-          else if (caseMinimum.status === 'ambiguous' && questions.length < 8) questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+          else if ((caseMinimum.status === 'ambiguous' || requiresBudgetReconfirmation) && questions.length < 8)
+            questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
           else {
             if (questions.some(question => isCaseBudgetQuestion(question.text)
               && !isReplaceableBudgetQuestion(question.text))) {
@@ -372,7 +383,8 @@ export class PreBranchSddGateUseCase {
               'The SDD analysis filled all eight question slots and cannot add a separate case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
           }
         }
-        plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
+        plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value
+          : requiresBudgetReconfirmation || preservesPublicationRetryMinimum ? retainedMinimum : undefined,
           questions };
         plan = resolveRetainedSddMergeQuestion(plan, ownership);
         if (plan.questions.length === 0) {

@@ -1451,6 +1451,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C288: a collective area allocation cannot become a global minimum', () => {
+    expect(assessSddCaseMinimum('All areas should include 3 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. All areas should include 3 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 C275: historical observations cannot settle a denied written minimum', () => {
     expect(assessSddCaseMinimum('The minimum is not five cases. The previous run tested five cases.', []))
       .toEqual({ status: 'ambiguous' });

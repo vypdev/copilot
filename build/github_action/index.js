@@ -128049,11 +128049,21 @@ class PreBranchSddGateUseCase {
                 const caseMinimum = conflictingBudgetDecisions || unresolvedBudgetReply ? { status: 'ambiguous' }
                     : (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
                 const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => explicitNoMinimum(answer));
+                // A trusted prior plan may carry an accepted floor through unrelated
+                // clarification rounds. Without a current budget answer, ask again
+                // instead of silently publishing a smaller draft.
+                const retainedMinimum = card?.record.issueDigest === digest && !staleAwaiting
+                    ? card.record.plan.minimumDistinctCases : undefined;
+                const preservesPublicationRetryMinimum = publicationRetry && retainedMinimum !== undefined
+                    && caseMinimum.status === 'none' && currentBudgetAnswers.length === 0;
+                const requiresBudgetReconfirmation = retainedMinimum !== undefined
+                    && caseMinimum.status !== 'minimum' && !answeredNoMinimum
+                    && currentBudgetAnswers.length === 0 && !preservesPublicationRetryMinimum;
                 const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
                     .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
                     || !(0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text))
                     .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
-                if (caseMinimum.status === 'ambiguous'
+                if (caseMinimum.status === 'ambiguous' || requiresBudgetReconfirmation
                     || questions.filter(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text)).length > 1) {
                     const text = canonicalBudgetText;
                     const existing = questions.findIndex(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text));
@@ -128068,7 +128078,7 @@ class PreBranchSddGateUseCase {
                             questions[index] = { ...question, id: `Q${index + 1}` };
                         });
                     }
-                    else if (caseMinimum.status === 'ambiguous' && questions.length < 8)
+                    else if ((caseMinimum.status === 'ambiguous' || requiresBudgetReconfirmation) && questions.length < 8)
                         questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
                     else {
                         if (questions.some(question => (0, sdd_numeric_answer_policy_1.isCaseBudgetQuestion)(question.text)
@@ -128078,7 +128088,8 @@ class PreBranchSddGateUseCase {
                         throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots and cannot add a separate case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
                     }
                 }
-                plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
+                plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value
+                        : requiresBudgetReconfirmation || preservesPublicationRetryMinimum ? retainedMinimum : undefined,
                     questions };
                 plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
                 if (plan.questions.length === 0) {
@@ -160659,6 +160670,7 @@ function validateSddRiskBudget(markdown) {
     const disclaimsRisk = (value) => {
         const normalized = ` ${phrase(value)} `;
         return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:does|do|did) not (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:doesn|don|didn) t (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+            || /\b(?:not (?:an? )?(?:real|genuine|actual|material) risk|no (?:real|genuine|actual|material) risks?)\b/u.test(normalized)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
             || /\b(?:no risks? (?:for|from|to|in)|no risks? (?:is|are) (?:present|posed|identified|introduced)\b|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
@@ -161723,7 +161735,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                 ? clause.slice(replacement.index + replacement[0].length)
                 : reverse?.index !== undefined ? clause.slice(0, reverse.index)
                     : verb?.index !== undefined && matches(currentBeforeVerb).length > 0 ? currentBeforeVerb : clause;
-            return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}(?:,\s*|\s+)(?:(?:must|shall)\s+(?:have|include|cover)\s+|(?:has|have|needs?)\s+to\s+(?:have|include|contain|cover|provide)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
+            return /\b(?:each|every|all|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}(?:,\s*|\s+)(?:(?:must|shall|should)\s+(?:have|include|contain|cover|provide)\s+|(?:has|have|needs?)\s+to\s+(?:have|include|contain|cover|provide)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:per|for\s+each|in\s+each|por\s+cada|en\s+cada)\s+\p{L}+/iu.test(operativeClause);
         });
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
