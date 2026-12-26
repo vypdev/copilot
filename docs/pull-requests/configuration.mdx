@@ -75,8 +75,9 @@ their retryable diagnostics. Inspect the run's retained-state guidance before
 retrying an interrupted operation. No additional permission is introduced.
 
 
-A later supplied-workflow `opened`, `reopened`, `synchronize` or eligible
-`edited` invocation repairs an interrupted pending link before ordinary work.
+A later supplied-workflow `opened`, `reopened` or `synchronize` invocation
+repairs an interrupted pending link before ordinary work. The supplied
+workflow does not subscribe to `edited` events.
 Recovery uses the recorded original base, even if the new event sees the temporary
 default base. It verifies native PR/head repository/ref ownership and the exact
 operation, restores and verifies the original base, then removes only its own

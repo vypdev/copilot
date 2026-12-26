@@ -126,7 +126,7 @@ So verify commands act as a gate: only passing runs produce a commit. They still
 1. The configured execution role applies the code changes in its workspace.
 2. The action runs the **verify commands** in the runner; if any fails, it stops.
 3. The action runs **git add**, **commit** (message: `fix(#N): bugbot autofix - resolve <finding ids>`), and **push** to the branch.
-4. The action leaves the findings open and pushes. On an ordinary PR, it then starts a fresh read-only review in the same authorized workflow. On a guarded PR, it reports that the pushed head needs a fresh protected PR workflow attempt; it does not publish a direct comment Review. Bot-authored push events are intentionally discarded before queueing, so the protected attempt must be started explicitly on the new head. Only a completed review may update markers and resolve PR threads.
+4. The action leaves the findings open and pushes. On an ordinary PR, it then starts a fresh read-only review in the same authorized workflow. On a guarded PR, it reports that the pushed head needs a fresh protected PR workflow attempt; it does not publish a direct comment Review. A same-repository `synchronize` event can start that protected attempt after a [PAT-backed push](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow). If no protected run appears, request an authorized `/copilot recheck` on the new head. Only a completed review may update markers and resolve PR threads.
 
 If the guarded policy or branch rule cannot be read after a successful push, the
 fix receipt still reports the pushed change. A separate named failure blocks
