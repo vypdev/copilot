@@ -1404,6 +1404,10 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('Each area needs a minimum of 3 cases.', []))
       .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('For each area, include at least 3 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('In each area, include at least 3 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each area needs a status page.', []))
       .toEqual({ status: 'minimum', value: 12 });
   });

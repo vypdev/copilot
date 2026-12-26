@@ -2590,7 +2590,7 @@ describe('safe ownership diagnostics (#636)', () => {
     expect(h.validateDraft).toHaveBeenCalled();
   });
 
-  it('1253 C235: the latest authorized owner comment wins over question order', async () => {
+  it('1253 C235: the latest authorized owner comment blocks a conflicting plan despite question order', async () => {
     const h = harness();
     h.loadSnapshot.mockResolvedValue({ ...snapshot, capabilities: [
       snapshot.capabilities[0],
@@ -2607,10 +2607,11 @@ describe('safe ownership diagnostics (#636)', () => {
     expect((await h.useCase.begin(issue)).status).toBe('waiting');
     h.comments.push({ id: 101, body: 'SDD Q2: billing', user: { login: 'maintainer' } });
     h.comments.push({ id: 102, body: 'SDD Q1: payments', user: { login: 'maintainer' } });
-    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
-      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
-    expect((await h.useCase.begin(issue)).status).toBe('drafted');
-    expect(h.validateDraft).toHaveBeenCalled();
+    h.query.mockResolvedValueOnce({ ...plan, capabilityId: 'billing', path: 'specs/billing.md',
+      questions: [], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('blocked');
+    expect(h.comments.some(comment => comment.body.includes('behavior-owner-mismatch'))).toBe(true);
+    expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
   it('1253 C235: conflicting owner choices in one comment remain blocked', async () => {

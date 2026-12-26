@@ -154,6 +154,18 @@ it('1253 C198: a scenario budget is a separate decision from the case minimum', 
     .toBe(false);
   expect(isReplaceableBudgetQuestion('¿Cuál es el mínimo de casos y el presupuesto de escenarios?'))
     .toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases and scenarios?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the minimum number of cases and scenarios?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('¿Cuál es el mínimo de casos y escenarios?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of scenarios and cases?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases and controls?'))
+    .toBe(false);
+  expect(isReplaceableBudgetQuestion('What is the minimum number of cases, scenarios?'))
+    .toBe(false);
   expect(isReplaceableBudgetQuestion('What is the minimum number of cases?'))
     .toBe(true);
 });

@@ -34,8 +34,8 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
     .split(/\s+/u));
   // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
-  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu)!;
+  const normalizedQuestion = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = normalizedQuestion.match(/[\p{L}\p{N}]+/gu)!;
   const counts = words.join(' ');
   const separateCaseAndTestCounts = /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:cases?|casos?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts)
     && /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:tests?|pruebas?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts);
@@ -45,6 +45,8 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
   const withoutTestCaseCompound = counts.replace(/\b(?:test|testing|prueba(?:s)?) (?:cases?|casos?|scenarios?|escenarios?)\b/gu, '');
   if (/\b(?:cases?|casos?|scenarios?|escenarios?|controls?|controles?)\b/u.test(counts)
     && /\b(?:tests?|pruebas?)\b/u.test(withoutTestCaseCompound)) return false;
+  const caseAndScenarioOrControl = /\b(?:cases?|casos?)\s*(?:,|\b(?:and|or|y|o)\b)\s*(?:scenarios?|escenarios?|controls?|controles?)\b|\b(?:scenarios?|escenarios?|controls?|controles?)\s*(?:,|\b(?:and|or|y|o)\b)\s*(?:cases?|casos?)\b/u;
+  if (caseAndScenarioOrControl.test(normalizedQuestion)) return false;
   if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const normalizedWords = words.join(' ');
   const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:(?:the|these|those)\s+)?|de\s+(?:(?:los|las|estos|estas|esos|esas)\s+)?))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);

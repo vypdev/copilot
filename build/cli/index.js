@@ -68588,8 +68588,8 @@ function isReplaceableBudgetQuestion(text) {
     requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
         .split(/\s+/u));
     // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
-    const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-        .match(/[\p{L}\p{N}]+/gu);
+    const normalizedQuestion = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const words = normalizedQuestion.match(/[\p{L}\p{N}]+/gu);
     const counts = words.join(' ');
     const separateCaseAndTestCounts = /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:cases?|casos?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts)
         && /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:tests?|pruebas?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts);
@@ -68600,6 +68600,9 @@ function isReplaceableBudgetQuestion(text) {
     const withoutTestCaseCompound = counts.replace(/\b(?:test|testing|prueba(?:s)?) (?:cases?|casos?|scenarios?|escenarios?)\b/gu, '');
     if (/\b(?:cases?|casos?|scenarios?|escenarios?|controls?|controles?)\b/u.test(counts)
         && /\b(?:tests?|pruebas?)\b/u.test(withoutTestCaseCompound))
+        return false;
+    const caseAndScenarioOrControl = /\b(?:cases?|casos?)\s*(?:,|\b(?:and|or|y|o)\b)\s*(?:scenarios?|escenarios?|controls?|controles?)\b|\b(?:scenarios?|escenarios?|controls?|controles?)\s*(?:,|\b(?:and|or|y|o)\b)\s*(?:cases?|casos?)\b/u;
+    if (caseAndScenarioOrControl.test(normalizedQuestion))
         return false;
     if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
         return false;
@@ -128225,7 +128228,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                 ? clause.slice(replacement.index + replacement[0].length)
                 : reverse?.index !== undefined ? clause.slice(0, reverse.index)
                     : verb?.index !== undefined && matches(currentBeforeVerb).length > 0 ? currentBeforeVerb : clause;
-            return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:(?:must|shall)\s+(?:have|include|cover)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
+            return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}(?:,\s*|\s+)(?:(?:must|shall)\s+(?:have|include|cover)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:per|for\s+each|in\s+each|por\s+cada|en\s+cada)\s+\p{L}+/iu.test(operativeClause);
         });
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
