@@ -161,7 +161,7 @@ jobs:
   guarded-review-merge-gate:
     name: Copilot / Guarded Merge Gate
     needs: [copilot-pull-requests, acknowledge-bugbot-status-card]
-    # A skipped source analysis (for example a fork or configured bot event) cannot authorize merge.
+    # On an open PR, a skipped analysis (for example a fork) never authorizes merge.
     if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -175,7 +175,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: vypdev/copilot
-          ref: 6185ba5ee3b7bc4169a31b463e1a0f9558aeec4f
+          ref: 987deb5609c01d1c65cc46003e6093247c55f9bd
           persist-credentials: false
           path: .copilot-trusted-gate
       - name: Verify the current Review and writer acknowledgment

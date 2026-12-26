@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from '../guarded_workflow_source_provenance';
+import trustedGateSource from '../../../application/policies/trusted_guarded_gate_source.json';
 
 const source = readFileSync(join(process.cwd(), '.github/workflows/copilot_pull_request.yml'), 'utf8');
 const file = (text: string) => ({ type: 'file', encoding: 'base64', content: Buffer.from(text).toString('base64') });
@@ -29,6 +30,16 @@ describe('guarded workflow source provenance', () => {
     it('requires an ancestor of master with the actual terminal gate', async () => {
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(source))).toBe(true);
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'diverged' }), async () => file(source))).toBe(false);
+    });
+
+    it('1284 source pin: rejects a candidate gate commit until it is on reviewed master', async () => {
+        const consumer = source.replace('ref: ${{ github.workflow_sha }}', `ref: ${trustedGateSource.sha}`);
+        expect(consumer).not.toBe(source);
+        const compare = jest.fn(async (revision: string) => ({ status: revision === sha ? 'ahead' : 'behind' }));
+        expect(await verifyGuardedWorkflowSource(sha, compare, async () => file(consumer))).toBe(false);
+        expect(compare).toHaveBeenCalledWith(trustedGateSource.sha);
+        compare.mockImplementation(async () => ({ status: 'ahead' }));
+        expect(await verifyGuardedWorkflowSource(sha, compare, async () => file(consumer))).toBe(true);
     });
 
     it.each([

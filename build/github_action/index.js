@@ -170818,13 +170818,26 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
         const triggers = record(workflow?.on);
         const pullRequest = record(triggers?.pull_request);
         const types = pullRequest?.types;
-        return triggers !== undefined && Object.keys(triggers).length === 1
+        const valid = triggers !== undefined && Object.keys(triggers).length === 1
             && Array.isArray(types) && types.length === 4
             && new Set(types).size === 4
             && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
             && (0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);
+        if (!valid)
+            return false;
+        // A consumer template checks out a separate immutable gate commit. It must also
+        // be on reviewed master; verifying only the required workflow's source is insufficient.
+        const gate = record(jobs?.['guarded-review-merge-gate']);
+        const steps = gate?.steps;
+        const ref = record(record(steps[0])?.with)?.ref;
+        if (ref !== '${{ github.workflow_sha }}') {
+            const gateRelation = record(await compare(ref));
+            if (gateRelation?.status !== 'ahead' && gateRelation?.status !== 'identical')
+                return false;
+        }
+        return true;
     }
     catch {
         return false;
@@ -255839,7 +255852,7 @@ module.exports = JSON.parse('{"action":"vypdev/copilot@ade819ebd780e49226faa7b1b
 /***/ ((module) => {
 
 "use strict";
-module.exports = JSON.parse('{"sha":"6185ba5ee3b7bc4169a31b463e1a0f9558aeec4f"}');
+module.exports = JSON.parse('{"sha":"987deb5609c01d1c65cc46003e6093247c55f9bd"}');
 
 /***/ }),
 
