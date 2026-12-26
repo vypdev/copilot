@@ -158,13 +158,20 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const caseModifiers = (clause: string): string => clause.replace(
       /\b(distinct|unique|independent|different|new|strengthened),(\s+)(?=(?:distinct|unique|independent|different|new|strengthened)\b)/giu,
       (_, modifier: string, space: string) => `${modifier} ${space}`);
-    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu);
+    const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
+    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu)
+      .flatMap(clause => {
+        const future = futureConditional.exec(clause);
+        if (!future || future.index === 0) return [clause];
+        const before = clause.slice(0, future.index);
+        if (!/\b(?:now|currently|today|ahora|actualmente|hoy)\s*,\s*$/iu.test(before)) return [clause];
+        return [before.replace(/,\s*$/u, '').trimEnd(), clause.slice(future.index)];
+      });
     const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
     const historicalMinimum = /\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu;
     const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|had been|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
     const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
-    const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
     const pastTenseRequirement = (clause: string): boolean =>
       /\b(?:were|was|had been|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
       && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));

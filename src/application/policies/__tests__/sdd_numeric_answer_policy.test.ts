@@ -83,6 +83,16 @@ it('1253 C268: a status code and its response body need separate answers', () =>
     .toBe(true);
 });
 
+it('1253 C269: choosing among these cases is not a numeric minimum decision', () => {
+  for (const question of [
+    'Which of these cases should we add for the minimum?',
+    'Which of those distinct cases should we add for the minimum?',
+    '¿Cuáles de estos casos son el mínimo?',
+  ]) expect(isReplaceableBudgetQuestion(question)).toBe(false);
+  expect(isReplaceableBudgetQuestion('How many distinct new cases should we add for the minimum?'))
+    .toBe(true);
+});
+
 it('1253 C252: comma-separated response classes need separate decisions', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should success, failure responses return?'))
     .toBe(false);

@@ -415,13 +415,14 @@ Atomic questions that use a singular “case” or “scenario”, or ask how ma
 cases a change should cover, can also supply the budget-only slot on a full
 eight-question card. A question asking whether a numeric minimum should apply
 needs an authorized answer before its number becomes binding.
-A possible count such as “we could have at least twelve cases” does not impose a current floor. An answer to an older budget card cannot be reused when the current card asks only about a different decision.
+A possible count such as “we could have at least twelve cases” does not impose a current floor. An answer to an older budget card cannot be reused when the current card asks only about a different decision. Even within one retained round, a budget answer must match the current card's question ID and text when that card still has active questions. A fully answered legacy card with no remaining questions can retain its current-round answer.
 A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
 answer that scenario selection. A standalone `N/A` risk rationale cannot justify
 a positive case allocation by copying an inventory scenario. The generated area rationale cites a concrete inventory scenario even when an explicit issue minimum is present. A rationale that denies risk or relevance cannot justify a positive allocation by repeating that scenario.
 Questions asking which cases the minimum applies to also require a case
 selection answer; they cannot be replaced by an atomic numeric budget question.
+That includes “which of these cases” and “which of those cases” wording.
 Only an actual atomic budget question may be replaced by the canonical budget
 question. Declarative minimum prose remains issue evidence, and one numeric reply
 cannot close it. Likewise, a question asking which cases use a status or what a
@@ -474,6 +475,8 @@ future-only count is called the minimum that applies now without restating an
 operative numeric floor, Copilot asks the maintainer to clarify the current
 number. A present numeric floor after a future condition in the same sentence
 also needs clarification; the whole sentence cannot be discarded as future-only.
+A current floor stated before a separate “if … later” condition remains binding
+when it is explicitly marked as applying now.
 An atomic numeric answer may end with a sentence period. Otherwise it must use
 ungrouped digits: `1,000` and `1.000` can mean different values by locale, so
 both leave a bare budget answer open in the gate and read-only status query.

@@ -223,6 +223,7 @@ export class PreBranchSddGateUseCase {
       }
 
       let answers: readonly SddAnswer[] = [];
+      let activeQuestionKeys = new Set<string>();
       let acceptedSelection: SddGateRecord['selection'];
       let clarificationOwnership: SddOwnershipAnalysisContext | undefined;
       const linkedOwnership: SddOwnershipAnalysisContext | undefined = card?.record.branchName
@@ -253,6 +254,7 @@ export class PreBranchSddGateUseCase {
             { id: 'Q1', owner: 'maintainer' as const, text: 'Confirm the current SDD publication selection.' },
           ] } }
           : pending;
+        activeQuestionKeys = new Set(answerRecord.plan.questions.map(item => `${item.id}\u0000${item.text}`));
         const currentAnswers = await this.collectAnswers(answerRecord, pending.publication?.decisionCutoff ?? card.id, allComments, context);
         if (currentAnswers.length < answerRecord.plan.questions.length) {
           await this.writePreparationRecovered(context, 'waiting', failureSource);
@@ -294,8 +296,13 @@ export class PreBranchSddGateUseCase {
         // Only the current card can authorize a budget decision. An older atomic
         // answer must not become current merely because this card asks no budget question.
         const activeRound = card?.record.round;
+        // A completed legacy card may have no remaining questions. Otherwise,
+        // retained answers must still match an active question by ID and text.
         const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
-          && isAtomicBudgetQuestion(answer.questionText!));
+          && typeof answer.questionText === 'string'
+          && (activeQuestionKeys.size === 0
+            || activeQuestionKeys.has(`${answer.questionId}\u0000${answer.questionText}`))
+          && isAtomicBudgetQuestion(answer.questionText));
         // The atomic filter above excludes answers without question provenance.
         const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer =>
           isCanonicalBudgetQuestion(answer.questionText!));

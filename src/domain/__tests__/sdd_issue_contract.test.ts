@@ -434,6 +434,15 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C271: a present floor before a later condition stays operative', () => {
+    expect(assessSddCaseMinimum('At least 6 cases are required now, if broader coverage is added later.', []))
+      .toEqual({ status: 'minimum', value: 6 });
+    expect(assessSddCaseMinimum('If we need at least 12 cases later, no minimum applies now.', []))
+      .toEqual({ status: 'none' });
+    expect(assessSddCaseMinimum('If we need at least 12 cases later, at least 6 cases are required now.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 review C174: binds an explicit case floor and clarifies a denial', () => {
     expect(assessSddCaseMinimum('The case floor is at 12 distinct cases.', []))
       .toEqual({ status: 'minimum', value: 12 });

@@ -44,7 +44,7 @@ export function isReplaceableBudgetQuestion(text: string): boolean {
     && /\b(?:tests?|pruebas?)\b/u.test(withoutTestCaseCompound)) return false;
   if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' '))) return false;
   const normalizedWords = words.join(' ');
-  const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
+  const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:(?:the|these|those)\s+)?|de\s+(?:(?:los|las|estos|estas|esos|esas)\s+)?))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
   const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
   const asksWhichScenarios = words.some(word => ['which', 'cual', 'cuales'].includes(word))
     && words.some(word => scenarios.has(word));

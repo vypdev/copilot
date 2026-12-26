@@ -417,6 +417,27 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft.mock.calls[0][1].minimumDistinctCases).toBeUndefined();
   });
 
+  it('1253 C270: a retained same-round budget reply cannot bind a card without that question', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments.push({ id: 101, body: 'SDD Q2: 12', user: { login: 'maintainer' } });
+    h.comments[0].body = renderSddGateRecord({ ...prior,
+      plan: { ...prior.plan, questions: [{ id: 'Q1', owner: 'maintainer', text: 'Which chronology should the report use?' }] },
+      answers: [{ questionId: 'Q2', questionText: canonical, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: prior.round, text: '12' }] });
+    expect(readSddGateRecord(h.comments[0].body, 42)).toBeDefined();
+    h.comments.push({ id: 102, body: 'SDD Q1: Show newest operations first.', user: { login: 'maintainer' } });
+    h.validateDraft.mockResolvedValue({ ...prepared,
+      validatedDraftCaseIds: ['payments-change-C01', 'payments-change-C02', 'payments-change-C03'] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null })
+      .mockResolvedValueOnce({ markdown: writerDraft('# Draft') });
+    expect((await h.useCase.begin(context())).status).toBe('drafted');
+    expect(h.validateDraft.mock.calls[0][1].minimumDistinctCases).toBeUndefined();
+  });
+
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {
     const h = harness();
     const singular = 'What is the current minimum number of distinct new case scenarios?';

@@ -114958,7 +114958,7 @@ function isReplaceableBudgetQuestion(text) {
     if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
         return false;
     const normalizedWords = words.join(' ');
-    const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:the\s+)?|de\s+(?:los|las)\s+))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
+    const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:(?:the|these|those)\s+)?|de\s+(?:(?:los|las|estos|estas|esos|esas)\s+)?))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
     const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
     const asksWhichScenarios = words.some(word => ['which', 'cual', 'cuales'].includes(word))
         && words.some(word => scenarios.has(word));
@@ -127921,6 +127921,7 @@ class PreBranchSddGateUseCase {
                 }
             }
             let answers = [];
+            let activeQuestionKeys = new Set();
             let acceptedSelection;
             let clarificationOwnership;
             const linkedOwnership = card?.record.branchName
@@ -127951,6 +127952,7 @@ class PreBranchSddGateUseCase {
                                 { id: 'Q1', owner: 'maintainer', text: 'Confirm the current SDD publication selection.' },
                             ] } }
                     : pending;
+                activeQuestionKeys = new Set(answerRecord.plan.questions.map(item => `${item.id}\u0000${item.text}`));
                 const currentAnswers = await this.collectAnswers(answerRecord, pending.publication?.decisionCutoff ?? card.id, allComments, context);
                 if (currentAnswers.length < answerRecord.plan.questions.length) {
                     await this.writePreparationRecovered(context, 'waiting', failureSource);
@@ -127991,7 +127993,12 @@ class PreBranchSddGateUseCase {
                 // Only the current card can authorize a budget decision. An older atomic
                 // answer must not become current merely because this card asks no budget question.
                 const activeRound = card?.record.round;
+                // A completed legacy card may have no remaining questions. Otherwise,
+                // retained answers must still match an active question by ID and text.
                 const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
+                    && typeof answer.questionText === 'string'
+                    && (activeQuestionKeys.size === 0
+                        || activeQuestionKeys.has(`${answer.questionId}\u0000${answer.questionText}`))
                     && (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText));
                 // The atomic filter above excludes answers without question provenance.
                 const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText));
@@ -161538,13 +161545,22 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         // Keep source offsets stable for replacement clauses while accepting punctuation
         // between case modifiers. Only a second recognized modifier licenses the comma.
         const caseModifiers = (clause) => clause.replace(/\b(distinct|unique|independent|different|new|strengthened),(\s+)(?=(?:distinct|unique|independent|different|new|strengthened)\b)/giu, (_, modifier, space) => `${modifier} ${space}`);
-        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu);
+        const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
+        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu)
+            .flatMap(clause => {
+            const future = futureConditional.exec(clause);
+            if (!future || future.index === 0)
+                return [clause];
+            const before = clause.slice(0, future.index);
+            if (!/\b(?:now|currently|today|ahora|actualmente|hoy)\s*,\s*$/iu.test(before))
+                return [clause];
+            return [before.replace(/,\s*$/u, '').trimEnd(), clause.slice(future.index)];
+        });
         const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
         const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
         const historicalMinimum = /\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu;
         const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|had been|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
         const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
-        const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
         const pastTenseRequirement = (clause) => /\b(?:were|was|had been|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
             && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));
         const completedCaseObservation = (clause) => /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|had been|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|observed|passed|added|created|implemented)|(?:passed|failed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?|observad[oa]s?))\b/iu.test(caseModifiers(clause));
