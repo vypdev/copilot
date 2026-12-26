@@ -36,6 +36,18 @@ describe('draftSddMarkdown', () => {
     expect(execute.mock.calls[0][0].sourceSnapshot).toEqual(sourceSnapshot);
   });
 
+  it('1253-C254: grounds a generated risk table even when the issue declares an explicit case floor', async () => {
+    const raw = assemblyDraft();
+    const query = jest.fn().mockResolvedValue({ markdown: writerDraft(raw) });
+    const validate = jest.fn(async (candidate: string) => {
+      validateSddDraftConsistency(candidate, [], { files: new Set(['docs/payments.mdx']), directories: new Set(['docs']), blocked: new Set() }, 'specs/change.md', true);
+    });
+    await expect(draftSddMarkdown({ query }, configuration,
+      { ...plan, path: 'specs/change.md', minimumDistinctCases: 3 }, 'Resolved source inventory', validate, sourceSnapshot))
+      .resolves.toContain('| Policy | 2 | Missing credentials return 401. |');
+    expect(validate).toHaveBeenCalledTimes(1);
+  });
+
   it('sdd-source-grounding-C49: assembles native navigation from the sole path inventory before bounded source-bound validation', async () => {
     const raw = assemblyDraft().replace('## 16.', '{{SDD_FILE_NAVIGATION}}\n\n## 16.');
     const execute = jest.fn().mockResolvedValue(JSON.stringify({ markdown: writerDraft(raw) }));

@@ -1,5 +1,6 @@
 import { renderSddGateRecord, type SddGateRecord } from '../../../../domain/pre_branch_sdd';
 import { buildSddIssueDigest } from '../../../policies/sdd_issue_identity_policy';
+import { resolveStaticSddPreparationCatalog } from '../../../policies/sdd_preparation_message_catalog';
 import { bindSddEvidenceReadPorts, type SddEvidenceQueryContext, type SddEvidenceReadPorts } from '../../../ports/sdd_evidence_read_ports';
 import { readCopilotStatus } from '../../read_copilot_status_workflow';
 import type { CommentAutomationContext } from '../../comment_automation_context';
@@ -246,6 +247,43 @@ describe('read-only SDD authority and publication query', () => {
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });
     });
+    it.each(['What HTTP status code should the API return?', 'What should the HTTP status code be?'])(
+      'agrees with the gate on an atomic numeric HTTP-status answer: %s', async text => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 401', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });
+    });
+    it('1253 C213: keeps a malformed numeric case-minimum reply pending in the evidence query', async () => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text: 'What is the current minimum number of distinct cases?', owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 12,', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+    });
+    it('1253 C216: leaves the Spanish budget question open for a locale-ambiguous bare grouping', async () => {
+        const f = fixture();
+        const text = resolveStaticSddPreparationCatalog('es-ES').message('sddPreparation.caseMinimumQuestion');
+        Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 1,000', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+    });
+    it.each(['Which cases use HTTP status code 503?', "What is the HTTP status code's meaning?",
+      'What should the API return as its HTTP status code with a corresponding response body?',
+      'What HTTP status code should the API return while also specifying the response format?',
+      'What HTTP status code should the API return? Also specify the response format.',
+      'What HTTP status code should the API return for each error type?',
+      'What caused the previous number of cases?'])(
+      'keeps a numeric reply pending when the question asks for prose: %s', async text => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+          questions: [{ id: 'Q1', text, owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 503', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+      });
     it.each(['human', 'vypbot'])('does not consume a pending answer by %s', author => {
         const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan, questions: [{ id: 'Q1', text: 'What should this behavior be?', owner: 'issue-author' }] } });
         return f.comments().then(async current => {

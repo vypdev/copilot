@@ -73,7 +73,8 @@ export async function draftSddMarkdown(
     if (observedLength < SDD_MIN_DRAFT_CHARACTERS) throw minimumFailure(attempt, observedLength);
     let assembledCandidate = false;
     try {
-      const assembled = renderSddNavigation(renderSddFileLinks(renderSddDerivedTables(markdown), plan.path), plan.path);
+      const assembled = renderSddNavigation(renderSddFileLinks(
+        renderSddDerivedTables(markdown, true, plan.minimumDistinctCases), plan.path), plan.path);
       if (assembled.length > maximum || (replaceOversized && sddBytes(assembled) > maximum)) {
         if (attempt === 0 && replaceOversized) return replaceOversized();
       problem = 'size';

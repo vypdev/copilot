@@ -80,6 +80,60 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
   beforeEach(() => { ({ temp, repo } = fixture()); });
   afterEach(() => fs.rmSync(temp, { recursive: true, force: true }));
 
+  it('1253: rejects an unjustified budget without an issue minimum before publication', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const generic = draft().replace('Missing credentials return 401; valid credentials are accepted.',
+      'Observable scenarios in the case inventory.');
+    await expect(workspace.validateDraft(snapshot, plan, generic))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+    await expect(workspace.validateDraft(snapshot, plan, draft())).resolves.toMatchObject({ baseSha: snapshot.baseSha });
+  });
+
+  it('1253 review: rejects a risk allocation that disclaims its cited scenario', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const disclaimed = draft().replace('Missing credentials return 401; valid credentials are accepted.',
+      'Not applicable: Missing credentials return 401; valid credentials are accepted. These cases are unrelated to the allocated risk.');
+    await expect(workspace.validateDraft(snapshot, plan, disclaimed))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+  });
+
+  it('1253 C251: requires risk grounding with or without an explicit case minimum', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const generic = draft().replace('Missing credentials return 401; valid credentials are accepted.',
+      'Observable scenarios in the case inventory.');
+    await expect(workspace.validateDraft(snapshot, plan, generic))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+    await expect(workspace.validateDraft(snapshot, { ...plan, minimumDistinctCases: 3 }, generic))
+      .rejects.toMatchObject({ reason: 'case-budget' });
+    await expect(workspace.validateDraft(snapshot, { ...plan, minimumDistinctCases: 3 }, draft()))
+      .resolves.toMatchObject({ baseSha: snapshot.baseSha });
+  });
+
+  it('1253 review: rejects a copied scenario explicitly called not a risk in the real workspace', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const disclaimed = draft().replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+      '| payments-change-C01 | Policy | G-01 | This is not a risk: Missing credentials return 401. |');
+    await expect(workspace.validateDraft(snapshot, plan, disclaimed))
+      .rejects.toMatchObject({ reason: 'case-budget', diagnostic: { facts: [{ detail: 'risk-justification' }] } });
+  });
+
+  it('1253 review: accepts a risk-score scenario without treating its domain term as a disclaimer', async () => {
+    const workspace = new PreBranchSddWorkspaceAdapter(repo);
+    const snapshot = await workspace.loadSnapshot('develop');
+    const scenario = 'No risk score is returned for unauthenticated requests.';
+    const grounded = draft()
+      .replace('| Policy | 2 | Missing credentials return 401; valid credentials are accepted. |',
+        `| Policy | 2 | ${scenario} Valid credentials are accepted. |`)
+      .replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+        `| payments-change-C01 | Policy | G-01 | ${scenario} |`);
+    await expect(workspace.validateDraft(snapshot, plan, grounded))
+      .resolves.toMatchObject({ baseSha: snapshot.baseSha });
+  });
+
   it('rejects immutable owner bytes that cannot be preserved as UTF-8', async () => {
     fs.appendFileSync(path.join(repo, plan.path), Buffer.from([0xFF]));
     git(repo, 'add', '--', plan.path);
@@ -173,6 +227,8 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     if (!prepared) throw new Error('Expected the SDD writer to validate the assembled candidate.');
     expect(prepared.changedPaths).toEqual([plan.path]);
     expect(prepared.markdown.startsWith(owner)).toBe(true);
+    expect(prepared.validatedDraftCaseIds).toHaveLength(12);
+    expect(prepared.validatedDraftCaseIds).toContain('entry-prose-C01');
     expect(rendered.match(/^\| entry-prose-C\d+ \|/gmu)).toHaveLength(12);
     expect(rendered).toContain('| Total | 12 |');
     expect(rendered).toContain('| G-01 | entry-prose-C01, entry-prose-C02, entry-prose-C03, entry-prose-C04, entry-prose-C05, entry-prose-C06 |');
@@ -196,8 +252,14 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     git(repo, 'add', '--', plan.path);
     git(repo, 'commit', '-m', 'Retain a large owned baseline');
     git(repo, 'push', 'origin', 'develop');
-    const sourceRows = Array.from({ length: 1024 }, (_, index) => '| update-C' + (index + 1)
-      + ' | Policy | PAY-01 | Verify resolved independent payment scenario ' + (index + 1) + ' on the selected base. |');
+    // Ten independent validity conditions yield 1,024 observable input states;
+    // the row ordinal never serves as evidence that scenarios differ.
+    const conditions = ['payer', 'card', 'amount', 'currency', 'merchant', 'region', 'consent', 'window', 'nonce', 'tax'];
+    const sourceRows = Array.from({ length: 1024 }, (_, index) => {
+      const preconditions = conditions.map((condition, bit) => `${condition} ${index & (1 << bit) ? 'valid' : 'invalid'}`).join('; ');
+      return `| update-C${index + 1} | Policy | PAY-01 | Given ${preconditions}, ${index === 1023 ? 'accept' : 'deny'} payment on the selected base. |`;
+    });
+    expect(new Set(sourceRows.map(row => row.split(' | ')[3].replace(/\d+/gu, '#'))).size).toBe(1024);
     const scope = ['| Requirement | Behavior |', '|---|---|', '| PAY-01 | Keep the resolved payment scenarios observable. |', '',
       '| Case ID | Area | Requirements | Scenario |', '|---|---|---|---|', ...sourceRows, '',
       '| Path | Change |', '|---|---|', '| docs/payments.mdx | update |'].join('\n');
@@ -224,7 +286,7 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     } else {
       const rows = mergeSddInventory(explicit, [], plan);
       const sections = new Map(Array.from({ length: 20 }, (_, index) => [index + 1, prose(index + 1).body]));
-      delta = await assembleAndValidateSdd(assembleSddUnits('Payments', plan, rows, sections), plan, explicit, validate);
+      delta = await assembleAndValidateSdd(assembleSddUnits('Payments', plan, rows, sections), plan, explicit, validate, true);
     }
     if (!prepared) throw new Error('Expected successful validation.');
     expect(delta.length).toBeGreaterThan(70_000);

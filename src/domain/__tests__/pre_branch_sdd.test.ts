@@ -82,6 +82,10 @@ describe('pre-branch SDD policy', () => {
   it('accepts the existing catalog owner', () => {
     expect(parseSddPlan(plan, catalog)).toMatchObject(plan);
   });
+  it('keeps the explicit minimum within the inventory row envelope', () => {
+    expect(parseSddPlan({ ...plan, minimumDistinctCases: 1000 }, catalog).minimumDistinctCases).toBe(1000);
+    expect(() => parseSddPlan({ ...plan, minimumDistinctCases: 8192 }, catalog)).toThrow();
+  });
   it('ignores the Action title decoration while preserving human title changes', () => {
     expect(normalizeSddIssueTitle('🧑‍💻 - 1.2.3 - Change payments')).toBe('Change payments');
     expect(normalizeSddIssueTitle('Change refunds')).not.toBe(normalizeSddIssueTitle('Change payments'));
@@ -111,6 +115,23 @@ describe('pre-branch SDD policy', () => {
     expect(parseSddAnswer('Q1: Keep existing behavior', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('SDD Q2: New behavior', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('SDD Q1: no', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 12', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 12', 'Q1', true)).toBe('12');
+    expect(parseSddAnswer('SDD Q1: 174', 'Q1', true)).toBe('174');
+    expect(parseSddAnswer('SDD Q1: 8191', 'Q1', true)).toBe('8191');
+    expect(parseSddAnswer('SDD Q1: 174', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 8191', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 1,000', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 1,000', 'Q1', true)).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 1.000', 'Q1', true)).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 1000', 'Q1', true)).toBe('1000');
+    expect(parseSddAnswer(`SDD Q1: ${'9'.repeat(3001)}`, 'Q1', true)).toBeUndefined();
+    expect(parseSddAnswer(`SDD Q1: ${'9'.repeat(3000)}`, 'Q1', true)).toHaveLength(3000);
+    expect(parseSddAnswer('SDD Q1: 0', 'Q1', true)).toBe('0');
+    expect(parseSddAnswer('SDD Q1: 12.', 'Q1', true)).toBe('12.');
+    expect(parseSddAnswer('SDD Q1: 12,', 'Q1', true)).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: 12,', 'Q1')).toBeUndefined();
+    expect(parseSddAnswer('SDD Q1: no', 'Q1', true)).toBeUndefined();
     expect(parseSddAnswer('```md\nSDD Q1: Example only\n```', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('<!--\nSDD Q1: Hidden example\n-->', 'Q1')).toBeUndefined();
     expect(parseSddAnswer('    SDD Q1: Indented example', 'Q1')).toBeUndefined();
@@ -292,4 +313,20 @@ it.each([
 ])('classifies ownership rejection %s without retaining proposed values', (reason, change) => {
   try { parseSddPlan({ ...plan, ...(change as object) }, catalog); throw new Error('expected rejection'); }
   catch (error) { expect(error).toBeInstanceOf(SddOwnershipFailure); expect(error).toMatchObject({ reason }); }
+});
+
+it.each([
+  ['invalid capability ID', [{ id: 'bad id', paths: ['specs/payments.md'] }]],
+  ['missing owner path', [{ id: 'payments', paths: [] }]],
+  ['unsafe owner path', [{ id: 'payments', paths: ['../private.md'] }]],
+  ['duplicate owner path', [{ id: 'payments', paths: ['specs/payments.md', 'specs/payments.md'] }]],
+])('rejects %s from a trusted owner candidate list before publication', (_label, candidates) => {
+  expect(() => new SddOwnershipFailure('behavior-owner-ambiguous', candidates))
+    .toThrow('Invalid trusted SDD owner candidates.');
+});
+
+it('accepts a nested SDD path already admitted by the catalog as an ownership diagnostic candidate', () => {
+  expect(() => new SddOwnershipFailure('behavior-owner-mismatch', [
+    { id: 'payments', paths: ['specs/group/feature.md'] },
+  ])).not.toThrow();
 });

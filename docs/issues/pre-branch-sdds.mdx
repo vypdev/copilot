@@ -59,6 +59,10 @@ their sum; formatted numbers are supported. Placeholders, inconsistent totals
 and fenced examples do not prove a budget. Existing positive numeric prose
 remains supported. A malformed existing owner needs contributor review;
 regenerating a proposed appendix cannot repair that retained contract.
+An explicit minimum still needs a concrete risk rationale for every area:
+Copilot derives each rationale from an actual case scenario and validates it
+before publication. A numbered repetition of the same precondition and outcome
+does not increase the distinct-case count.
 
 Newly generated drafts and appendices also need a checkable inventory. They use
 these visible tables, with the English column names retained in localized prose:
@@ -152,6 +156,464 @@ architecture, security, operator review and runtime acceptance remain separate.
 
 The repository must already contain a valid `specs/catalog.json`, `specs/README.md`, and `specs/_template.md`. The catalog identifies the owning SDD. The Action can update that SDD, add a companion SDD to its capability, or create a new proposed capability when the catalog evidence and referenced paths are valid. Drafting receives the selected owner's verified source, test and documentation paths at the immutable base, the canonical issue link and retained authorized answers. A new companion identifies the existing owner; its own new path is proposed evidence. It does not generate PRDs or ADRs in this flow.
 
+The requested product behavior determines the owning capability. If a proposed
+owner conflicts with an explicit maintainer selection or with a clear catalog
+match, preparation stops before drafting and names the catalogued candidate.
+An explicit SDD path selects that document even when its capability owns
+several SDDs. A unique strong title match cannot be overridden by a weaker
+provisional owner; tied strong matches require a maintainer choice.
+An existing catalog owner may have a nested path such as
+`specs/group/feature.md`; that registered path is valid in an ownership
+diagnostic. A newly proposed SDD path still follows the separate flat-path
+rule.
+The owner card renders each catalogued path as literal code even when its valid
+filename contains Markdown punctuation; punctuation does not turn a path into
+a link or hide part of the diagnostic.
+When a proposed capability is genuinely new and catalog evidence is weak,
+declare `SDD owner: <new capability ID>` in the issue or an authorized owner
+answer. The ID and proposed SDD path must be unregistered. Without that
+explicit confirmation, preparation blocks before drafting. An owner card
+lists at most 32 paths per candidate, places an explicitly selected path
+first, and directs you to the full catalog if that display is bounded. A card
+shows at most four owner candidates; when it reaches that limit, it also
+directs you to the full catalog before choosing an owner.
+An authorized answer to a question asking which capability should **own** or be
+**responsible for** the
+behavior can give a registered capability ID or existing SDD path directly,
+or declare `SDD owner: <capability ID>`; that answer is checked against the
+catalog before drafting. An unknown direct answer blocks for clarification.
+An explicit question naming the **catalog owner** also retains that ownership
+context when the requested artifact is a response schema or another concrete
+product behavior; an operational task without a catalog owner remains separate.
+A registered SDD path keeps its catalog spelling, including uppercase filename
+characters; capability IDs are normalized separately. A differently cased path
+does not silently select that owner.
+A genuinely new capability still needs the explicit owner declaration above.
+An owner line inside a fenced or indented Markdown code example is illustrative;
+place an actual owner declaration on its own visible line outside the example.
+Fenced and inline examples naming a catalog capability do not corroborate its
+ownership. Describe the requested behavior in visible issue prose.
+When the current issue title, body or an authorized answer sets a minimum number of
+**distinct new or strengthened cases**, that minimum is retained in the gate record
+and checked against the validated draft's section-14 case IDs before publication.
+"Unique", "independent" and "different" test cases express the same distinct-case floor;
+historical requirements still require clarification before becoming current.
+An atomic question asking for the minimum number of independent, unique or different cases
+can be reused as the current budget clarification. A stated count described as
+unnecessary is not a binding floor and requires clarification.
+First-person Spanish requirements such as `Necesito 12 casos nuevos` and
+`Requiero 12 pruebas` are binding; denied or interrogative forms require
+clarification.
+For an update, this check runs before the new draft is appended under the retained
+owner's headings; the published owner still remains intact. Explicit minima from
+1 through 8,191 are syntactically supported; the effective maximum is 8,192
+minus the number of requirement rows. If the issue supplies two requirement rows,
+8,191 cases cannot fit, and the gate reports `minimum-row-capacity` before drafting.
+A generated draft with additional requirement rows is checked again. A larger or
+malformed stated minimum requires clarification and cannot silently become "no minimum".
+If the stated minimum exceeds the supported envelope, a lower numeric-only reply
+does not replace it; the maintainer must explicitly replace the issue minimum.
+This includes an explicitly stated minimum of zero. A numeric-only reply such
+as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks
+for the current case minimum; it does not replace a different unambiguous issue
+minimum without an explicit replacement statement.
+When a replacement explicitly names both the superseded minimum and the new
+minimum, the old count does not compete with the new one; conflicting or
+unspecified new counts still require clarification.
+Only visible prose in an authorized answer can replace the issue minimum.
+Fenced and inline code examples, including example replacement wording, cannot
+lower that floor or declare that no minimum applies.
+A number alone answers an unrelated question only when it explicitly asks for one numeric decision,
+for example an HTTP status code; that answer never sets the case budget.
+The requested numeric field controls the classification: asking for a minimum
+HTTP status for a test case is a status decision, even if the same question
+mentions a case and the word “minimum”.
+An atomic question such as “What should the HTTP status code be?” also accepts
+one authorized number. A question asking for both status code and port still
+needs separate decisions.
+A question about what happens at a port needs a behavioral answer; a numeric-only
+reply is reserved for a question asking which port to use or for its port number.
+This includes the Spanish question “¿Cuál es el puerto?”.
+An atomic timeout question also accepts a numeric reply when it asks how many
+seconds or minutes the timeout should be, including the equivalent Spanish
+wording. A combined timeout-and-port question still needs separate answers.
+A single request-timeout question that names its unit, such as “What should the
+API request timeout be in milliseconds?”, also accepts one numeric reply;
+questions that add a port or compare clients remain mixed.
+Two numeric fields, including a status code joined to a port by “as well as”,
+or two question clauses still require a substantive answer for each decision.
+This includes a second clause introduced by "and should" or ", how" even when
+the whole question has only one question mark.
+A subordinate condition such as “when a request is invalid” does not add another
+decision to an HTTP status-code question. Asking when to retry does. A question
+that also requests an exact error payload or response headers needs that artifact
+specified; a number alone cannot close it.
+The same applies when the question asks for a corresponding response body with
+or without the status code. A request with an invalid body is only a condition
+on the status decision and can still be answered by one status number.
+A mixed or nonnumeric decision still needs a substantive answer. Common forms such as “How many cases are needed?”
+and “¿Cuántos casos nuevos necesitamos?” also identify a case-budget question,
+so the gate can reuse that question without combining it with another decision.
+When analysis repeats an ambiguous case-budget question, the gate keeps one
+canonical clarification and retains other decisions with consecutive numbers.
+A question asking for the case minimum and an alternative or additional test or scenario budget is mixed;
+its other decision remains open instead of being replaced by the clarification.
+The same applies when one question asks for an independent case count and a
+different unique test count, including with adjectives or Spanish wording.
+It also applies when one shared “number of” phrase asks for cases and tests;
+“test cases” by itself still names one case quantity.
+“Cases and scenarios”, including a comma-separated form, likewise asks for two count families, while “scenario
+cases” alone can still name one case quantity.
+The exact English and Spanish clarification questions also accept a one- or
+two-digit numeric answer; its authority is checked again before publication.
+An optional, recommended or nonmandatory case minimum prompts clarification
+rather than binding the stated number. A separate explicit mandatory floor may
+still bind its own count. Other SDD questions still require a substantive
+answer.
+A past requirement such as “Previously, at least 12 distinct cases were required”
+or “At least 12 distinct cases were required” also prompts clarification unless
+the maintainer explicitly reaffirms it as current. A historical count of failed
+cases or observed cases, or of tests already completed, is not a requirement,
+even when reported as
+“at least” a number. If a separate current clause states a different
+minimum, that current clause sets the floor.
+Likewise, “At least 12 distinct cases failed” is a completed result, not a
+current minimum; a separate mandatory clause still sets its own floor.
+Completed additions such as “at least 12 distinct cases have already been added”
+are also observations, not a new minimum. A comma between supported case
+modifiers, as in “12 distinct, independent test cases are required”, does not
+hide an explicit current floor.
+Phrases such as “the minimum is 12 distinct cases”, “el mínimo es de 12 casos”,
+“12 distinct cases are the minimum” and “12 casos nuevos son el mínimo”,
+“12 or more distinct cases” and “12 o más casos”,
+“distinct test cases” and “casos de prueba” retain a stated minimum;
+“Must include at least 12 distinct cases” and declarative Spanish modal wording
+also bind the count. Question syntax about whether that minimum should apply
+requires an authorized clarification instead.
+“The SDD must have 12 distinct new cases” and “The SDD has to include 12
+distinct cases” also bind twelve; a denied form asks for clarification.
+“There must be 12 distinct cases” also binds the count. A copular obligation
+with an unsupported case description or an explicit negation asks for
+clarification rather than disappearing or becoming a requirement.
+A number about retries or another operation does not become a case minimum
+merely because the same sentence later mentions test cases.
+If the count directly precedes a bounded case description with unfamiliar
+modifiers, such as “12 independent integration cases”, the gate asks for a
+numeric clarification instead of silently treating the issue as having no floor.
+An authorized answer that explicitly removes the minimum also closes only the
+atomic case-budget question; a mixed question still needs its other answer.
+An unrecognized numeric case-minimum statement, such as “more than 5 distinct
+new cases”, asks for clarification instead
+of being treated as if no minimum existed.
+A minimum written in words, such as “at least thirty distinct cases” or
+“al menos treinta y dos casos”, or “at least a dozen distinct test cases”,
+also asks for a numeric clarification rather
+than silently dropping the floor. The same applies when a mandatory verb comes
+first, as in “The SDD must include twelve distinct new cases”, or when the
+statement says “The minimum is five cases” or “El mínimo es cinco casos”.
+“The minimum is not five cases” also leaves the intended floor unresolved; a
+previous run with five completed cases cannot supply the missing decision.
+“Twelve or more distinct cases are required” and “Doce o más casos son
+obligatorios” also require digits before drafting. A range such as “between
+12 and 15 distinct cases” requires clarification because the typed gate keeps
+one minimum; a range of retries does not become a case-budget question merely
+because a later clause mentions test cases.
+The same applies when the required case range is written as “12-15 distinct
+cases are required”; the upper endpoint cannot silently become the minimum.
+A date followed by a reference to cases does not establish a case range.
+An atomic “At least how many distinct new cases should the issue include?”
+question accepts one authorized numeric answer; a question that also selects
+which cases needs a substantive answer for that second decision.
+Number-first wording such as “Twelve distinct cases are required” or “Doce casos
+son obligatorios” also asks for digits before drafting.
+Contracted, modal or obligation negations such as “isn't needed”,
+“should not be required”, “shouldn't require”, “do not require”, “may be required”,
+“should not be mandatory”, “no need to have”, or “no deberían ser obligatorios” ask for clarification
+instead of turning that number into a requirement.
+The same applies when a sentence says the count “isn't a requirement”,
+“aren't an obligation”, or “wasn't a hard requirement”. An affirmative
+requirement still binds the stated minimum.
+The same applies when the next sentence denies the requirement, as in “At
+least 12 distinct cases. It isn't required.”
+Each counted scenario needs a new case ID. A
+strengthened assertion uses a new ID and traces back to its retained baseline
+case, because published owning SDD content cannot be redefined. Reviewers assess
+whether the scenario actually strengthens coverage. Retained cases and repeated
+executions do not increase the count. Conflicting
+current minima require a maintainer answer; historical result counts do not set
+a new minimum even when the issue mentions them beside a current minimum in
+the same sentence or on a separate line. A historical *minimum* without a
+current requirement also prompts clarification, including “Previously, the
+minimum was at least 12 distinct new cases; it is unclear whether that
+minimum still applies.” A question about the previous run's minimum cannot
+authorize a current budget merely because its answer is numeric. A single
+previous-run case-count question can receive a number-only answer;
+the answer remains historical context in the gate record and does not become
+the current minimum. Wording such
+as “old minimum” is historical, while “not a requirement” denies a stated minimum and prompts
+clarification. When changing a stated issue
+minimum, the answer must affirmatively say that it replaces the issue minimum;
+a statement that it does not replace the minimum cannot lower it;
+the question gives examples in the issue language for a new number or no minimum.
+An unrelated requirement in the same historical sentence, such as a required
+rollback after failed cases, does not turn the past count into a case minimum.
+If the current issue or an authorized answer already fixes the minimum, Copilot
+removes a redundant budget-only analysis question. A question that also asks
+about another unresolved decision remains on the card.
+If the issue has conflicting minima and other blocking questions, the card asks
+the budget question alongside those questions in the same round. Answer every
+numbered question; a reply to an unrelated question cannot settle the budget.
+An explicit “how many new cases must this issue add?” question also identifies
+a budget answer. If an existing question asks about both the minimum and
+another decision, Copilot preserves that question and asks the canonical
+minimum separately; only the answer to the canonical question sets the budget.
+An answer consisting only of a number cannot settle the other decision in a
+mixed question, including when a previous run saved that answer. An affirmative
+replacement must identify the minimum it supersedes; “replaces nothing” cannot
+lower an explicit issue minimum. “Not a hard requirement” asks for clarification
+instead of binding the stated number.
+An adjacent “this is not required,” “this is not a requirement,” or “esto no es
+obligatorio” contradicts the stated minimum and asks for clarification. A denial
+about another named subject does not cancel the minimum. Historical clauses
+between a current minimum and a later denial do not make those statements
+adjacent after the historical text is excluded.
+If all eight slots are occupied, Copilot reuses a proven budget-only question
+for the canonical clarification. Otherwise it blocks before drafting and asks
+the maintainer to clarify the issue; it does not combine independent decisions
+under one answer. A legacy mixed question alone cannot authorize a case
+minimum. A saved numeric answer without the identity of its original question
+cannot resolve conflicting issue minima. Wording such as “new
+distinct cases” counts as a minimum, while “no requirement to have at least
+N cases” asks for clarification and cannot impose N.
+Explicit lower bounds such as “no fewer than 12 cases,” “no less than 12 cases,”
+and “no menos de 12 casos” set the same typed minimum and block an undersized
+draft. If such a lower bound is described as optional, even in a following
+referential clause such as “but this lower bound is optional,” Copilot asks for
+clarification.
+The compact notation “12+ distinct new test cases” also binds a minimum of twelve.
+“Do not set a minimum of 12 cases” likewise asks for clarification instead of
+imposing 12. A case floor written in words, such as “at least twelve cases,”
+also requires clarification; an unrelated historical count does not.
+“12 cases are required” and “12 casos son obligatorios” bind the same minimum;
+“The case floor is at 12 distinct cases” and “The case floor is 12 distinct cases”
+also bind twelve. “The case floor is not 12 distinct cases” and a continuation
+such as “but isn't required” ask for clarification instead of silently removing
+or imposing the floor. A denial about unrelated logging leaves that floor intact.
+The same applies when a following sentence says the case floor is not required,
+or the counted cases “need not be included.” Tentative wording such as “could be
+enough” also asks for clarification. A floor shown only inside fenced or inline
+code is an example, not an issue requirement.
+“Se requieren 12 casos distintos” and “Necesitamos 12 casos nuevos” also bind twelve.
+Spanish negations and questions ask for clarification, as do historical or denied forms. This includes “In the past,
+at least 12 distinct cases were required”; a later current minimum remains binding.
+Past-perfect requirements such as “12 cases had been required” are also historical
+until a current requirement explicitly reaffirms them. A completed “had been tested”
+count is evidence of prior work, not a new floor. A minimum scoped to each area,
+module or other subdivision requires clarification: twelve cases in each of three
+areas cannot be checked by counting twelve, or even thirty-six, cases globally.
+A bare numeric reply cannot turn that per-area obligation into a global floor;
+the maintainer must explicitly replace it with a global minimum if that is the
+intended contract.
+If the issue also gives a global count, that count alone cannot discharge the
+separate per-area obligation; Copilot keeps the scope unresolved for clarification.
+The same applies when a separate clause assigns a specified case count to
+each area without using the word “minimum”, or says each area “requires at
+least” or “needs a minimum of” a specified count. A global count remains
+usable when the other clause describes an area without assigning case counts.
+An instruction such as “For each area, include at least three cases” keeps
+its per-area scope even with a comma after the area name.
+“Each area has to include at least three cases” keeps the same scope, even
+when the issue also names a global minimum with the same number.
+A minimum conditional on broader coverage added later does not bind the current
+issue; a separately stated current minimum does. An unrelated denial about
+test-case logging leaves a current minimum intact even without a comma before
+“and”, including a contracted “isn't required”. A denial referring back to
+that same minimum still needs clarification.
+“Never required” beside a stated floor and a later statement that the minimum
+is not considered binding both dispute the floor and require clarification.
+Atomic questions that use a singular “case” or “scenario”, or ask how many
+cases a change should cover, can also supply the budget-only slot on a full
+eight-question card. A question asking whether a numeric minimum should apply
+needs an authorized answer before its number becomes binding.
+A possible count such as “we could have at least twelve cases” does not impose a current floor. An answer to an older budget card cannot be reused when the current card asks only about a different decision. Even within one retained round, a budget answer must match the current card's question ID and text when that card still has active questions. A fully answered legacy card with no remaining questions can retain its current-round answer.
+A question that also asks which scenarios apply remains a separate decision,
+even if every word resembles a case-budget question. A number alone cannot
+answer that scenario selection. A standalone `N/A` risk rationale cannot justify
+a positive case allocation by copying an inventory scenario. The generated area rationale cites a concrete inventory scenario even when an explicit issue minimum is present. A rationale that denies risk or relevance cannot justify a positive allocation by repeating that scenario.
+Questions asking which cases the minimum applies to also require a case
+selection answer; they cannot be replaced by an atomic numeric budget question.
+That includes “which of these cases” and “which of those cases” wording.
+Only an actual atomic budget question may be replaced by the canonical budget
+question. Declarative minimum prose remains issue evidence, and one numeric reply
+cannot close it. Likewise, a question asking which cases use a status or what a
+status means, what its purpose is, or which endpoint returns it requires a
+substantive answer; asking what status value to return
+for invalid cases can accept one number.
+“What should the API return as its HTTP status?” likewise accepts one number;
+adding an error payload or asking which endpoint returns the status does not.
+For other numeric decisions, a slash-separated status/port question is mixed
+and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
+version and does not make an otherwise atomic status-code question mixed.
+Separate success/error response classes are also mixed when separated by `/`.
+Numeric response classes such as `2xx/4xx` or `200/404` are likewise separate
+alternatives. Comma-separated classes such as `2xx, 4xx` and `200, 404`
+also need separate answers; `HTTP/2` remains one protocol version. A comma followed by
+“provide”, “including” or “with” an additional recovery action also asks for
+more than one decision, even if the question contains only one question mark.
+A timeout question comparing mobile versus desktop clients likewise needs
+separate answers; one bare number cannot resolve both alternatives. A single
+“How many times should the API retry?” question accepts an authorized number.
+A semicolon or a second interrogative such as “where” or “when” makes a port
+question mixed, so one number cannot close its separate placement decision.
+A comma-separated second numeric field is also mixed even when the second
+field is a bare label such as “port” without the word “number”.
+An explicit number-first requirement such as “12 distinct cases must be included”
+binds twelve new cases; a denied inclusion asks for clarification.
+A modal-first numeric requirement such as “Must include 12 distinct new cases”
+also binds twelve. An authorized answer saying “at least 15 distinct cases
+instead of the issue minimum of 12” or “rather than the issue minimum of 12”
+keeps 15 as the operative minimum. A current minimum of 5 distinct cases that
+explicitly replaces a previous minimum of 12 binds five. “At least 12
+additional distinct test cases are required” binds twelve new cases. “It is
+not the case that...” and “do not have to be added” deny the apparent floor and
+require clarification.
+A verb-first requirement such as “We need 12 distinct cases” also binds the floor;
+a supported spelled-out value such as “We need twelve distinct cases” asks for
+numeric clarification. This includes spelled zero and “Debemos incluir doce casos
+distintos”; neither silently removes the case obligation. A following statement
+that “they are unnecessary” also asks for clarification when it refers to the
+stated cases; an unrelated logging denial leaves the case minimum in force.
+Its denied or interrogative form also asks for clarification. A single question
+asking which TCP port to use, or a separate single question asking which UDP
+port to use, accepts an authorized numeric answer. A question asking for both
+ports remains mixed.
+The same clarification applies when a future-only condition follows a case
+count, when a sentence says the team need not meet that count, or when it asks
+indirectly whether the count is required. If the issue gives conflicting floors,
+“no minimum applies” alone does not clear them. The maintainer must explicitly
+say that the answer replaces the issue minimum to remove the floor. If a
+future-only count is called the minimum that applies now without restating an
+operative numeric floor, Copilot asks the maintainer to clarify the current
+number. A present numeric floor after a future condition in the same sentence
+also needs clarification; the whole sentence cannot be discarded as future-only.
+A current floor stated before a separate “if … later” condition remains binding
+when it is explicitly marked as applying now.
+An atomic numeric answer may end with a sentence period. Otherwise it must use
+ungrouped digits: `1,000` and `1.000` can mean different values by locale, so
+both leave a bare budget answer open in the gate and read-only status query.
+Grouped counts in issue prose follow the effective issue locale: an English
+`1,000` or Spanish `1.000` can state one thousand, while the opposite separator
+or an unsupported locale asks for clarification before drafting. A trailing
+comma on an executable scenario cannot make a second case ID distinct. A
+status question that requests a response body or payload “accompanied by” or
+“alongside” the status stays open until that artifact decision is answered.
+A status question that asks “while also specifying” a response format likewise
+cannot be completed by a numeric-only answer. A saved legacy answer to a mixed
+question remains unresolved even when it contains digits. A JSON response body
+requested “with” the status also stays open; an invalid JSON request body
+remains a condition on an atomic status question.
+An HTTP-status question asking for different outcomes depending on whether a
+condition holds needs a mapping; one number cannot close it. A question about
+one stated condition and one status remains atomic. The minimum number of cases
+and a separate number of tests are two decisions; one number cannot close both.
+If an authorized replacement names two different current case minima, Copilot
+asks which one applies instead of choosing the first. A correction that names
+only an old minimum without a new count also leaves the decision open.
+An extra instruction after a numeric question, such as “Also specify the
+response format,” stays open; the trusted budget card's instruction to use
+ungrouped digits remains part of its single numeric answer. A proposal that
+“at least 12 cases should be enough” or “would be sufficient” asks for a
+binding minimum instead of enforcing twelve cases immediately.
+A spelled-out Spanish requirement such as “Requerimos doce casos distintos”
+asks for a digit count before drafting. A status or port question for each
+category needs a mapping; one number works only when the question explicitly
+asks for a shared value.
+A question about the cause of a previous case count still needs prose; only a
+direct historical count question accepts a number. “There must be a dozen
+cases” asks for the count in digits before a hard floor is enforced.
+Malformed grouping such as `12,` also leaves it open. A relative request such
+as “need 12 more distinct cases” requires clarification of the absolute current
+floor. A named previous floor or previous need for cases also requires
+clarification unless a separate current floor is stated; completed past test
+counts remain observations. Distinct case IDs must define distinct executable
+scenarios; repeated scenario text under new IDs cannot satisfy a case minimum.
+Minor paraphrases of the same precondition and observable outcome also count
+once; changing the outcome or explicitly negating it remains a separate case.
+A directive not to treat an observed count as a binding floor leaves the
+minimum unresolved, even when the count appears in current issue text.
+A concrete risk involving unrelated users remains a valid risk rationale.
+An inventory scenario that explicitly says it is not a risk cannot justify
+an area allocation, even when the unchanged rationale shares its terms.
+“No risk score is returned” remains a valid domain scenario rather than a
+risk disclaimer. A floor of twelve cases required **for every module** is
+not a global floor of twelve: Copilot asks for the total or another explicit
+resolution before publication, including when “are required” appears between
+the case count and “for every module.” A leading statement such as “Each module
+must have at least twelve cases” also stays scoped; a project-wide floor binds.
+
+A single “How many cases do we need?” question accepts a numeric answer;
+an additional case-selection question still requires a substantive answer.
+A lower-bound suggestion such as “At least 12 distinct cases could be included
+if useful” does not bind a minimum. Copilot asks the maintainer to decide;
+a separate mandatory statement or an explicit authorized answer can still
+establish that floor.
+Every draft needs a positive numeric per-area budget and a concrete risk
+justification, even when the issue sets an explicit case minimum. No universal case threshold applies.
+Repeated atomic budget questions, including a canonical question beside a
+replaceable one, are reduced to one decision. If an older card
+contains conflicting answers to two such questions in the same round, Copilot
+asks for one fresh clarification instead of choosing by question order. A
+newer applicable budget round takes precedence over retained older answers:
+an older canonical nonnumeric reply cannot hide a later numeric answer to an
+atomic budget question. Canonical wording resolves duplicates within one round;
+conflicting same-round decisions still require clarification. A nonnumeric
+reply to the current budget question asks for clarification instead of silently
+dropping an earlier floor. A
+status question that also asks for the response Content-Type needs an answer to
+both parts; a status number alone does not close it.
+
+Every case scenario must contain specific behavior; each area rationale must cite a concrete operative scenario, either with
+its full behavior phrase or with at least three specific terms shared with the
+area inventory, including two from one scenario. Concise protocol names, versions and error codes can provide
+specific behavior without two long English words. Derived rationales use that
+scenario. Two shared words, or an
+identifier plus one topic word, do not establish this citation. The lexical
+check is bounded evidence; review confirms the risk relationship. The syntax
+check also rejects an explicit disclaimer such as “not applicable” or
+“unrelated” or “no longer relevant” around the cited scenario; copying a scenario while denying its
+relevance or saying “this is not a risk” or “no risk applies” cannot justify an area budget.
+Calling a cited scenario “not covered” likewise cannot justify its allocation.
+The same applies when the scenario says it “does not cover” that risk, even if
+the area rationale copies the scenario.
+“Not considered a risk” also denies the cited scenario.
+“No risk for” and “sin riesgo para” also deny the cited risk even when the
+same rationale quotes an inventory scenario.
+"No risks exist for" likewise denies the cited risk despite an exact scenario
+quote.
+The standalone plural disclaimer “No risks:” also invalidates a rationale that
+quotes an otherwise matching case scenario.
+The Spanish disclaimer “no es relevante” also invalidates an otherwise exact
+inventory citation. The syntax check rejects “no risk is associated with this allocation” even if the
+remainder quotes an inventory scenario. Plural contractions such as “aren't a
+risk” and causal denials such as “no risk arises from” also reject an area
+allocation even when they share scenario terms. The publication consistency
+gate applies the risk check with or without an explicit minimum, even when a
+complete budget table is supplied without assembly slots. With an explicit
+minimum, publication also checks the distinct new case count against that minimum.
+Scenario comparison preserves the order of executable actions. Authenticating
+and then authorizing differs from authorizing and then authenticating, even when
+the same words occur in both rows. A wording change that describes the same
+precondition and outcome does not create another case; human review still
+checks semantics beyond this bounded normalization.
+Adding only “scenario 1” and “scenario 2” labels to otherwise identical rows
+does not create distinct cases. A different numeric outcome, such as a different
+status code, still distinguishes a behavior.
+Inherited case IDs do not satisfy a minimum for newly defined
+cases, including when that minimum equals the old inventory count. The syntax
+check does not treat a domain term such as “no risk score” as a disclaimer.
+It cannot replace human review of whether the cited behavior deserves the chosen
+budget.
+
 ## When specification preparation is blocked
 
 A repeated draft validation failure updates one bot-owned **Specification
@@ -160,6 +622,9 @@ what remains unchanged, links the workflow run when its runtime identity is
 available, and shows a correlation reference. A welcome or recommendation does
 not replace this blocking result. No new branch or specification is published
 by a failed preparation attempt.
+For a case-minimum shortfall, the action asks for new distinct case IDs and
+scenarios. Advice about preserving a published owner applies only when extending
+an existing owner; a new capability is not described as already published.
 
 If the admitted inventory fails before a draft exists, the card reports
 `validation.invalid-input` and its available closed table check without claiming
@@ -502,15 +967,40 @@ category without exposing the model's proposed values or raw response.
 Clarify the existing capability ID and intended SDD path in the same issue, then
 rerun the original workflow. Updates use a path registered to that owner;
 companions use an existing owner and a new path; new capabilities use a new ID
-and path. Updating a registered companion document is still an **update**; the
+and path, confirmed with `SDD owner: <new capability ID>` when catalog evidence
+is weak. Candidate path lists are bounded at 32; inspect the catalog for any
+remaining registered paths. Updating a registered companion document is still an **update**; the
 document's role does not request another companion. An independently owned new
 package can use **new** even when its topic overlaps an application capability.
+An explicit registered owning SDD path can identify the capability for an
+accepted companion; the companion keeps its separate new path. If an unrelated
+question remains open, a prior ownership-blocked card stays blocked until
+ownership has actually been assessed.
 
 After authorized answers resolve the current questions, analysis receives the
 preceding unpublished proposal and its round together with the retained answers.
 That proposal is planning context: an authorized clarification can change its
-route before publication. If the owner or path remains ambiguous, Copilot asks a
+route before publication. The latest authorized owner clarification supersedes
+an earlier answer or owner declaration in the issue. Comment chronology, not
+question order in the card, determines which authorized owner answer is latest.
+A model plan that follows an older owner answer remains blocked when the
+latest authorized answer names a different owner.
+Conflicting owner choices in one comment leave the owner unresolved. One
+comment may answer separate owner questions with a catalog ID and its registered
+SDD path when both name the same owner; another capability or a different path
+still blocks drafting. An exact catalog ID or registered SDD path can appear alone or in an affirmative owner selection such
+as “The owner is ...”. A negated, incidental or unresolved latest answer cannot
+select an owner by title fallback. An ID and its exact registered path name the
+same owner. If the owner or path remains ambiguous, Copilot asks a
 focused question with a valid provisional target and keeps drafting blocked.
+An authorized reply naming the responsible catalog capability selects its registered ID; a negated reply does not select an owner.
+Only a question explicitly asking for the catalog capability or SDD owner/path,
+including “Which SDD should own this behavior?” or “Who should own this SDD?”,
+can carry that owner clarification. A reply about who handles an operational
+task cannot override the issue's declared SDD owner, even if it happens to
+name another catalog capability. “Which catalog capability should own this?”
+also asks for the current change's owner; “Which catalog capability should own
+this operational job?” does not.
 Unanswered, unauthorized or stale answers cannot authorize proposal reuse. Once
 a linked publication owns the work, its existing owner and path remain locked
 for updates. Each response numbers its current questions from **Q1** again.

@@ -68247,13 +68247,14 @@ function calculateReviewersStillNeeded(desiredCount, currentCount, confirmedCoun
 /***/ }),
 
 /***/ 81053:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.sddAnalysisStatusMarker = sddAnalysisStatusMarker;
 exports.renderSddAnalysisStatus = renderSddAnalysisStatus;
+const pre_branch_sdd_1 = __nccwpck_require__(34730);
 function sddAnalysisStatusMarker(issueNumber) {
     return `<!-- copilot:sdd-analysis-status:v1 issue="${issueNumber}" -->`;
 }
@@ -68263,18 +68264,32 @@ const reasons = {
     'companion-path-registered': ['The companion path is already registered in the catalog.', 'La ruta del SDD complementario ya está registrada en el catálogo.'],
     'new-owner-registered': ['The proposed new capability already exists in the catalog.', 'La capacidad propuesta como nueva ya existe en el catálogo.'],
     'new-path-registered': ['The proposed new SDD path is already registered in the catalog.', 'La ruta propuesta como nueva ya está registrada en el catálogo.'],
+    'behavior-owner-mismatch': ['The selected catalog owner does not match the issue’s primary requested behavior.', 'El propietario seleccionado no coincide con el comportamiento principal solicitado.'],
+    'behavior-owner-ambiguous': ['The ownership evidence does not establish one catalog owner for the requested behavior.', 'La evidencia de propiedad no establece un único propietario del catálogo para el comportamiento solicitado.'],
 };
 /** Stateless diagnostic, deliberately separate from the validated readiness record. */
-function renderSddAnalysisStatus(issueNumber, locale, reason) {
+function renderSddAnalysisStatus(issueNumber, locale, reason, candidates = []) {
     const spanish = /^es(?:-|$)/i.test(locale ?? '');
     const marker = sddAnalysisStatusMarker(issueNumber);
     if (!reason)
         return spanish
             ? `## Estado del análisis del SDD\n\nEl análisis posterior ha validado la propiedad. La publicación y la preparación de la rama siguen pendientes de sus comprobaciones.\n\n${marker}`
             : `## SDD analysis status\n\nA subsequent analysis validated ownership. Publication and branch readiness remain subject to their checks.\n\n${marker}`;
+    const boundedHint = spanish ? ' (lista limitada; consulta el catálogo completo)'
+        : ' (bounded list; inspect the full catalog)';
+    const choices = candidates.length ? '\n\n' + (candidates.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES
+        ? (spanish ? 'Solo se muestran hasta cuatro propietarios; consulta el catálogo completo.\n\n'
+            : 'Only up to four owners are shown; inspect the full catalog.\n\n') : '') + candidates.map(candidate => `- ${inlineCode(candidate.id)} → ${candidate.paths.map(inlineCode).join(', ')}`
+        + (candidate.paths.length === pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS ? boundedHint : '')).join('\n') : '';
     return spanish
-        ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; una capacidad nueva necesita ID y ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
-        : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; a new capability needs an unregistered ID and path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
+        ? `## Estado del SDD: análisis bloqueado\n\nNo se ha preparado ningún borrador ni publicación nueva. ${reasons[reason][1]}${choices}\n\n**Acción de mantenimiento:** Aclara en la misma issue el ID de capacidad del catálogo y la ruta: una actualización usa una ruta de ese propietario; un complemento usa un propietario existente y una ruta nueva; para confirmar una capacidad nueva, declara \`SDD owner: <ID nuevo>\` y su ruta sin registrar. Después vuelve a ejecutar el workflow original. Cada ejecución hace un solo análisis; no hay reparación ni reintento automático. Se conservan las respuestas, los SDD y las publicaciones anteriores.\n\n**Diagnóstico:** \`${reason}\`. La decisión rechazada no autoriza una rama ni la etiqueta de preparación.\n\n${marker}`
+        : `## SDD work status: analysis blocked\n\nNo draft or new publication was prepared. ${reasons[reason][0]}${choices}\n\n**Maintainer action:** Clarify the catalog capability ID and path in this same issue: an update uses a path owned by that capability; a companion uses an existing owner and a new path; to confirm a new capability, declare \`SDD owner: <new ID>\` and its unregistered path. Then rerun the original workflow. Each invocation performs one analysis; there is no automatic repair or retry. Existing answers, SDDs and publications are retained.\n\n**Diagnostic:** \`${reason}\`. The rejected decision authorizes no branch or readiness label.\n\n${marker}`;
+}
+/** Use a delimiter longer than any backtick run in a catalog path. */
+function inlineCode(value) {
+    const longest = (value.match(/`+/gu) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
+    const delimiter = '`'.repeat(longest + 1);
+    return `${delimiter}${value}${delimiter}`;
 }
 
 
@@ -68518,6 +68533,175 @@ function buildSddIssueDigest(context, baseSha) {
 
 /***/ }),
 
+/***/ 86620:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isCaseBudgetQuestion = isCaseBudgetQuestion;
+exports.isReplaceableBudgetQuestion = isReplaceableBudgetQuestion;
+exports.isCanonicalBudgetQuestion = isCanonicalBudgetQuestion;
+exports.isAtomicBudgetQuestion = isAtomicBudgetQuestion;
+exports.isAtomicNumericAnswerQuestion = isAtomicNumericAnswerQuestion;
+const sdd_preparation_message_catalog_1 = __nccwpck_require__(88171);
+function hasMultipleQuestionClauses(text) {
+    if ((text.match(/\?/gu) ?? []).length > 1 || (text.match(/¿/gu) ?? []).length > 1)
+        return true;
+    if (/\?\s*\S/u.test(text))
+        return true;
+    const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    if (normalized.includes(';'))
+        return true;
+    if (/,\s+(?:(?:also|please)\s+)*(?:provide|include|including|with|describe|explain|specify|select|choose|decide|list|show|give|indicate|proporciona|proporcione|proporcionar|incluye|incluya|incluyendo|con|describa|explica|explique|especifica|especifique|indica|indique)\b/u.test(normalized))
+        return true;
+    if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:when|how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized))
+        return true;
+    // "When a request is invalid" is a condition; "when should it retry" is another decision.
+    return (normalized.match(/\b(?:what|which|where|when(?=\s+(?:should|must|can|could|would|will|do|does|did|is|are)\b)|why|who|how many|how much|how long|how often|cuantos|cuantas|cual|cuales|que|donde|cuando|por que|quien)\b/gu) ?? []).length > 1;
+}
+function isCaseBudgetQuestion(text) {
+    if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text))
+        return false;
+    // A test case can be context for a different numeric field. The question's
+    // requested field, rather than a nearby "minimum" or "case", owns the answer.
+    if (/^\s*¿?\s*(?:(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?(?:HTTP\s+)?status(?:\s+code)?\b|cu[aá]l\s+(?:es\s+)?(?:el\s+)?(?:c[oó]digo\s+de\s+)?estado\s+HTTP\b)/iu.test(text))
+        return false;
+    if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text))
+        return false;
+    if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text))
+        return true;
+    return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
+        && /\b(?:must|should|need|needs|needed|require|requires|required|add|debe|deben|requiere|requieren|necesita|necesitan|necesitamos|a[nñ]adir|agregar)\b/iu.test(text);
+}
+/** Replace only an atomic budget question; an unknown word may name another decision. */
+function isReplaceableBudgetQuestion(text) {
+    if (!isCaseBudgetQuestion(text) || hasMultipleQuestionClauses(text))
+        return false;
+    if (!/^\s*¿?\s*(?:at\s+least\s+)?(?:what|which|how many|how much|is|are|should|must|do|does|cu[aá]ntos|cu[aá]ntas|cu[aá]l|qu[eé]|debe(?:n)?)\b/iu.test(text))
+        return false;
+    const budgetWords = new Set(`what which how many is are the a an this that these current explicit minimum
+    number of distinct independent unique different new or strengthened sdd case cases test tests control controls scenario scenarios issue we should must need needs
+    needed require requires required apply applies applicable add added include for to in be do does budget and change cover at least
+    cual que cuantos cuantas es son el la los las un una de del este esta estos estas minimo minima numero
+    casos caso pruebas prueba controles control escenario escenarios distintos distintas independiente independientes unico unicos unica unicas nuevos nuevas reforzados reforzadas
+    requiere requieren necesita necesitan necesitamos debe deben deberia deberian aplicar aplica aplicable agregar anadir presupuesto y`
+        .split(/\s+/u));
+    // isCaseBudgetQuestion above already found a case word, so this match cannot be empty.
+    const normalizedQuestion = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const words = normalizedQuestion.match(/[\p{L}\p{N}]+/gu);
+    const counts = words.join(' ');
+    const separateCaseAndTestCounts = /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:cases?|casos?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts)
+        && /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:tests?|pruebas?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts);
+    if (separateCaseAndTestCounts)
+        return false;
+    // A single count phrase can still ask for two quantities. "Test cases" names
+    // one case family; a separate tests/pruebas noun names another decision.
+    const withoutTestCaseCompound = counts.replace(/\b(?:test|testing|prueba(?:s)?) (?:cases?|casos?|scenarios?|escenarios?)\b/gu, '');
+    if (/\b(?:cases?|casos?|scenarios?|escenarios?|controls?|controles?)\b/u.test(counts)
+        && /\b(?:tests?|pruebas?)\b/u.test(withoutTestCaseCompound))
+        return false;
+    const caseAndScenarioOrControl = /\b(?:cases?|casos?)\s*(?:,|\b(?:and|or|y|o)\b)\s*(?:scenarios?|escenarios?|controls?|controles?)\b|\b(?:scenarios?|escenarios?|controls?|controles?)\s*(?:,|\b(?:and|or|y|o)\b)\s*(?:cases?|casos?)\b/u;
+    if (caseAndScenarioOrControl.test(normalizedQuestion))
+        return false;
+    if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
+        return false;
+    const normalizedWords = words.join(' ');
+    const asksWhichCases = /^(?:which|what|cual|cuales|que)\s+(?:(?:of\s+(?:(?:the|these|those)\s+)?|de\s+(?:(?:los|las|estos|estas|esos|esas)\s+)?))?(?:(?:new|distinct|different|current|test|testing|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/u.test(normalizedWords);
+    const scenarios = new Set(['scenario', 'scenarios', 'escenario', 'escenarios']);
+    const asksWhichScenarios = words.some(word => ['which', 'cual', 'cuales'].includes(word))
+        && words.some(word => scenarios.has(word));
+    if (asksWhichCases || asksWhichScenarios)
+        return false;
+    return words.length > 0 && words.every(word => /^\d+$/u.test(word) || budgetWords.has(word));
+}
+const canonicalBudgetQuestions = new Set(['en-US', 'es-ES'].map(locale => (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(locale).message('sddPreparation.caseMinimumQuestion')));
+function isCanonicalBudgetQuestion(text) {
+    return canonicalBudgetQuestions.has(text);
+}
+function isAtomicBudgetQuestion(text) {
+    return isCanonicalBudgetQuestion(text) || isReplaceableBudgetQuestion(text);
+}
+/** Numeric-only replies are accepted for one explicit numeric decision, not a mixed question. */
+function isAtomicNumericAnswerQuestion(text) {
+    // The trusted localized budget card includes an instruction to use ungrouped digits.
+    if (isCanonicalBudgetQuestion(text))
+        return true;
+    if (hasMultipleQuestionClauses(text))
+        return false;
+    if (isReplaceableBudgetQuestion(text))
+        return true;
+    if (isCaseBudgetQuestion(text))
+        return false;
+    if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text))
+        return false;
+    if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text))
+        return false;
+    // Slash-separated response classes need a mapping; HTTP/2 is one protocol version.
+    if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text))
+        return false;
+    // A list of request/response classes asks for a mapping, even with one question mark.
+    if (/\b(?:[\p{L}0-9][\p{L}0-9-]*\s*,\s*)+[\p{L}0-9][\p{L}0-9-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text))
+        return false;
+    const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
+        .replace(/[^a-z0-9]+/gu, ' ').trim();
+    // A conditional status mapping asks for more than one outcome, even when it
+    // mentions only the status field and has a single question mark.
+    if (/\b(?:(?:depending on|based on|according to) whether|dependiendo de si|segun si)\b/u.test(words))
+        return false;
+    const contextualTimeout = /^what (?:should|must) (?:(?:the|an?|this|that) )?(?:[a-z][a-z0-9]* ){1,6}timeout be in (?:milliseconds|seconds|minutes)\b/u.test(words);
+    // A number cannot answer a request for the response artifact as well as its status.
+    if (/\b(?:including|include|includes|incluyendo|incluir|incluye)\b(?: (?:the|an?|exact|full|complete|corresponding|associated|el|la|los|las|un|una|exacto|completo|completa)){0,4} (?:error |response |request |de error |de respuesta )?(?:payload|body|message|schema|headers?|format|example|cuerpo|mensaje|esquema|cabeceras?|formato|ejemplo)\b/u.test(words))
+        return false;
+    if (/\b(?:with|without) (?:(?:the|an?|its|their) )?(?:(?:json|xml|html|text|plain text) )?(?:(?:response|error) (?:payload|body|message|schema|headers?|format|example)|(?:corresponding|associated|matching|accompanying|exact|full|complete) (?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example))\b/u.test(words))
+        return false;
+    if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words))
+        return false;
+    if (/\b(?:with|without|including|include|includes|accompanied by|alongside) (?:(?:the|an?|its|their|corresponding|associated|exact|response|error) )*(?:content type|media type)(?: (?:header|value))?\b/u.test(words))
+        return false;
+    if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words))
+        return false;
+    // A per-category decision needs a mapping unless the question explicitly asks for one shared value.
+    if (/\b(?:for (?:each|every)|per|para cada|por cada)\b/u.test(words)
+        && !/\b(?:one shared (?:numeric )?value|(?:the )?same (?:http )?(?:status code|port number|numeric value)|un mismo valor|un unico valor)\b/u.test(words))
+        return false;
+    const interrogatives = words.match(/\b(?:what|which|how many|cuantos|cual|que)\b/gu) ?? [];
+    if (interrogatives.length !== 1)
+        return false;
+    const historicalCaseCount = /\b(?:previous|previously|prior|earlier|historical|old|last run|anterior(?:es)?|historico|historica)\b/u.test(words)
+        && !/\b(?:current|actual|vigente)\b/u.test(words)
+        && /\b(?:(?:(?:minimum|total)\s+)?(?:number|count)\s+of\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:case|test|control)\s+count|how many\s+(?:distinct\s+)?(?:cases|tests|controls)|(?:numero|cantidad)\s+de\s+(?:casos|pruebas|controles)|cuantos\s+(?:casos|pruebas|controles))\b/u.test(words);
+    if (historicalCaseCount) {
+        // Historical context alone does not turn a cause or explanation into a count request.
+        return /^(?:what (?:was|is|were|are) (?:(?:the|a) )?(?:(?:previous|prior|historical|old|earlier|minimum|total) )*(?:(?:number|count) of (?:distinct )?(?:cases|tests|controls)|(?:case|test|control) count)|(?:how many|cuantos) (?:(?:previous|prior|historical|old|earlier|distinct) )*(?:cases|tests|controls|casos|pruebas|controles)|(?:cual|que) (?:fue|era|es) (?:(?:el|la) )?(?:numero|cantidad) de (?:casos|pruebas|controles))\b/u.test(words);
+    }
+    // Mentioning a numeric field is insufficient: "Which endpoint returns status 404?"
+    // asks for an endpoint, while a number-only reply would discard that decision.
+    if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: minimum)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
+        && !/^(?:how many|cuantos|cuantas) (?:seconds|minutes|milliseconds|times|retries|segundos|minutos|milisegundos|veces|reintentos)\b/u.test(words)
+        && !/^what (?:should|must) (?:the|an?|this|that) (?:[a-z][a-z0-9]* ){1,6}(?:return|send|produce) as (?:its|the) http status(?: code)?\b/u.test(words)
+        && !contextualTimeout)
+        return false;
+    const mentionedFields = [
+        /\b(?:status|codigo de estado)\b/u,
+        /\b(?:ports?|puertos?)\b/u,
+        /\b(?:timeouts?|time out|tiempo de espera)\b/u,
+        /\b(?:retry|retries|retried|reintentos?)\b/u,
+    ];
+    if (mentionedFields.filter(field => field.test(words)).length !== 1)
+        return false;
+    const fields = [
+        /\b(?:status code|http status(?: code)?|http code|codigo de estado)\b/u,
+        /\b(?:port number|numero de puerto|(?:what|which|que|cual) (?:(?:is|es) )?(?:(?:the|el|la) )?(?:(?:tcp|udp) )?(?:port|puerto))\b/u,
+        /\b(?:timeout (?:duration|value|(?:be )?in (?:milliseconds|seconds|minutes))|tiempo de espera en (?:milisegundos|segundos|minutos)|(?:milliseconds|seconds|minutes|milisegundos|segundos|minutos)(?:\s+[a-z0-9]+){0,5}\s+(?:timeout|tiempo de espera))\b/u,
+        /\b(?:retry count|number of retries|how many retries|how many times(?:\s+[a-z0-9]+){0,5}\s+(?:retry|retries|retried)|cuantos reintentos|numero de reintentos)\b/u,
+    ];
+    return fields.filter(field => field.test(words)).length === 1;
+}
+
+
+/***/ }),
+
 /***/ 13891:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -68598,6 +68782,12 @@ const UI = Object.freeze({
     "noPublication": ["No new specification or branch was published by this preparation attempt.", "Este intento de preparación no publicó ninguna especificación ni rama nueva."],
     "publicationRetained": ["An existing linked branch or commit may already exist. Publication is not confirmed; inspect the workflow before retrying on the same branch.", "Puede existir una rama enlazada o un commit. La publicación no está confirmada; revisa el workflow antes de reintentar en la misma rama."],
     "action": ["Review the safe validation diagnostics below. Clarify requirements or decisions in this issue if needed, then retry this same issue workflow.", "Revisa los diagnósticos seguros de validación que aparecen debajo. Aclara los requisitos o las decisiones en esta incidencia si es necesario y reintenta su mismo workflow."],
+    "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct case scenarios with new IDs than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos con IDs nuevos de los que contiene este borrador."],
+    "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. When extending an existing published owner, a strengthened assertion needs a new case ID because that owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Al ampliar un propietario publicado existente, una aserción reforzada necesita un ID de caso nuevo porque ese propietario se conserva; después reintenta el workflow de esta issue."],
+    caseMinimumQuestion: [
+        'What is the current minimum number of distinct new or strengthened SDD cases (1–8191)? Reply with digits without grouping separators. If you change the issue minimum, answer explicitly: "This replaces the issue minimum: at least N distinct new cases" or "This replaces the issue minimum: no minimum applies".',
+        '¿Cuál es el mínimo actual de casos nuevos o reforzados y distintos del SDD (1–8191)? Responde con dígitos sin separadores de miles. Si cambias el mínimo de la issue, responde explícitamente: «Esta respuesta reemplaza el mínimo indicado: al menos N casos» o «Esta respuesta reemplaza el mínimo indicado: sin mínimo».',
+    ],
     "retained": ["Existing answers and published specifications are retained. Publication validation does not establish implementation acceptance.", "Se conservan las respuestas y las especificaciones publicadas. La validación de publicación no demuestra la aceptación de la implementación."],
     "diagnostics": ["Validation diagnostics", "Diagnósticos de validación"],
     "noEvidence": ["Specific table facts are unavailable for this failure. Inspect the sanitized workflow result; no candidate content is retained in this card.", "Este fallo no dispone de datos concretos de tablas. Revisa el resultado saneado del workflow; esta tarjeta no conserva contenido del candidato."],
@@ -68623,6 +68813,7 @@ const UI = Object.freeze({
     "waiting": ["Waiting for the numbered answers in the specification question card. No new specification was published.", "Se esperan las respuestas numeradas de la tarjeta de preguntas. No se publicó ninguna especificación nueva."],
 });
 const FACTS = Object.freeze({
+    'duplicate-scenario': ['Different case IDs repeat the same executable scenario; distinct scenarios are required.', 'Varios identificadores repiten el mismo escenario ejecutable; se requieren escenarios distintos.'],
     'case-shorthand': ['Unqualified shorthand case references are present; their meaning cannot be established as a full case identity.', 'Hay referencias abreviadas a casos; no se puede establecer su significado como identidad completa.'],
     'traceability-membership': ['The reverse mapping has the expected number of case IDs but different members; the count reports mismatched links.', 'El mapeo inverso tiene la cantidad esperada de casos, pero sus miembros no coinciden; la cantidad indica vínculos distintos.'],
     'traceability-requirement': ['A reverse mapping row names an undefined or repeated requirement.', 'Una fila de mapeo inverso nombra un requisito no definido o repetido.'],
@@ -68650,6 +68841,9 @@ const FACTS = Object.freeze({
     "budget-integer": ["A budget allocation is not a positive safe integer.", "Una asignación de presupuesto no es un entero positivo seguro."],
     "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."],
     "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."],
+    "minimum-distinct-cases": ["Newly defined distinct cases fall below the current issue's explicit minimum.", "Los casos nuevos distintos no alcanzan el mínimo explícito de la issue actual."],
+    "minimum-row-capacity": ["The explicit case minimum cannot fit alongside the required requirement rows.", "El mínimo explícito de casos no cabe junto a las filas de requisitos obligatorias."],
+    "risk-justification": ["An area budget is not grounded in a concrete inventory scenario.", "El presupuesto de un área no se fundamenta en un escenario concreto del inventario."],
     "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."],
     "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."],
     "requirement-coverage": ["The requirement inventory and covered requirement set are incomplete.", "El inventario de requisitos y el conjunto de requisitos cubiertos están incompletos."],
@@ -68774,13 +68968,14 @@ function renderSddPreparationFailure(options, catalog = (0, sdd_preparation_mess
             && (recovery.id.startsWith('sdd-draft-') || recovery.id.startsWith('sdd-catalog-'))
             && recovery.variables && Object.keys(recovery.variables).length === 0)) ? { recovery } : {}) };
     const view = (0, application_error_presentation_policy_1.buildApplicationErrorPresentation)(source, errorMessage ?? (0, application_error_message_catalog_1.resolveStaticApplicationErrorCatalog)(catalog.locale).message);
+    const minimumCaseGap = diagnostic?.facts.some(fact => fact.detail === 'minimum-distinct-cases') ?? false;
     const runUrl = sddWorkflowRunUrl(options.run);
     const lines = [
         `## ${message(options.publicationPending ? 'sddPreparation.publicationHeading' : 'sddPreparation.heading')}`,
         '',
         options.publicationPending ? message('sddPreparation.publicationRetained') : message('sddPreparation.noPublication'),
-        '', `**${message('sddPreparation.impact')}:** ${view.impact}`,
-        '', `**${message('sddPreparation.actionLabel')}:** ${diagnostic && !minimum ? message('sddPreparation.action') + ' ' : ''}${view.action}`,
+        '', `**${message('sddPreparation.impact')}:** ${minimumCaseGap ? message('sddPreparation.minimumCaseImpact') : view.impact}`,
+        '', `**${message('sddPreparation.actionLabel')}:** ${minimumCaseGap ? message('sddPreparation.minimumCaseAction') : `${diagnostic && !minimum ? message('sddPreparation.action') + ' ' : ''}${view.action}`}`,
         '', `**${message('sddPreparation.retainedLabel')}:** ${sourceRecovery || minimum ? view.retainedState : message('sddPreparation.retained')}`,
         '', runUrl ? `[${message('sddPreparation.workflow')}](${runUrl})` : message('sddPreparation.runUnavailable'),
         '', '<details>', `<summary>${message('sddPreparation.diagnostics')}</summary>`, '',
@@ -85872,7 +86067,7 @@ async function draftSddMarkdown(agent, configuration, plan, prompt, validate, so
             throw minimumFailure(attempt, observedLength);
         let assembledCandidate = false;
         try {
-            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown), plan.path), plan.path);
+            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, true, plan.minimumDistinctCases), plan.path), plan.path);
             if (assembled.length > maximum || (replaceOversized && (0, sdd_resource_budget_1.sddBytes)(assembled) > maximum)) {
                 if (attempt === 0 && replaceOversized)
                     return replaceOversized();
@@ -85941,6 +86136,8 @@ const pre_branch_sdd_incremental_workflow_1 = __nccwpck_require__(29983);
 const sdd_incremental_plan_1 = __nccwpck_require__(41495);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const sdd_selection_policy_1 = __nccwpck_require__(87851);
+const sdd_issue_contract_1 = __nccwpck_require__(20993);
+const sdd_numeric_answer_policy_1 = __nccwpck_require__(86620);
 const MAX_PENDING_PUBLICATIONS = 8;
 const ANALYSIS_SCHEMA = {
     type: 'object',
@@ -86083,6 +86280,7 @@ class PreBranchSddGateUseCase {
                 }
             }
             let answers = [];
+            let activeQuestionKeys = new Set();
             let acceptedSelection;
             let clarificationOwnership;
             const linkedOwnership = card?.record.branchName
@@ -86113,6 +86311,7 @@ class PreBranchSddGateUseCase {
                                 { id: 'Q1', owner: 'maintainer', text: 'Confirm the current SDD publication selection.' },
                             ] } }
                     : pending;
+                activeQuestionKeys = new Set(answerRecord.plan.questions.map(item => `${item.id}\u0000${item.text}`));
                 const currentAnswers = await this.collectAnswers(answerRecord, pending.publication?.decisionCutoff ?? card.id, allComments, context);
                 if (currentAnswers.length < answerRecord.plan.questions.length) {
                     await this.writePreparationRecovered(context, 'waiting', failureSource);
@@ -86144,13 +86343,93 @@ class PreBranchSddGateUseCase {
             let plan;
             try {
                 const parsed = (0, pre_branch_sdd_1.parseSddPlan)(analysisValue, owners);
-                plan = { ...parsed, questions: (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions).map((question, index) => ({ ...question, id: 'Q' + (index + 1) })) };
+                // Only a question about this contract can amend its issue requirement.
+                // Reused Q IDs and unrelated answers are context, never budget authority.
+                const canonicalBudgetText = (0, sdd_preparation_message_catalog_1.resolveStaticSddPreparationCatalog)(context.issueLocale ?? 'en-US')
+                    .message('sddPreparation.caseMinimumQuestion');
+                // A qualifying answer has question provenance; the card decoder
+                // requires its round, and freshly collected answers always set it.
+                // Only the current card can authorize a budget decision. An older atomic
+                // answer must not become current merely because this card asks no budget question.
+                const activeRound = card?.record.round;
+                // A completed legacy card may have no remaining questions. Otherwise,
+                // retained answers must still match an active question by ID and text.
+                const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
+                    && typeof answer.questionText === 'string'
+                    && (activeQuestionKeys.size === 0
+                        || activeQuestionKeys.has(`${answer.questionId}\u0000${answer.questionText}`))
+                    && (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText));
+                // The atomic filter above excludes answers without question provenance.
+                const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText));
+                const relevantBudgetAnswers = currentBudgetAnswers.filter(answer => hasCanonicalBudgetAnswer
+                    ? (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText)
+                    : (0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(answer.questionText));
+                const budgetAnswers = relevantBudgetAnswers.map(answer => answer.text);
+                // The card retains answers in question order, which is not the order
+                // of authorized comments. The newest owner selection has authority.
+                const ownerResponses = answers.filter(answer => answer.questionText
+                    && (0, sdd_issue_contract_1.isSddOwnerQuestion)(answer.questionText))
+                    .sort((left, right) => left.commentId - right.commentId);
+                const newestOwnerComment = ownerResponses.at(-1)?.commentId;
+                const concurrentOwnerAnswers = ownerResponses.filter(answer => answer.commentId === newestOwnerComment);
+                const conflictingConcurrentOwnerAnswers = concurrentOwnerAnswers.length > 1
+                    && concurrentOwnerAnswers.some(answer => (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, parsed, snapshot.capabilities, [answer.text]).status !== 'aligned');
+                const ownerAnswers = ownerResponses.map(answer => answer.text);
+                const currentBudgetDecisions = currentBudgetAnswers
+                    .map(answer => (0, sdd_issue_contract_1.assessSddCaseMinimum)('', [answer.text], context.issueLocale))
+                    .map(decision => decision.status === 'minimum' ? `minimum:${decision.value}` : decision.status);
+                // Question order is not answer chronology. A legacy card can have two
+                // atomic budget questions in one round; ask once more if they disagree.
+                const conflictingBudgetDecisions = new Set(currentBudgetDecisions).size > 1;
+                const explicitNoMinimum = (text) => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(text);
+                const unresolvedBudgetReply = relevantBudgetAnswers.some(answer => (0, sdd_issue_contract_1.assessSddCaseMinimum)('', [answer.text], context.issueLocale).status !== 'minimum'
+                    && !explicitNoMinimum(answer.text));
+                const caseMinimum = conflictingBudgetDecisions || unresolvedBudgetReply ? { status: 'ambiguous' }
+                    : (0, sdd_issue_contract_1.assessSddCaseMinimum)(`${(0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle)}\n${seedInput.scope}`, budgetAnswers, context.issueLocale);
+                const answeredNoMinimum = caseMinimum.status === 'none' && budgetAnswers.some(answer => explicitNoMinimum(answer));
+                const questions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
+                    .filter(question => (caseMinimum.status !== 'minimum' && !answeredNoMinimum)
+                    || !(0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text))
+                    .map((question, index) => ({ ...question, id: 'Q' + (index + 1) }));
+                if (caseMinimum.status === 'ambiguous'
+                    || questions.filter(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text)).length > 1) {
+                    const text = canonicalBudgetText;
+                    const existing = questions.findIndex(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text));
+                    if (existing >= 0) {
+                        questions[existing] = { id: questions[existing].id, owner: 'maintainer', text };
+                        for (let index = questions.length - 1; index > existing; index -= 1) {
+                            if ((0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(questions[index].text)) {
+                                questions.splice(index, 1);
+                            }
+                        }
+                        questions.forEach((question, index) => {
+                            questions[index] = { ...question, id: `Q${index + 1}` };
+                        });
+                    }
+                    else if (caseMinimum.status === 'ambiguous' && questions.length < 8)
+                        questions.push({ id: `Q${questions.length + 1}`, owner: 'maintainer', text });
+                    else {
+                        if (questions.some(question => (0, sdd_numeric_answer_policy_1.isCaseBudgetQuestion)(question.text)
+                            && !(0, sdd_numeric_answer_policy_1.isReplaceableBudgetQuestion)(question.text))) {
+                            throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots with a mixed budget question. Clarify the case minimum and the other decision separately in the issue, then rerun before publication.');
+                        }
+                        throw new application_error_1.ApplicationError('provider.contract-invalid', 'The SDD analysis filled all eight question slots and cannot add a separate case-minimum clarification. Clarify the minimum in the issue and rerun before publication.');
+                    }
+                }
+                plan = { ...parsed, minimumDistinctCases: caseMinimum.status === 'minimum' ? caseMinimum.value : undefined,
+                    questions };
                 plan = (0, sdd_ownership_prompt_policy_1.resolveRetainedSddMergeQuestion)(plan, ownership);
+                if (plan.questions.length === 0) {
+                    const owner = (0, sdd_issue_contract_1.assessSddOwner)((0, pre_branch_sdd_1.normalizeSddIssueTitle)(context.issueTitle), seedInput.scope, plan, snapshot.capabilities, ownerAnswers, conflictingConcurrentOwnerAnswers);
+                    if (owner.status !== 'aligned')
+                        throw new pre_branch_sdd_1.SddOwnershipFailure(owner.status === 'mismatch' ? 'behavior-owner-mismatch' : 'behavior-owner-ambiguous', owner.candidates);
+                    await this.writeAnalysisStatus(context, allComments);
+                }
             }
             catch (error) {
                 if (!(error instanceof pre_branch_sdd_1.SddOwnershipFailure))
                     throw error;
-                await this.writeAnalysisStatus(context, allComments, error.reason);
+                await this.writeAnalysisStatus(context, allComments, error.reason, error.candidates);
                 ownershipStatusWritten = true;
                 throw new application_error_1.ApplicationError('provider.contract-invalid', `${error.message} Clarify the catalog owner/path in the same issue and rerun the original workflow. No automatic retry was attempted.`);
             }
@@ -86158,7 +86437,6 @@ class PreBranchSddGateUseCase {
                 || plan.path !== card.record.plan.path || plan.capabilityId !== card.record.plan.capabilityId)) {
                 throw new Error('An existing linked branch can only revise its owning SDD on the same path.');
             }
-            await this.writeAnalysisStatus(context, allComments);
             const round = publicationRetry ? card.record.round
                 : card?.record.phase === 'awaiting-answer' && card.record.issueDigest === digest && !staleAwaiting
                     ? card.record.round + (plan.questions.length > 0 ? 1 : 0) : 1;
@@ -86224,12 +86502,20 @@ class PreBranchSddGateUseCase {
             (0, sdd_resource_budget_1.requireSddCapacity)('input', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.inputBytes, inputs.reduce((bytes, input) => bytes + (0, sdd_resource_budget_1.sddBytes)(input), 0));
             const suppliedCases = (0, sdd_draft_consistency_1.suppliedSddCaseIds)(inputs, ownerDocuments);
             const explicit = (0, sdd_incremental_plan_1.explicitSddObligations)(inputs);
+            (0, sdd_draft_consistency_1.assertSddCaseMinimumCapacity)(plan.minimumDistinctCases, explicit.requirements.length);
             let prepared;
             const validate = async (markdown) => {
                 const previousPhase = failurePhase;
                 failurePhase = 'validation';
                 (0, sdd_draft_consistency_1.validateSuppliedSddCaseIds)(markdown, suppliedCases);
                 prepared = await this.workspace.validateDraft(snapshot, plan, markdown, newCapability);
+                if (plan.minimumDistinctCases !== undefined) {
+                    const observed = (0, sdd_issue_contract_1.countNewDistinctSddCaseIds)(prepared.validatedDraftCaseIds, reservedCaseIds);
+                    if (observed < plan.minimumDistinctCases) {
+                        throw new pre_branch_sdd_1.SddDraftFormatFailure('case-budget', 'The explicit issue minimum of distinct SDD cases is unmet.', { reason: 'case-budget', phase: 'validation', facts: [{ detail: 'minimum-distinct-cases', section: 14,
+                                    expected: plan.minimumDistinctCases, observed }] });
+                    }
+                }
                 failurePhase = previousPhase;
             };
             const incremental = async (repairAvailable = true) => (0, pre_branch_sdd_incremental_workflow_1.draftIncrementalSdd)({
@@ -86244,7 +86530,7 @@ class PreBranchSddGateUseCase {
                 if (currentSdd !== undefined)
                     (0, sdd_resource_budget_1.requireSddCapacity)('publication', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.artifactBytes, (0, sdd_resource_budget_1.sddBytes)(currentSdd) + 3);
                 if (selectedSeed && seedInput.seed) {
-                    await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seedInput.seed, plan, explicit, validate);
+                    await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seedInput.seed, plan, explicit, validate, true);
                 }
                 else if (ownerBytes > 32 * 1024 || (0, sdd_resource_budget_1.sddBytes)(JSON.stringify(inputs)) > 8 * 1024 || (0, sdd_resource_budget_1.sddBytes)(reservedCases) > 8 * 1024
                     || suppliedCases.length >= 12 || explicit.cases.length > 0 || explicit.requirements.length > 0 || explicit.paths.length > 0
@@ -86440,7 +86726,8 @@ class PreBranchSddGateUseCase {
         for (const answer of ordinary) {
             const current = comments.find(comment => comment.id === answer.commentId);
             const author = answer.author.toLowerCase();
-            if (current?.user?.login?.toLowerCase() !== author || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId) !== answer.text) {
+            if (current?.user?.login?.toLowerCase() !== author
+                || (0, pre_branch_sdd_1.parseSddAnswer)(current.body ?? '', answer.questionId, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(answer.questionText ?? '')) !== answer.text) {
                 throw new application_error_1.ApplicationError('workflow.stale', 'An accepted SDD clarification changed. Resolve the current issue scope before publishing.');
             }
             if (!authorizations.has(author) && answer.questionOwner === 'maintainer') {
@@ -86504,7 +86791,7 @@ class PreBranchSddGateUseCase {
                     continue;
                 const text = record.selection
                     ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(candidate.body, record.selection)
-                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id);
+                    : (0, pre_branch_sdd_1.parseSddAnswer)(candidate.body, question.id, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(question.text));
                 if (!text)
                     continue;
                 const authorized = question.owner === 'issue-author'
@@ -86532,13 +86819,13 @@ class PreBranchSddGateUseCase {
         else
             await this.comments.updateComment(issueNumber, cardId, body);
     }
-    async writeAnalysisStatus(context, comments, reason) {
+    async writeAnalysisStatus(context, comments, reason, candidates = []) {
         const marker = (0, sdd_analysis_status_policy_1.sddAnalysisStatusMarker)(context.issueNumber);
         const prior = comments.filter(comment => comment.user?.login?.toLowerCase() === context.tokenUser.toLowerCase()
             && comment.body?.includes(marker)).sort((a, b) => b.id - a.id)[0];
         if (!reason && !prior)
             return;
-        const body = (0, sdd_analysis_status_policy_1.renderSddAnalysisStatus)(context.issueNumber, context.issueLocale, reason);
+        const body = (0, sdd_analysis_status_policy_1.renderSddAnalysisStatus)(context.issueNumber, context.issueLocale, reason, candidates);
         await this.upsertPreparationStatus(context, comments, body, Boolean(reason));
     }
     async writePreparationFailure(context, error, cause, publicationPending, source, technicalPhase) {
@@ -86889,7 +87176,7 @@ async function draftIncrementalSdd(request) {
     const complete = () => {
         checkTime();
         const result = (0, sdd_incremental_plan_1.assembleSddUnits)(request.title, request.plan, inventory, prose);
-        return assembleAndValidateSdd(result, request.plan, request.explicit, request.validate);
+        return assembleAndValidateSdd(result, request.plan, request.explicit, request.validate, true);
     };
     for (const unit of schedule.prose) {
         const sections = await read(unit.id, 'Draft the body only for these numbered sections: '
@@ -86955,9 +87242,9 @@ function findInventoryRepair(error, inventory, units, source) {
     }
     return -1;
 }
-async function assembleAndValidateSdd(markdown, plan, explicit, validate) {
+async function assembleAndValidateSdd(markdown, plan, explicit, validate, groundRiskBudget = false) {
     (0, sdd_resource_budget_1.admitSddArtifact)(markdown);
-    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown);
+    const tables = (0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, groundRiskBudget, plan.minimumDistinctCases);
     (0, sdd_resource_budget_1.admitSddArtifact)(tables);
     const links = (0, sdd_draft_consistency_1.renderSddFileLinks)(tables, plan.path);
     (0, sdd_resource_budget_1.admitSddArtifact)(links);
@@ -87085,11 +87372,16 @@ async function readPublication(reads, repositoryUrl, request) {
     const owner = plan.action === 'update' ? await reads.workspace.readSdd(base, plan.path) : undefined;
     if (plan.action === 'update' && owner === undefined)
         throw (0, progress_sdd_scope_policy_1.progressSddSeedUnavailable)();
-    await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seed, plan, (0, sdd_incremental_plan_1.explicitSddObligations)([]), async (assembled) => {
-        const expected = owner === undefined ? assembled : (0, pre_branch_sdd_1.composeSddUpdate)(owner, assembled);
-        if (expected !== published)
+    const explicit = (0, sdd_incremental_plan_1.explicitSddObligations)([]);
+    const expected = (assembled) => owner === undefined ? assembled : (0, pre_branch_sdd_1.composeSddUpdate)(owner, assembled);
+    const legacy = await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seed, plan, explicit, async () => { });
+    if (expected(legacy) !== published) {
+        // Existing published seeds retain their original bytes; newer risk-grounded budgets
+        // are accepted only when the independently assembled artifact matches exactly.
+        const grounded = await (0, pre_branch_sdd_incremental_workflow_1.assembleAndValidateSdd)(seed, plan, explicit, async () => { }, true);
+        if (expected(grounded) !== published)
             throw (0, progress_sdd_scope_policy_1.progressSddSeedUnavailable)();
-    });
+    }
     return { issueUrl, cardId: card.id, path: plan.path, commitSha, artifactHash: selectionArtifact };
 }
 /** Positive evidence of a selected draft remains relevant if both markers disappear from the issue. */
@@ -87309,6 +87601,7 @@ function associationProof(links) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.SddEvidenceQueryUseCase = void 0;
+const sdd_numeric_answer_policy_1 = __nccwpck_require__(86620);
 const sdd_selection_policy_1 = __nccwpck_require__(87851);
 const sdd_clarification_1 = __nccwpck_require__(93055);
 const node_crypto_1 = __nccwpck_require__(6005);
@@ -87433,7 +87726,7 @@ class SddEvidenceQueryUseCase {
                         || !comment.body)
                         continue;
                     const answer = record.selection ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(comment.body, record.selection)
-                        : (0, pre_branch_sdd_1.parseSddAnswer)(comment.body, question.id);
+                        : (0, pre_branch_sdd_1.parseSddAnswer)(comment.body, question.id, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(question.text));
                     if (!answer)
                         continue;
                     if (await this.authorized(context, question.owner, comment.user.login, authorizations)) {
@@ -124512,7 +124805,7 @@ function parsePositiveSafeInteger(value) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SDD_REQUIRED_HEADINGS = exports.SddOwnerFormatFailure = exports.SddDraftFormatFailure = exports.SddOwnershipFailure = exports.SDD_MAX_UPDATE_CHARACTERS = exports.SDD_MAX_DRAFT_CHARACTERS = exports.SDD_MIN_DRAFT_CHARACTERS = exports.SDD_GATE_MARKER = void 0;
+exports.SDD_REQUIRED_HEADINGS = exports.SddOwnerFormatFailure = exports.SddDraftFormatFailure = exports.SddOwnershipFailure = exports.SDD_MAX_OWNER_CANDIDATES = exports.SDD_MAX_OWNER_CANDIDATE_PATHS = exports.SDD_MAX_UPDATE_CHARACTERS = exports.SDD_MAX_DRAFT_CHARACTERS = exports.SDD_MIN_DRAFT_CHARACTERS = exports.SDD_GATE_MARKER = void 0;
 exports.retainSddAnswers = retainSddAnswers;
 exports.normalizeSddIssueTitle = normalizeSddIssueTitle;
 exports.isSafeSddPath = isSafeSddPath;
@@ -124524,6 +124817,7 @@ exports.parseSddAnswer = parseSddAnswer;
 exports.validateSddMarkdown = validateSddMarkdown;
 exports.composeSddUpdate = composeSddUpdate;
 const sdd_visible_references_1 = __nccwpck_require__(71766);
+const sdd_numeric_literal_1 = __nccwpck_require__(42727);
 const sdd_clarification_1 = __nccwpck_require__(93055);
 const sdd_resource_budget_1 = __nccwpck_require__(15236);
 const sdd_catalog_compatibility_1 = __nccwpck_require__(95312);
@@ -124532,6 +124826,8 @@ exports.SDD_GATE_MARKER = 'copilot:sdd-gate:v1';
 exports.SDD_MIN_DRAFT_CHARACTERS = 1800;
 exports.SDD_MAX_DRAFT_CHARACTERS = 70000;
 exports.SDD_MAX_UPDATE_CHARACTERS = 18000;
+exports.SDD_MAX_OWNER_CANDIDATE_PATHS = 32;
+exports.SDD_MAX_OWNER_CANDIDATES = 4;
 /** Prior answers are context only; the use case must independently satisfy the current questions. */
 function retainSddAnswers(previous, current) {
     const answers = [...previous, ...current];
@@ -124557,9 +124853,16 @@ function isSafeSddPath(path) {
 }
 /** Closed diagnostics contain no model-selected identifiers or provider text. */
 class SddOwnershipFailure extends Error {
-    constructor(reason) {
+    constructor(reason, candidates = []) {
         super(`SDD ownership analysis rejected (${reason}).`);
         this.reason = reason;
+        this.candidates = candidates;
+        if (candidates.length > exports.SDD_MAX_OWNER_CANDIDATES || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
+            || candidate.paths.length < 1 || candidate.paths.length > exports.SDD_MAX_OWNER_CANDIDATE_PATHS
+            || candidate.paths.some(path => !(0, sdd_catalog_compatibility_1.isSddCatalogOwnerPath)(path))
+            || new Set(candidate.paths).size !== candidate.paths.length)) {
+            throw new TypeError('Invalid trusted SDD owner candidates.');
+        }
         this.name = 'SddOwnershipFailure';
     }
 }
@@ -124583,10 +124886,13 @@ function parseSddPlan(value, catalog, retainedQuestionIds = false) {
     const path = value.path;
     const capabilityId = value.capabilityId;
     const reason = value.reason;
+    const minimumDistinctCases = value.minimumDistinctCases;
     if (!['update', 'companion', 'new'].includes(String(action))
         || typeof path !== 'string' || !isSafeSddPath(path)
         || typeof capabilityId !== 'string' || !CAPABILITY_ID.test(capabilityId)
-        || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200) {
+        || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200
+        || (minimumDistinctCases !== undefined && (!Number.isSafeInteger(minimumDistinctCases)
+            || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM))) {
         throw new Error('The SDD analysis has an invalid owner, path, or reason.');
     }
     const ownerPaths = catalog.get(capabilityId);
@@ -124625,7 +124931,8 @@ function parseSddPlan(value, catalog, retainedQuestionIds = false) {
             ...(typeof question.suggestion === 'string' ? { suggestion: question.suggestion } : {}),
         });
     });
-    return Object.freeze({ action: action, path, capabilityId, reason, questions: Object.freeze(questions) });
+    return Object.freeze({ action: action, path, capabilityId, reason, questions: Object.freeze(questions),
+        ...(minimumDistinctCases !== undefined ? { minimumDistinctCases: minimumDistinctCases } : {}) });
 }
 function readSddGateRecord(body, issueNumber) {
     if (!body || body.length > 100000)
@@ -124774,7 +125081,7 @@ function sddPublicationLinks(record, issueUrl, spanish) {
 function isSddAnswerComment(body) {
     return /^\s*SDD\s+Q[1-8]:/im.test(body);
 }
-function parseSddAnswer(body, questionId) {
+function parseSddAnswer(body, questionId, allowNumericAnswer = false) {
     if (!/^Q[1-8]$/u.test(questionId))
         return undefined;
     const prefix = new RegExp(`^ {0,3}SDD[ \t]+${questionId}:[ \t]*`, 'i');
@@ -124782,7 +125089,15 @@ function parseSddAnswer(body, questionId) {
     if (lines.length !== 1)
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
-    return text.length >= 3 && text.length <= 3000 ? text : undefined;
+    // The same reply-size bound applies to numeric and prose answers.
+    if (text.length > 3000)
+        return undefined;
+    // A number alone answers only an explicit atomic numeric question.
+    if (/^[\d.,_]+$/u.test(text))
+        return allowNumericAnswer && (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(text) !== undefined
+            ? text : undefined;
+    return text.length <= 3000 && text.length >= 3
+        ? text : undefined;
 }
 /** Only these content failures may trigger a bounded draft regeneration. */
 class SddDraftFormatFailure extends Error {
@@ -126685,10 +127000,13 @@ function blockingSddQuestions(questions) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.SDD_FILE_LINKS_PROMPT = exports.SDD_DERIVED_TABLES_PROMPT = exports.SDD_CONSISTENCY_PROMPT = void 0;
+exports.readSddCaseInventoryIds = readSddCaseInventoryIds;
+exports.validateSddRiskBudget = validateSddRiskBudget;
 exports.renderSddNavigation = renderSddNavigation;
 exports.renderSddFileLinks = renderSddFileLinks;
 exports.sddRequirementCaseEdges = sddRequirementCaseEdges;
 exports.readSddAcceptanceRows = readSddAcceptanceRows;
+exports.assertSddCaseMinimumCapacity = assertSddCaseMinimumCapacity;
 exports.renderSddDerivedTables = renderSddDerivedTables;
 exports.reservedSddRequirements = reservedSddRequirements;
 exports.reservedSddCaseIds = reservedSddCaseIds;
@@ -126710,7 +127028,7 @@ exports.SDD_CONSISTENCY_PROMPT = `Consistency contract for the final assembled p
 In section 4 include one table: Requirement | Behavior. Give every goal a stable requirement ID. ${sdd_requirement_identity_1.SDD_REQUIREMENT_ID_INSTRUCTIONS}
 In section 14 include one budget table: Area | Minimum distinct cases | Behaviors/risks covered; positive integers and one Total.
 Also in section 14 include one inventory table: Case ID | Area | Requirements | Scenario.
-Each row is one distinct executable case with a fully qualified ID: one or more hyphen-separated namespace segments of letters/digits, each starting with a letter, followed by -C and decimal digits, such as capability-change-C01. Keep that exact case-ID grammar in both drafts and repairs. Each row has one exact budget area, comma-separated requirement IDs and an observable scenario. Never use shorthand C01, ranges or redefine an ID found in any owning SDD. Reference retained baseline cases in prose using their full IDs; count only the new inventory. Ordinary technical designators in prose, scenario text or non-case columns are not acceptance-case references solely because they resemble short IDs; preserve their original terminology. Case-reference fields, explicit references and adjacent case-ID lists still require full identities.
+Each row is one distinct executable scenario with a fully qualified ID: one or more hyphen-separated namespace segments of letters/digits, each starting with a letter, followed by -C and decimal digits, such as capability-change-C01. Keep that exact case-ID grammar in both drafts and repairs. Each row has one exact budget area, comma-separated requirement IDs and an observable scenario. Never use shorthand C01, ranges or redefine an ID found in any owning SDD. Reference retained baseline cases in prose using their full IDs; count only the new inventory. Ordinary technical designators in prose, scenario text or non-case columns are not acceptance-case references solely because they resemble short IDs; preserve their original terminology. Case-reference fields, explicit references and adjacent case-ID lists still require full identities.
 In section 17 include one table: Requirement | Cases. List comma-separated full case IDs for every requirement. Its links must exactly match the case inventory in both directions, with no undefined or generic documentation checks.
 In section 15 include one table: Path | Change. Path cells contain literal full repository-relative paths, optionally wrapped as code; do not format a Path cell as a Markdown link. Put navigation links outside this table. Change is update, reference or create. Include the selected SDD path itself with update for an existing SDD or create for a new/companion SDD. Use existing immutable-base files for update/reference. Only explicitly proposed new files may use create; never mark a missing current document as an existing artifact. Cite repository files as full repository-relative paths in backticks with a File or Path label when ambiguous, or relative Markdown file links. Put every planned new file in this table; a proposed parent directory is valid only as an ancestor of a declared new file, never as a file declaration. HTTP endpoints, media types, mode alternatives and module names are protocol notation, not file-existence claims. Label file-shaped relative asset addresses with URL or URI; do not relabel a repository citation to evade validation. Explicit Path/Change rows and relative Markdown destinations always receive strict repository checks. These tables are publication consistency checks, not runtime/security acceptance.`;
 const BUDGET_SLOT = '{{SDD_CASE_BUDGET}}';
@@ -126772,6 +127090,96 @@ function table(source, number, headers, reason, rowSources, rowLines) {
         found.push(rows);
     }
     return found.length === 1 ? found[0] : fail(reason, { detail: 'table-count', section: number, expected: 1, observed: found.length });
+}
+/** Use the operative validated inventory, never a case-shaped example elsewhere in the draft. */
+function readSddCaseInventoryIds(markdown) {
+    const rows = table((0, sdd_visible_references_1.visibleSddContract)(markdown), 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
+    const caseIds = rows.map(row => row[0]);
+    uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    assertDistinctScenarios(rows);
+    return caseIds;
+}
+/** Different IDs cannot make one executable scenario count twice. */
+function assertDistinctScenarios(cases) {
+    // Ignore surface wording, not preconditions, polarity or observable outcomes.
+    // A second ID cannot turn the same assertion into another budget case.
+    const neutral = new Set(['a', 'an', 'the', 'when', 'then', 'is', 'are', 'was', 'were',
+        'with', 'as', 'expected', 'http', 'endpoint']);
+    const verbs = new Set(['return', 'returns', 'returned', 'returning', 'respond', 'responds',
+        'responded', 'responding', 'yield', 'yields', 'yielded', 'yielding', 'produce',
+        'produces', 'produced', 'producing']);
+    const copulas = new Set(['is', 'are', 'was', 'were']);
+    const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
+    const normalize = (scenario) => {
+        // A row number or variant label is not an executable precondition/outcome.
+        // Retain meaningful numbers such as HTTP status codes and retry counts.
+        const withoutOrdinalLabels = scenario.replace(/\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu, '');
+        const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+            .split(/[^a-z0-9]+/u).filter(Boolean);
+        const ordered = [];
+        for (let index = 0; index < words.length; index += 1) {
+            // "Credentials are missing" and "missing credentials" name one state;
+            // actions on either side of "then" must keep their executable order.
+            if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
+                ordered.push(words[index + 2], words[index]);
+                index += 2;
+            }
+            else
+                ordered.push(words[index]);
+        }
+        return ordered.filter(word => !neutral.has(word))
+            .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
+            .join(' ');
+    };
+    const scenarios = cases.map(row => normalize(row[3]));
+    if (new Set(scenarios).size !== scenarios.length) {
+        fail('case-identity', { detail: 'duplicate-scenario', section: 14,
+            expected: scenarios.length, observed: new Set(scenarios).size });
+    }
+}
+/** Every positive area allocation must cite a concrete inventory behavior, regardless of the issue floor. */
+function validateSddRiskBudget(markdown) {
+    const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
+    const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
+    const budget = table(source, 14, ['Area', 'Minimum distinct cases', 'Behaviors/risks covered'], 'case-budget');
+    const stop = new Set(['an', 'and', 'are', 'as', 'at', 'be', 'by', 'con', 'de', 'del', 'el', 'en',
+        'for', 'from', 'in', 'is', 'la', 'las', 'los', 'no', 'of', 'on', 'or', 'para', 'por', 'se',
+        'the', 'to', 'un', 'una', 'with', 'y']);
+    const terms = (value) => new Set(value.toLowerCase().normalize('NFKD')
+        .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u)
+        .filter(word => word.length >= 2 && !stop.has(word)));
+    const phrase = (value) => value.toLowerCase().normalize('NFKD')
+        .replace(/[\u0300-\u036f]/gu, '').replace(/[^a-z0-9]+/gu, ' ').trim();
+    const generic = new Set(['behavior', 'behaviors', 'behaviour', 'behaviours', 'scenario', 'scenarios',
+        'observable', 'inventory', 'testing', 'test', 'tests', 'case', 'cases', 'check', 'checks', 'feature', 'system',
+        'expected', 'result', 'results', 'generic', 'general', 'verifies', 'validates',
+        'escenario', 'escenarios', 'inventario', 'pruebas', 'casos', 'sistema',
+        'funcion', 'funciones', 'comportamiento', 'resultado', 'resultados', 'generico', 'generica']);
+    const specific = (value) => new Set([...terms(value)].filter(word => !generic.has(word)));
+    const disclaimsRisk = (value) => {
+        const normalized = ` ${phrase(value)} `;
+        return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+            || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
+            || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
+            || /\b(?:no risks? (?:for|from|to|in)|no risks? (?:is|are) (?:present|posed|identified|introduced)\b|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
+    };
+    for (const [area, count, rationale] of budget) {
+        if (area === 'Total')
+            continue;
+        const areaCases = cases.filter(row => row[1] === area);
+        const scenarioTerms = areaCases.map(row => specific(row[3]));
+        const rationaleTerms = specific(rationale);
+        const normalizedRationale = ` ${phrase(rationale)} `;
+        const disclaimed = disclaimsRisk(rationale) || areaCases.some(row => disclaimsRisk(row[3]));
+        const sharedAreaTerms = new Set(scenarioTerms.flatMap(found => [...found].filter(word => rationaleTerms.has(word))));
+        const grounded = !disclaimed && (areaCases.some(row => normalizedRationale.includes(` ${phrase(row[3])} `))
+            || (sharedAreaTerms.size >= 3 && scenarioTerms.some(found => [...found].filter(word => rationaleTerms.has(word)).length >= 2)));
+        if (!/^[1-9]\d*$/u.test(count) || Number(count) !== areaCases.length
+            || scenarioTerms.some(found => found.size < 2) || rationaleTerms.size < 2
+            || !grounded) {
+            fail('case-budget', { detail: 'risk-justification', section: 14 });
+        }
+    }
 }
 function ids(value, pattern, reason, section) {
     const values = value.split(/\s*,\s*/u);
@@ -126914,8 +127322,18 @@ function readSddAcceptanceRows(markdown) {
         behavior, line: requirementLines[index], cases: [...edges.get(id)].map(caseId => lineByCase.get(caseId)),
     }));
 }
+/** Reserve the requirement rows before a case minimum can be admitted or drafted. */
+function assertSddCaseMinimumCapacity(minimumDistinctCases, requirementRows) {
+    if (minimumDistinctCases === undefined)
+        return;
+    const maximum = sdd_resource_budget_1.SDD_RESOURCES.rows - Math.max(1, requirementRows);
+    if (minimumDistinctCases > maximum)
+        fail('case-budget', {
+            detail: 'minimum-row-capacity', section: 14, expected: maximum, observed: minimumDistinctCases,
+        });
+}
 /** Never repairs definitions or contradictory supplied tables; the writer independently revalidates. */
-function renderSddDerivedTables(markdown) {
+function renderSddDerivedTables(markdown, groundRiskBudget = false, minimumDistinctCases) {
     if (!markdown.includes(BUDGET_SLOT) && !markdown.includes(TRACEABILITY_SLOT))
         return markdown;
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
@@ -126932,12 +127350,15 @@ function renderSddDerivedTables(markdown) {
             fail(reason, { detail: 'derived-slot-placement', section: number, expected: 1, observed: placed });
         normalized = normalized.replace(wrapped, slot);
     }
-    const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping').map(row => row[0]);
+    const requirementRows = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
+    const requirements = requirementRows.map(row => row[0]);
     uniqueIdentifiers(requirements, sdd_requirement_identity_1.SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
+    assertSddCaseMinimumCapacity(minimumDistinctCases, requirements.length);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
     const caseIds = cases.map(row => row[0]);
     uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    assertDistinctScenarios(cases);
     const counts = new Map();
     for (const [, area] of cases) {
         if (area === 'Total')
@@ -126946,7 +127367,12 @@ function renderSddDerivedTables(markdown) {
     }
     const edges = sddRequirementCaseEdges(requirements, cases);
     const budget = ['| Area | Minimum distinct cases | Behaviors/risks covered |', '|---|---:|---|',
-        ...[...counts].map(([area, count]) => `| ${area} | ${count} | Observable scenarios in the case inventory. |`),
+        ...[...counts].map(([area, count]) => {
+            const rationale = groundRiskBudget || minimumDistinctCases !== undefined
+                ? cases.find(row => row[1] === area)[3].replace(/\|/gu, ' ')
+                : 'Observable scenarios in the case inventory.';
+            return `| ${area} | ${count} | ${rationale} |`;
+        }),
         `| Total | ${cases.length} | Distinct inventory cases; repeated executions do not add cases. |`].join('\n');
     const traceability = ['| Requirement | Cases |', '|---|---|',
         ...[...edges].map(([requirement, links]) => `| ${requirement} | ${[...links].join(', ')} |`)].join('\n');
@@ -127073,17 +127499,19 @@ function validateSddCaseReferences(source, defined, reserved) {
             fail('case-identity', { detail: 'case-reference', section: 0 });
     }
 }
-function validateSddDraftConsistency(markdown, owners, inventory, sddPath) {
+function validateSddDraftConsistency(markdown, owners, inventory, sddPath, requireRiskJustification = false, minimumDistinctCases) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
     const requirements = table(source, 4, ['Requirement', 'Behavior'], 'requirement-mapping');
     const requirementIds = requirements.map(row => row[0]);
     uniqueIdentifiers(requirementIds, sdd_requirement_identity_1.SDD_REQUIREMENT_ID, 'requirement-mapping', 4);
     (0, sdd_requirement_identity_1.validateSddRequirementReservations)(requirements, reservedSddRequirements(owners));
+    assertSddCaseMinimumCapacity(minimumDistinctCases, requirements.length);
     const cases = table(source, 14, ['Case ID', 'Area', 'Requirements', 'Scenario'], 'case-identity');
     (0, sdd_resource_budget_1.requireSddCapacity)('assembly', 'rows', sdd_resource_budget_1.SDD_RESOURCES.rows, cases.length + requirements.length);
     const caseIds = cases.map(row => row[0]);
     const reserved = new Set(reservedSddCaseIds(owners));
     uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
+    assertDistinctScenarios(cases);
     const collisions = caseIds.filter(id => reserved.has(id)).length;
     if (collisions)
         fail('case-identity', { detail: 'case-reserved', section: 14, expected: 0, observed: collisions });
@@ -127125,6 +127553,8 @@ function validateSddDraftConsistency(markdown, owners, inventory, sddPath) {
         if (observed !== count)
             fail('case-budget', { detail: 'budget-distribution', section: 14, expected: count, observed });
     }
+    if (requireRiskJustification)
+        validateSddRiskBudget(source);
     const edges = sddRequirementCaseEdges(requirementIds, cases);
     const traceability = table(source, 17, ['Requirement', 'Cases'], 'requirement-mapping');
     const seen = new Set();
@@ -127504,6 +127934,446 @@ function assertSddObligations(markdown, explicit) {
 
 /***/ }),
 
+/***/ 20993:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isSddOwnerQuestion = isSddOwnerQuestion;
+exports.assessSddOwner = assessSddOwner;
+exports.assessSddCaseMinimum = assessSddCaseMinimum;
+exports.countNewDistinctSddCases = countNewDistinctSddCases;
+exports.countNewDistinctSddCaseIds = countNewDistinctSddCaseIds;
+const sdd_catalog_compatibility_1 = __nccwpck_require__(95312);
+const pre_branch_sdd_1 = __nccwpck_require__(34730);
+const sdd_draft_consistency_1 = __nccwpck_require__(27910);
+const sdd_numeric_literal_1 = __nccwpck_require__(42727);
+const sdd_resource_budget_1 = __nccwpck_require__(15236);
+const sdd_visible_references_1 = __nccwpck_require__(71766);
+const STOP = new Set(['about', 'after', 'against', 'and', 'before', 'bug', 'case', 'cases', 'change',
+    'check', 'checks', 'contract', 'from', 'issue', 'model', 'neutral', 'owner', 'request', 'review', 'sdd',
+    'selects', 'the', 'with']);
+const words = (value) => new Set(value.toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/gu, '').split(/[^a-z0-9]+/u).filter(word => word.length >= 4 && !STOP.has(word)));
+/** Only visible prose can authorize a minimum or corroborate a catalog owner. */
+const visibleIssueProse = (source) => (0, sdd_visible_references_1.readSddVisibleReferences)((0, sdd_visible_references_1.visibleSddContract)(source))
+    .parts.filter(part => part.kind === 'text').map(part => part.value).join('');
+function candidate(capability, preferredPath) {
+    return { id: capability.id, paths: preferredPath
+            ? [preferredPath, ...capability.specs.filter(path => path !== preferredPath)].slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS)
+            : capability.specs.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATE_PATHS) };
+}
+function ownerDeclarations(markdown) {
+    const declarations = new Set();
+    for (const line of (0, sdd_visible_references_1.visibleSddContract)(markdown).split('\n')) {
+        const declaration = line.match(/^ {0,3}(?:SDD owner|Owning SDD|Propietario SDD)[ \t]*:[ \t]*`?([a-z0-9][a-z0-9-]*|specs\/[^\s`]+\.md)`?[ \t]*$/iu);
+        if (declaration)
+            declarations.add(/^specs\//iu.test(declaration[1])
+                ? declaration[1] : declaration[1].toLowerCase());
+    }
+    return declarations;
+}
+/** An operational responsibility answer cannot amend the issue's catalog owner. */
+function isSddOwnerQuestion(text) {
+    const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path|(?:should|must|would|could|can|will)\s+own|owns?)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
+    const explicitCatalogOwner = /\b(?:catalog\s+(?:owner|ownership)|(?:owner|ownership)\s+(?:of|in)\s+the\s+catalog|propietari[oa]\s+del\s+cat[aá]logo)\b/iu;
+    const verbFirstSddOwner = /\bowns?\s+(?:the|this|that)\s+SDD\b/iu;
+    const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
+    const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
+    const requestedBehavior = /\b(?:behaviou?r|functionality|feature|change|requirement|comportamiento|funcionalidad|cambio|requisito)\b/iu;
+    const deicticTarget = /\b(?:this|that|it)\s*[?.!]*$/iu;
+    return explicitSddOwner.test(text) || explicitCatalogOwner.test(text)
+        || verbFirstSddOwner.test(text)
+        || catalogCapability.test(text) && ownershipDecision.test(text)
+            && (requestedBehavior.test(text) || deicticTarget.test(text));
+}
+/** A title is strong evidence; the issue's requested behavior resolves generic titles. */
+function rankedOwners(title, issueText, capabilities) {
+    const titleWords = words(title);
+    const behaviorWords = words(issueText.slice(0, 4000).replace(/^[ \t]*(?:SDD owner|Owning SDD|Propietario SDD)[^\n]*$/gimu, ''));
+    return capabilities.map((capability, index) => {
+        const ownerWords = words(`${capability.id} ${capability.title} ${capability.scope}`);
+        const matches = [...ownerWords].filter(word => titleWords.has(word) || behaviorWords.has(word));
+        const score = matches.reduce((value, word) => value + (titleWords.has(word) ? 2 : 0)
+            + (behaviorWords.has(word) ? 1 : 0), 0);
+        return { capability, score, support: matches.length, index };
+    }).sort((left, right) => right.score - left.score || left.index - right.index);
+}
+/** A high-confidence title contradiction blocks publication; weak lexical evidence never chooses an owner. */
+function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers = [], conflictingConcurrentAnswers = false) {
+    const latestAnswer = authorizedAnswers.at(-1);
+    const selectedAnswer = latestAnswer === undefined ? undefined : (() => {
+        const answer = latestAnswer;
+        const declarations = ownerDeclarations(answer);
+        if (declarations.size > 0)
+            return { named: declarations, direct: false };
+        const literal = answer.trim().replace(/^`([^`]+)`$/u, '$1');
+        const id = /^[a-z0-9][a-z0-9-]*$/iu.test(literal);
+        if (id || (0, sdd_catalog_compatibility_1.isSddCatalogOwnerPath)(literal)) {
+            return { named: new Set([id ? literal.toLowerCase() : literal]), direct: true };
+        }
+        // These are replies to an owner question. Accept one explicit catalog identity in prose,
+        // but do not infer a choice from a negated or unresolved answer.
+        if (!/\b(?:(?:the\s+)?owner\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?owning\s+sdd\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?responsible\s+capability\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?sdd\s+(?:owner\s+)?(?:is|should\s+be|must\s+be)|(?:use|choose|select|usar|elegir|seleccionar)\b|(?:el|la)\s+propietari[oa]\s+(?:es|debe\s+ser))\b/iu.test(answer)
+            || /\b(?:not|no|never|cannot|can't|isn't|wasn't|instead of|rather than)\b/iu.test(answer))
+            return undefined;
+        const mentions = new Set();
+        for (const capability of capabilities) {
+            for (const value of [capability.id, ...capability.specs]) {
+                const escaped = value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+                const boundary = new RegExp(`(^|[^a-z0-9_./-])${escaped}(?=$|[^a-z0-9_./-]|\\.(?![a-z0-9]))`, value.startsWith('specs/') ? 'u' : 'iu');
+                if (boundary.test(answer))
+                    mentions.add(value);
+            }
+        }
+        return mentions.size > 0 ? { named: mentions, direct: true } : undefined;
+    })();
+    const named = selectedAnswer?.named ?? ownerDeclarations(issueText);
+    const ranked = rankedOwners(title, visibleIssueProse(issueText), capabilities);
+    if (conflictingConcurrentAnswers)
+        return { status: 'ambiguous',
+            candidates: ranked.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
+    if (latestAnswer !== undefined && !selectedAnswer)
+        return { status: 'ambiguous',
+            candidates: ranked.slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability)) };
+    if (named.size > 0) {
+        if (plan.action === 'new' && !selectedAnswer?.direct && named.has(plan.capabilityId)
+            && [...named].every(value => value === plan.capabilityId || value === plan.path)
+            && !capabilities.some(capability => capability.id === plan.capabilityId
+                || capability.specs.includes(plan.path)))
+            return { status: 'aligned' };
+        const matches = capabilities.filter(capability => named.has(capability.id) || capability.specs.some(path => named.has(path)));
+        const declaredPaths = [...named].filter(value => value.startsWith('specs/'));
+        if (matches.length !== 1 || declaredPaths.length > 1 || [...named].some(value => !matches[0] || value !== matches[0].id && !matches[0].specs.includes(value))) {
+            return { status: 'ambiguous', candidates: (matches.length ? matches : ranked.map(entry => entry.capability))
+                    .slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(capability => candidate(capability)) };
+        }
+        const declaredPath = declaredPaths[0];
+        const mismatch = { status: 'mismatch',
+            candidates: [candidate(matches[0], declaredPath)] };
+        // A named registered SDD identifies a companion's owning capability. An
+        // update, by contrast, must target the exact path when one was declared.
+        if (plan.action === 'companion')
+            return matches[0].id === plan.capabilityId
+                ? { status: 'aligned' }
+                : mismatch;
+        return matches[0].id === plan.capabilityId
+            && matches[0].specs.includes(plan.path)
+            && (!declaredPath || plan.path === declaredPath)
+            ? { status: 'aligned' }
+            : mismatch;
+    }
+    const strongest = ranked[0]?.score ?? 0;
+    const support = ranked[0]?.support ?? 0;
+    const selected = ranked.find(entry => entry.capability.id === plan.capabilityId)?.score ?? 0;
+    const credible = ranked.filter(entry => strongest - entry.score <= 1)
+        .slice(0, pre_branch_sdd_1.SDD_MAX_OWNER_CANDIDATES).map(entry => candidate(entry.capability));
+    if (support < 2 || credible.length > 1)
+        return { status: 'ambiguous', candidates: credible };
+    return selected === strongest ? { status: 'aligned' } : { status: 'mismatch', candidates: credible };
+}
+/** An explicit authorized answer resolves an ambiguous issue statement; historical counts are not requirements. */
+function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US') {
+    const affirmativeOverride = (answer) => {
+        const claimed = /\b(?:supersedes?|replaces?|instead of|rather than|sustituye|reemplaza|corrige)\s+(?:(?:the|this|that|issue|prior|previous|earlier|old|original|current|el|la|este|esta|anterior|indicado|del|de)\s+){0,5}(?:minimum|budget|requirement|m[ií]nimo|presupuesto|requisito)\b/iu.test(answer);
+        const denied = /\b(?:(?:do|does|did|will|would|should|can|could|must|may)\s+not|(?:don't|doesn't|didn't|won't|wouldn't|shouldn't|can't|couldn't|mustn't))\s+(?:\w+\s+){0,3}?(?:supersedes?|replaces?)\b|\bno\s+(?:\w+\s+){0,3}?(?:sustituye|reemplaza|corrige)\b|\bnot\s+(?:instead of|rather than)\b/iu.test(answer);
+        return claimed && !denied;
+    };
+    const minimum = (input, allowHistoricalOverride = false) => {
+        // Keep source offsets stable for replacement clauses while accepting punctuation
+        // between case modifiers. Only a second recognized modifier licenses the comma.
+        const caseModifiers = (clause) => clause.replace(/\b(distinct|unique|independent|different|new|strengthened),(\s+)(?=(?:distinct|unique|independent|different|new|strengthened)\b)/giu, (_, modifier, space) => `${modifier} ${space}`);
+        const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
+        const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu)
+            .flatMap(clause => {
+            const future = futureConditional.exec(clause);
+            if (!future || future.index === 0)
+                return [clause];
+            const before = clause.slice(0, future.index);
+            if (!/\b(?:now|currently|today|ahora|actualmente|hoy)\s*,\s*$/iu.test(before))
+                return [clause];
+            return [before.replace(/,\s*$/u, '').trimEnd(), clause.slice(future.index)];
+        });
+        const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
+        const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
+        const historicalMinimum = /\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu;
+        const historicalCaseRequirement = /^\s*(?:(?:were|was|are|is|had been|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b|^\s*(?:must|should|deben?|deber[ií]an?)\b/iu;
+        const explicitlyAbsentHistoricalMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu;
+        const pastTenseRequirement = (clause) => /\b(?:were|was|had been|eran|fueron)\s+(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b/iu.test(clause)
+            && /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(caseModifiers(clause));
+        const completedCaseObservation = (clause) => /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:were|was|had been|have been|has been|have already been|has already been)\s+(?:tested|run|executed|completed|validated|checked|covered|observed|passed|added|created|implemented)|(?:passed|failed|ran|finished|completed)|(?:fueron|han sido)\s+(?:probad[oa]s?|ejecutad[oa]s?|validad[oa]s?|completad[oa]s?|observad[oa]s?))\b/iu.test(caseModifiers(clause));
+        const pastVerbFirstCaseRequirement = /\b(?:needed|required)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,5}(?:cases?|tests?|controls?)\b/iu;
+        const historicalClause = (clause) => history.test(clause)
+            || pastTenseRequirement(clause) || pastVerbFirstCaseRequirement.test(clause) || completedCaseObservation(clause);
+        const activeIndices = clauses.flatMap((clause, index) => !futureConditional.test(clause)
+            && (!historicalClause(clause) || stillCurrent.test(clause)
+                || (allowHistoricalOverride && affirmativeOverride(clause))) ? [index] : []);
+        const active = activeIndices.map(index => clauses[index]);
+        // A recommendation supplies a proposed count, not the issue's binding floor.
+        // A separate mandatory clause may still state an unambiguous minimum.
+        const recommendationOnly = (clause) => /\b(?:recommend(?:ed|ation)?|suggest(?:ed|ion)?|advised|se\s+recomienda(?:n)?|recomendad[oa]s?|se\s+sugiere(?:n)?|sugerid[oa]s?)\b/iu.test(clause)
+            && !/\b(?:required|mandatory|obligatory|must|shall|needs?|requires?|obligatori[oa]s?|requerid[oa]s?|exigid[oa]s?|debe(?:n)?)\b/iu.test(clause);
+        const recommended = active.filter(recommendationOnly);
+        const binding = active.filter(clause => !recommendationOnly(clause));
+        const activeIndexSet = new Set(activeIndices);
+        const explicitlyNone = active.some(clause => /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(clause));
+        const pattern = /(?:test budget|presupuesto de pruebas|numeric test budget|minimum|at least|al menos|m[ií]nimo|no fewer than|no less than|not fewer than|not less than|no menos de|no menos que)\s*(?:(?:of|de)\s+)?(?:(?:is|es)\s+(?:(?:of|de)\s+)?)?(?:at least|al menos)?\s*([0-9][\d,._]*)\s+(?:(?:additional|extra)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const caseFloorPattern = /\bcase\s+floor\s+(?:(?:is|set)\s+)?(?:(?:at|of)\s+)?([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases)\b/giu;
+        const numberFirstPattern = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\s*(?:nuev[oa]s?\s+)?(?:are|is|son|es)\s+(?:(?:the|el|la|un|una)\s+)?(?:minimum|m[ií]nimo)\b/giu;
+        const numberFirstLowerBound = /\b([0-9][\d,._]*)\s+(?:or more|o m[aá]s)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const numberFirstPlus = /\b([0-9][\d,._]*)\s*\+\s*(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b/giu;
+        const numberFirstRequired = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls|casos(?:\s+de\s+pruebas?)?|pruebas|controles)\b(?=\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:not\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b)/giu;
+        const numberFirstMandatoryAction = /\b([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b(?=\s+(?:must|should|needs? to|has to|have to)\s+be\s+(?:included|added|covered|implemented)\b)/giu;
+        const modalFirstRequired = /\b(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
+        const modalCopularRequired = /\bthere\s+(?:must|shall|should)\s+be\s+(?:at least\s+)?([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
+        const verbFirstRequired = /\b(?:need|needs|require|requires)\s+([0-9][\d,._]*)\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/giu;
+        const spanishVerbFirstRequired = /\b(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\s+([0-9][\d,._]*)\s+(?:(?:nuevos?|nuevas?|distintos?|distintas?|de\s+prueba)\s+){0,3}(?:casos?|pruebas?|controles?)(?:\s+(?:nuevos?|nuevas?|distintos?|distintas?)){0,2}\b/giu;
+        // Spelled-out floors are not parsed as numbers; they block until the maintainer supplies digits.
+        const numberWord = String.raw `(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|cero|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[\p{L}]+|veinte|veinti[\p{L}]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
+        const wordNumberFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo|at least|al menos|no fewer than|no less than|no menos de|no menos que|need|needs|needed|require|requires|required|necesit(?:a|an|amos|o)|requier(?:e|en|o)|requerimos|there\s+(?:must|shall|should)\s+be|(?:must|shall|should|needs? to|has to|have to|(?:is|are) required to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)|debe(?:n|mos)?\s+(?:incluir|agregar|proporcionar|contener|cubrir|implementar))\s+(?:(?:is|es)\s+)?(?:(?:of|de|at least|al menos|a|an)\s+)?`
+            + String.raw `${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
+            + String.raw `\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
+        const wordNumberFirstRequired = new RegExp(String.raw `\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
+            + String.raw `\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
+        const deniedWrittenFloor = new RegExp(String.raw `\b(?:minimum|m[ií]nimo)\s+(?:(?:is|es)\s+)?(?:not|no)\s+${numberWord}\s+(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
+        // Unknown case modifiers may need clarification, but an unrelated count must
+        // stop at a clause connector or another quantity noun before reaching "cases".
+        const unparsedCaseNounPhrase = String.raw `(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`;
+        const unparsedCopularCaseNoun = new RegExp(String.raw `\bthere\s+(?:must|shall|should)\s+(?:not\s+)?be\s+(?:at least\s+)?[0-9][\d,._]*\s+${unparsedCaseNounPhrase}`, 'iu');
+        const numericCaseRange = new RegExp(String.raw `(?<![\d-])\b(?:(?:between|entre)\s+[0-9][\d,._]*\s+(?:and|y)\s+[0-9][\d,._]*|[0-9][\d,._]*\s*(?:-|–|—|to|a)\s*[0-9][\d,._]*)\s+${unparsedCaseNounPhrase}`, 'iu');
+        const matches = (clause) => {
+            const normalized = caseModifiers(clause);
+            return [...normalized.matchAll(pattern), ...normalized.matchAll(caseFloorPattern),
+                ...normalized.matchAll(numberFirstPattern), ...normalized.matchAll(numberFirstLowerBound),
+                ...normalized.matchAll(numberFirstPlus), ...normalized.matchAll(numberFirstRequired),
+                ...normalized.matchAll(numberFirstMandatoryAction), ...normalized.matchAll(modalFirstRequired),
+                ...normalized.matchAll(modalCopularRequired),
+                ...normalized.matchAll(verbFirstRequired), ...normalized.matchAll(spanishVerbFirstRequired)];
+        };
+        // RegExp matchAll always supplies index; its TypeScript declaration is broader than this API.
+        const operativeMatches = (clause) => {
+            const found = matches(clause);
+            if (!allowHistoricalOverride || !affirmativeOverride(clause))
+                return { found, unresolved: false };
+            const reverse = clause.match(/\b(?:instead of|rather than)\b/iu);
+            if (reverse?.index !== undefined) {
+                const current = found.filter(match => match.index < reverse.index);
+                const old = found.filter(match => match.index >= reverse.index + reverse[0].length);
+                const noCurrentMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu
+                    .test(clause.slice(0, reverse.index));
+                const noOldMinimum = /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu
+                    .test(clause.slice(reverse.index + reverse[0].length));
+                return current.length === 1 && (old.length === 1 || old.length === 0 && noOldMinimum)
+                    || current.length === 0 && noCurrentMinimum && old.length === 1
+                    ? { found: current, unresolved: false }
+                    : { found, unresolved: true };
+            }
+            const replacement = clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza|corrige)\b[\s\S]*?\b(?:with|by|por)\b/iu);
+            if (!replacement || replacement.index === undefined) {
+                const verb = clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza)\b/iu);
+                if (verb?.index === undefined)
+                    return { found, unresolved: false };
+                const current = found.filter(match => match.index < verb.index);
+                const old = found.filter(match => match.index >= verb.index + verb[0].length);
+                const currentSide = clause.slice(0, verb.index);
+                const oldSide = clause.slice(verb.index + verb[0].length);
+                if (!/\b(?:current|new|actual|nuevo|vigente)\b/iu.test(currentSide)
+                    || !/\b(?:previous|prior|earlier|old|original|anterior|previo)\b/iu.test(oldSide)
+                    || current.length === 0 || old.length === 0)
+                    return { found, unresolved: false };
+                // A second current-side count can be an alternative floor even when it
+                // lacks its own "minimum" keyword and is absent from the floor matches.
+                const competingCurrent = new RegExp(String.raw `\b(?:or|o)\s+(?:(?:at least|al menos)\s+)?[0-9][\d,._]*\s+${unparsedCaseNounPhrase}`, 'iu')
+                    .test(currentSide);
+                if (competingCurrent)
+                    return { found, unresolved: true };
+                return current.length === 1 && old.length === 1
+                    ? { found: current, unresolved: false } : { found, unresolved: true };
+            }
+            const oldStart = replacement.index;
+            const currentStart = oldStart + replacement[0].length;
+            const oldMatches = found.filter(match => match.index >= oldStart && match.index < currentStart);
+            if (!oldMatches.length)
+                return { found, unresolved: false };
+            const target = clause.slice(currentStart);
+            if (!found.some(match => match.index >= currentStart)
+                && !/\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(target)) {
+                return { found, unresolved: true };
+            }
+            return { found: found.filter(match => match.index < oldStart
+                    || match.index >= currentStart), unresolved: false };
+        };
+        // A total case count cannot prove a floor for every area. Scope only the
+        // operative requirement; an explicit replacement may mention the old one.
+        const scopedCaseFloor = binding.some(clause => operativeMatches(clause).found.some(match => {
+            const before = clause.slice(0, match.index);
+            const after = clause.slice(match.index + match[0].length);
+            const scopedTail = after.replace(/^\s*(?:(?:are|is)\s+(?:required|needed|mandatory|obligatory)|must\s+be\s+(?:included|added|covered|implemented))\b/iu, '');
+            return /^\s*(?:(?:in|for|across)\s+(?:each|every)(?:\s+of\s+[0-9][\d,._]*)?|per|por(?:\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)?|en\s+cada(?:\s+un[oa])?(?:\s+de\s+[0-9][\d,._]*)?)\s+\p{L}+/iu.test(scopedTail)
+                || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before)
+                || /\b(?:each|every)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:(?:must|shall|should)\s+(?:have|include|contain|cover|provide)|needs?(?:\s+to\s+(?:have|include|contain|cover|provide))?)\s*$/iu.test(before);
+        }));
+        // A per-area quantity cannot be represented by the one global minimum in
+        // the gate record, even when a separate clause supplies a global count.
+        const perAreaCaseCount = active.some(clause => {
+            const replacement = allowHistoricalOverride && affirmativeOverride(clause)
+                ? clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza|corrige)\b[\s\S]*?\b(?:with|by|por)\b/iu) : undefined;
+            const reverse = allowHistoricalOverride && affirmativeOverride(clause)
+                ? clause.match(/\b(?:instead of|rather than)\b/iu) : undefined;
+            const verb = allowHistoricalOverride && affirmativeOverride(clause)
+                ? clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza)\b/iu) : undefined;
+            const currentBeforeVerb = verb?.index === undefined ? '' : clause.slice(0, verb.index);
+            const operativeClause = replacement?.index !== undefined
+                ? clause.slice(replacement.index + replacement[0].length)
+                : reverse?.index !== undefined ? clause.slice(0, reverse.index)
+                    : verb?.index !== undefined && matches(currentBeforeVerb).length > 0 ? currentBeforeVerb : clause;
+            return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}(?:,\s*|\s+)(?:(?:must|shall)\s+(?:have|include|cover)\s+|(?:has|have|needs?)\s+to\s+(?:have|include|contain|cover|provide)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
+                || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:per|for\s+each|in\s+each|por\s+cada|en\s+cada)\s+\p{L}+/iu.test(operativeClause);
+        });
+        const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
+        const nonBindingDirective = /\b(?:(?:do|does)\s+not|(?:don|doesn)['’]t|(?:should|must)\s+not|(?:shouldn|mustn)['’]t)\s+(?:treat|count|regard|consider|interpret|read)\s+(?:(?:that|this|it|these cases|those cases|these tests|those tests|(?:the|this|that)\s+(?:count|number|minimum|case floor))\s+)?(?:as|like)\s+(?:an?\s+)?(?:binding|hard|strict|required|mandatory|obligatory|minimum|floor|requirement)\b/iu;
+        const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|have|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
+        const negated = active.some(clause => matches(clause).length > 0
+            && (/\b(?:never required|never needed|never mandatory|never obligatory|not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+                || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)
+                || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:do|does)\s+not|(?:don['’]t|doesn['’]t))\s+have\s+to\s+be\s+(?:added|included|provided|covered|implemented)\b/iu.test(clause)
+                || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
+                || modalDenial.test(clause)
+                || nonBindingDirective.test(clause)
+                || tentative.test(clause)
+                || /\b(?:do|does|did)\s+not\s+require\b|\b(?:don['’]t|doesn['’]t|didn['’]t)\s+require\b|\bno\s+(?:requier(?:o|es|e|en)|requerimos|exig(?:o|es|e|en|imos))\b/iu.test(clause)
+                || /\b(?:(?:do|does|did)\s+not|(?:don['’]t|doesn['’]t|didn['’]t))\s+(?:set|establish|impose|define|apply|enforce)\b.*\b(?:minimum|m[ií]nimo)\b/iu.test(clause)
+                || /\bnot\s+an?\s+(?:hard|strict|binding)\s+(?:requirement|minimum|rule)\b|\bnon[- ]?binding\b/iu.test(clause)
+                || /\b(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:(?:hard|strict|binding)\s+)?(?:requirement|obligation|minimum)\b/iu.test(clause)
+                || /\b(?:not (?:mandatory|obligatory)|(?:isn't|aren't) (?:mandatory|obligatory)|no (?:es|son) obligatori[oa]s?|optional|non[- ]?mandatory|voluntary|opcional(?:es)?|voluntari[oa]s?|(?:is|are|was|were) (?:not )?unnecessary|(?:es|son) innecesari[oa]s?)\b/iu.test(clause)));
+        const hasMinimum = (clause) => !!clause
+            && matches(clause).length > 0;
+        const adjacentDenial = activeIndices.some(index => {
+            const clause = clauses[index];
+            return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
+                && (/\b(?:not (?:(?:considered|regarded|treated)\s+(?:as\s+)?)?binding|not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:binding|required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+                    || nonBindingDirective.test(clause)
+                    || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
+                && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
+        });
+        const rangeAmbiguous = active.some(clause => numericCaseRange.test(clause));
+        const unparsedMinimum = active.some(clause => matches(clause).length === 0
+            && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
+                || deniedWrittenFloor.test(clause)
+                || /\b(?:need|needs|require|requires)\s+[0-9][\d,._]*\s+(?:more|additional|extra)\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,4}(?:cases?|tests?|controls?)\b/iu.test(clause)
+                || /\b(?:must|shall|should|may|might|could|needs? to|has to|have to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
+                || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
+                || (/\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu.test(clause)
+                    && /[0-9][\d,._]*/u.test(clause)
+                    && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
+                || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
+                || unparsedCopularCaseNoun.test(clause)));
+        const interrogativeMinimum = active.some(clause => hasMinimum(clause)
+            && (/[?¿]/u.test(clause)
+                || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)
+                || /^\s*(?:should|must|do|does|did|can|could|would|may|might)\s+(?:we|you|they|i|it|there|this|that|the|a|an|at least)\b/iu.test(clause)));
+        const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
+            && matches(clause).length > 0)
+            && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|case\s+count|count|number|m[ií]nimo|recuento|cantidad)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
+        // A later condition and a present floor can share one sentence. Do not drop
+        // the whole clause just because its opening words refer to the future.
+        const presentFloorAfterFuture = clauses.some(clause => {
+            const conditional = futureConditional.exec(clause);
+            if (!conditional || matches(clause).length === 0)
+                return false;
+            const remainder = clause.slice(conditional.index + conditional[0].length);
+            return matches(remainder).length > 0 && /\b(?:now|currently|today|ahora|actualmente|hoy)\b/iu.test(remainder);
+        });
+        const operative = binding.map(operativeMatches);
+        const values = operative.flatMap(({ found }) => found.map(match => {
+            const literal = match[1];
+            const separators = [...literal.matchAll(/(?<=\d)[.,_](?=\d)/gu)].map(match => match[0]);
+            const expectedGrouping = /^es(?:-|$)/iu.test(issueLocale) ? '.'
+                : /^en(?:-|$)/iu.test(issueLocale) ? ',' : undefined;
+            const localeCompatible = new Set(separators).size <= 1
+                && separators.every(separator => separator === '_' || separator === expectedGrouping);
+            const canonical = localeCompatible ? (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(literal, true) : undefined;
+            return canonical === undefined ? Number.NaN : Number(canonical);
+        }));
+        const unique = [...new Set(values)];
+        const outOfRangeExplicit = unique.some(value => !Number.isSafeInteger(value)
+            || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM);
+        const unresolvedHistory = unique.length === 0 && !explicitlyNone && clauses.some(clause => historicalClause(clause) && !stillCurrent.test(clause)
+            && (historicalMinimum.test(clause) || wordNumberFloor.test(clause)
+                || pastVerbFirstCaseRequirement.test(clause)
+                || wordNumberFirstRequired.test(clause) || matches(clause)
+                .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
+                || historicalCaseRequirement.test(clause.slice(match.index + match[0].length))))
+            && !explicitlyAbsentHistoricalMinimum.test(clause));
+        if (negated || adjacentDenial || scopedCaseFloor || perAreaCaseCount || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || presentFloorAfterFuture || unresolvedHistory
+            || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
+            || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
+            || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
+            return { status: 'ambiguous', ...(outOfRangeExplicit ? { outOfRangeExplicit: true } : {}),
+                ...(scopedCaseFloor ? { scopedCaseFloor: true } : {}) };
+        }
+        return unique.length === 1 ? { status: 'minimum', value: unique[0] } : { status: 'none' };
+    };
+    const publicMinimum = (assessment) => assessment.status === 'minimum'
+        ? { status: 'minimum', value: assessment.value } : { status: assessment.status };
+    const issue = minimum(visibleIssueProse(issueText));
+    const resolution = [...authorizedAnswers].reverse().map(answer => {
+        const visibleAnswer = visibleIssueProse(answer);
+        const bare = /^[\d,._]+$/u.test(answer.trim()) ? (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(answer) : undefined;
+        const override = affirmativeOverride(visibleAnswer);
+        const result = bare === undefined ? minimum(visibleAnswer, override) : minimum(`At least ${bare} distinct cases.`);
+        return { result, answer: visibleAnswer, override };
+    })
+        .find(({ result, answer }) => result.status !== 'none'
+        || /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer));
+    if (!resolution)
+        return publicMinimum(issue);
+    if (issue.scopedCaseFloor && !resolution.override)
+        return { status: 'ambiguous' };
+    if (issue.status === 'minimum' && !resolution.override && (resolution.result.status !== 'minimum'
+        || resolution.result.value !== issue.value))
+        return { status: 'ambiguous' };
+    if (issue.status === 'ambiguous' && resolution.result.status === 'none' && !resolution.override) {
+        return { status: 'ambiguous' };
+    }
+    if (issue.outOfRangeExplicit && !resolution.override)
+        return { status: 'ambiguous' };
+    return publicMinimum(resolution.result);
+}
+/** Count newly defined case identities; the immutable owner cannot redefine a retained case ID. */
+function countNewDistinctSddCases(markdown, reservedCaseIds) {
+    return countNewDistinctSddCaseIds((0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown), reservedCaseIds);
+}
+function countNewDistinctSddCaseIds(validatedDraftCaseIds, reservedCaseIds) {
+    const reserved = new Set(reservedCaseIds);
+    return new Set(validatedDraftCaseIds.filter(id => !reserved.has(id))).size;
+}
+
+
+/***/ }),
+
+/***/ 42727:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.canonicalSddNumericLiteral = canonicalSddNumericLiteral;
+/** Bare answers lack locale context; explicit prose may use grouped integers. */
+function canonicalSddNumericLiteral(input, allowGrouping = false) {
+    const text = input.trim();
+    // A final full stop may end an answer sentence; a comma cannot.
+    const literal = text.endsWith('.') ? text.slice(0, -1) : text;
+    if (/^(?:0|[1-9]\d*)$/u.test(literal)
+        || allowGrouping && /^[1-9]\d{0,2}(?:[.,_]\d{3})+$/u.test(literal))
+        return literal.replace(/[.,_]/gu, '');
+    return undefined;
+}
+
+
+/***/ }),
+
 /***/ 17791:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -127661,7 +128531,7 @@ function validateSddRequirementReservations(rows, reserved, row) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.SddResourceFailure = exports.SDD_RESOURCES = void 0;
+exports.SddResourceFailure = exports.SDD_MAX_EXPLICIT_CASE_MINIMUM = exports.SDD_RESOURCES = void 0;
 exports.requireSddCapacity = requireSddCapacity;
 exports.sddBytes = sddBytes;
 exports.admitSddArtifact = admitSddArtifact;
@@ -127680,6 +128550,8 @@ exports.SDD_RESOURCES = Object.freeze({
     ownerIdentities: 65536,
     operationMs: 20 * 60 * 1000,
 });
+/** One row is required for the inventory's requirement definition. */
+exports.SDD_MAX_EXPLICIT_CASE_MINIMUM = exports.SDD_RESOURCES.rows - 1;
 class SddResourceFailure extends Error {
     constructor(stage, unit, limit, observed) {
         super(`SDD ${stage} exceeded its operational budget: ${observed} ${unit} (limit ${limit}).`);
@@ -127746,8 +128618,8 @@ exports.SDD_VALIDATION_DETAILS = Object.freeze([
     'validation-contract', 'size-limit', 'response-shape', 'minimum-length', 'required-heading', 'numeric-budget',
     'section-count', 'table-count', 'table-separator', 'table-columns', 'table-empty-cell', 'table-empty',
     'derived-slot-count', 'derived-slot-placement',
-    'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'case-reference', 'case-shorthand',
-    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution',
+    'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'duplicate-scenario', 'case-reference', 'case-shorthand',
+    'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases', 'minimum-row-capacity', 'risk-justification',
     'requirement-reference', 'requirement-coverage', 'traceability-links', 'traceability-membership', 'traceability-requirement',
     'owner-path', 'path-identity', 'create-existing-path', 'create-path-overlap', 'create-path-parent',
     'path-operation', 'path-reference', 'path-link',
@@ -135585,7 +136457,8 @@ class PreBranchSddWorkspaceAdapter {
                 (0, sdd_resource_budget_1.requireSddCapacity)('owner', 'bytes', sdd_resource_budget_1.SDD_RESOURCES.sourceBytes, ownerBytes += (0, sdd_resource_budget_1.sddBytes)(owner));
                 owners.push({ path: file, markdown: owner });
             }
-            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path);
+            (0, sdd_draft_consistency_1.validateSddDraftConsistency)(markdown, owners, inventory, plan.path, true, plan.minimumDistinctCases);
+            const validatedDraftCaseIds = (0, sdd_draft_consistency_1.readSddCaseInventoryIds)(markdown);
             if (plan.action === 'update') {
                 assertRegularSpecFile(target);
                 const owner = owners.find(file => file.path === plan.path)?.markdown;
@@ -135636,6 +136509,7 @@ class PreBranchSddWorkspaceAdapter {
             await this.stageExactDraft(root, changedPaths);
             return Object.freeze({
                 plan, baseSha: snapshot.baseSha, markdown,
+                validatedDraftCaseIds: Object.freeze(validatedDraftCaseIds),
                 ...(catalogJson ? { catalogJson, catalogMarkdown } : {}),
                 changedPaths: Object.freeze(changedPaths),
             });

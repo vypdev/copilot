@@ -17,6 +17,12 @@ const UI = Object.freeze({
   "noPublication": ["No new specification or branch was published by this preparation attempt.", "Este intento de preparación no publicó ninguna especificación ni rama nueva."] as const,
   "publicationRetained": ["An existing linked branch or commit may already exist. Publication is not confirmed; inspect the workflow before retrying on the same branch.", "Puede existir una rama enlazada o un commit. La publicación no está confirmada; revisa el workflow antes de reintentar en la misma rama."] as const,
   "action": ["Review the safe validation diagnostics below. Clarify requirements or decisions in this issue if needed, then retry this same issue workflow.", "Revisa los diagnósticos seguros de validación que aparecen debajo. Aclara los requisitos o las decisiones en esta incidencia si es necesario y reintenta su mismo workflow."] as const,
+  "minimumCaseImpact": ["SDD publication stopped because the current issue requires more distinct case scenarios with new IDs than this draft contains.", "La publicación del SDD se detuvo porque la issue actual exige más escenarios distintos con IDs nuevos de los que contiene este borrador."] as const,
+  "minimumCaseAction": ["Add distinct new case IDs and scenarios until the stated minimum is met. When extending an existing published owner, a strengthened assertion needs a new case ID because that owner remains immutable; then retry this issue workflow.", "Añade IDs y escenarios de casos nuevos y distintos hasta alcanzar el mínimo indicado. Al ampliar un propietario publicado existente, una aserción reforzada necesita un ID de caso nuevo porque ese propietario se conserva; después reintenta el workflow de esta issue."] as const,
+  caseMinimumQuestion: [
+    'What is the current minimum number of distinct new or strengthened SDD cases (1–8191)? Reply with digits without grouping separators. If you change the issue minimum, answer explicitly: "This replaces the issue minimum: at least N distinct new cases" or "This replaces the issue minimum: no minimum applies".',
+    '¿Cuál es el mínimo actual de casos nuevos o reforzados y distintos del SDD (1–8191)? Responde con dígitos sin separadores de miles. Si cambias el mínimo de la issue, responde explícitamente: «Esta respuesta reemplaza el mínimo indicado: al menos N casos» o «Esta respuesta reemplaza el mínimo indicado: sin mínimo».',
+  ] as const,
   "retained": ["Existing answers and published specifications are retained. Publication validation does not establish implementation acceptance.", "Se conservan las respuestas y las especificaciones publicadas. La validación de publicación no demuestra la aceptación de la implementación."] as const,
   "diagnostics": ["Validation diagnostics", "Diagnósticos de validación"] as const,
   "noEvidence": ["Specific table facts are unavailable for this failure. Inspect the sanitized workflow result; no candidate content is retained in this card.", "Este fallo no dispone de datos concretos de tablas. Revisa el resultado saneado del workflow; esta tarjeta no conserva contenido del candidato."] as const,
@@ -43,6 +49,7 @@ const UI = Object.freeze({
 } satisfies Record<string, readonly [string, string]>);
 
 const FACTS = Object.freeze({
+  'duplicate-scenario': ['Different case IDs repeat the same executable scenario; distinct scenarios are required.', 'Varios identificadores repiten el mismo escenario ejecutable; se requieren escenarios distintos.'] as const,
   'case-shorthand': ['Unqualified shorthand case references are present; their meaning cannot be established as a full case identity.', 'Hay referencias abreviadas a casos; no se puede establecer su significado como identidad completa.'] as const,
   'traceability-membership': ['The reverse mapping has the expected number of case IDs but different members; the count reports mismatched links.', 'El mapeo inverso tiene la cantidad esperada de casos, pero sus miembros no coinciden; la cantidad indica vínculos distintos.'] as const,
   'traceability-requirement': ['A reverse mapping row names an undefined or repeated requirement.', 'Una fila de mapeo inverso nombra un requisito no definido o repetido.'] as const,
@@ -70,6 +77,9 @@ const FACTS = Object.freeze({
   "budget-integer": ["A budget allocation is not a positive safe integer.", "Una asignación de presupuesto no es un entero positivo seguro."] as const,
   "budget-order": ["A budget area is repeated or an allocation appears after the total.", "Un área de presupuesto está repetida o aparece una asignación después del total."] as const,
   "budget-total": ["Budget totals or area membership disagree with the distinct case inventory.", "Los totales o las áreas de presupuesto no coinciden con el inventario de casos distintos."] as const,
+  "minimum-distinct-cases": ["Newly defined distinct cases fall below the current issue's explicit minimum.", "Los casos nuevos distintos no alcanzan el mínimo explícito de la issue actual."] as const,
+  "minimum-row-capacity": ["The explicit case minimum cannot fit alongside the required requirement rows.", "El mínimo explícito de casos no cabe junto a las filas de requisitos obligatorias."] as const,
+  "risk-justification": ["An area budget is not grounded in a concrete inventory scenario.", "El presupuesto de un área no se fundamenta en un escenario concreto del inventario."] as const,
   "budget-distribution": ["An area allocation disagrees with its enumerated cases.", "La asignación de un área no coincide con sus casos enumerados."] as const,
   "requirement-reference": ["A case refers to a requirement not defined in the requirement table.", "Un caso se refiere a un requisito que no está definido en la tabla de requisitos."] as const,
   "requirement-coverage": ["The requirement inventory and covered requirement set are incomplete.", "El inventario de requisitos y el conjunto de requisitos cubiertos están incompletos."] as const,

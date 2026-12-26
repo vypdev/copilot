@@ -1,4 +1,6 @@
-import { renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds, validateSuppliedSddCaseIds, validateSddDraftConsistency, type SddConsistencyReason } from '../sdd_draft_consistency';
+import { assertSddCaseMinimumCapacity, readSddCaseInventoryIds, renderSddDerivedTables, reservedSddCaseIds, suppliedSddCaseIds,
+  validateSddRiskBudget,
+  validateSuppliedSddCaseIds, validateSddDraftConsistency, type SddConsistencyReason } from '../sdd_draft_consistency';
 import { sddCaseReferenceFixture, sddConsistencyFixture } from '../../testing/sdd_consistency_fixture';
 
 const inventory = {
@@ -10,6 +12,153 @@ const owners = [{ path: 'specs/payments.md', markdown: 'payments-C01: Missing be
 const validate = (markdown: string) => validateSddDraftConsistency(markdown, owners, inventory, 'specs/change.md');
 
 describe('generated SDD consistency', () => {
+  it('accepts a risk budget grounded in multiple concrete case behaviors without copying a whole scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials and valid credentials preserve the accepted principal.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+  });
+
+  it('1253 C210: treats an unrelated user as the subject of a concrete protected-access risk', () => {
+    const markdown = sddConsistencyFixture().replace(/Missing credentials return 401\./gu,
+      'Deny unrelated users access to protected payment reports.').replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Deny unrelated users access to protected payment reports.');
+    expect(() => validateSddRiskBudget(markdown)).not.toThrow();
+    expect(() => validateSddRiskBudget(markdown.replace(
+      'Deny unrelated users access to protected payment reports. |',
+      'Deny unrelated users access to protected payment reports; unrelated to this risk. |')))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
+  it('1253 C212: rejects two case IDs with the same executable scenario', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'missing credentials return 401!');
+    expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+  });
+
+  it('1253 C217: trailing comma cannot make a duplicate scenario distinct', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials return 401,');
+    expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+  });
+  it('1253 C264: ordinal labels cannot make one executable scenario distinct', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401.', 'Missing credentials return 401 (scenario 1).')
+      .replace('Valid credentials produce an accepted principal.', 'Missing credentials return 401 (scenario 2).');
+    expect(() => readSddCaseInventoryIds(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+    expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials return 403 (scenario 2).'))).toHaveLength(3);
+  });
+  it('1253 C236: paraphrasing the same precondition and outcome does not create another case', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.',
+      'When credentials are missing, the endpoint responds with HTTP 401 as expected.');
+    expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+    expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials return 403.'))).toHaveLength(3);
+    expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials do not return 401.'))).toHaveLength(3);
+  });
+
+  it('1253 C237: reversing ordered actions creates a distinct executable scenario', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401.', 'Authenticate the user, then authorize the payment.')
+      .replace('Valid credentials produce an accepted principal.',
+        'Authorize the payment, then authenticate the user.');
+    expect(readSddCaseInventoryIds(markdown)).toHaveLength(3);
+  });
+
+  it('rejects a budget rationale that disclaims the very risk assigned to its cases', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risk applies to the assigned Policy cases.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('rejects a grounded scenario when its rationale says no risks exist for it', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risks exist for Missing credentials return 401; valid credentials are accepted.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('1253 C251: a copied scenario described as not considered a risk cannot ground its rationale', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'Missing credentials return 401; valid credentials are accepted, but this is not considered a risk.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('rejects a grounded scenario preceded by a plural no-risks disclaimer', () => {
+    const markdown = sddConsistencyFixture().replace(
+      'Missing credentials return 401; valid credentials are accepted.',
+      'No risks: Missing credentials return 401; valid credentials are accepted.',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('1253 C227: a disclaimed inventory scenario cannot ground an unchanged risk rationale', () => {
+    const markdown = sddConsistencyFixture().replace(
+      '| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+      '| payments-change-C01 | Policy | G-01 | This is not a risk: Missing credentials return 401. |',
+    );
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('1253 C232: a scenario denying coverage cannot ground a copied area rationale', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401; valid credentials are accepted.',
+        'This case does not cover token expiry; valid credentials are accepted.')
+      .replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+        '| payments-change-C01 | Policy | G-01 | This case does not cover token expiry. |');
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })],
+      }),
+    }));
+  });
+
+  it('reserves every operative requirement row before admitting an explicit case minimum', () => {
+    expect(() => assertSddCaseMinimumCapacity(8190, 2)).not.toThrow();
+    expect(() => assertSddCaseMinimumCapacity(8191, 2)).toThrow(expect.objectContaining({
+      reason: 'case-budget', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'minimum-row-capacity', expected: 8190, observed: 8191 })],
+      }),
+    }));
+    const markdown = sddConsistencyFixture();
+    expect(() => validateSddDraftConsistency(markdown, owners, inventory, 'specs/change.md', false, 8191))
+      .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+  });
+
   it('retains explicit case definitions from request and answers, deduplicating them and excluding immutable owner identities', () => {
     expect(suppliedSddCaseIds([
       'payments-C01: Retained owning acceptance.\npayments-change-C01: Missing credentials return 401.\n- `payments-change-C02`: Valid credentials succeed.',
@@ -273,6 +422,13 @@ describe('Technical prose with literal48-case consistency', () => {
     expect(markdown.match(/^\| entry-prose-C\d+ \|/gm)).toHaveLength(48);
     expect(() => validate(markdown)).not.toThrow();
   });
+  it('1253 C261: the 48-case fixture stays distinct without ordinal labels', () => {
+    const markdown = sddCaseReferenceFixture(original);
+    const scenarios = [...markdown.matchAll(/^\| entry-prose-C\d+ \| [^|]+ \| [^|]+ \| ([^|]+) \|$/gmu)]
+      .map(match => match[1]);
+    expect(scenarios).toHaveLength(48);
+    expect(new Set(scenarios.map(scenario => scenario.replace(/\d+/gu, '#'))).size).toBe(48);
+  });
   it('sdd-case-ref-C26 retains byte-identical case rows and reverse mappings across technical wording', () => {
     const a = sddCaseReferenceFixture(original), b = sddCaseReferenceFixture(original.replace('DEL/C1', 'DEL and U+0080–U+009F'));
     expect(a.match(/^\| entry-prose-C\d+ \|.*$/gm)).toEqual(b.match(/^\| entry-prose-C\d+ \|.*$/gm));
@@ -297,7 +453,7 @@ describe('Technical prose with literal48-case consistency', () => {
     const source = sddCaseReferenceFixture(original)
       .replace(/\| Area \| Minimum distinct cases[\s\S]*?(?=\| Case ID)/u, '{{SDD_CASE_BUDGET}}\n\n')
       .replace(/\| Requirement \| Cases \|[\s\S]*$/u, '{{SDD_REQUIREMENT_CASES}}\n');
-    const assembled = renderSddDerivedTables(source);
+    const assembled = renderSddDerivedTables(source, true);
     expect(assembled).toContain(original); expect(assembled.match(/^\| entry-prose-C\d+ \|/gm)).toHaveLength(48);
     expect(() => validate(assembled)).not.toThrow();
   });

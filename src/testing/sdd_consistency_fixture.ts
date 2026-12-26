@@ -20,8 +20,8 @@ The domain owns pure decisions; the workspace adapter reads immutable Git object
 ## 14. Testing strategy
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| Policy | 2 | Authentication |
-| Adapter | 1 | Publication |
+| Policy | 2 | Missing credentials return 401; valid credentials are accepted. |
+| Adapter | 1 | Publishing preserves the principal. |
 | **Total** | **3** | No double counting |
 
 | Case ID | Area | Requirements | Scenario |
@@ -47,13 +47,37 @@ The three cases above are observable product outcomes; runtime and security revi
 `;
 }
 
-/** Forty-eight hypothetical input rows; these are not forty-eight executed SDK regressions. */
+/** Forty-eight distinct hypothetical input scenarios; these are not executed SDK regressions. */
 export function sddCaseReferenceFixture(prose: string, sddPath = 'specs/change.md', change: 'create' | 'update' = 'create'): string {
   const prefix = 'entry-prose';
   const cases = Array.from({ length: 48 }, (_, index) => `${prefix}-C${String(index + 1).padStart(2, '0')}`);
-  const budget = '| Area | Minimum distinct cases | Behaviors/risks covered |\n|---|---:|---|\n| Policy | 24 | First fixture group |\n| Adapter | 24 | Second fixture group |\n| Total | 48 | No double counting |\n\n';
+  const invalidCredentials = [
+    'absent bearer header', 'empty bearer token', 'malformed authorization scheme', 'expired token',
+    'revoked token', 'invalid signature', 'unknown signing key', 'wrong issuer', 'wrong audience',
+    'future not-before claim', 'replayed nonce', 'corrupted token encoding',
+  ];
+  const acceptedRoles = [
+    'viewer', 'editor', 'billing', 'auditor', 'operator', 'support',
+    'owner', 'approver', 'issuer', 'treasury', 'partner', 'administrator',
+  ];
+  const publishedTransitions = [
+    'invoice creation', 'invoice update', 'invoice cancellation', 'refund issuance',
+    'payment settlement', 'payout reconciliation', 'account opening', 'account closure',
+    'chargeback recording', 'hold release', 'transfer reversal', 'mandate suspension',
+    'mandate approval', 'mandate rejection', 'fee posting', 'fee waiver',
+    'debit scheduling', 'debit cancellation', 'authorization capture', 'authorization expiry',
+    'beneficiary verification', 'billing-contact rotation', 'statement import', 'ledger export',
+  ];
+  const scenarios = [
+    ...invalidCredentials.map(condition => `A ${condition} rejects payment authorization with 401.`),
+    ...acceptedRoles.map(role => `A valid ${role} credential identifies the accepted ${role} principal.`),
+    ...publishedTransitions.map(transition => `Publishing a ${transition} event preserves the accepted principal in its audit record.`),
+  ];
+  const budget = '| Area | Minimum distinct cases | Behaviors/risks covered |\n|---|---:|---|\n'
+    + `| Policy | 24 | ${scenarios[0]} |\n| Adapter | 24 | ${scenarios[24]} |\n`
+    + '| Total | 48 | No double counting |\n\n';
   const inventory = '| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n'
-    + cases.map((id, index) => `| ${id} | ${index < 24 ? 'Policy | G-01' : 'Adapter | G-02'} | Independent fixture outcome ${index + 1}. |`).join('\n') + '\n\n';
+    + cases.map((id, index) => `| ${id} | ${index < 24 ? 'Policy | G-01' : 'Adapter | G-02'} | ${scenarios[index]} |`).join('\n') + '\n\n';
   const reverse = '| Requirement | Cases |\n|---|---|\n| G-01 | ' + cases.slice(0, 24).join(', ') + ' |\n| G-02 | ' + cases.slice(24).join(', ') + ' |\n';
   return sddConsistencyFixture(prefix, sddPath, change)
     .replace('## 8.', '## 6. Functional behavior\n' + prose + '\n\n## 8.')

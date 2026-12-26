@@ -69,10 +69,15 @@ async function readPublication(reads: Reads, repositoryUrl: string, request: Pro
     if (published === undefined || evaluated !== published || sddArtifactDigest(published) !== selectionArtifact) throw progressSddSeedUnavailable();
     const owner = plan.action === 'update' ? await reads.workspace.readSdd(base, plan.path) : undefined;
     if (plan.action === 'update' && owner === undefined) throw progressSddSeedUnavailable();
-    await assembleAndValidateSdd(seed, plan, explicitSddObligations([]), async assembled => {
-        const expected = owner === undefined ? assembled : composeSddUpdate(owner, assembled);
-        if (expected !== published) throw progressSddSeedUnavailable();
-    });
+    const explicit = explicitSddObligations([]);
+    const expected = (assembled: string) => owner === undefined ? assembled : composeSddUpdate(owner, assembled);
+    const legacy = await assembleAndValidateSdd(seed, plan, explicit, async () => {});
+    if (expected(legacy) !== published) {
+        // Existing published seeds retain their original bytes; newer risk-grounded budgets
+        // are accepted only when the independently assembled artifact matches exactly.
+        const grounded = await assembleAndValidateSdd(seed, plan, explicit, async () => {}, true);
+        if (expected(grounded) !== published) throw progressSddSeedUnavailable();
+    }
     return { issueUrl, cardId: card.id, path: plan.path, commitSha, artifactHash: selectionArtifact };
 }
 

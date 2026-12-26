@@ -956,7 +956,7 @@ this feature introduces no PRD/ADR documentation or catalog schema.
 
 ## Proposed status readiness extension
 
-The read-only status extension from [issue #454](https://github.com/vypdev/copilot/issues/454) is specified in [`pre-branch-sdd-status-readiness.md`](./pre-branch-sdd-status-readiness.md). Its authoritative current extension minimum is 198 distinct cases, including the original 30 rendering/localization cases as a subset. This is separate from the owning gate's current 149-case budget above. The managed implementation reads the latest owned gate record, verifies immutable catalog ownership and remote publication, and fences current issue/card/branch evidence. PR #465 was promoted on 2026-10-12; live command acceptance then identified a runtime profile projection defect. The companion records its correction and the remaining live acceptance gates; promotion alone does not certify them.
+The read-only status extension from [issue #454](https://github.com/vypdev/copilot/issues/454) is specified in [`pre-branch-sdd-status-readiness.md`](./pre-branch-sdd-status-readiness.md). Its authoritative current extension minimum is 194 distinct cases, including the original 30 rendering/localization cases as a subset. This is separate from the owning gate's current 279-case budget in section 14. The managed implementation reads the latest owned gate record, verifies immutable catalog ownership and remote publication, and fences current issue/card/branch evidence. PR #465 was promoted on 2026-10-12; live command acceptance then identified a runtime profile projection defect. The companion records its correction and the remaining live acceptance gates; promotion alone does not certify them.
 
 ### 1. Executive summary
 
@@ -996,9 +996,9 @@ Eligibility is derived from existing issue classification and pre-branch gate po
 ### 14. Testing strategy and numeric budget
 
 The companion's section 14 is the single authoritative distribution for the
-current **195 distinct status-extension cases**. The initial 30-case proposal
+current **194 distinct status-extension cases**. The initial 30-case proposal
 (28 baseline and two revision cases) is a historical subset, not an alternative
-acceptance threshold. The owning gate retains its separate current 149-case
+acceptance threshold. The owning gate retains its separate current 279-case
 budget. Neither suite recounts the other's existing cases.
 
 Retain repository-wide thresholds and existing gate coverage requirements.
@@ -2920,6 +2920,437 @@ coverage, and review. A real #1214 retry is required to prove live recovery;
 the tests alone do not claim it. Rollback removes the prompt and narrow filter
 together while retaining every SDD commit, answer, and failed run.
 
+## Proposed change: Contract change SDD gate selects an unrelated catalog owner and ignores case budget
+
+- Status: Draft
+- Catalog capability: issue-start-and-sdd-readiness
+
+### 1. Executive summary
+
+Update `specs/pre-branch-sdd-gate.md` to prevent SDD publication when ownership is misrouted or the planned distinct-case budget is unmet. Keep the existing owning contract and cases; this delta addresses routing and specification quality, separate from the guarded merge-gate implementation in #1140.
+
+### 2. Problem, current behavior, and evidence
+
+Issue #1253 reports that the Action assigned to #1140 the `issue-start-and-sdd-readiness` capability and `specs/pre-branch-sdd-gate.md`, although the requested behavior was guarded pull-request approval. The catalog already associates that behavior with `guarded-pull-request-approval` and `specs/guarded-pull-request-approval.md`. The published draft contained unrelated approval requirements and five cases despite an explicit minimum of twelve, while validation reported success. The issue identifies run 50471338276 and first published commit `6d5bb777bba2cd9776ba7c069714b96fa6f6f28c` as historical evidence. The reported failure is not proof that the generator is fixed by the corrected #1140 SDD. This update is limited to the gate contract; the selected source's installed validation invocation and the cited run contents are unverified here.
+
+### 3. Actors, surfaces, and terminology
+
+The gate consumes an issue's current requirements and authorized clarifications, catalog ownership evidence, a proposed capability and document owner, and a generated distinct-case inventory. Publication means making the generated SDD change available on the branch. A distinct case is a separately defined inventory case; repeated executions and inherited cases do not count as new cases. For the reported example, the requested behavior is guarded pull-request approval, whose cited owner is `guarded-pull-request-approval` and `specs/guarded-pull-request-approval.md`; an issue's request for an SDD alone does not make the pre-branch gate its owner.
+
+### 4. Goals, non-goals, and fixed invariants
+
+The delta adds two publication constraints to the retained owner in `specs/pre-branch-sdd-gate.md`:
+
+- Establish one owner from catalog evidence and the requested behavior before drafting. If ownership is ambiguous, block before publication, report bounded candidate capability IDs and paths, and request a human selection. A proposed new capability with weak catalog evidence also needs an explicit authorized `SDD owner: <new ID>` declaration; its ID and path must be unregistered. Do not select on weak similarity or merely because a path appears in some catalog. If authorized issue text explicitly names an owner that conflicts with the plan, block with a specific diagnostic. The latest explicit authorized owner clarification supersedes an earlier issue declaration; an ID and exact registered path for the same capability identify one owner. Do not present an incorrectly published SDD as valid.
+- If current issue requirements or authorized clarification specify a numeric minimum of distinct cases, preserve it as a typed plan value and block publication when the generated inventory falls short. Repeated executions and inherited cases do not increase the count. Every draft requires a positive numeric per-area budget justified by risk under `specs/README.md`, with no universal threshold. Treat historical or ambiguous figures as questions, not silent constraints.
+
+These are publication invariants for the existing gate, not new product goals. Preserve the existing owning contract and cases.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1253-U4-R1 | If current issue requirements or an authorized clarification set an explicit numeric minimum for distinct new or strengthened cases, preserve it as a typed plan value and reject publication when the generated inventory contains fewer distinct new case IDs; do not count repeated executions or inherited cases. A strengthened assertion needs its own new ID and trace to the retained case because the published owner cannot be redefined; semantic review still checks the claim. Negated, recommended or explicitly nonbinding counts cannot silently become binding. Two IDs describing the same executable precondition and outcome do not add two cases. Keep ordered action steps distinct while recognizing a paraphrased state and outcome as one scenario., inventory4-C247, inventory4-C248, inventory4-C249, inventory4-C253, inventory4-C257, inventory4-C258, inventory4-C260, inventory4-C261, inventory4-C262, inventory4-C263, inventory4-C264, inventory4-C265, inventory4-C271 |
+| SDD-I1253-U4-R2 | Require a positive numeric per-area case budget justified by concrete risk under specs/README.md for every draft, including drafts with an explicit issue minimum; no universal threshold applies. Treat a historical or ambiguous figure as a question rather than a silent constraint. For retained clarification history, the newest applicable budget round has authority; canonical wording resolves duplicates only within that round, and conflicting same-round decisions remain unresolved. A nonnumeric answer to the current budget question cannot silently revoke an earlier floor., inventory4-C254, inventory4-C255, inventory4-C259, inventory4-C266, inventory4-C267, inventory4-C268, inventory4-C269, inventory4-C270 |
+| SDD-I1253-U4-R3 | Resolve the primary requested product behavior to a unique catalog capability and owning SDD. If more than one credible owner remains, block before drafting or publication and ask a maintainer to choose among named candidates. Explicit SDD owner questions include verb-first forms and catalog-capability questions referring to this change with “this” or “it”; operational task ownership and incidental references to the SDD process do not select the SDD owner., inventory4-C256 |
+| SDD-I1253-U4-R4 | If an authorized current requirement explicitly names a capability or SDD owner, a different model plan must fail with a specific conflict diagnostic. Catalog tuple validity alone is insufficient. The latest authorized owner comment takes precedence over question order; conflicting owner choices in the same comment require clarification. Preserve the selected owner across answer, draft, validation and publication stages., inventory4-C256 |
+| SDD-I1253-U4-R5 | Owner and budget failures identify the conflicting candidates, paths, expected and observed case counts, and one recovery action without exposing model responses. Preserve the incorrect #1140 first draft and run as negative historical evidence., inventory4-C247, inventory4-C248, inventory4-C249, inventory4-C253, inventory4-C254, inventory4-C255, inventory4-C256, inventory4-C257, inventory4-C258, inventory4-C259, inventory4-C260, inventory4-C261, inventory4-C262, inventory4-C263, inventory4-C264, inventory4-C265, inventory4-C266, inventory4-C267, inventory4-C268, inventory4-C269, inventory4-C270, inventory4-C271 |
+
+### 5. Current versus proposed product journey
+
+This update adds two checks to the existing issue-start and SDD readiness journey in `specs/pre-branch-sdd-gate.md`. Before publication, the gate must establish that the selected capability and SDD own the requested behavior, using catalog evidence and the issue’s main requested behavior. For a #1140-like request, the approval behavior belongs to `guarded-pull-request-approval` and its SDD; asking for an SDD does not make the pre-branch gate its owner. If evidence does not establish one owner, stop and show candidate capability IDs and paths for human selection. If authorized issue text explicitly names an owner that conflicts with the plan, stop with a specific diagnostic. A weak similarity or mere catalog membership is insufficient. Do not recast an already published wrong-owner draft as valid.
+
+The gate also carries the issue’s case budget into the plan and checks the generated distinct-case inventory before publication. An explicit minimum is binding; inherited cases and repeated executions do not count as new cases. Every draft requires a positive numeric per-area budget justified by risk under `specs/README.md`, including drafts with an explicit issue minimum. Treat historical or ambiguous figures as questions rather than silent constraints.
+
+A requirement phrased in the past perfect remains historical until reaffirmed as current. A count scoped to each area or another subdivision is not a global floor: because the current inventory check counts only total distinct cases, it must ask for clarification rather than silently accepting the scoped requirement. A bare numeric answer cannot change the scope; an authorized answer must explicitly replace the earlier minimum with a global floor.
+
+Project both issue text and authorized answers through the same visible-prose boundary before reading a case minimum or explicit replacement. Relative requests for “more” cases require an absolute-floor clarification. A bare answer may end in a sentence period, but must otherwise use ungrouped digits because comma or period grouping is locale-sensitive. Grouped counts in issue prose follow the effective issue locale; mismatched or unsupported grouping asks for clarification. Malformed punctuation does not complete an atomic numeric question; the gate and evidence query share that grammar. A named previous case floor or prior need for cases remains unresolved until a current minimum is affirmed, while completed past test counts remain observations. Tentative sufficiency such as “should be enough” or “would be sufficient” asks for a binding floor before enforcement. A first-person Spanish minimum written as a number word also asks for digits before a hard floor is enforced. A copular mandatory case floor written as a number word likewise requires digit clarification. Markdown code examples cannot lower the issue floor. A numeric-only response to an HTTP-status question cannot close a separate response-artifact request introduced with “with”, “without”, “accompanied by”, “alongside”, “while also specifying” or an additional instruction after the question mark; the trusted canonical budget card's formatting instruction remains part of its single numeric answer. A status or port question scoped per category needs a mapping unless it explicitly requests one shared value. Historical numeric-only replies require a direct count question; causal or explanatory questions remain open. An invalid request body named as a condition remains one status decision.
+
+### 6. Functional behavior and state model
+
+Carry an explicit minimum as typed plan data; otherwise validate the positive numeric budget and its per-area risk or behavior justification in the assembled publication artifact. Each area justification must cite a concrete operative scenario either by its complete normalized phrase or by at least three specific terms shared with that area's inventory, including at least two from one scenario. One identifier and one topic word, two shared words, a generic claim, or an unrelated requirement statement are insufficient. This lexical check is bounded evidence, not a semantic proof; review remains responsible for confirming the risk relationship. At the publication boundary, reject duplicate normalized executable scenarios under different IDs, then compare an explicit minimum with the number of distinct newly generated cases in section 14. Reject publication when the inventory is below that minimum; repeated runs, case-shaped examples outside the operative table and inherited cases must not increase the count. An unclear or historical figure must trigger a question in the same clarification round as other blocking questions and remain unresolved until clarified. Only an answer to the current budget question may amend its value; a conflicting answer must explicitly supersede the current issue minimum.
+
+Owner resolution must use both catalog evidence and the behavior requested in the issue. If there is no unique supported owner, or the authorized issue text names a different owner from the plan, reject publication with a diagnostic that identifies candidate IDs and paths or the owner conflict. Do not pass validation solely because a selected path appears somewhere in a catalog. The requested regression outcome is that a #1140-like fixture selects the approval owner or blocks before branch publication, and that an explicit minimum of twelve cannot pass with an inventory of five. These are publication outcomes, not claims that a particular command exists or has run.
+
+### 7. User-facing configuration
+
+When owner resolution is ambiguous, present the candidate capability IDs and SDD paths and ask the user to select the owner before publication. When authorized issue text conflicts with the planned owner, explain the conflict specifically. When a case minimum is historical or ambiguous, ask for clarification rather than silently treating it as binding. Show the planned numeric budget and whether it is an explicit minimum or a risk-justified budget, so a reviewer can understand the publication decision.
+
+### 8. Clean Architecture design
+
+Extend the existing gate plan and pre-publication validation in `specs/pre-branch-sdd-gate.md` to retain owner evidence and a typed case-budget value. Owner validation must establish alignment between the requested primary behavior, catalog ownership, and selected SDD; unresolved or conflicting ownership blocks publication and yields actionable candidate evidence. Budget validation counts distinct new inventory cases against any explicit minimum and requires a positive risk-justified per-area budget in every draft. Keep the existing contract and cases as the owner’s retained content; this delta does not redefine them.
+
+Put catalog/issue affinity and numeric-minimum parsing in pure domain policy; the gate use case applies them before drafting and again before publication. Keep the GitHub issue/comment reader and immutable catalog snapshot behind existing ports; the workspace adapter owns source-tree and publication I/O. Presentation renders only typed candidate IDs, paths and counts from trusted catalog and validated issue text, never raw model output. A retained human selection is bound to the issue digest and current source revision. The catalog's path-to-capability tuple remains a separate structural guard. The repository standard’s risk guidance is in `specs/README.md`. Run `pnpm run validate:specifications` and `pnpm run validate:documentation`, focused domain/use-case tests, the complete hook and final-SHA CI/coverage/Review. The corrected #1140 SDD alone does not demonstrate that the generator is fixed.
+
+### 9. UI/UX and content contract
+
+When the selected behavior has multiple plausible catalog owners, show the candidate capability IDs and full SDD paths in an accessible diagnostic. State why the evidence does not establish one owner, and request a human selection. If authorized issue text explicitly names an owner that conflicts with the plan, identify that mismatch and block publication. A weak wording match or the fact that a path appears in some catalog entry is insufficient. The behavior requested in #1140 belongs to `guarded-pull-request-approval` and `specs/guarded-pull-request-approval.md`; an SDD request alone does not make `issue-start-and-sdd-readiness` its owner. Retain the immutable owner contract and existing cases in `specs/pre-branch-sdd-gate.md`, adding only this delta.
+
+Representative issue card: “SDD owner unresolved. Requested guarded approval; proposed `issue-start-and-sdd-readiness` → `specs/pre-branch-sdd-gate.md`; candidate `guarded-pull-request-approval` → `specs/guarded-pull-request-approval.md`. Choose the owner before drafting.” Budget card: “SDD case budget unmet: 5 distinct new case IDs; 12 required by the current issue. Add seven distinct scenarios or clarify the requirement. No branch was published.” Spanish equivalents must name the same owner IDs, paths and numbers and provide one actionable reply. The card remains readable without color or emoji and links to the issue and owning SDD, not to private model text.
+
+### 10. Failure, recovery, and cleanup
+
+Resolve owner ambiguity and validate the case budget before any branch publication. On ambiguity, stop and provide the candidate IDs and paths with the required human correction; do not generate or publish a specification under a guessed owner. On an explicit numeric minimum, preserve it as a typed plan value and reject publication if the generated inventory has fewer distinct new cases. Repeated executions and inherited cases do not increase that count. If the inventory is below budget or the minimum is missing or ambiguous, report the observed count or unresolved value and the correction needed. Do not repair or recast an already published incorrect SDD as though it had been valid. The #1140 draft and run remain historical evidence.
+
+### 11. Security, permissions, and privacy
+
+Use only issue requirements and authorized clarifications as budget inputs. Keep the decision tied to catalog ownership evidence and the requested behavior; do not expose private model responses or credentials. A historical or ambiguous case count must trigger a question rather than silently becoming a constraint. For example, #1140's stated minimum of twelve is an explicit requirement, while its five-case draft does not satisfy it.
+
+### 12. Observability and operational UX
+
+Diagnostics must identify whether publication stopped for unresolved ownership, an explicit owner mismatch, or an unmet case minimum. For owner ambiguity, present candidate capability IDs and up to 32 safe paths per owner, prioritizing an explicitly selected path and directing the maintainer to the catalog when the list is bounded. Ask for human selection, including confirmation of a genuinely new capability. For a budget failure, report the typed minimum and distinct generated-case count, excluding repeated executions and inherited cases. Validation success must not be reported when either gate fails. Keep the historical first draft and run available as evidence; their existence does not establish that the generator is fixed.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This update applies to the `issue-start-and-sdd-readiness` capability and `specs/pre-branch-sdd-gate.md`. No repository Variable, secret, runner permission or public default changes. Existing version-one gate records without a typed minimum remain readable; a fresh current-issue read establishes the minimum before any new publication. Every draft requires a positive numeric per-area case budget justified by risk under `specs/README.md`, with no universal threshold, including when an explicit minimum is present. If a number is historical or ambiguous, ask for clarification instead of applying it silently. Publication requires the correct unique owner or an explicit human resolution, and a generated inventory meeting the applicable budget. The focused regression must show that the #1140-like catalog ambiguity selects the approval owner or blocks with a specific diagnostic before publication, and that an explicit twelve-case minimum cannot pass with five generated cases. Rollback restores the prior gate behavior but retains the failed #1140 draft and every branch commit as history.
+
+### 14. Testing strategy and numeric budget
+
+Para este cambio se mantienen la estrategia, los casos y las evidencias del contrato propietario en la revisión inmutable `dac46b4d083065121984c6d4b107939bbd6a7584`; el delta añade controles de selección del propietario y presupuesto de casos. Ejecutar los tests focalizados, `pnpm run validate:specifications`, `pnpm run validate:documentation`, el hook completo y los checks de la PR en el SHA final. La validación debe comprobar que un mínimo explícito se conserva como valor numérico tipado y bloquea la publicación si faltan casos distintos; las ejecuciones repetidas y los casos heredados no cuentan como nuevos. Sin mínimo explícito, debe exigir un presupuesto numérico positivo justificado por riesgo según `specs/README.md`, sin umbral universal; las cifras históricas o ambiguas requieren una pregunta y no se imponen en silencio.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| case-budget | 245 | Explicit and absent minima in issue title/body, inherited/repeated cases, historical figures and historical questions, answer provenance including numeric-only clarification through 8,191 when row capacity permits and only for atomic budget questions and denied replacement, exact English/Spanish canonical questions with short numeric answers through revalidation, optional, tentative or explicitly denied minima including adjacent deictic denial and no-need-to-have and negated active-requirement wording, unsupported zero, unresolved old minima, full-scenario or concretely paraphrased risk evidence including concise technical identifiers and rejection of explicit relevance or risk disclaimers, separate mixed scenario-selection decisions and eight-slot failure without fusion, simultaneous ambiguity questions, canonical reuse of an atomic budget question including singular case wording on a full card, refusal of numeric-only mixed answers during collection and revalidation, nonzero validated draft counts, test-case, copular and number-first minimum phrasing and modal/contracted/obligation negation; declarative modal minima, number-first or-more minima, resolved no-minimum answers, no-risk-applies disclaimers, atomic timeout-unit and retry-count questions, denied minimum-setting actions, spelled-out case floors including numbers above twenty and mandatory verb-first wording that require clarification, slash-separated mixed numeric decisions, number-first required floors, versus-separated numeric alternatives, and contracted copular denial of a requirement; semicolon and secondary interrogative rejection, numeric-plus case floors, explicit no-risk-association denials, and inherited-case exclusion at an equal case floor; unlabeled secondary numeric fields, number-first mandatory inclusion, plural or causal risk denials, verb-first explicit floors, Spanish relevance denials, and qualified single-port questions, historical case-count answers that remain nonbinding, unrelated coordinated denials that do not revoke a current case minimum, future conditional minima that do not bind current work, and numeric answers that cannot replace case selection, meaning, slash-separated response classes, declarative prose, or uncovered risk; purpose questions require prose, verb-first spelled-out minima require clarification, impossible minima are rejected against requirement rows, and same-area three-term scenario citations remain valid; auxiliary-led mixed questions, unique/independent minima and no-risks-exist disclaimers; number-first spelled-out required minima, standalone plural no-risks rationales, and explicit replacement of out-of-range issue floors.; tentative inclusion wording cannot impose a case floor. Negated unnecessary counts and extra response artifacts require clarification; subordinate conditions, Spanish port wording, atomic independent-case budgets and modal-first status-code questions retain numeric answers; referential unnecessary denials and spelled zero/Spanish first-person mandatory floors require clarification; Spanish numeric verb-first case requirements bind their counts while denials and questions remain unresolved; atomic English we-need budget questions, current references to future-only floors and numeric case-floor wording retain their distinct decisions. Visible-only Markdown issue prose, necessity and referential denial, tentative sufficiency, and one subject-qualified HTTP-status question are also covered.; explicit-zero replacement, completed case additions and comma-separated case modifiers.; reject disclaimed inventory scenarios even with an unchanged rationale; clarify per-module floors after intervening mandatory wording. Ordered action steps stay distinct; a later budget clarification round cannot be masked by an earlier canonical reply. JSON response artifacts and separate test counts remain independent decisions; current-first replacements, additional cases and denied obligations preserve their explicit meaning; a correction naming only the old floor and a replacement offering two current floors both require clarification.; explicit-floor area grounding, separate independent case/test counts, and fixture cases distinct by input or transition rather than ordinal labels; present floors after future conditions, numeric response-class alternatives, and extra comma directives. |
+| ownership | 31 | Unique owner, explicit conflict, ambiguous candidates, bounded owner and path lists with explicit selection, valid companion under a declared owning path, retained blocked status until ownership is assessed, responsibility-worded owner answers, new-capability confirmation, ownership-question wording, incidental SDD wording, illustrative Markdown owner lines, catalog tuple, an existing nested catalog path in a diagnostic candidate, a direct authorized catalog ID or path answer, and blocking of an unknown direct answer; case-sensitive registered SDD paths in direct answers and declarations.; a generic operational-responsibility answer cannot override a declared SDD owner. Explicit “Which SDD should own” questions preserve an authorized catalog owner answer, while test-running responsibility questions cannot change SDD ownership. Fenced catalog examples cannot corroborate an owner. Deictic catalog-owner questions identify the current change without accepting operational task ownership. One comment may supply the owning capability ID and its registered SDD path without becoming a conflict. |
+| integration | 1 | #1140-like request blocks or selects the approval owner before branch publication. |
+| presentation | 2 | English and Spanish shortfall guidance distinguishes an existing published owner from a new capability; catalog-admitted Markdown-shaped paths remain literal code in owner diagnostics. |
+| Total | 279 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory4-C01 | case-budget | SDD-I1253-U4-R1 | Given an explicit minimum of 12 distinct cases and a generated inventory of 5, publication is rejected; repeated executions and inherited cases do not increase the new distinct-case count. |
+| inventory4-C02 | case-budget | SDD-I1253-U4-R2 | Given no explicit minimum, the plan requires a positive numeric risk-justified budget; a historical or ambiguous figure triggers a question and is not silently imposed. |
+| inventory4-C03 | ownership | SDD-I1253-U4-R3 | A primary guarded-approval request selects the registered approval capability and its owning SDD when the catalog evidence is unambiguous. |
+| inventory4-C04 | ownership | SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An authorized explicit approval owner conflicts with a pre-branch owner plan; an explicit path within a multi-document capability also rejects another path under that same capability. The latest explicit authorized clarification supersedes an earlier issue owner, while an ID plus its exact registered path are one owner. Publication blocks a remaining conflict with the requested ID and path and one correction action. |
+| inventory4-C05 | ownership | SDD-I1253-U4-R3 | A request actually changing SDD admission retains the pre-branch owner, so the guard does not divert legitimate work. |
+| inventory4-C06 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | Two credible capabilities remain: the gate asks for a human selection and creates no SDD commit or managed branch. |
+| inventory4-C07 | ownership | SDD-I1253-U4-R3 | An incidental request to document a feature in an SDD does not select the SDD-admission capability over the feature owner. |
+| inventory4-C08 | ownership | SDD-I1253-U4-R4 | A catalog-valid but behavior-incompatible tuple is rejected, including a weaker selected title match when another owner has unique strong evidence; after an authorized selection, later drafting cannot silently change the owner. |
+| inventory4-C09 | integration | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | Replay a bounded #1140-like issue through analysis and publication: select approval owner or stop with named candidates before any branch write. |
+| inventory4-C10 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated publication artifact with five new case IDs cannot publish against an authorized minimum of twelve, even if the uncomposed writer text contained twelve; show both counts and keep the first failed attempt. Inherited cases do not fill the gap. |
+| inventory4-C11 | case-budget | SDD-I1253-U4-R2 | Historical numbers in issue evidence do not become an active minimum, including when a current minimum follows in the same sentence or on the next line without punctuation; a former requirement stated as “at least” without the word “minimum” asks for clarification, while a historical failure count does not. |
+| inventory4-C12 | case-budget | SDD-I1253-U4-R2 | With no explicit minimum, a positive risk-justified numeric budget passes, while zero or an unjustified budget fails. |
+| inventory4-C13 | ownership | SDD-I1253-U4-R3 | A generic title uses the primary requested behavior in the issue body; weak or tied evidence blocks instead of accepting an arbitrary catalog owner. |
+| inventory4-C14 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An unknown explicit owner offers bounded catalog alternatives with all registered SDD paths when they fit the display limit; an explicit existing owner may select a new companion path. |
+| inventory4-C15 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A reply to an unrelated numbered question cannot lower an issue minimum; a conflicting budget answer must explicitly supersede it. A negated or unresolved historical minimum asks for clarification. |
+| inventory4-C16 | case-budget | SDD-I1253-U4-R2 | Without an issue minimum, a positive area count with generic or unrelated risk text fails; an area rationale grounded in its operative case scenarios passes. |
+| inventory4-C17 | case-budget | SDD-I1253-U4-R1 | An issue stating a minimum of twelve distinct test cases, or twelve Spanish casos de prueba, retains the numeric minimum and rejects a shorter new-case inventory. |
+| inventory4-C18 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A contracted statement that twelve new cases are not needed asks for clarification and cannot bind twelve as an active minimum. |
+| inventory4-C19 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | A weakly supported new capability blocks before drafting until an authorized explicit new ID and optional exact path confirm ownership; a conflicting path remains blocked. |
+| inventory4-C20 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A valid owner with 33 registered SDD paths retains the explicitly selected last path in a bounded 32-path diagnostic, points to the catalog, and does not become an unclassified error. |
+| inventory4-C21 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A modal denial that twelve cases should not be required, including its Spanish equivalent, asks for clarification instead of binding twelve. |
+| inventory4-C22 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized answer saying it does not replace the issue minimum cannot lower twelve to five; an affirmative replacement remains possible. |
+| inventory4-C23 | case-budget | SDD-I1253-U4-R1 | An explicit twelve-case minimum in the issue title is retained even when the body does not repeat it. |
+| inventory4-C24 | case-budget | SDD-I1253-U4-R2 | With no issue minimum, a rationale sharing only one generic subject word with a case does not justify an area; the current full-scenario rule is further tested by C27. |
+| inventory4-C25 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A stated twelve-case minimum described as not mandatory or not obligatory, including the Spanish equivalent, asks for clarification instead of binding twelve. |
+| inventory4-C26 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | When at least five owners remain credible, a four-owner diagnostic explicitly says the list is bounded and directs the maintainer to the full catalog in both locales. |
+| inventory4-C27 | case-budget | SDD-I1253-U4-R2 | A rationale sharing two concrete words with a scenario but omitting its full behavior phrase fails; a derived budget cites a concrete operative scenario. |
+| inventory4-C28 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A conflicting case minimum and an unrelated blocking question appear together as separately numbered questions in the first round; authorized answers to both retain the clarified minimum. |
+| inventory4-C29 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | When analysis asks about the ambiguous case minimum more than once, the gate replaces the first with the canonical localized question, removes redundant budget questions, renumbers remaining decisions, and keeps unrelated questions. |
+| inventory4-C30 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Eight unrelated questions block before drafting when a separate canonical budget clarification cannot fit; no unrelated decision or question owner is rewritten. |
+| inventory4-C31 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Eight long questions also report a specific blocked result before writing an invalid card. |
+| inventory4-C32 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized answer to an explicit how-many-new-cases question becomes the typed minimum. |
+| inventory4-C33 | case-budget | SDD-I1253-U4-R1 | An active minimum phrased as “new distinct cases” is counted in either modifier order. |
+| inventory4-C34 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “No requirement to have at least N” cannot bind N as a positive minimum and asks for clarification. |
+| inventory4-C35 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized numeric-only reply to the current case-minimum question is retained as a typed minimum; it cannot silently override a different unambiguous issue minimum. |
+| inventory4-C36 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit zero-case minimum asks for clarification instead of falling through to the no-minimum path. |
+| inventory4-C37 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicitly old minimum asks whether it remains current and never binds the old number automatically. |
+| inventory4-C38 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Not a requirement” denies a stated minimum and prompts clarification rather than enforcement. |
+| inventory4-C39 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | An authorized answer to which catalog capability should own the behavior reaches owner assessment and resolves an otherwise ambiguous selection. |
+| inventory4-C40 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A question about the previous run's minimum cannot authorize a current case budget even when its answer is numeric; the gate still asks for the current requirement. |
+| inventory4-C41 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Previously, the minimum was at least 12 distinct new cases; it is unclear whether that minimum still applies” asks for clarification and cannot silently fall through to no minimum; an affirmative authorized replacement remains valid. |
+| inventory4-C42 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “At least 12 distinct test cases should not be mandatory,” including contracted English and Spanish equivalents, asks for clarification and cannot bind twelve. |
+| inventory4-C43 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A model question asking both which behavior to preserve and the case minimum keeps the behavior decision and asks the canonical minimum separately; only the canonical answer authorizes that minimum, even when the mixed answer mentions another number. |
+| inventory4-C44 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | With all eight slots occupied and a mixed budget question, the gate blocks with a specific clarification action before drafting instead of fusing two decisions into one answer slot. |
+| inventory4-C45 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized numeric-only reply of 174 to a current minimum question is retained; the parser's ordinary three-character bound already accepts it. |
+| inventory4-C46 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An authorized numeric-only reply of 8191 to a current minimum question is retained; the typed range check still governs it. |
+| inventory4-C47 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A legacy card containing only a mixed budget-and-other question cannot authorize the budget from that mixed answer; the gate adds a separate canonical clarification. |
+| inventory4-C48 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A validated draft with exactly three distinct new case IDs fails an explicit minimum of twelve before publication; the test's mocked validation artifact contains those three IDs. |
+| inventory4-C49 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A full eight-question card with one atomic budget question reuses that slot for the canonical clarification and retains all seven other decisions. |
+| inventory4-C50 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Optional and nonmandatory English or Spanish case minima ask for clarification; they never become binding from the number alone. |
+| inventory4-C51 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only answer, including a grouped number, cannot close an unrelated SDD question; numeric-only current-budget answers remain valid. |
+| inventory4-C52 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | English “needed” and Spanish “necesitamos” budget questions are recognized as atomic and reused on a full eight-question card without duplicating or fusing decisions. |
+| inventory4-C53 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Do not require” and its contracted or Spanish forms cannot bind the numeric minimum they deny. |
+| inventory4-C54 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “May be required,” “might be needed,” and a Spanish tentative form ask for clarification instead of imposing a minimum. |
+| inventory4-C55 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A concise cited technical scenario such as “TLS 1.3 rejects SHA-1” passes risk-budget grounding; a generic copied phrase still fails. |
+| inventory4-C56 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “This replaces nothing; at least 5 distinct new cases” cannot lower an explicit twelve-case issue minimum; an affirmative replacement must identify the minimum it supersedes. |
+| inventory4-C57 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “At least 12 distinct new cases are not a hard requirement” asks for clarification instead of binding twelve. |
+| inventory4-C58 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only reply to a mixed behavior-and-budget question leaves the behavior decision unanswered during collection. |
+| inventory4-C59 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Revalidation rejects a retained numeric-only answer to a legacy mixed question before publication. |
+| inventory4-C60 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic singular-case-scenario budget question is reused on a full eight-question card without discarding another decision. |
+| inventory4-C61 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The exact English canonical budget question accepts an authorized two-digit numeric answer and carries it into the typed plan. |
+| inventory4-C62 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The exact Spanish canonical budget question accepts the same short authorized numeric answer. |
+| inventory4-C63 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Revalidation retains an unchanged short numeric answer to the exact canonical budget question before drafting. |
+| inventory4-C64 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A pending unrelated question cannot replace a prior ownership-blocked status with a claim of validated ownership. |
+| inventory4-C65 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An explicit registered owning SDD path permits an accepted companion path under the same capability. |
+| inventory4-C66 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “There is no need to have at least 12 distinct cases” asks for clarification rather than imposing twelve. |
+| inventory4-C67 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An authorized answer to a responsibility-worded capability question reaches owner assessment and resolves the ambiguity. |
+| inventory4-C68 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “The minimum is 12 distinct cases” and its Spanish equivalent produce an enforceable typed minimum in the issue plan. |
+| inventory4-C69 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A negated active requirement such as “We shouldn't require at least 12 distinct cases” asks for clarification and cannot impose twelve. |
+| inventory4-C70 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A risk rationale that quotes an inventory scenario while explicitly disclaiming its relevance cannot justify an area budget in the validator or workspace adapter. |
+| inventory4-C71 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Number-first English and Spanish minima produce a typed issue minimum; an unparsed numeric minimum statement asks for clarification instead of disappearing. |
+| inventory4-C72 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A rationale copying an exact case scenario but stating “This is not a risk” fails the area budget in the validator and real workspace; an undisclaimed rationale still passes. |
+| inventory4-C73 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An adjacent “this is not required” or Spanish “esto no es obligatorio” contradicts a stated case minimum and asks for clarification; an unrelated logging denial does not revoke the minimum. |
+| inventory4-C74 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question asking how many cases are needed and which scenarios apply retains the scenario decision and asks the case minimum separately; numeric-only answers leave scenario selection pending. |
+| inventory4-C75 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A separate adjacent “This is not a requirement” asks for clarification, while a denial naming logging leaves the current case minimum binding. |
+| inventory4-C76 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A filtered historical minimum between a current minimum and a later demonstrative denial does not make them adjacent; a genuinely adjacent denial still asks for clarification. |
+| inventory4-C77 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The real workspace accepts a grounded “no risk score” case scenario; it does not mistake that domain term for a denial of budget relevance. |
+| inventory4-C78 | presentation | SDD-I1253-U4-R5 | English and Spanish shortfall guidance qualifies published-owner immutability for existing owners and does not claim that a new capability already has one. |
+| inventory4-C79 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An interrogative numeric minimum, including English and Spanish question forms, asks for an authorized decision instead of binding its number; an authorized answer can establish the minimum. |
+| inventory4-C80 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A standalone N/A risk rationale remains disclaimed even when it copies a complete inventory scenario; a concrete undisclaimed rationale passes. |
+| inventory4-C81 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic “How many cases should this change cover?” question reuses the bounded budget slot; a separate decision remains separate. |
+| inventory4-C82 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric HTTP-status or port reply answers its explicit atomic question in the gate and read-only status query, but cannot set a case minimum or close an unrelated/mixed decision, including a status-and-port question joined by “as well as”. |
+| inventory4-C83 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Must include at least 12 distinct cases” and Spanish declarative modal wording bind twelve; actual question syntax still asks for clarification. |
+| inventory4-C84 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only reply to “What happens at the port?” leaves the behavioral question unanswered; an explicit port-number question may accept one number. |
+| inventory4-C85 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric-only reply cannot close two numeric decisions in one question, including two separate clauses without a conjunction. |
+| inventory4-C86 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit “no fewer than” or “no less than” twelve-case requirement, including Spanish “no menos de,” binds a typed minimum and blocks an undersized draft; an optional lower bound asks for clarification. |
+| inventory4-C87 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A resolved issue minimum removes an atomic budget-only analysis question before drafting rather than leaving the issue waiting. |
+| inventory4-C88 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A resolved issue minimum retains a mixed budget and behavioral question until the other decision is answered. |
+| inventory4-C89 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A past count followed by an unrelated required rollback is not an unresolved historical minimum; an actual historical case requirement still asks for clarification. |
+| inventory4-C90 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “12 or more distinct cases” binds a current minimum; a historical requirement remains a clarification rather than silently binding. |
+| inventory4-C91 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized “no minimum applies” answer removes only an atomic budget question while retaining the accepted provenance. |
+| inventory4-C92 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | “No risk applies” cannot justify a positive area budget by quoting a scenario; “no risk score” stays a valid domain term. |
+| inventory4-C93 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | English and Spanish timeout-unit questions accept one numeric answer when atomic; a mixed timeout-and-port question does not. |
+| inventory4-C94 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Do not set” and “don't impose” a numeric case minimum require clarification; the affirmative action still binds. |
+| inventory4-C95 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An active or historical case floor written as “at least twelve” requires clarification; an unrelated prior count does not. |
+| inventory4-C96 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A slash-separated status/port question rejects a bare number while an HTTP/2 status-code question remains atomic. |
+| inventory4-C97 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Number-first English and Spanish required floors bind; historical or denied variants still require clarification. |
+| inventory4-C98 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A timeout question contrasting mobile versus desktop rejects one bare number; the atomic timeout question remains answerable. |
+| inventory4-C99 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A contracted copular denial that twelve cases are not a requirement, including past tense and a hard requirement, asks for clarification; an affirmative requirement still binds. |
+| inventory4-C100 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “In the past, at least 12 distinct cases were required” asks for clarification; a later explicit current minimum of six binds six, without borrowing twelve. |
+| inventory4-C101 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A single “How many times should the API retry?” question accepts an authorized number; a question that also selects an HTTP status stays mixed. |
+| inventory4-C102 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A concrete risk rationale paraphrasing the inventory’s credential acceptance and 401 outcomes passes; an unrelated identifier and one topic word do not justify the same allocation. |
+| inventory4-C103 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A port number followed by a semicolon and a where/when location decision rejects a numeric-only answer; a single retry-count question remains atomic. |
+| inventory4-C104 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit 12+ case floor in English or Spanish binds twelve new cases and cannot disappear from the typed minimum. |
+| inventory4-C105 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A positive area allocation that says no risk is associated with it rejects an otherwise exact inventory quotation. |
+| inventory4-C106 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A minimum equal to the inherited owner inventory blocks when all validated draft IDs are inherited rather than new. |
+| inventory4-C107 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A bare secondary numeric field such as status code followed by port rejects a numeric-only answer while one explicit field stays atomic. |
+| inventory4-C108 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A number-first mandatory inclusion of twelve distinct cases binds twelve; a denied inclusion asks for clarification. |
+| inventory4-C109 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Plural contracted and causal risk denials cannot ground an allocated area despite shared scenario terms; an affirmative rationale remains valid. |
+| inventory4-C110 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A contracted denial in the next sentence cancels a stated case minimum and asks for clarification; an affirmative continuation preserves it. |
+| inventory4-C111 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An unparsed comparative floor such as more than five new cases asks for clarification instead of silently omitting the minimum; historical failure counts remain nonbinding. |
+| inventory4-C112 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A rationale calling its cited scenario no longer relevant cannot justify the area budget, while an affirmative cited scenario remains valid. |
+| inventory4-C113 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | With no explicit minimum, publication consistency validation rejects a structurally valid but generic risk rationale even when derived-table slots are absent; grounded derived tables pass. An explicit minimum retains its distinct-case count contract. |
+| inventory4-C114 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A mixed question about a case minimum and a separate test budget retains both decisions; a purely atomic case-minimum question remains replaceable. |
+| inventory4-C115 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “We need 12 distinct cases” binds twelve new cases; a denied or interrogative form asks for clarification instead of silently omitting or imposing the floor. |
+| inventory4-C116 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A Spanish statement that its cited inventory scenario is not relevant cannot ground a positive area budget; an affirmative citation remains valid. |
+| inventory4-C117 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | One question asking for a TCP port or one question asking for a UDP port accepts an authorized number; a question asking for both ports or another field rejects a numeric-only answer. |
+| inventory4-C118 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | Owner lines in fenced or indented Markdown examples are ignored, while a visible declaration after the example remains binding. |
+| inventory4-C119 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A single historical case-count question accepts a numeric answer and retains it as context without authorizing the current minimum; mixed or nonnumeric questions still reject number-only replies. |
+| inventory4-C120 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized replacement that names both the old and new case minimum applies only the new count; conflicting or unspecified new counts still require clarification. |
+| inventory4-C121 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A no-risk-for or sin-riesgo-para disclaimer cannot justify a positive area budget by quoting the exact inventory scenario; a domain term such as no risk score remains valid. |
+| inventory4-C122 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An unrelated denial about test-case logging after a comma and conjunction does not revoke a current twelve-case minimum; a demonstrative denial of that minimum still asks for clarification. |
+| inventory4-C123 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric reply cannot settle which cases use a given HTTP status; a question asking for the status value of invalid cases remains atomic. |
+| inventory4-C124 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An area rationale explicitly marking an otherwise exact cited scenario as not covered cannot justify its positive allocation; affirmative coverage remains valid. |
+| inventory4-C125 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An unrelated coordinated denial without a comma does not revoke a current case minimum; a demonstrative denial of that minimum remains ambiguous. |
+| inventory4-C126 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A minimum conditional on broader future coverage does not bind the current issue, while a later explicit current minimum does. |
+| inventory4-C127 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question about the meaning of an HTTP status requires prose through collection and evidence query; a single value question remains numeric. |
+| inventory4-C128 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question seeking separate success/error status values rejects one bare number, while HTTP/2 version notation does not create a second field. |
+| inventory4-C129 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A declarative case minimum cannot be treated as a replaceable question or closed with a numeric reply; an actual atomic budget question can. |
+| inventory4-C130 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question about the purpose or use of an HTTP status code needs a prose answer in English or Spanish; a question asking for its numeric value remains atomic. |
+| inventory4-C131 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A current verb-first requirement with a spelled-out case count asks for numeric clarification instead of silently omitting the floor; a historical count stays nonbinding. |
+| inventory4-C132 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit case floor exceeding the row capacity left after required requirement rows blocks before drafting; a generated draft with additional rows also fails with a bounded case-budget diagnostic. |
+| inventory4-C133 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A same-area risk rationale with three specific scenario terms including two from one case is accepted without requiring the complete scenario phrase; an unrelated or disclaimed rationale remains rejected. |
+| inventory4-C134 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question identifying an endpoint or service that mentions an HTTP status or port cannot be closed by a bare number; a question asking for that field's value can. |
+| inventory4-C135 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An authorized replacement using “instead of” or “rather than” retains the new case count and excludes only the superseded issue minimum; incomplete or conflicting replacement remains ambiguous. |
+| inventory4-C136 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A current case minimum followed by a referential optionality clause asks for clarification instead of binding the count; an unrelated optional feature does not revoke a current minimum. |
+| inventory4-C137 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A modal-first numeric requirement such as “Must include 12 distinct new cases” binds that count before drafting; a spelled-out or denied floor still requires clarification. |
+| inventory4-C138 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Spelled-out English or Spanish minima above twenty, including compound words, require a numeric clarification instead of silently dropping the floor. |
+| inventory4-C139 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A nested SDD path already admitted by the catalog remains valid in a bounded ownership diagnostic; proposed new paths still obey their separate stricter grammar. |
+| inventory4-C140 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A mandatory verb before a spelled-out case count, including a compound count and a new-case modifier, asks for numeric clarification instead of silently omitting the floor. |
+| inventory4-C141 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An authorized answer to an ownership question can give an exact registered catalog ID or existing path directly; the selected plan must agree, including for a nested path. |
+| inventory4-C142 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | An unknown direct owner answer cannot silently fall back to a strong title match or confirm a new capability without an explicit declaration. |
+| inventory4-C143 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A budget or numeric question with a second decision introduced by an auxiliary or bare “how” remains open even with a single question mark; atomic questions still accept a single answer. |
+| inventory4-C144 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | Direct answers and visible owner declarations preserve the exact case of a registered SDD path; a differently cased path cannot select that owner. |
+| inventory4-C145 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Unique” and “independent” case wording binds an explicit current minimum; a historical requirement remains a clarification rather than a silent current floor. |
+| inventory4-C146 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A risk rationale saying no risks exist for a cited scenario cannot justify a positive area budget merely by quoting that scenario. |
+| inventory4-C147 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A number-first spelled-out required case floor in English or Spanish asks for digits instead of disappearing; an unrelated tested count does not bind. |
+| inventory4-C148 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A standalone plural “No risks:” rationale cannot justify an area budget merely by quoting an exact inventory scenario. |
+| inventory4-C149 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit issue floor above the supported envelope stays blocked after a number-only lower answer; an explicit replacement can set a supported floor, including through the gate use case. |
+| inventory4-C150 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A numeric lower bound phrased as a tentative inclusion stays ambiguous and asks for an authorized decision; a separate mandatory floor and an explicit authorized answer retain their binding meaning. |
+| inventory4-C151 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | A reply to a generic operational-responsibility question cannot override the issue's declared SDD owner; a question explicitly about catalog capability or SDD owner/path can carry an authorized owner answer. |
+| inventory4-C152 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A recommended case count is not binding; a separate mandatory count remains binding and an unresolved recommendation asks for clarification. |
+| inventory4-C153 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | “Which SDD should own this behavior?” authorizes a direct catalog owner answer; an unrelated responsibility question does not. |
+| inventory4-C154 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A stated case count described as unnecessary is unresolved rather than binding; a plainly required count remains binding. |
+| inventory4-C155 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status-code question with a subordinate “when a request is invalid” condition accepts one number; “and when should it retry” remains a second decision. |
+| inventory4-C156 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status-code question that also requests an exact error payload or response headers cannot be closed by one number; an invalid-payload condition alone does not request another artifact. |
+| inventory4-C157 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | One Spanish “¿Cuál es el puerto?” question accepts an authorized number; a question that also asks for an error remains open. |
+| inventory4-C158 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | One independent- or unique-case budget question is reused and can accept an authorized numeric answer; a mixed scenario-selection question remains open. |
+| inventory4-C159 | presentation | SDD-I1253-U4-R5 | A catalog-admitted path containing backticks and link syntax remains literal in both localized owner diagnostics, without changing catalog path admission. |
+| inventory4-C160 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic modal-first status-code question accepts one authorized number through collection and evidence query; a coordinated status-and-port question still needs separate answers. |
+| inventory4-C161 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An adjacent pronoun or case noun calling a stated minimum unnecessary requires clarification; an unrelated logging denial leaves the explicit minimum intact. |
+| inventory4-C162 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Spelled zero or Spanish first-person plural mandatory wording cannot silently erase a case floor; ask for digits and a positive, supported minimum. |
+| inventory4-C163 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric case requirement phrased in the past tense stays unresolved until the maintainer reaffirms it; a distinct current clause binds its own floor. |
+| inventory4-C164 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | The latest authorized owner answer may select an exact catalog ID or SDD path in affirmative prose; a negated, incidental, unknown, or unresolved answer cannot silently fall back to title ranking or an older answer. |
+| inventory4-C165 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A future-only condition after a numeric floor does not impose that floor on current work; a separate current minimum remains binding. |
+| inventory4-C166 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | “Need not meet” negates a case floor and requests clarification instead of binding its number. |
+| inventory4-C167 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | An indirect “asks whether” or “unclear whether” statement about a numeric floor requests clarification, while a declarative floor remains binding. |
+| inventory4-C168 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An unqualified no-minimum answer does not clear conflicting issue floors; only an explicit replacement closes the canonical question. |
+| inventory4-C169 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A completed test count does not establish a new minimum even when reported as a lower bound; a separate current mandatory count still binds, and a past requirement remains unresolved. |
+| inventory4-C170 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Spanish numeric verb-first requirements such as “Se requieren 12 casos distintos” reach the typed issue minimum and reject an undersized inventory; denied, interrogative or conflicting counts require clarification. |
+| inventory4-C171 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | First-person singular Spanish numeric requirements such as “Necesito 12 casos nuevos” and “Requiero 12 pruebas” bind the issue floor; denied, interrogative, spelled-out or conflicting forms require clarification. |
+| inventory4-C172 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An atomic “How many cases do we need?” question accepts an authorized number, while a second case-selection decision remains open. |
+| inventory4-C173 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A current referential reaffirmation of a future-only numeric floor requests clarification; a future-only condition without current reaffirmation remains nonbinding. |
+| inventory4-C174 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric “case floor at 12 distinct cases” binds twelve; a denied floor requires clarification. |
+| inventory4-C175 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4 | A question about which catalog capability runs tests cannot authorize a change of the requested behavior's SDD owner. |
+| inventory4-C176 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Fenced and inline issue examples cannot authorize a case floor; visible prose still binds its explicit minimum. |
+| inventory4-C177 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric floor followed by “need not be included” or “needn’t be included” asks for clarification instead of binding. |
+| inventory4-C178 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A separate denial that refers to the case floor disputes the preceding numeric minimum; an affirmative reference does not. |
+| inventory4-C179 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Tentative sufficiency such as “could be enough” cannot turn a proposed count into a mandatory floor. |
+| inventory4-C180 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | Fenced catalog-name examples cannot corroborate a proposed owner; only visible issue behavior or an explicit authorized owner decision can. |
+| inventory4-C181 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A single subject-qualified HTTP-status question accepts one numeric answer; a mixed status-and-payload or endpoint-selection question remains open. |
+| inventory4-C182 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | An explicit zero minimum remains unresolved after a numeric-only answer; only an affirmative authorized replacement establishes a supported floor. |
+| inventory4-C183 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A completed case addition is historical evidence, while a separate current mandatory clause still binds its own floor. |
+| inventory4-C184 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A comma-separated pair of case modifiers cannot hide a mandatory floor; the same wording about completed work is not binding. |
+| inventory4-C185 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A current copular obligation (“there must be 12 distinct cases”) binds the floor; denied, unsupported and historical variants require clarification. |
+| inventory4-C186 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | “At least a dozen distinct test cases” is an unresolved explicit floor until a maintainer supplies digits; completed history alone does not bind. |
+| inventory4-C187 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A single at-least-prefixed case-count question accepts a numeric answer; a mixed question still requires its second decision. |
+| inventory4-C188 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An unrelated retry count followed later by test cases does not trigger a case-budget question; an immediate unsupported case modifier still requests clarification. |
+| inventory4-C189 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An explicit count directly before a bounded multiword case phrase asks for numeric clarification; unrelated retry counts stop at separators or another quantity noun. |
+| inventory4-C190 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Written-number comparative floors (“twelve or more”, “doce o más”) ask for digits; completed history alone does not bind. |
+| inventory4-C191 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric case range asks for clarification before drafting; a retry range followed by a case reference does not. |
+| inventory4-C192 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A single contextual timeout question with an explicit unit accepts one numeric reply; mixed port or client comparison questions remain open. |
+| inventory4-C193 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A question selecting which cases the minimum applies to remains open; a number cannot replace it, while a genuine atomic count question accepts one number. |
+| inventory4-C194 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A required numeric case range remains ambiguous even when its upper endpoint matches a mandatory-count pattern; a date containing digits is not a case range. |
+| inventory4-C195 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A completed failed-case count, including an at-least count, does not bind a new minimum; a separate mandatory clause binds its own floor. |
+| inventory4-C196 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | “Different cases” expresses a distinct-case floor in lower-bound and required forms, and one atomic count question accepts a number while case selection stays open. |
+| inventory4-C197 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | “Must have” and “has to include” bind an explicit case floor; a denied must-have form remains unresolved. |
+| inventory4-C198 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A case minimum joined to a separate scenario budget remains mixed in English or Spanish; one number cannot replace the second decision. |
+| inventory4-C199 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A contracted denial of unrelated logging does not revoke a current case floor, while a denial of that same floor still requires clarification. |
+| inventory4-C200 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A written minimum in copular English or Spanish asks for digits before drafting; a completed historical count remains nonbinding. |
+| inventory4-C201 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A case minimum offered as an alternative to a separate test or scenario budget cannot accept a bare number as one atomic answer. |
+| inventory4-C202 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | In the full gate, a numeric reply to an alternative case/test-budget question leaves the question open and does not set the typed floor. |
+| inventory4-C203 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A completed observed count, including an at-least count, does not bind a new minimum; a separate mandatory clause binds its own floor. |
+| inventory4-C204 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A bare copular case floor binds its number just like the “is at” form; a direct denial asks for clarification and historical wording does not bind. |
+| inventory4-C205 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A bare denial continuing a matched case-floor clause asks for clarification, while a denial of unrelated logging leaves the floor bound. |
+| inventory4-C206 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A past-perfect case requirement is historical and unresolved until currently reaffirmed; a completed past-perfect test count is observation, not a new floor. |
+| inventory4-C207 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A case minimum scoped to each area requires clarification instead of becoming a global total; a bare numeric answer cannot change scope, while an explicit global replacement binds. |
+| inventory4-C208 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A fenced or inline authorized-answer example cannot replace or remove an issue minimum; a visible explicit replacement remains authoritative. |
+| inventory4-C209 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status question that also requests a response body cannot be closed with a number alone in either the gate or evidence query; a request-body condition remains atomic. |
+| inventory4-C210 | case-budget | SDD-I1253-U4-R2 | A concrete risk scenario may deny unrelated users access to protected reports; the word “unrelated” inside the scenario does not disclaim that risk. |
+| inventory4-C211 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Need 12 more distinct cases” is relative to an unspecified baseline and asks for an absolute current floor instead of losing the requirement. |
+| inventory4-C212 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Two different case IDs with the same normalized executable scenario cannot meet a distinct-case minimum or pass publication validation. |
+| inventory4-C213 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A malformed numeric-only answer such as “12,” remains pending in both the gate and evidence query and cannot set a case minimum. |
+| inventory4-C214 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A bare authorized answer ending in a sentence period such as “12.” is interpreted as twelve; malformed numeric literals in issues or answers remain unresolved. |
+| inventory4-C215 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A named previous case floor or prior need for numeric or written cases requires clarification unless a separate current floor is stated; a completed past test count remains observational. |
+| inventory4-C216 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A bare numeric answer with comma or period grouping remains pending because its meaning varies by locale; ungrouped digits work in the gate and evidence query, including the Spanish canonical budget question. |
+| inventory4-C217 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A terminal comma or whitespace after punctuation cannot make a duplicate executable scenario distinct under another case ID. |
+| inventory4-C218 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status question accompanied by or alongside a response body or payload remains mixed; a numeric-only answer cannot close the artifact decision. |
+| inventory4-C219 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Grouped case counts in issue prose use the effective issue locale: English comma and Spanish period grouping can bind, while mismatched or unsupported grouping asks for clarification before drafting. |
+| inventory4-C220 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status question that also specifies a response format remains mixed when introduced with “while also”; a number alone leaves that artifact decision unresolved. |
+| inventory4-C221 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A separate instruction after a numeric question or an inline “also specify” request remains unresolved by a number; the canonical budget card's numeric-format instruction still permits digits. |
+| inventory4-C222 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | “At least 12 cases should be enough” and “would be sufficient” require clarification before imposing a case floor; a stated mandatory floor still binds. |
+| inventory4-C223 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A spelled-out first-person Spanish minimum such as “Requerimos doce casos distintos” requires digit clarification; the numeric form binds the floor. |
+| inventory4-C224 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A per-category status or port question needs a mapping; a bare number cannot close it unless the question explicitly requests one shared value. |
+| inventory4-C225 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Historical context permits a numeric answer only when the question directly asks for the previous case count; causal questions stay open. |
+| inventory4-C226 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A spelled-out copular requirement such as “There must be a dozen cases” requires digit clarification; the numeric form binds the floor. |
+| inventory4-C227 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A scenario that expressly says it is not a risk cannot ground its area allocation even when the rationale is unchanged; domain terms such as “no risk score” remain valid. |
+| inventory4-C228 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A mandatory floor for every module stays scoped when “are required” or “must be included” separates the case phrase from its per-module qualifier; a whole-project floor stays global. |
+| inventory4-C229 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A leading per-module or per-component obligation with “must have” or “needs” does not become a whole-project floor; a project-wide obligation still binds. |
+| inventory4-C230 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status-code question that also requests a response Content-Type header or value stays mixed; an invalid request Content-Type remains an atomic status condition. |
+| inventory4-C231 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Repeated atomic budget questions, including a canonical plus a replaceable one, collapse to one decision even with no issue floor; conflicting answers on a legacy same-round card require a new decision instead of selecting by question order or silently preferring the canonical answer. |
+| inventory4-C232 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A scenario and copied area rationale that say a risk “does not cover” the cited behavior fail the risk-justification gate. |
+| inventory4-C233 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A current count followed by an explicit directive not to treat or count that number as a binding minimum remains unresolved; an unrelated logging denial cannot revoke a mandatory case floor. |
+| inventory4-C234 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | Verb-first questions asking who should own the SDD carry an owner clarification, while a question about an operational task cannot. |
+| inventory4-C235 | ownership | SDD-I1253-U4-R4, SDD-I1253-U4-R5 | The newest authorized owner comment wins even when its question appears earlier in the card; conflicting owner answers in one comment block drafting. |
+| inventory4-C236 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Paraphrases with the same executable precondition and outcome count once; a changed outcome or explicit negation remains a separate scenario. |
+| inventory4-C237 | case-budget | SDD-I1253-U4-R1 | Reversing the authenticate and authorize actions remains a distinct executable case, while a copular state paraphrase still collides with its equivalent. |
+| inventory4-C238 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R2 | A newer numeric answer to an atomic budget question binds even when an older canonical question retained a nonnumeric answer; a later nonnumeric answer cannot silently revoke a floor, and conflicting choices in one round still ask for clarification. |
+| inventory4-C239 | ownership | SDD-I1253-U4-R3 | A catalog-capability owner question ending in “this” or “it” carries an authorized selection, while a question about an operational job does not. |
+| inventory4-C240 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A numeric status answer cannot close a separately requested JSON error body; an invalid JSON request body remains an atomic status condition. |
+| inventory4-C241 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A current-first five-case minimum explicitly replacing a previous twelve-case minimum binds five; a denied or unclear replacement cannot lower the old floor. |
+| inventory4-C242 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | At least twelve additional distinct test cases are required as a current floor; a historical observation does not bind it. |
+| inventory4-C243 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A minimum number of cases and a separate number of tests require two answers; one numeric-only reply leaves the mixed question open. |
+| inventory4-C244 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “It is not the case that at least twelve cases are required” cannot establish the apparent floor and asks for clarification. |
+| inventory4-C245 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “At least twelve cases do not have to be added” cannot establish the apparent floor and asks for clarification. |
+| inventory4-C246 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | One authorized comment can answer separate owner questions with one capability ID and its registered SDD path; distinct capabilities or paths still block drafting. |
+| inventory4-C247 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A correction naming only an older case minimum does not establish a new operative floor and must ask for clarification. |
+| inventory4-C248 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Two alternative current floors before an explicit replacement stay ambiguous, whether the second number repeats a minimum keyword or not. |
+| inventory4-C249 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Two asserted current case minima joined by “and” before replacing an older floor require clarification instead of silently choosing either figure. |
+| inventory4-C250 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A future-only twelve-case count reaffirmed as required now needs clarification, while a future-only count without reaffirmation stays nonbinding. |
+| inventory4-C251 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An explicit three-case floor still rejects an ungrounded area rationale; a concrete citation passes, and a copied scenario called not considered a risk cannot justify the allocation. |
+| inventory4-C252 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A status-code question for comma-separated success and failure response classes cannot be closed by one numeric answer; an atomic invalid-request status remains numeric. |
+| inventory4-C253 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A bare numeric answer longer than 3,000 characters is rejected by the same reply-size bound as prose; an exact-boundary integer remains accepted for an atomic question. |
+| inventory4-C254 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An explicit issue minimum still generates scenario-grounded area rationales before independent publication validation; the budget table remains consistent with its three cases. |
+| inventory4-C255 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | The gate rejects a copied scenario in an area rationale when the rationale disclaims its relevance, including a denial phrased with “in” or “present”; the concrete scenario remains required. |
+| inventory4-C256 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R4, SDD-I1253-U4-R5 | An authorized answer naming the responsible catalog capability selects its exact ID; a negated claim does not select it. |
+| inventory4-C257 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A possible twelve-case suggestion phrased with “could have” does not bind a floor, while a separately required twelve-case floor remains operative. |
+| inventory4-C258 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A retained numeric answer from an older card cannot authorize a later card that asks only about another decision; the current card round alone supplies budget authority. |
+| inventory4-C259 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | An explicit case minimum still yields a concrete scenario-grounded area rationale in both the domain renderer and incremental assembly; it cannot switch to generic prose. |
+| inventory4-C260 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A single question requesting independent case and unique test counts, including Spanish wording, remains two decisions; a numeric-only answer cannot close both. |
+| inventory4-C261 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | The 48-row consistency fixture has distinct observable input conditions or publication transitions even after ordinal labels are removed; repeated behavior cannot claim extra cases by numbering alone. |
+| inventory4-C262 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A global count beside an independent per-area floor remains unresolved until the scoped obligation is clarified; the global number alone cannot discharge it. |
+| inventory4-C263 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A single count phrase that asks for case and test quantities stays mixed even without a second `number of` phrase; `test cases` remains one quantity. |
+| inventory4-C264 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Two executable scenarios that differ only by a row, example or variant ordinal count once; meaningful numeric outcomes remain distinct. |
+| inventory4-C265 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A present numeric floor after a future-only condition in the same sentence remains unresolved rather than disappearing with the future clause; a purely future floor stays nonbinding. |
+| inventory4-C266 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Numeric response-class alternatives such as `2xx/4xx` or `200/404` need separate decisions; the protocol version `HTTP/2` remains a single context. |
+| inventory4-C267 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A comma followed by a request to provide, include or attach a recovery action is a second decision; a single numeric answer cannot close it. |
+| inventory4-C268 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A request for an HTTP status code including its response body needs separate answers; one bare number cannot close both, while a status-only control remains atomic. |
+| inventory4-C269 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | Selecting which of these or those cases belong to a minimum requires case identities; a bare number cannot replace the selection. |
+| inventory4-C270 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A retained same-round budget answer cannot authorize a different active card question; completed legacy cards with no remaining questions retain their accepted answer. |
+| inventory4-C271 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A present numeric floor explicitly required now stays binding before a separate if-later condition; a future-only floor remains excluded. |
+| inventory4-C272 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | “Never required” after an apparent case floor remains ambiguous; an affirmative required control remains binding. |
+| inventory4-C273 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A referential statement that the minimum is not binding disputes an earlier affirmative floor, while a binding reaffirmation preserves it. |
+| inventory4-C274 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A separate per-area count cannot be discharged by one global minimum; an area description without a count does not block the global floor. |
+| inventory4-C275 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | Historical observations cannot settle an explicitly denied written minimum without clarification. |
+| inventory4-C276 | ownership | SDD-I1253-U4-R3, SDD-I1253-U4-R5 | A catalog-owner question retains authorized owner-answer provenance, while operational task responsibility does not select an SDD. |
+| inventory4-C277 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A minimum HTTP status for one test case remains a status decision, while a minimum number of test cases remains a budget decision. |
+| inventory4-C278 | case-budget | SDD-I1253-U4-R1, SDD-I1253-U4-R5 | A per-area count introduced by “requires at least” or “needs a minimum of” remains separate from a global floor, including when it appears alone. |
+| inventory4-C279 | case-budget | SDD-I1253-U4-R2, SDD-I1253-U4-R5 | A conditional HTTP-status mapping based on whether a condition holds needs more than one answer; a single-condition status question remains atomic. |
+
+### 15. Documentation and discoverability
+
+Actualizar `specs/pre-branch-sdd-gate.md` dentro de `issue-start-and-sdd-readiness`. Usar `specs/README.md` como referencia para justificar el presupuesto cuando la issue no fija un mínimo. La navegación del documento actualizado se genera desde el inventario de rutas del host; este delta no añade una lista de navegación independiente.
+
+| Path | Change |
+| --- | --- |
+| specs/pre-branch-sdd-gate.md | update |
+| specs/README.md | reference |
+| docs/issues/pre-branch-sdds.mdx | update |
+
+[specs/pre-branch-sdd-gate.md](pre-branch-sdd-gate.md) · [specs/README.md](README.md)
+
+### 16. Acceptance scenarios
+
+En una reproducción del enrutamiento de #1140, cuando el comportamiento principal solicitado pertenece a `guarded-pull-request-approval` y su SDD, el gate selecciona ese propietario con evidencia del catálogo y del comportamiento, o se detiene antes de publicar con un diagnóstico que identifica los candidatos y solicita una selección humana. No acepta que un path pertenezca a cualquier catálogo como prueba suficiente ni elige por similitud débil. Si el texto autorizado nombra explícitamente la capacidad o SDD propietaria y el plan difiere, bloquea con un diagnóstico específico. La SDD incorrecta ya publicada no se presenta como válida; el borrador fallido y la ejecución se conservan como evidencia histórica, no como prueba de que el generador esté corregido. Según el caso concreto indicado en la issue, un mínimo explícito de 12 con solo 5 casos distintos rechaza la publicación; las repeticiones y los casos heredados no elevan el recuento. Sin mínimo explícito, se exige un presupuesto positivo justificado por riesgo, y una cifra histórica o ambigua provoca una pregunta en lugar de convertirse en restricción.
+
+El inventario acepta dos flujos con las mismas acciones en orden inverso como casos distintos, aunque sigue rechazando paráfrasis del mismo estado y resultado. En la historia de aclaraciones, una respuesta numérica válida de la ronda más reciente no queda oculta por una respuesta canónica no numérica de una ronda anterior; las respuestas incompatibles de una misma ronda piden aclaración. Una pregunta explícita sobre qué capacidad del catálogo debe poseer “this” o “it” acepta una selección autorizada, mientras que la responsabilidad de un trabajo operativo no cambia el propietario de la SDD.
+
+### 17. Requirements traceability
+
+`SDD-I1253-U4-R1` exige conservar y aplicar el mínimo explícito antes de publicar; `SDD-I1253-U4-R2` cubre el presupuesto positivo justificado cuando no lo hay. `SDD-I1253-U4-R3` exige que el comportamiento principal coincida con un único propietario catalogado y pregunta si hay ambigüedad. `SDD-I1253-U4-R4` bloquea una selección que contradiga una decisión explícita y conserva el propietario en todas las fases. `SDD-I1253-U4-R5` da un diagnóstico específico y preserva el resultado negativo anterior. El inventario y los mapeos siguientes son recíprocos; su validez estructural no demuestra por sí sola el comportamiento ejecutado.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1253-U4-R1 | inventory4-C228, inventory4-C226, inventory4-C223, inventory4-C222, inventory4-C211, inventory4-C212, inventory4-C213, inventory4-C214, inventory4-C215, inventory4-C216, inventory4-C217, inventory4-C219, inventory4-C208, inventory4-C207, inventory4-C206, inventory4-C205, inventory4-C204, inventory4-C203, inventory4-C200, inventory4-C197, inventory4-C199, inventory4-C195, inventory4-C196, inventory4-C194, inventory4-C190, inventory4-C191, inventory4-C189, inventory4-C185, inventory4-C186, inventory4-C182, inventory4-C183, inventory4-C184, inventory4-C176, inventory4-C177, inventory4-C178, inventory4-C179, inventory4-C171, inventory4-C174, inventory4-C173, inventory4-C170, inventory4-C169, inventory4-C163, inventory4-C161, inventory4-C162, inventory4-C01, inventory4-C10, inventory4-C15, inventory4-C17, inventory4-C18, inventory4-C21, inventory4-C22, inventory4-C23, inventory4-C25, inventory4-C32, inventory4-C33, inventory4-C34, inventory4-C35, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C40, inventory4-C41, inventory4-C42, inventory4-C45, inventory4-C46, inventory4-C48, inventory4-C50, inventory4-C53, inventory4-C54, inventory4-C56, inventory4-C57, inventory4-C66, inventory4-C68, inventory4-C69, inventory4-C71, inventory4-C73, inventory4-C75, inventory4-C76, inventory4-C79, inventory4-C83, inventory4-C86, inventory4-C87, inventory4-C89, inventory4-C90, inventory4-C91, inventory4-C94, inventory4-C95, inventory4-C97, inventory4-C99, inventory4-C100, inventory4-C104, inventory4-C106, inventory4-C108, inventory4-C110, inventory4-C111, inventory4-C115, inventory4-C119, inventory4-C120, inventory4-C122, inventory4-C125, inventory4-C126, inventory4-C131, inventory4-C132, inventory4-C135, inventory4-C136, inventory4-C137, inventory4-C138, inventory4-C140, inventory4-C145, inventory4-C147, inventory4-C149, inventory4-C150, inventory4-C152, inventory4-C15, inventory4-C229, inventory4-C231, inventory4-C233, inventory4-C236, inventory4-C237, inventory4-C238, inventory4-C241, inventory4-C242, inventory4-C244, inventory4-C245, inventory4-C247, inventory4-C248, inventory4-C249, inventory4-C250, inventory4-C260, inventory4-C261, inventory4-C262, inventory4-C263, inventory4-C264, inventory4-C265, inventory4-C271, inventory4-C272, inventory4-C273, inventory4-C274, inventory4-C275, inventory4-C278 |
+| SDD-I1253-U4-R2 | inventory4-C227, inventory4-C228, inventory4-C225, inventory4-C226, inventory4-C223, inventory4-C224, inventory4-C221, inventory4-C222, inventory4-C220, inventory4-C210, inventory4-C215, inventory4-C218, inventory4-C219, inventory4-C209, inventory4-C208, inventory4-C207, inventory4-C206, inventory4-C205, inventory4-C204, inventory4-C203, inventory4-C201, inventory4-C202, inventory4-C197, inventory4-C198, inventory4-C195, inventory4-C196, inventory4-C193, inventory4-C194, inventory4-C190, inventory4-C191, inventory4-C192, inventory4-C189, inventory4-C188, inventory4-C185, inventory4-C186, inventory4-C187, inventory4-C183, inventory4-C176, inventory4-C177, inventory4-C178, inventory4-C179, inventory4-C181, inventory4-C171, inventory4-C174, inventory4-C173, inventory4-C172, inventory4-C170, inventory4-C169, inventory4-C163, inventory4-C161, inventory4-C162, inventory4-C02, inventory4-C11, inventory4-C12, inventory4-C15, inventory4-C16, inventory4-C24, inventory4-C27, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C32, inventory4-C35, inventory4-C40, inventory4-C43, inventory4-C44, inventory4-C45, inventory4-C46, inventory4-C47, inventory4-C49, inventory4-C51, inventory4-C52, inventory4-C55, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C70, inventory4-C72, inventory4-C74, inventory4-C77, inventory4-C80, inventory4-C81, inventory4-C82, inventory4-C84, inventory4-C85, inventory4-C88, inventory4-C92, inventory4-C93, inventory4-C96, inventory4-C98, inventory4-C101, inventory4-C102, inventory4-C103, inventory4-C105, inventory4-C107, inventory4-C109, inventory4-C112, inventory4-C113, inventory4-C114, inventory4-C116, inventory4-C117, inventory4-C121, inventory4-C123, inventory4-C124, inventory4-C127, inventory4-C128, inventory4-C129, inventory4-C130, inventory4-C133, inventory4-C134, inventory4-C143, inventory4-C146, inventory4-C148, inventory4-C152, inventory4-C154, inventory4-C155, inventory4-C156, inventory4-C157, inventory4-C158, inventory4-C16, inventory4-C230, inventory4-C231, inventory4-C232, inventory4-C238, inventory4-C240, inventory4-C243, inventory4-C251, inventory4-C252, inventory4-C259, inventory4-C266, inventory4-C267, inventory4-C268, inventory4-C269, inventory4-C270, inventory4-C277, inventory4-C279 |
+| SDD-I1253-U4-R3 | inventory4-C180, inventory4-C175, inventory4-C164, inventory4-C03, inventory4-C05, inventory4-C06, inventory4-C07, inventory4-C09, inventory4-C13, inventory4-C14, inventory4-C19, inventory4-C20, inventory4-C26, inventory4-C39, inventory4-C64, inventory4-C65, inventory4-C67, inventory4-C118, inventory4-C139, inventory4-C141, inventory4-C142, inventory4-C144, inventory4-C151, inventory4-C153, inventory4-C234, inventory4-C239, inventory4-C246, inventory4-C276 |
+| SDD-I1253-U4-R4 | inventory4-C180, inventory4-C175, inventory4-C164, inventory4-C04, inventory4-C08, inventory4-C09, inventory4-C19, inventory4-C39, inventory4-C65, inventory4-C144, inventory4-C151, inventory4-C153, inventory4-C235, inventory4-C246 |
+| SDD-I1253-U4-R5 | inventory4-C227, inventory4-C228, inventory4-C225, inventory4-C226, inventory4-C223, inventory4-C224, inventory4-C221, inventory4-C222, inventory4-C220, inventory4-C211, inventory4-C212, inventory4-C213, inventory4-C214, inventory4-C215, inventory4-C216, inventory4-C217, inventory4-C218, inventory4-C219, inventory4-C209, inventory4-C208, inventory4-C207, inventory4-C206, inventory4-C205, inventory4-C204, inventory4-C203, inventory4-C200, inventory4-C201, inventory4-C202, inventory4-C197, inventory4-C198, inventory4-C199, inventory4-C195, inventory4-C196, inventory4-C193, inventory4-C194, inventory4-C190, inventory4-C191, inventory4-C192, inventory4-C189, inventory4-C188, inventory4-C185, inventory4-C186, inventory4-C187, inventory4-C182, inventory4-C184, inventory4-C176, inventory4-C177, inventory4-C178, inventory4-C179, inventory4-C180, inventory4-C181, inventory4-C171, inventory4-C174, inventory4-C172, inventory4-C170, inventory4-C169, inventory4-C164, inventory4-C163, inventory4-C161, inventory4-C162, inventory4-C04, inventory4-C06, inventory4-C09, inventory4-C10, inventory4-C14, inventory4-C18, inventory4-C20, inventory4-C21, inventory4-C22, inventory4-C25, inventory4-C26, inventory4-C28, inventory4-C29, inventory4-C30, inventory4-C31, inventory4-C34, inventory4-C36, inventory4-C37, inventory4-C38, inventory4-C41, inventory4-C42, inventory4-C43, inventory4-C44, inventory4-C47, inventory4-C48, inventory4-C49, inventory4-C50, inventory4-C51, inventory4-C52, inventory4-C53, inventory4-C54, inventory4-C55, inventory4-C56, inventory4-C57, inventory4-C58, inventory4-C59, inventory4-C60, inventory4-C61, inventory4-C62, inventory4-C63, inventory4-C64, inventory4-C65, inventory4-C66, inventory4-C67, inventory4-C68, inventory4-C69, inventory4-C70, inventory4-C71, inventory4-C72, inventory4-C73, inventory4-C74, inventory4-C75, inventory4-C76, inventory4-C77, inventory4-C78, inventory4-C79, inventory4-C80, inventory4-C81, inventory4-C82, inventory4-C83, inventory4-C84, inventory4-C85, inventory4-C86, inventory4-C87, inventory4-C88, inventory4-C89, inventory4-C90, inventory4-C91, inventory4-C92, inventory4-C93, inventory4-C94, inventory4-C95, inventory4-C96, inventory4-C97, inventory4-C98, inventory4-C99, inventory4-C100, inventory4-C101, inventory4-C102, inventory4-C103, inventory4-C104, inventory4-C105, inventory4-C106, inventory4-C107, inventory4-C108, inventory4-C109, inventory4-C110, inventory4-C111, inventory4-C112, inventory4-C113, inventory4-C114, inventory4-C115, inventory4-C116, inventory4-C117, inventory4-C118, inventory4-C119, inventory4-C120, inventory4-C121, inventory4-C122, inventory4-C123, inventory4-C124, inventory4-C125, inventory4-C126, inventory4-C127, inventory4-C128, inventory4-C129, inventory4-C130, inventory4-C131, inventory4-C132, inventory4-C133, inventory4-C134, inventory4-C135, inventory4-C136, inventory4-C137, inventory4-C138, inventory4-C139, inventory4-C140, inventory4-C141, inventory4-C142, inventory4-C143, inventory4-C144, inventory4-C145, inventory4-C146, inventory4-C147, inventory4-C148, inventory4-C149, inventory4-C150, inventory4-C151, inventory4-C152, inventory4-C153, inventory4-C154, inventory4-C155, inventory4-C156, inventory4-C157, inventory4-C158, inventory4-C159, inventory4-C16, inventory4-C229, inventory4-C230, inventory4-C231, inventory4-C232, inventory4-C233, inventory4-C234, inventory4-C235, inventory4-C236, inventory4-C240, inventory4-C241, inventory4-C242, inventory4-C243, inventory4-C244, inventory4-C245, inventory4-C246, inventory4-C247, inventory4-C248, inventory4-C249, inventory4-C250, inventory4-C251, inventory4-C252, inventory4-C259, inventory4-C260, inventory4-C261, inventory4-C262, inventory4-C263, inventory4-C264, inventory4-C265, inventory4-C266, inventory4-C267, inventory4-C268, inventory4-C269, inventory4-C270, inventory4-C271, inventory4-C272, inventory4-C273, inventory4-C274, inventory4-C275, inventory4-C276, inventory4-C277, inventory4-C278, inventory4-C279 |
+
+### 18. Implementation sequence
+
+1. Reproduce the routing failure with a focused fixture matching #1140: the requested behavior is guarded pull-request approval, while the issue is entering the SDD gate. Resolve ownership from the catalog registration and the primary requested behavior. If evidence does not establish one owner, stop before branch publication and report the candidate capability IDs and paths; request a human selection. If authorized issue text explicitly names an owner and the plan selects another, stop with a specific mismatch diagnostic. For #1140, the expected owner is `guarded-pull-request-approval` and its SDD. Do not treat the corrected #1140 SDD as evidence that the generator is fixed, or rewrite the failed first draft as valid.
+2. Carry an explicit numeric minimum from current issue requirements or authorized clarification into a typed plan value. Before publication, compare it with the count of distinct newly generated inventory cases and reject an undersized inventory; repeated runs and inherited cases do not add to that count. The #1140 regression fixture uses a minimum of 12 and a generated inventory of five, which must be rejected.
+3. For every draft, require a positive numeric per-area budget justified by risk using `specs/README.md`, including when the issue sets an explicit floor. Do not impose a universal floor. Treat a historical or ambiguous number as an unresolved question and obtain authorized clarification rather than silently making it binding.
+4. Exercise both budget paths and ownership ambiguity/mismatch in regression fixtures, then check the resulting contract and catalog publication outcomes against the retained owner in `specs/pre-branch-sdd-gate.md`.
+
+### 19. Definition of Done
+
+Definition of Done:
+
+- A focused regression fixture for the #1140 behavior selects the catalogued approval owner, or blocks before branch publication with the candidate capability IDs and paths and a request for human correction when a unique owner cannot be established. An explicit authorized owner that conflicts with the plan produces a specific blocking diagnostic.
+- An explicit numeric distinct-case minimum is retained as a typed plan value and enforced against the generated inventory before publication. A fixture with minimum 12 and five distinct new cases fails; repeated executions and inherited cases do not satisfy the minimum.
+- Every draft requires a positive numeric per-area budget justified by risk consistent with `specs/README.md`, even with an explicit minimum; no universal threshold is introduced. Historical or ambiguous figures produce a clarification question, not a silent constraint.
+- The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths and evidence agree with the generated view.
+- These additions preserve the existing owning contract and cases in `specs/pre-branch-sdd-gate.md`. Structural counts or reciprocal tables alone do not establish semantic completeness or executed acceptance.
+
+### 20. References and decisions
+
+This is a bounded delta to the immutable existing owner, `specs/pre-branch-sdd-gate.md`, for capability `issue-start-and-sdd-readiness`; retain its current contract and cases. The standard governing risk-based case budgets is `specs/README.md`.
+
+Issue and reproduction context: https://github.com/vypdev/copilot/issues/1253 and https://github.com/vypdev/copilot/actions/runs/50471338276. The issue reports the first published draft commit as `6d5bb777bba2cd9776ba7c069714b96fa6f6f28c`; retain that failed draft and run as historical evidence, not proof of a valid owner or a fixed generator.
+
+The proposed regression fixture must capture the same catalog ambiguity and explicit twelve-case minimum. Confirmed ownership must be grounded in catalog evidence and the requested behavior; unresolved candidate selection remains a human decision.
+
 ### Verify the first SDD commit in a shallow checkout — #1263 (2026-12-19)
 
 The first-commit replay in #1262 was blocked by the safe diagnostic “The
@@ -2948,6 +3379,404 @@ exact-head CI, coverage and Review. After installation on the Issue workflow's
 trusted branch, retry #1262 and require the Action's `branched` evidence before
 implementation. A local pass alone does not establish that live recovery.
 
+### Case-minimum review refinement — #1253 (2026-12-19)
+
+The first #1256 Review failed on the exact head after CI passed. Preserve that
+negative result. The update composer demotes the new draft's section 14 below the
+retained owner's top-level headings. The case gate MUST count the IDs in the
+validated new draft before composition, excluding inherited owner IDs. The
+validated workspace port supplies those IDs; the application compares them
+with the current issue minimum. The published composite remains the artifact
+checked for catalog, path and publication consistency. A new or companion SDD
+uses the same validated-draft identity contract.
+
+The issue parser MUST accept an explicit positive minimum up to the fixed row
+envelope (8,191 case rows after reserving one requirement row). It MUST ask for
+clarification when a stated value is unsupported or when only a historical
+minimum is given. A current minimum stated separately from historical context
+remains current. Authorized answers changing a current issue minimum MUST
+explicitly say they replace it. The blocking question MUST use the issue locale
+and give answer examples that the parser accepts, including a replacement with
+no minimum. The row envelope is a safety bound, not a recommended case target;
+the publication byte bound can reject an otherwise valid numeric target.
+
+| State | Visible issue action | Publication |
+| --- | --- | --- |
+| Current supported minimum | Validate new draft IDs and show the existing bounded case-budget diagnostic if short | Only after all gates pass |
+| Historical, conflicting or unsupported minimum | Ask the localized replacement question on the existing issue card | Blocked |
+| Authorized explicit replacement | Reassess the effective minimum with retained answer provenance | Only after all gates pass |
+
+The table describes a single issue-card flow; no extra issue, branch, credential,
+runner or model setting is introduced. Existing privacy-safe diagnostics and
+the retained owner remain unchanged. A retry retains the first failed Review
+and validation attempts as historical evidence.
+
+The incremental test budget is **seven** distinct controls: one real adapter
+assertion that update draft IDs survive composition; one use-case update that
+meets its minimum despite demoted headings; one use-case check of the Spanish
+clarification text; one parser boundary test for four-digit and unsupported
+values; one historical-minimum parser test with a separate current minimum;
+one plan parser bound test; and one parser test of the card's exact English and
+Spanish replacement answers. The complete owner, budget, publication and
+workflow suites remain required. Documentation: update
+`docs/issues/pre-branch-sdds.mdx` and the catalog evidence together. Acceptance
+requires these controls, specification validation, typecheck, the full hook,
+and exact-head CI, coverage and Bugbot Review. The prior failed Review does not
+qualify a later SHA.
+
+### Second Review refinement — #1253 (2026-12-19)
+
+The next #1256 Review failed on `fc9165fac` despite green CI, coverage and a
+successful writer acknowledgment. Preserve the failed Review and its two
+findings. For a draft without an explicit issue minimum, deriving an area
+rationale by copying its first case scenario creates circular evidence: a
+generic scenario can validate itself. The derived rationale MUST instead come
+from an independently declared linked requirement behavior. Every scenario in
+the area MUST contain specific behavior terms; the budget rationale MUST have
+specific terms that overlap the area's scenarios. This lexical guard rejects
+obvious filler and does not claim semantic adequacy without reviewer judgment.
+The named case IDs and linked requirements remain unchanged by derivation.
+
+A negated four-digit statement such as “do not need at least 1,000 cases” MUST
+not become a binding minimum. Negation remains ambiguous and prompts the
+localized clarification; it cannot silently erase a separate current minimum.
+The parser recognizes common English and Spanish need/required negations.
+
+The incremental budget adds **two** distinct controls to the prior seven: a
+derived-budget test proving generic self-justification fails while a concrete
+scenario passes, and a grouped-number negation test before and after the
+number. Run the domain, use-case and real workspace suites, typecheck,
+specification and documentation validators, graph update, full hook, then
+exact-head CI, Codecov and Bugbot Review. Failure histories are immutable;
+the new SHA alone can qualify for merge.
+
+### Third Review refinement — #1253 (2026-12-19)
+
+Review on `c29647f80` failed after CI, coverage and Codecov upload passed. Its
+four new findings remain negative evidence. A current minimum phrased as
+“distinct test cases” or “casos de prueba” MUST retain the numeric value. A
+contracted negation such as “isn't needed” MUST ask for clarification rather
+than bind that value. These are bounded language forms, not a claim that free
+prose can always be parsed without ambiguity.
+
+A proposed `new` capability with fewer than two catalog matches MUST block
+before drafting unless the authorized issue text or owner answer explicitly
+declares its unregistered capability ID. The optional exact proposed path may
+be declared with that ID; a conflicting path does not authorize publication.
+This confirms the human ownership decision without treating the model's `new`
+action as sufficient evidence. When a registered owner has more than 32 SDD
+paths, a diagnostic retains the explicitly selected path first, shows at most
+32 safe paths and directs the maintainer to the full catalog. The bounded
+presentation does not turn a valid catalog into an unclassified error.
+
+The incremental budget adds **six** controls to the prior nine: the minimum
+phrase and contracted-negation parser regressions, weak-new-owner and
+33-path owner policy regressions, an integrated block before drafting, and
+English/Spanish diagnostic presentation. The section-14 inventory now records
+20 distinct cases across the full #1253 delta. Run focused and real adapter
+tests, typecheck, specification and documentation validators, graph update and
+the full hook, then exact-head CI, coverage, Codecov and Bugbot Review. No
+earlier failed Review or historical #975 result is reclassified.
+
+### Fourth Review refinement — #1253 (2026-12-20)
+
+Review on `24e94d551` failed despite successful CI, coverage and Codecov
+upload. Its four findings remain negative evidence. A denied minimum with a
+modal verb, such as a statement that twelve cases should not be required,
+MUST ask for clarification instead of binding twelve. A retained answer that
+says it does not replace the issue minimum MUST NOT lower that minimum merely
+because the word “replace” appears. Assess the current issue title as well as
+the body, so an explicit title minimum is enforced. These bounded English and
+Spanish forms do not claim to parse arbitrary free prose.
+
+For every draft, one shared subject word is insufficient to
+justify an area budget. Require at least two concrete terms from one inventory
+scenario, or the exact behavior of a linked requirement as independently
+declared in section 4. Every case scenario still needs concrete behavior terms;
+the copied requirement text does not excuse a generic inventory. This remains
+a lexical guard; human review decides semantic adequacy.
+
+The four new controls extend the #1253 inventory from 20 to **24 distinct
+cases**. Their focused domain and integrated use-case tests failed before the
+correction and passed after it. Run the broader workspace adapter suites,
+typecheck, specification and documentation validators, graph update and full
+hook before pushing, then require final-SHA CI, Codecov and Bugbot Review. The
+prior failed Reviews and the historical #975 result remain unchanged.
+
+### Fifth Review refinement — #1253 (2026-12-20)
+
+Review on `817d7d0d8` failed with two further actionable findings. Its first
+remote coverage attempt also failed in a separate durable journal fixture:
+the public diagnostic showed a file-handle synchronization still pending after
+the fixture's five-second deadline. A same-SHA coverage retry is retained; no
+host-level cause or successful coverage is inferred from that first attempt.
+The failed Review and coverage remain visible.
+
+A statement that a numeric minimum is *not mandatory* or *not obligatory*
+MUST ask for clarification instead of binding the stated value, including
+the bounded Spanish form. Ownership diagnostics show at most four credible
+catalog owners; whenever that display limit is reached, the card MUST say
+that it is bounded and direct the maintainer to the full catalog, even if
+each shown owner has fewer than 32 paths. The four-owner message does not
+claim that a fifth owner necessarily exists. No proposed owner is silently
+chosen from an incomplete list.
+
+Two distinct regressions extend the #1253 inventory from 24 to **26 cases**:
+obligation denial and bounded owner presentation. Both failed before the
+change and passed afterward. Repeat the focused and workspace suites,
+typecheck, specification and documentation validators, graph update and full
+hook; only the new exact head's CI, coverage, Codecov and Review can qualify
+for merge. Preserve the separate #1106 journal investigation and every
+earlier negative result.
+
+### Sixth Review refinement — #1253 (2026-12-20)
+
+Review on `9c6463aa1` failed with two further actionable findings despite
+green Static, Build and full coverage on that SHA. Preserve the failed Review.
+The earlier two-word lexical overlap and exact requirement-text alternatives
+in the Second and Fourth refinements are superseded for new drafts: they did
+not establish that an area rationale cited a concrete inventory scenario.
+The current validator accepts either the complete normalized scenario phrase
+from an operative case in the same area or at least three specific terms shared
+with the area's scenarios, including two from one scenario. Derived budgets use
+those same-area scenarios rather than unrelated requirement text. This is a
+deterministic citation check;
+maintainer and Bugbot review still judge whether the scenario and budget are
+semantically adequate.
+
+When a case minimum is ambiguous, ask its localized canonical question in the
+same round as unrelated blocking questions, with a unique number. If an
+existing model question already asks about that minimum, replace its text
+with the canonical question instead of asking twice. The gate continues to
+require answers to every question in the round; only an authorized answer to
+the budget question can resolve the minimum. The previous condition that
+asked only when no other questions existed is superseded.
+
+Three distinct controls extend the #1253 inventory from 26 to **29 cases**:
+a two-word unrelated rationale, simultaneous budget/unrelated questions with
+a subsequent authorized answer, and canonical reuse of an existing budget
+question. The first two failed before correction and passed afterward. The
+third closes the exact 95% statement coverage gap seen in the first remote
+attempt at `0dd2df9e5`; that failed coverage remains visible. Repeat the
+focused and workspace suites, typecheck, specification and documentation
+validation, graph update and full hook. Only final-SHA CI, coverage, Codecov
+and Bugbot Review can qualify this PR for merge.
+
+The next Review on `e40f4ea78` failed with five actionable findings while CI,
+coverage and Codecov passed. Four concern the case-budget contract: a ninth
+question could be persisted beyond the record limit; an authorized quantitative
+case question could be ignored; one valid modifier order could be missed; and
+an explicit denial could become a false minimum. The fifth found that C27–C29
+were absent from the reciprocal requirement map. Preserve those failed results.
+
+Five direct controls, C30–C34, extend the inventory to **34 cases**. When all
+eight slots are occupied, keep every original question and combine the
+canonical clarification with a bounded maintainer question. If no question
+can fit the record limit, block before writing a card and direct the maintainer
+to clarify the issue. This historical combination rule is superseded by the
+Tenth Review refinement below: a full card without an atomic budget question
+now blocks, preserving independent decisions. A quantitative requirement question can authorize its
+answer as a typed minimum; historical questions remain excluded. New distinct
+case wording is recognized in either order. Explicit denial is ambiguous,
+never a positive minimum. Repeat the focused and full checks, including final
+SHA Review; neither prior failed head becomes qualified retroactively.
+
+### Seventh Review refinement — #1253 (2026-12-20)
+
+Review on `179e7c136` failed with five actionable findings while CI, coverage
+and Codecov passed. Preserve that failed Review. An authorized numeric-only
+answer to the current case-minimum question must reach the typed minimum; the
+ordinary SDD answer parser otherwise rejects answers shorter than three
+characters. Keep that exception confined to numeric replies to a case-budget
+question, and revalidate the exact accepted answer before publication. A zero
+minimum is unsupported and must ask for clarification. An explicitly old
+minimum must not bind without current confirmation. “Not a requirement” is a
+denial, not a positive minimum. An authorized answer to which capability should
+*own* the behavior must reach owner assessment as well as “owner” wording.
+
+Five direct controls, C35–C39, extend the #1253 inventory to **39 distinct
+cases**. Focused domain and use-case regressions failed before correction and
+passed afterward. Repeat the workspace suites, typecheck, specification and
+documentation validation, graph update and full hook. Only the next final
+SHA's CI, coverage, Codecov and Bugbot Review can qualify for merge; no prior
+failed head is reclassified.
+
+### Eighth Review refinement — #1253 (2026-12-20)
+
+Review on `f72762789` failed with two actionable findings despite successful
+CI, coverage and Codecov. Preserve that failed Review. A question asking for
+the previous run's minimum is historical even when it also says “minimum” and
+“cases”; a numeric answer to that question cannot authorize the current
+budget. A clause beginning “Previously, the minimum...” is an unresolved old
+requirement, including when a later clause says it is unclear whether it still
+applies. Ask for clarification instead of reporting no minimum. The historical
+filter must continue to accept an explicit affirmative replacement in a
+maintainer's authorized answer, and reject a denied replacement.
+
+Two direct controls, C40–C41, extend the #1253 inventory to **41 distinct
+cases**. The regressions failed before correction and passed afterward,
+including the retained affirmative replacement control. Repeat focused and
+full validation; only a new final SHA with CI, coverage, Codecov and Bugbot
+Review passing can qualify for merge.
+
+### Ninth Review refinement — #1253 (2026-12-20)
+
+Review on `edf49e87d` failed with two actionable findings while CI, coverage
+and Codecov passed. Preserve that failed Review. Modal denial also covers a
+minimum that “should not be mandatory” or “shouldn't be obligatory,” with
+Spanish obligation wording. Such text asks for clarification; it cannot bind
+the numeric count. A model question that asks about both case budget and a
+different blocking decision MUST NOT be replaced wholesale with the canonical
+budget question. Keep the original question, use a separate slot for the
+canonical budget answer and give only that answer budget authority. When all
+eight slots are full, block with a specific action rather than combining the
+mixed decisions into one unverifiable answer.
+
+Three direct controls, C42–C44, extend the #1253 inventory to **44 distinct
+cases**. The regressions failed before correction and passed afterward;
+existing atomic-question reuse remains covered. Repeat the workspace suites,
+typecheck, specification/documentation validation, graph update and full hook.
+Only a new final SHA with CI, coverage, Codecov and Bugbot Review passing can
+qualify for merge.
+
+### Tenth Review refinement — #1253 (2026-12-20)
+
+Review on `32391bc39` failed with five findings even though CI, coverage and
+Codecov passed. Preserve that failed Review. Two controls reproduce distinct
+decision fusion on a full eight-question card and budget authorization from a
+legacy card containing only a mixed question. The gate now blocks a full card
+unless it can reuse an atomic budget-only question, and only the canonical or
+proven atomic budget question may authorize a minimum. The undersized draft
+control now supplies three validated case IDs rather than relying on an empty
+mock count. Documentation follows these exact outcomes.
+
+The numeric-width finding does not reproduce: the existing ordinary
+three-character answer rule accepts numeric-only 174 and 8,191, and both
+values reach the typed minimum in integrated controls. The short-answer
+exception exists for one- and two-digit budget replies. Keep that evidence
+and do not alter the parser or the supported range solely to satisfy the
+finding. The Review remains failed regardless of this refutation.
+
+Five new controls, C45–C49, extend the inventory to **49 distinct cases**;
+C30 is revised to the safe full-card behavior. The full-card and legacy-card
+regressions failed before correction and passed afterward; the three-case
+artifact control failed before its fixture was fixed. Repeat focused and
+workspace suites, typecheck, specification/documentation validation, graph
+update and full hook. Only final-SHA CI, coverage, Codecov and Bugbot Review
+can qualify the PR for merge.
+
+### Eleventh Review refinement — #1253 (2026-12-20)
+
+Review on `68c5a947b` failed with three actionable findings even though Build,
+Static, CI and coverage passed. Preserve that failed attempt; the earlier
+numeric-width finding remains refuted only for a current budget question.
+An optional or nonmandatory minimum must ask for clarification instead of
+binding its number. A numeric-only answer is accepted for an explicit current
+case-budget question but cannot close another SDD decision. The budget-question
+matcher recognizes common English “needed” and Spanish “necesitamos” wording
+as atomic, so a full card can reuse the existing budget slot without fusing it
+with an unrelated question.
+
+C50–C52 extend this delta to **52 distinct cases**. The domain and integrated
+regressions failed before correction and passed afterward; the existing 174
+and 8,191 budget-answer cases still pass. Repeat focused and full workspace
+tests, typecheck, specification/documentation validation and graph update,
+then require exact-final-SHA CI, coverage, Codecov and Bugbot Review before
+merge. No earlier failed Review becomes qualifying evidence.
+
+### Twelfth Review refinement — #1253 (2026-12-20)
+
+Review on `5a5892aa9` failed with three findings while CI and coverage passed.
+It found that explicit “do not require” phrasing and tentative “may be
+required” phrasing could still bind a numeric minimum. Both now ask for
+clarification, including contracted and Spanish forms. It also found that
+the risk-budget validator excluded concise technical identifiers because it
+counted only long words. The revised lexical check admits cited technical
+scenarios with protocol, version or error-code terms while retaining the
+exact inventory citation and rejecting generic copied scenarios. C53–C55
+extend the #1253 delta to **55 distinct cases**; all three controls failed
+before correction and pass afterward. The failed Review remains in history.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. Only exact-final-SHA CI, coverage,
+Codecov and Bugbot Review can qualify this change for merge.
+
+### Thirteenth Review refinement — #1253 (2026-12-20)
+
+Review on `783ec7a58` failed with four actionable findings after Build, Static,
+full coverage and Codecov upload passed. A denied replacement such as “replaces
+nothing” could lower an explicit issue minimum; “not a hard requirement” could
+become binding. A numeric-only answer could satisfy a mixed behavior-and-budget
+question during collection or later revalidation, and a singular-case budget
+question could be missed on a full card. The failed Review remains negative
+evidence. The revised parser requires an affirmative reference to the minimum
+being replaced and treats nonbinding phrasing as ambiguous. Numeric-only
+answers are admitted only for atomic current-budget questions in both answer
+paths. Singular case and scenario wording participates in the same atomic
+classification. C56–C60 extend the #1253 delta to **60 distinct cases**;
+all five direct controls failed before correction and passed afterward.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. The next SHA requires its own CI,
+coverage, Codecov and Bugbot Review before merge.
+
+### Fourteenth Review refinement — #1253 (2026-12-20)
+
+Review on `7abe2d76e` failed with five actionable findings while Build, Static,
+full coverage, Codecov upload and aggregate CI passed. The exact English and
+Spanish canonical budget questions were not recognized as atomic when their
+answer was one or two digits. A pending question could clear an earlier
+ownership-blocked status without checking ownership. A declared registered
+owner path blocked a valid companion under that capability; “no need to have”
+could impose a denied case minimum; responsibility-worded owner questions
+could hide authorized owner answers. Keep the failed Review and any failed
+writer as negative evidence. Exact canonical questions now join the atomic
+budget classifier in collection and revalidation, including across locales.
+Ownership recovery is written only after assessment, explicit owner paths
+identify companion capability without forcing the companion's new path to
+equal the registered path, and the two wording gaps ask or route correctly.
+C61–C67 extend the #1253 delta to **67 distinct cases**; all seven controls
+failed first and passed after correction.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. The new SHA requires its own CI,
+coverage, Codecov and Bugbot Review before merge.
+
+### Fifteenth Review refinement — #1253 (2026-12-20)
+
+Review on `39f9e3169` failed with two actionable findings while Build, Static,
+full coverage, Codecov upload and aggregate CI passed. An explicit copular
+minimum such as “The minimum is 12 distinct cases” was missed, and a denied
+active requirement such as “We shouldn't require at least 12 distinct new
+cases” could become binding. Preserve the failed Review and the earlier
+transient GitHub API failures as separate evidence. The minimum assessor now
+accepts English and Spanish copular phrasing and treats modal active-verb
+negation as ambiguous. C68–C69 extend the #1253 delta to **69 distinct cases**;
+both controls failed before correction and passed afterward, with integrated
+gate coverage for the resulting plan or clarification.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. The next SHA requires its own CI,
+coverage, Codecov and Bugbot Review before merge.
+
+### Sixteenth Review refinement — #1253 (2026-12-20)
+
+Review on `658ffc7b4` failed with two actionable findings while Build, Static,
+full coverage, Codecov upload and aggregate CI passed. An area rationale could
+quote a concrete inventory scenario while expressly disclaiming its relevance;
+the substring citation alone made that budget appear grounded. A number-first
+explicit minimum such as “12 distinct cases are the minimum” was omitted.
+Keep the failed Review as negative evidence. The risk validator now rejects
+explicit relevance disclaimers, including localized forms. The minimum
+assessor recognizes common English and Spanish number-first forms and treats
+other numeric case-minimum clauses it cannot parse as ambiguous. C70–C71
+extend the #1253 delta to **71 distinct cases**; both direct controls failed
+before correction and passed afterward, with workspace and gate integration.
+
+Repeat focused and complete tests, typecheck, specification/documentation
+validation, graph update and full hook. The next SHA requires its own CI,
+coverage, Codecov and Bugbot Review before merge.
+
 ### Verify an earlier SDD commit after a shallow branch advances — #1270 (2026-12-20)
 
 The managed 3.19.0 promotion Review failed on `cc78213a7` even though Build,
@@ -2972,3 +3801,376 @@ and rejects a wrong recorded parent. Run the entire adapter suite and existing
 negative controls, typecheck, specification/documentation validators, the
 full hook, then exact-head CI, coverage and Review. Only after correction and
 review may #1265 use the documented unpublished-candidate replacement path.
+
+### Seventeenth Review refinement — #1253 (2026-12-20)
+
+Review on `419062023` failed with three actionable findings while Build,
+Static, full coverage, Codecov upload and aggregate CI passed. An exact
+inventory scenario preceded by “This is not a risk” could still justify an
+area budget. A case minimum followed by the separate clause “this is not
+required” could become binding. A question asking both how many cases are
+needed and which scenarios apply could be replaced by a count-only question,
+leaving the selection unanswered. Preserve the failed Review and its exact
+head as negative evidence.
+
+The risk validator rejects explicit risk disavowal before crediting an exact
+scenario citation. The minimum assessor treats an adjacent demonstrative
+denial as ambiguous while retaining an unrelated denial about another subject.
+Budget question reuse excludes scenario-selection questions and keeps their
+answers separate from the canonical numeric minimum. C72–C74 extend the #1253
+delta to **74 distinct cases**. Each new focused control failed before the
+change and passed afterward; the real workspace rejects the disclaimed budget.
+
+Run the complete hook, package build, specification/documentation validators,
+graph update and exact-head CI, coverage, Codecov and Bugbot Review. No earlier
+failed Review or local test result qualifies the next SHA.
+
+### Eighteenth Review refinement — #1253 (2026-12-20)
+
+Review on `259a12a7c` failed with four actionable findings while Build, Static,
+coverage, Codecov and aggregate CI passed. An adjacent “not a requirement”
+sentence could leave a denied minimum binding. Removing a historical clause
+could also make a later denial appear adjacent to a different current minimum.
+The risk validator misread the domain term “no risk score” as a disclaimer, and
+the shortfall action falsely implied that every new capability already had a
+published owner. Preserve this failed Review and the earlier negative evidence.
+
+The minimum assessor checks adjacency using original clause positions and
+active requirement status. The risk validator distinguishes a standalone
+disclaimer from a concrete scenario phrase. Shortfall guidance qualifies the
+published-owner rule for existing owners in English and Spanish. C75–C78 add
+**four distinct cases**, bringing the #1253 inventory to **78**. All four
+focused controls failed before the correction and passed afterward, including
+the real workspace case. Full hook, exact-head CI, coverage, Codecov and Review
+remain required before merge; no prior result qualifies the next SHA.
+
+### Nineteenth Review refinement — #1253 (2026-12-20)
+
+Review on `0e19e7955` failed with five actionable findings while Build, Static,
+coverage, Codecov and aggregate CI passed. An interrogative minimum could become
+a binding count, an N/A rationale could borrow a case scenario, a neutral
+atomic budget paraphrase could be duplicated on a full card, and a numeric HTTP
+status answer could be discarded. The section-14 budget also lagged its 78
+listed cases. Preserve that failed Review and the earlier negative evidence.
+
+The gate treats question-form minima as unresolved until authorized, recognizes
+a standalone N/A disclaimer, shares one atomic numeric-answer policy between
+preparation and read-only status, and keeps non-budget numeric answers outside
+case-minimum provenance. C79–C82 add four distinct cases and reconcile the
+section-14 inventory to 82 cases: 65 case-budget, 15 ownership, one integration
+and one presentation. The focused controls failed before their corrections and
+passed afterward. Full hook, exact-head CI, coverage, Codecov and Review remain
+required before merge.
+
+### Twentieth Review refinement — #1253 (2026-12-20)
+
+Review on `43dfbe262` failed with three actionable findings even though its
+coverage retry passed: a declarative “Must include” clause was misread as a
+question, a number could close a behavioral port question, and one number could
+close a two-clause numeric question. Preserve that failed Review and the first
+failed coverage attempt; the successful retry does not qualify Review.
+
+The assessor now distinguishes modal statements from inverted questions. The
+shared numeric-answer policy requires one explicit numeric field and one
+question clause, retaining the already validated atomic budget and HTTP-status
+cases. C83–C85 add three distinct regressions, bringing the section-14 inventory
+to 85 cases: 68 case-budget, 15 ownership, one integration and one presentation.
+All three new controls failed before the correction and passed afterward.
+Current-head hook, CI, coverage, Codecov and Review remain required before merge.
+
+### Twenty-first Review refinement — #1253 (2026-12-20)
+
+Review on `6a4d069e2` found that a clear lower-bound phrase without “minimum” or “at least” could leave the case budget absent. C86 recognizes English “no fewer than” and “no less than” and Spanish “no menos de” as explicit numeric minima; an optional form remains ambiguous. The integrated gate blocks a draft below the typed minimum. The section-14 inventory now contains 86 cases: 69 case-budget, 15 ownership, one integration and one presentation. The failed Review and both failed exact-head coverage attempts remain evidence; current-head full verification and Review are required.
+
+### Twenty-second Review refinement — #1253 (2026-12-20)
+
+Review on `1724a2ecc` found two remaining boundaries. An analysis budget-only
+question could leave a resolved issue minimum waiting, while a separate rollback
+requirement in a historical clause could be mistaken for a historical case
+requirement. C87–C89 add three distinct regressions: remove only an atomic
+budget question after the current minimum is fixed; retain a mixed question
+about another decision; and bind historical requirement wording to the case
+phrase rather than the whole clause. Two new controls failed before the
+correction; all three pass afterward. The section-14 inventory contains 89
+cases: 72 case-budget, 15 ownership, one integration and one presentation.
+The failed Review remains recorded; current-head hook, CI, coverage, Codecov
+and Review are still required.
+
+### Twenty-third Review refinement — #1253 (2026-12-20)
+
+Review on `346643b2f` found four further budget boundaries. C90–C93 add
+current number-first “or more” minima, a resolved authorized no-minimum answer,
+an explicit “no risk applies” disclaimer, and atomic timeout-unit questions in
+English and Spanish. The four focused controls failed before correction and
+passed afterward. The section-14 inventory now contains 93 cases: 76
+case-budget, 15 ownership, one integration and one presentation. The failed
+Review remains evidence; the final SHA still requires full hook, CI, coverage,
+Codecov and Bugbot Review.
+
+### Twenty-fourth Review refinement — #1253 (2026-12-20)
+
+Review on `59de15b5e` identified three more boundaries. C94–C96 cover a
+denied action that names a numeric minimum, a spelled-out case floor in active
+and historical wording, and a slash-separated status/port decision. The three
+focused controls failed before the correction and pass afterward. The
+section-14 inventory now contains 96 cases: 79 case-budget, 15 ownership, one
+integration and one presentation. The failed Review and unrelated coverage
+timeout remain recorded; the new SHA still requires full hook, CI, coverage,
+Codecov and Bugbot Review.
+
+### Twenty-fifth Review refinement — #1253 (2026-12-20)
+
+Review on `54a6e6644` found two remaining boundaries. C97 binds a
+number-first required case floor while separating historical and denied
+wording. C98 rejects a short numeric answer to a versus-separated timeout
+comparison. Both controls failed before the correction and pass afterward.
+The section-14 inventory now contains 98 cases: 81 case-budget, 15 ownership,
+one integration and one presentation. The failed Review remains recorded;
+the new SHA still requires full hook, CI, coverage, Codecov and Bugbot Review.
+
+### Twenty-sixth Review refinement — #1253 (2026-12-21)
+
+Review on `470e912be` found a contracted copular denial that still bound a
+case count. C99 covers present and past denials of a requirement or obligation
+and preserves affirmative requirements. The focused control failed before the
+correction and passes afterward. The section-14 inventory now contains 99
+cases: 82 case-budget, 15 ownership, one integration and one presentation.
+The failed Review remains recorded; the new SHA requires full hook, CI,
+coverage, Codecov and Bugbot Review.
+
+### Twenty-seventh Review refinement — #1253 (2026-12-21)
+
+Review on `0b0e30eed` failed with four actionable findings while CI and coverage passed. C103–C106 cover secondary interrogatives and semicolon clauses, numeric-plus case floors, explicit no-risk-association denials, and a discriminating inherited-case integration test. The four focused controls pass after correction. The section-14 inventory now contains 106 cases: 89 case-budget, 15 ownership, one integration and one presentation. Preserve the failed Review and prior negative attempts; a new final SHA still requires the full hook, CI, coverage, Codecov and Bugbot Review.
+
+### Twenty-eighth Review refinement — #1253 (2026-12-21)
+
+Review on `c2598b429` failed with three actionable findings: a bare secondary numeric field could accept one numeric answer, a number-first mandatory inclusion could lose its case minimum, and a plural or causal risk denial could justify a positive budget. C107–C109 reproduce each failure before correction and pass afterward. The section-14 inventory now contains 109 cases: 92 case-budget, 15 ownership, one integration and one presentation. The first coverage attempt on this SHA failed under the separate #1106 fixture timeout; its single retry passed, while Review remained failed. Preserve both outcomes. The next SHA requires the full hook, CI, coverage, Codecov and Bugbot Review.
+
+### Twenty-ninth Review refinement — #1253 (2026-12-21)
+
+Review on `024888ab0` failed with six findings after exact-head CI and coverage passed. Five valid boundaries are covered by C110–C114: adjacent contracted denial, unparsed comparative floor, denied scenario relevance, risk validation at publication when no explicit minimum exists, and a mixed budget question. Their focused regressions failed before correction and pass afterward. The sixth claim miscounted the inventory: C09 is the integration row, not an ownership row. At 82 cases the actual table had 65 case-budget, 15 ownership, one integration and one presentation; the 85-case summary had 68, 15, one and one. These historical figures remain unchanged. The current section-14 inventory has 114 cases: 97 case-budget, 15 ownership, one integration and one presentation. The failed Review remains recorded; a new SHA still requires the full hook, CI, coverage, Codecov and Bugbot Review.
+
+Review on `1de07f5ecc` failed with three further findings after CI, coverage, Codecov upload and aggregate CI passed. C115 binds a verb-first explicit current case floor and clarifies denied or interrogative forms; C116 rejects a Spanish relevance denial around an exact risk citation; C117 accepts one qualified TCP or UDP port question as atomic while retaining mixed-question refusal. Their focused regressions failed before correction and pass afterward. Section 14 now has 117 cases: 100 case-budget, 15 ownership, one integration and one presentation. The earlier red Reviews and first coverage timeouts remain historical evidence; the next SHA needs complete remote CI, coverage, Codecov and Bugbot Review.
+
+Review on `3e45ed6a24` failed with two actionable findings after CI and coverage passed. C118 ignores owner declarations inside fenced or indented Markdown code while preserving a visible declaration after an example. C119 accepts a numeric answer to one historical case-count question, retains it as authorized context, and keeps it out of the current minimum. The new focused controls failed before correction and pass afterward. Section 14 now has 119 distinct cases: 101 case-budget, 16 ownership, one integration and one presentation. The failed Review remains recorded; the replacement SHA still requires full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `b4113b5f43` failed with two valid findings after exact-head CI and coverage passed. C120 separates an explicitly superseded minimum from the operative replacement while retaining ambiguity between conflicting or unspecified new counts. C121 rejects an explicit no-risk-for or sin-riesgo-para disclaimer despite an exact scenario citation, without treating a domain term such as no risk score as a denial. Both focused controls failed before correction and pass afterward. Section 14 now has 121 distinct cases: 103 case-budget, 16 ownership, one integration and one presentation. The failed Review remains recorded; the replacement SHA requires full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `f68794e151` failed with three actionable findings after exact-head CI, coverage and Codecov upload passed. C122 separates an unrelated coordinated logging denial from a current case minimum while keeping a demonstrative denial ambiguous. The C48 publication-artifact test now supplies three validated IDs and asserts the observed shortfall of three against twelve; the prior mock had supplied zero. C117 and the user guide now distinguish a single TCP or UDP port question from one asking for both ports. Section 14 contains 122 distinct cases: 104 case-budget, 16 ownership, one integration and one presentation. Preserve the failed Review and prior negative evidence; the replacement SHA requires the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirtieth Review refinement — #1253 (2026-12-21)
+
+Review on `491bcf956` failed with seven actionable findings after exact-head CI and coverage passed. C123–C129 cover case selection, uncovered risk rationale, unpunctuated coordinated denial, future conditional minimum, status meaning, slash-separated response classes, and declarative budget prose. Their focused controls failed before correction and pass afterward. Section 14 now has 129 distinct cases: 111 case-budget, 16 ownership, one integration and one presentation. Preserve the failed Review and prior negative evidence; the replacement SHA requires full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-first Review refinement — #1253 (2026-12-21)
+
+Review on `bb29e32b3d` failed with four actionable findings after exact-head CI and coverage passed. C130–C133 cover purpose questions that need prose, verb-first spelled-out minima that must be clarified, case minima that cannot fit beside requirement rows, and the same-area three-term risk citation fallback. The numeric and word-minimum controls failed before correction and pass afterward; the capacity boundary and fallback are exercised separately. Section 14 now has 133 distinct cases: 115 case-budget, 16 ownership, one integration and one presentation. Preserve the failed Review and previous attempts; a new SHA requires full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-second Review refinement — #1253 (2026-12-21)
+
+Review on `82c1f3ee7c` failed with three new actionable findings after exact-head CI and coverage passed. C135–C137 cover accepted “instead of” and “rather than” replacement wording, a referential optional lower bound in a following clause, and modal-first numeric case requirements. C134 also closes an older still-open entity-question finding: “Which endpoint returns HTTP status code 404?” cannot be answered with only `404`. The focused controls failed before correction and pass afterward. Section 14 now has 137 distinct cases: 119 case-budget, 16 ownership, one integration and one presentation. Preserve the failed Review, the earlier unresolved comment and all previous negative attempts. A replacement SHA requires the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-third Review refinement — #1253 (2026-12-21)
+
+Review on `d103a42e7` failed after exact-head CI and coverage passed. C138 asks for clarification on spelled-out English and Spanish minima above twenty, including compound words, instead of silently omitting the floor. C139 accepts nested SDD paths already validated by the catalog as ownership diagnostic candidates while retaining the stricter grammar for new proposed paths. Both focused controls failed before correction and pass afterward. Section 14 now has 139 distinct cases: 120 case-budget, 17 ownership, one integration and one presentation. Preserve the failed Review and all prior negative attempts; a replacement SHA requires the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-fourth Review refinement — #1253 (2026-12-22)
+
+Review on `27928b70b` failed after exact-head CI, coverage, Codecov upload and aggregate CI passed. C140 catches mandatory verb-first case requirements written with number words and asks for digits before publication. C141 accepts a direct authorized registered catalog ID or path when the ownership question requests it; C142 prevents an unknown direct answer from silently falling back to issue wording or confirming a new capability. The new focused regressions failed before correction and pass afterward. Section 14 now has 142 distinct cases: 121 case-budget, 19 ownership, one integration and one presentation. Preserve the failed Review and all earlier negative attempts; a replacement SHA requires the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-fifth Review refinement — #1253 (2026-12-22)
+
+Review on `8f63e3d5c` failed with four actionable findings after Static, Build, Verification and a same-SHA coverage retry passed. C143 keeps a secondary auxiliary-led or bare-how decision open in otherwise numeric or budget-like questions. C144 preserves exact case in registered SDD paths supplied directly or in an owner declaration. C145 binds explicit minima that say “unique” or “independent” cases, while historical requirements still ask for clarification. C146 rejects a no-risks-exist rationale even when it quotes an inventory scenario. All four regressions failed before correction and pass afterward. A complete local coverage run found one unexecuted fallback line in the owner ranking; that fallback was unreachable because a nonempty ranking always contributes its strongest candidate, so it was removed without changing the owner decision. Section 14 now has 146 distinct cases: 124 case-budget, 20 ownership, one integration and one presentation. Preserve the failed Review, the first red coverage attempt and all earlier negative evidence; a replacement SHA requires the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-sixth Review refinement — #1253 (2026-12-22)
+
+Review on `ae7978980` failed with three actionable findings after exact-head CI and coverage passed. C147 asks for digits when a required case floor starts with a spelled-out English or Spanish number; C148 rejects a standalone plural no-risks disclaimer even when the rationale quotes an exact case scenario. C149 retains an explicit issue minimum above the supported row envelope as an unresolved obligation: a bare lower numeric answer cannot replace it, while a separately explicit replacement can. A gate-use-case control proves the number-only answer remains blocked before drafting. These regressions failed before correction and passed afterward. Section 14 now has 149 distinct cases: 127 case-budget, 20 ownership, one integration and one presentation. Preserve the failed Review and all earlier negative evidence; a replacement SHA requires the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-seventh Review refinement — #1253 (2026-12-22)
+
+Review on `a865577a2` failed with two valid findings after exact-head CI and coverage passed. C150 treats tentative inclusion wording such as “could be included if useful” as an unresolved case floor, while a separate mandatory floor or an authorized explicit answer still binds. C151 accepts ownership answers only when the question explicitly asks for the catalog capability or SDD owner/path; an unrelated operational-responsibility answer cannot override the issue's declared owner. The two use-case regressions and their domain controls failed before correction and passed afterward. Section 14 now has 151 distinct cases: 128 case-budget, 21 ownership, one integration and one presentation. Preserve the `a865577a2` red Review and all earlier negative evidence; the replacement SHA needs the full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-eighth Review refinement — #1253 (2026-12-22)
+
+Review on `e86d667ea2` failed with two valid findings after exact-head CI, coverage and Codecov upload passed. C152 treats a stated recommended count as an unresolved proposal rather than a binding minimum; a separate mandatory clause may bind its own count. C153 recognizes “Which SDD should own this behavior?” as an explicit ownership question and retains its authorized direct catalog answer. The domain and use-case regressions failed before correction and passed afterward. Additional coverage controls exercise candidate rendering, conflicting declarations and a saved clarification whose source body is unavailable; they do not count as new section-14 cases. Section 14 now has **153 distinct cases: 129 case-budget, 22 ownership, one integration and one presentation**. Preserve the `e86d667ea2` red Review and earlier negative evidence; the replacement SHA requires full hook, exact-head CI, coverage, Codecov and Bugbot Review.
+
+### Thirty-ninth Review refinement — #1253 (2026-12-22)
+
+Review on `1d26b7cd18` failed with five open actionable findings after exact-head CI, coverage and Codecov upload passed. Three findings were new in that run; two were retained from earlier Reviews. C154 rejects an unnecessary stated case count as a binding floor. C155 accepts a subordinate condition in an otherwise atomic status-code question while retaining a second timing decision. C156 keeps an additional response payload or headers decision open. C157 accepts an atomic Spanish port question. C158 reuses independent- and unique-case budget questions. These focused regressions failed before correction and passed afterward; gate-level controls also verify answer collection and full-card reuse. The prior C152 and C153 were described in the history but absent from the section-14 inventory and trace; this revision adds those missing rows. Section 14 now has **158 distinct cases: 134 case-budget, 22 ownership, one integration and one presentation**. Preserve the `1d26b7cd18` red Review, its earlier red attempts and every negative result; a replacement SHA requires the full hook and exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `566c8caaa9` failed with two new findings after exact-head CI and coverage passed. C159 renders a catalog-admitted path containing backticks and Markdown link syntax inside a code span whose delimiter exceeds every backtick run in the path. Candidate IDs and paths remain bounded and the diagnostic remains localized; the catalog path grammar is unchanged. C160 accepts the single numeric decision “What should the HTTP status code be?” through collection and evidence query while retaining the existing refusal of a coordinated status-and-port decision. These two focused controls passed with the prior 158 inventory cases and extend the section-14 floor to **160 distinct cases: 135 case-budget, 22 ownership, one integration and two presentation**. The previously stale total in the section-14 area table is corrected to match the actual case inventory. No retrospective oracle or threshold changes; the failed Review remains negative evidence. The replacement SHA needs full hook, exact-head CI, coverage, Codecov and Review before merge.
+
+Review on `b3c1343763` failed with two actionable findings after exact-head CI passed and Codecov reported 13 partially covered changed lines. C161 clarifies a case floor followed by a referential statement that the cases are unnecessary, while preserving an unrelated denial. C162 clarifies spelled zero and Spanish first-person plural mandatory wording. Focused controls now exercise the formerly partial parser, numeric and gate branches; the full local coverage command also hit sandbox-denied loopback fixtures, so that run is not a pass. The section-14 inventory now contains **162 distinct cases: 137 case-budget, 22 ownership, one integration and two presentation**. Preserve the failed Review, incomplete Codecov result, local test failures and all prior negative evidence. A replacement SHA requires the complete hook and exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `006eb4ef76` failed with two new actionable findings after exact-head CI and coverage passed. C163 treats a past-tense case requirement as historical even without a separate history word and accepts an explicit current reaffirmation. C164 recognizes an affirmative natural-language answer naming an exact catalog ID or registered SDD path, while an unresolved latest answer blocks instead of falling back to title ranking or an older answer. Their focused regressions failed before correction and passed afterward. The section-14 inventory now contains **164 distinct cases: 138 case-budget, 23 ownership, one integration and two presentation**. Preserve the red Review and all prior negative results. The replacement SHA requires a complete hook and exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `65613418a8` failed with four actionable case-budget findings. C165 excludes future-only minima even when the condition trails the count. C166 treats “need not meet” as a denial, and C167 treats indirect questions as unresolved. C168 requires an explicit replacement to clear conflicting issue floors; a previous test expectation accepting an unqualified no-minimum reply was corrected to reflect this contract. The first coverage run on this SHA also failed in a separate #1106 durable-lock test after a valid synchronization exceeded the default five-second Jest deadline; preserve that negative CI result. The section-14 inventory has **168 distinct cases: 142 case-budget, 23 ownership, one integration and two presentation**. The replacement SHA requires the complete hook and exact-head CI, coverage, Codecov and Review before merge.
+
+Review on `91283ef5ded` failed with one valid case-budget finding after exact-head CI and coverage passed. C169 distinguishes completed test observations from a new mandatory minimum, while retaining a separate current floor and the unresolved status of past requirements. The focused regression failed before correction and passed afterward. The section-14 inventory now contains **169 distinct cases: 143 case-budget, 23 ownership, one integration and two presentation**. The red Review, the earlier failed #1106 coverage run and all previous negative evidence remain unchanged. A replacement SHA requires the complete hook and exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `204aef691897c496936cc94da2096b516daa166f` failed with one valid case-budget finding after exact-head CI and coverage passed. C170 recognizes a numeric requirement placed after Spanish present-tense verbs, including a postposed “distintos” or “nuevos” modifier, and carries the minimum into the typed gate plan. Negated, interrogative and conflicting forms remain unresolved. The focused domain regression failed before correction and passed afterward; the integrated gate regression also passes. The section-14 inventory now contains **170 distinct cases: 144 case-budget, 23 ownership, one integration and two presentation**. Preserve this red Review, the earlier failed #1106 coverage run and all previous negative evidence. The replacement SHA needs the complete hook and exact-head CI, coverage, Codecov and Bugbot Review.
+
+Review on `dcb3ddbda8a0e053da9589433de0ed62ad7a5455` failed with one valid case-budget finding after the coverage retry and aggregate CI passed. C171 recognizes first-person singular Spanish numeric requirements and carries their value into the typed gate minimum; denial, questions and conflicting floors remain unresolved. The focused domain regression failed before correction and passed afterward, and the integrated gate tests pass. The section-14 inventory now contains **171 distinct cases: 145 case-budget, 23 ownership, one integration and two presentation**. The first coverage attempt on this SHA failed at the five-second publisher journal fixture timeout; its same-SHA retry passed. Preserve that failure and the red Review as negative evidence. The replacement SHA needs a full local hook, exact-head CI, complete Codecov patch coverage and Bugbot Review before merge.
+
+Review on `a3298ccd69bf53c8f4815b215d2ad3c2e90be42d` failed with four actionable findings after exact-head CI and coverage passed. C172 recognizes an atomic English case-budget question with “we” without treating a mixed case-selection question as numeric-only. C173 asks for a current number when a future-only floor is later reaffirmed by reference. C174 binds an explicit numeric “case floor” and clarifies its denial. C175 keeps an operational test-running responsibility answer outside SDD ownership authority. The four focused regressions failed before correction and pass afterward; the operational answer also passes an integrated gate test. The section-14 inventory now contains **175 distinct cases: 148 case-budget, 24 ownership, one integration and two presentation**. Preserve this red Review, the earlier failed #1106 coverage attempt and all prior negative evidence. The replacement SHA needs a full local hook, exact-head CI, complete Codecov patch coverage and Bugbot Review before merge.
+
+Review on `bfae93fad67c0a4ac34bdefcbf61cd7f9fe2478a` failed with six actionable findings after exact-head CI and coverage passed. C176 excludes fenced and inline issue examples from case-minimum authority. C177 and C178 clarify necessity denial and a separate referential denial. C179 clarifies tentative sufficiency. C180 excludes fenced catalog examples from ownership ranking while retaining operative declarations. C181 accepts one subject-qualified HTTP-status question without admitting mixed or entity-selection questions. All six focused regressions failed before correction and passed afterward. The section-14 inventory now contains **181 distinct cases: 153 case-budget, 25 ownership, one integration and two presentation**. Preserve this failed Review and all earlier negative attempts. The replacement SHA needs a full local hook and exact-head CI, coverage, Codecov and Bugbot Review before merge.
+
+The public Codecov report on `4e9f438d5` found five missed and two partial changed lines in the redundant custom fence parser for owner declarations. The shared Markdown visibility projection now excludes examples for both issue text and authorized owner answers, allowing that duplicate parser to be removed. C180 also exercises hidden declarations in comments and fenced answers. The focused coverage run executes every remaining statement and branch of the owner declaration path; complete remote coverage is still required. Keep the prior Codecov result as negative evidence and retain the 181-case budget.
+
+Review on `4e9f438d5` also failed with three actionable case-budget findings. C182 retains an explicit unsupported zero until an affirmative authorized replacement; C183 excludes completed case additions from current floors; C184 recognizes a current floor with comma-separated modifiers while leaving completed work nonbinding. All three domain regressions failed before correction and passed afterward. The section-14 inventory now contains **184 distinct cases: 156 case-budget, 25 ownership, one integration and two presentation**. Preserve this failed Review and the incomplete Codecov result for that SHA. The replacement needs a full local hook and exact-head CI, complete Codecov patch coverage and Bugbot Review.
+
+Review on `0c6d10990` later failed with three actionable findings retained as negative evidence. C185 binds a declarative copular numeric floor while blocking denied, unsupported and historical variants; C186 asks for digits when a common written quantity is used; C187 accepts a numeric answer to one at-least-prefixed budget question without admitting a mixed question. All three focal cases failed before correction and passed afterward. The section-14 inventory now contains **187 distinct cases: 159 case-budget, 25 ownership, one integration and two presentation**. Full hook, exact-head CI, complete Codecov patch coverage and Bugbot Review remain required before merge.
+
+The subsequent branch-sync review identified that the initial C185 fallback could treat a retry count as a case floor. C188 reproduced the false clarification before correction and passes after narrowing the fallback to an adjacent case noun phrase. This keeps the original observation as negative evidence and raises the section-14 inventory to **188 distinct cases: 160 case-budget, 25 ownership, one integration and two presentation**.
+
+Review on `4768f919c` failed after exact-head CI and public Codecov covered all 375 changed coverable lines. Its one new finding showed that the C188 noun-phrase bound missed a two-modifier case description. C189 reproduced that false negative before correction and passes after allowing a bounded adjective sequence that stops at connectors and unrelated quantity nouns. The earlier red Review, the branch-sync false-positive observation and all prior negatives remain recorded. The section-14 inventory now contains **189 distinct cases: 161 case-budget, 25 ownership, one integration and two presentation**. The replacement requires a complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `fd97ca0c1` failed with three further actionable findings after exact-head CI and public Codecov covered all 376 changed coverable lines. C190 retains written-number comparative floors as unresolved, C191 requests clarification for numeric case ranges without absorbing retry ranges, and C192 accepts one unit-qualified request-timeout answer without admitting mixed decisions. Each focal case failed before correction and passed afterward. The red Review and all earlier findings remain negative evidence. The section-14 inventory now contains **192 distinct cases: 164 case-budget, 25 ownership, one integration and two presentation**. The replacement requires a complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `da63135e6` failed with two actionable findings after exact-head CI and public Codecov covered all 379 changed coverable lines. C193 keeps a case-selection question open even when it mentions a minimum; C194 retains a required numeric case range as ambiguous instead of binding its upper endpoint, without reading a date as a range. Both focused regressions failed before correction and passed afterward. The red Review and all earlier findings remain negative evidence. The section-14 inventory now contains **194 distinct cases: 166 case-budget, 25 ownership, one integration and two presentation**. The replacement requires a complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `630b97d5a` failed after exact-head CI and public Codecov covered all 381 changed coverable lines. Two findings reproduced: a completed failed-case count could bind a new floor, and “different cases” was missed as an explicit distinct-case minimum. C195 and C196 failed before correction and pass afterward. A third finding claimed that two existing historical-failure assertions fail; both tests pass unchanged on the reviewed SHA, so that assertion did not reproduce. The earlier C185 and C188 expectations for the formerly unsupported word “different” were updated to the newly explicit supported-modifier contract, while unrelated unknown modifiers still require clarification. Preserve the red Review and all earlier negative evidence. The section-14 inventory now contains **196 distinct cases: 168 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `a482e877d` failed with five inline findings after exact-head CI and public Codecov covered all 381 changed coverable lines. Two findings shared the same mandatory “must have” cause; C197 covers that obligation and its denial. C198 keeps a separate scenario-budget decision open. C199 scopes a contracted denial of logging separately from the case floor. All three behavioral controls failed before correction and pass afterward. The existing legacy-answer test was strengthened to use a numeric answer with conflicting minima and assert that missing question identity cannot set the typed floor; it now exercises the contract it names without increasing the distinct-case inventory. Preserve the red Review and all earlier negatives. The section-14 inventory now contains **199 distinct cases: 171 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `5121e63cba` failed with two actionable inline findings after exact-head CI and public Codecov covered all 381 added coverable lines. C200 requests numeric clarification for copular written minima in English and Spanish; C201 rejects an alternative test or scenario budget as a single numeric decision; C202 verifies that the full gate leaves a bare numeric reply to that mixed question open without setting a typed floor. All three focal tests failed before correction and passed afterward. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **202 distinct cases: 174 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `7e04da894` failed with two inline findings after exact-head CI and public Codecov covered all 381 added coverable lines. The claim that a companion path must equal the explicitly declared registered owner SDD conflicts with the accepted C65 contract and the earlier `7abe2d76e` refinement: a companion adds a path under the same capability, while update plans must match a specifically declared path. The C65 control now also rejects a companion under a different capability, and the existing update-path control still passes; the code makes this established split explicit without changing owner routing. The other finding reproduced: an observed completed-case count could become a binding floor. C203 failed before correction and passes after treating observed counts as completed history in English and Spanish while retaining a separate current requirement. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **203 distinct cases: 175 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `15c448e584` failed with one actionable finding after exact-head CI and public Codecov covered all 383 added coverable lines. C204 reproduced that “the case floor is 12 distinct cases” could be dropped while the older “is at” form bound twelve. The new control failed before correction and passes after allowing the bare copular connector; denial and historical wording remain nonbinding. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **204 distinct cases: 176 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `6bc53500c` failed with two actionable inline findings after exact-head CI and public Codecov covered all 383 added coverable lines. The C204 denial assertion was too weak: a direct “case floor is not 12 cases” returned no minimum instead of requesting clarification. C204 now asserts the ambiguous result. C205 covers a bare “but isn't required” continuation after a matched floor while keeping an unrelated logging denial separate. Both focused controls failed before correction and pass afterward. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **205 distinct cases: 177 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+Review on `e34a6d4cb` failed with two actionable inline findings after exact-head CI and public Codecov covered all 383 added coverable lines. C206 keeps a past-perfect required count historical until currently reaffirmed, while a completed past-perfect tested count stays observational. C207 treats per-area minima as unresolved because a global inventory total cannot establish the count for every area. A bare numeric answer cannot alter that scope; an explicit global replacement can. Both focused controls failed before correction and pass afterward. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **207 distinct cases: 179 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+The original #1253 acceptance fixture now uses five generated case identities against the explicit twelve-case issue minimum, matching the failed historical draft rather than a smaller surrogate inventory. The gate must block before branch publication and report the observed count of five. This strengthens an existing regression without increasing the 207-case section-14 inventory.
+
+Review on `d998070eb` failed with two actionable inline findings after exact-head CI and public Codecov covered all 389 added coverable lines. C208 excludes fenced and inline examples from authorized minimum replacements, so an example cannot lower or remove a current issue floor. C209 keeps an HTTP-status question open when it also requests a response body; the gate and evidence query agree, while a request-body condition remains atomic. Both findings reproduced in focused tests before correction and pass afterward. The original #1253 acceptance fixture was also strengthened to use exactly five generated cases against the twelve-case issue minimum; that change does not add a section-14 case. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **209 distinct cases: 181 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+
+Review on `cb86ea5e7` failed with five actionable inline findings after exact-head CI and public Codecov covered all 391 changed coverable lines. C210 accepts a concrete protected-access risk whose subject is unrelated users; C211 asks for an absolute floor when the issue says “12 more” cases; C212 rejects duplicate executable scenarios under different IDs; C213 keeps malformed numeric answers pending in the gate and evidence query; C214 accepts a sentence-final period in a bare numeric answer. All five controls failed before correction and pass afterward. Preserve this red Review and all earlier negative evidence. The section-14 inventory now contains **214 distinct cases: 186 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+
+Review on `da35d6e3e` failed with two actionable inline findings after exact-head CI passed. The public Codecov report for the exact PR diff covered 404 of 405 added coverable source lines, with one partial branch in numeric-floor parsing; that incomplete result remains negative evidence. C215 clarifies a previous case floor or previous need for cases instead of silently reporting no current minimum, while retaining a separately stated current floor and excluding completed observations. C216 rejects locale-ambiguous grouping in bare authorized numeric answers in both the gate and evidence query; the localized question now requests ungrouped digits. The existing C214 test also exercises the previously partial invalid-literal branch. These controls failed before their respective corrections and pass afterward. The section-14 inventory now contains **216 distinct cases: 188 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Final Review refinement — #1253 (2026-12-23)
+
+Review on `e8b0e7787` failed with three actionable inline findings. Exact-head CI passed, and the public Codecov diff report covered all 406 added coverable source lines with no partial branches; both successful results and the failed Review remain evidence. C217 rejects duplicate executable scenarios that differ only by a terminal comma. C218 keeps status-plus-response-artifact questions open when the artifact is requested “accompanied by” or “alongside” the status. C219 interprets grouped case counts in issue prose using the effective issue locale, and asks for clarification when grouping conflicts with it; bare answers continue to require ungrouped digits. The focused controls failed before correction and passed afterward, including the integrated locale handoff to the gate. The section-14 inventory now contains **219 distinct cases: 191 case-budget, 25 ownership, one integration and two presentation**. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Next Review refinement — #1253 (2026-12-23)
+
+Review on `a261c3563` failed with two inline findings after exact-head CI passed and the public Codecov diff report covered all 412 added coverable source lines. One finding correctly identified that a legacy replay test passed for an incidental reason: its numeric answer to a mixed question did not establish a case minimum, but its `blocked` assertion did not prove the intended unresolved budget. The test now supplies conflicting explicit minima and asserts the replay remains waiting with no typed minimum, no draft validation and no publication. The other finding reproduced a product gap: “while also specifying” a response format let a numeric-only answer close a mixed status-and-artifact question. C220 fails before the parser change and passes afterward. This extends the section-14 inventory to **220 distinct cases: 192 case-budget, 25 ownership, one integration and two presentation**. The failed Review remains negative evidence; the replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Additional Review refinement — #1253 (2026-12-24)
+
+Review on `b39b22f1f` failed with two actionable inline findings after exact-head CI passed and the public Codecov diff report covered all 412 added coverable source lines. C221 keeps a trailing independent response-format instruction or inline “also specify” request open when the maintainer supplies only a status number. The trusted canonical budget card can still accept digits despite its instruction about ungrouped formatting. C222 treats “should be enough” and “would be sufficient” as tentative case-count proposals that require clarification before enforcing a hard minimum. Both focused controls failed before their corrections and passed afterward, including the gate and evidence-query paths. The section-14 inventory now contains **222 distinct cases: 194 case-budget, 25 ownership, one integration and two presentation**. The failed Review remains negative evidence; a replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Further Review refinement — #1253 (2026-12-24)
+
+Review on `224cba27d` failed with two actionable inline findings after exact-head CI passed and the public Codecov diff report covered all 414 added coverable source lines. C223 keeps a spelled-out Spanish first-person case floor unresolved until the maintainer supplies digits. C224 keeps a per-category status or port mapping open when the maintainer replies with one number, while an explicit shared-value question remains numeric. Both focused controls failed before their corrections and passed afterward, including the gate and evidence-query paths. The section-14 inventory now contains **224 distinct cases: 196 case-budget, 25 ownership, one integration and two presentation**. The failed Review remains negative evidence; a replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Further historical-count and spelled-floor refinement — #1253 (2026-12-24)
+
+Review on `d940c9fde` failed with two actionable inline findings after exact-head CI passed and the public Codecov diff report covered all 416 added coverable source lines. C225 restricts historical numeric-only answers to questions that directly request the count; a causal question needs prose and stays pending in both gate and evidence query. C226 keeps a spelled-out copular minimum unresolved until digits are supplied, while the numeric form still binds. Both focused controls failed before their corrections and passed afterward. The section-14 inventory now contains **226 distinct cases: 198 case-budget, 25 ownership, one integration and two presentation**. The failed Review remains negative evidence; a replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Review refinement for scenario grounding and scoped minima — #1253 (2026-12-24)
+
+Review on `579346202f585b88a3317d5b2c7ee98dc82514bd` failed with two actionable findings after exact-head CI passed and the public Codecov diff covered all 417 added coverable source lines. C227 checks a disclaimer in an inventory scenario while the area rationale stays unchanged; the workspace integration control now changes the scenario cell and requires the risk-justification diagnostic. C228 treats a mandatory minimum for every module as scoped even when obligation words intervene, while preserving a whole-project minimum. Three focused regressions failed before correction and pass afterward. The section-14 inventory now contains **228 distinct cases: 200 case-budget, 25 ownership, one integration and two presentation**. Keep the failed Review and earlier negative evidence. The replacement SHA still needs the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+### Review refinement for same-round decisions and mixed response artifacts — #1253 (2026-12-24)
+
+Review on `c709caea19ec49eba44db0b1ed6a1e71c313d755` failed with six actionable findings after exact-head CI and public Codecov diff coverage passed. C229 keeps a leading per-module obligation scoped; C230 keeps a response Content-Type decision open beside an HTTP status; C231 collapses repeated new budget questions and requires clarification for conflicting legacy same-round answers; C232 rejects copied scenarios that deny their own risk coverage. The existing C227 integration control now changes the case row directly and asserts the risk-justification fact. The existing Spanish grouped-floor control now asserts that the typed minimum of 1,000 reaches draft validation. These two strengthened controls do not create new inventory cases. The section-14 inventory contains **232 distinct cases: 204 case-budget, 25 ownership, one integration and two presentation**. Keep this failed Review and all earlier negative evidence; the next SHA still requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+After `78088e48313b808f6beae2f27e2758c862b2eedc` was published, a local contract review found that C231 did not compare a canonical budget answer with a replaceable answer on the same legacy round. Two variants failed first and passed after the same atomic-question predicate was applied to both deduplication and conflict detection. They strengthen C231 without adding inventory identities or changing the numeric test budget. Preserve any terminal checks on `78088e483` as separate evidence; the replacement SHA needs its own complete gates.
+
+On `b5d4da88447f3efb37c3d0f1840d39d71cca92e8`, exact-head CI and coverage passed. Build on `78088e483` had failed because that earlier commit omitted two generated bundles; `b5d4da884` includes them and its Build passed. The public Codecov diff for `b5d4da884` marked the two optional-round fallback expressions as partial. Card decoding requires a round whenever question provenance is present, and fresh answer collection always supplies one, so the fallback could not be exercised by an admissible answer. Remove that impossible branch instead of fabricating an invalid legacy card; the focused attempt to construct one was rejected by the card decoder, as required. Retain the Codecov result as a negative gate and require a new exact-head report before merge.
+
+### Review refinement for owner chronology and scenario identity — #1253 (2026-12-24)
+
+Review on `4c059e08f71af6f7132bb940aabbdea5a4f0264d` failed with four actionable findings after the second exact-head CI attempt and public Codecov diff passed. The first CI attempt failed two bounded Git fixtures and remains recorded in #1298; the same-SHA retry passed without establishing their cause. C233 keeps a nonbinding directive from becoming a required floor. C234 recognizes a verb-first SDD owner question while rejecting operational ownership. C235 orders owner decisions by authorized comment chronology and blocks conflicting choices in the same comment. C236 refuses to count near-equivalent observable scenarios twice while retaining changed outcomes and explicit negation as distinct. The four focused controls failed before the correction and passed afterward; two additional variants strengthen C235 and C236 without new inventory identities. The section-14 inventory now contains **236 distinct cases: 206 case-budget, 27 ownership, one integration and two presentation**. Preserve this failed Review and all earlier negative evidence. A replacement SHA requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+A focused local review after publishing `867d6f778` found that a nonbinding directive about an unrelated logging requirement could incorrectly revoke a mandatory case floor. The added negative control failed first and passed after the directive was scoped to the referenced count. This strengthens C233 without a new inventory case; keep `867d6f778` as a separate SHA whose remote checks are not a substitute for the replacement SHA.
+
+### Review refinement for ordered scenarios and clarification rounds — #1253 (2026-12-24)
+
+Review on `81306b42ead58b640d944b30c848def0dd0ecbcb` failed with three actionable findings after exact-head CI and the public Codecov diff passed. C237 preserves the order of executable actions while retaining equivalent state/outcome paraphrases as duplicates. C238 selects the newest applicable budget clarification round, keeps same-round conflicts unresolved, and asks again when a later nonnumeric reply would silently discard an earlier floor. C239 recognizes a catalog-capability owner question referring to this change with “this” or “it” without treating an operational-job question as an SDD owner decision. The three primary controls failed before correction and passed afterward; the nonnumeric-round variant also failed before its guard and passed afterward. The section-14 inventory now contains **239 distinct cases: 208 case-budget, 28 ownership, one integration and two presentation**. Preserve this failed Review and every earlier negative result. A replacement SHA still requires the complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+
+On `34bcc1fb151551d780355b051275da7b01264446`, exact-head CI and the coverage job passed, but the public Codecov diff report marked three fallback expressions in the newly added budget-round selection as partially covered. The atomic-question filter excludes missing question provenance, so those fallbacks are unreachable for a selected answer. Remove the impossible fallback branches and preserve the partial Codecov result as a negative gate. The replacement SHA requires its own full hook, exact-head CI, Codecov and Bugbot Review before merge.
+
+### Seven Review corrections — #1253 (2026-12-25)
+
+Review on `3e454c0ffe4d07742ec83e9d56cda90afa989e15` failed with seven actionable findings after exact-head CI passed and the public Codecov diff had no missed or partial added coverable lines. C240 preserves a separately requested JSON response body alongside an HTTP status. C241 accepts a current-first explicit replacement of the older floor. C242 binds an explicit minimum for additional distinct test cases. C243 keeps separate case and test counts as two decisions. C244 and C245 clarify negated obligations instead of enforcing their apparent counts. C246 treats a capability ID and its registered path in one authorized comment as one owner while retaining actual conflicts. All seven focused controls failed before correction and passed afterward. The section-14 inventory now contains **246 distinct cases: 214 case-budget, 29 ownership, one integration and two presentation**. Preserve this failed Review and every earlier negative result. The replacement SHA requires a complete hook and exact-head CI, Codecov and Bugbot Review before merge.
+### Competing current floors in a replacement — #1253 (2026-12-25)
+
+The public Codecov patch report for `a067466c3619392774570e42c6c8b52af00272b4` shows two partial branches in the case-minimum contract, despite exact-head CI and coverage passing. C247 keeps a correction with only an older floor unresolved. C248 failed first when an answer offered two current floors before replacing an older one: the gate selected the first. The corrected decision asks for clarification; both variants of C248 and C247 pass locally. The section-14 inventory now contains **248 distinct cases: 216 case-budget, 29 ownership, one integration and two presentation**. The Review of `a067466c3` was cancelled when the branch advanced. Preserve that terminal result as historical evidence, without treating it as a result for the replacement SHA. No merge is claimed.
+
+On `522d4a262db67d5fb0e5bbfe1a7983bc005308eb`, exact-head CI and coverage passed, but the public Codecov diff still marked one partial branch in the current-first replacement decision. C249 exercises two asserted current floors joined by “and” before an older-floor replacement; the decision remains ambiguous, and focused coverage now exercises both arms of the affected branch. The section-14 inventory now contains **249 distinct cases: 217 case-budget, 29 ownership, one integration and two presentation**. Preserve this incomplete coverage result; the replacement SHA still needs the complete hook and exact-head CI, complete Codecov patch coverage and Bugbot Review.
+
+Review on `004806ea2997ef0b99f7742dd9793362b8df2124` failed with three actionable contract findings after exact-head CI and complete public Codecov diff coverage passed. C250 retains current reaffirmations of future-only case counts as unresolved; C251 requires grounded area risk rationale even when an explicit floor is present and rejects “not considered a risk”; C252 keeps comma-separated response-class decisions open. The three regressions failed before correction and passed afterward. The section-14 inventory now contains **252 distinct cases: 220 case-budget, 29 ownership, one integration and two presentation**. Preserve this failed Review and all earlier negative evidence; the replacement SHA still requires the complete hook and exact-head CI, Codecov and Bugbot Review.
+
+### Review refinement for bounded answers, grounded generation and explicit owner replies — #1253 (2026-12-26)
+
+Review on `9f013a1a99bbb0d689a92c5bf8e65a546aedfbd3` failed with four actionable findings after exact-head CI and public Codecov diff coverage passed. C253 applies the 3,000-character answer bound to bare numeric replies. C254 grounds generated area rationales even when the issue declares an explicit minimum. C255 rejects additional risk denials embedded beside copied scenarios. C256 recognizes an explicit responsible-capability owner answer while retaining the negation guard. All four regressions failed before correction and passed afterward. The section-14 inventory now contains **256 distinct cases: 223 case-budget, 30 ownership, one integration and two presentation**. Preserve this failed Review and all earlier negative evidence. The replacement SHA requires the complete hook and exact-head CI, complete Codecov patch coverage and Bugbot Review before merge.
+
+### Review refinement for tentative counts and current-card authority — #1253 (2026-12-26)
+
+Review on `f9a1b1ef2b3c30b077ad750501eeb19fe8bbf7e9` failed with two actionable findings after exact-head CI and complete public Codecov diff coverage passed. C257 keeps a possible case count phrased with “could have” from becoming binding. C258 refuses to reuse an older card's numeric budget answer when the current card has no atomic budget question. Both focused regressions failed before correction and passed afterward. The section-14 inventory now contains **258 distinct cases: 225 case-budget, 30 ownership, one integration and two presentation**. Preserve this failed Review and all earlier negative evidence; the next SHA requires the complete hook, exact-head CI, complete Codecov patch coverage and Bugbot Review before merge.
+
+On `b530f5bd389d5baef8f0df7f06fea063b0501863`, exact-head CI passed, but public Codecov reported one partial branch in the current-round budget filter. The card decoder accepts a round and question text only as a pair; collected current answers also contain both, and no card means the answer list is empty. A selected current-round answer therefore cannot lack question text. Remove the unreachable nullish fallback instead of inventing an invalid persisted answer to exercise it. The existing C258 scenario and focused suite still pass. This incomplete Codecov result remains negative evidence; a replacement SHA needs its own complete hook, CI, full diff coverage and Review.
+
+The Review on the same `b530f5bd389d5baef8f0df7f06fea063b0501863` failed with four findings. Two shared one grounding defect: incremental assembly disabled scenario-based area rationale when an explicit minimum was present, while the domain renderer could produce generic rationale for that same input. C259 exercises the same risk at both boundaries. C260 keeps independent case and test counts as separate decisions even when adjectives interrupt the count phrases, in English and Spanish. C261 replaces a 48-row synthetic fixture whose scenarios differed only by ordinal suffix with distinct input conditions and publication transitions; removing all digits still leaves 48 unique scenarios. Five focused variants failed before correction and passed afterward, covering three distinct cases rather than counting both grounding layers twice. The section-14 inventory now contains **261 distinct cases: 228 case-budget, 30 ownership, one integration and two presentation**. The failed Review and incomplete coverage remain separate negative results; a new SHA needs complete local and remote validation.
+
+<!-- 1253-review-followup-c262-c264 -->
+The same-head Review on `a2ae0a4da3b31fea1adba72fa20ccba8c0346b88` failed again after the seven older threads were answered and resolved. It added three new findings. C262 records the conservative scope decision: a global count alone cannot prove a separate per-area obligation, so the issue remains unresolved until a maintainer clarifies that obligation; the current behavior already passed this regression. C263 rejects a single numeric answer to separate case and test quantities even when only one `number of` phrase appears. C264 ignores non-executable scenario/example ordinals while retaining meaningful numeric outcomes. Two C263 variants and C264 failed before correction and passed afterward. The first local full-coverage attempt then exposed an existing 1,024-row stress fixture whose scenarios differed only by row number; that run was stopped after the definitive failures. The fixture now uses ten independent validity conditions for 1,024 distinct input states, and both affected stress cases pass again. A sandboxed coverage run then hit loopback `EPERM` in unrelated server suites; an authorized loopback run exposed another 1,024-row incremental fixture and an eight-case credential fixture that also relied on ordinal labels. Both now use observable validity conditions, and their focused suite passes. These failed or interrupted runs remain negative evidence; none is a coverage pass. The corrected tree subsequently passed full local coverage, its budgets and acceptance validators. The section-14 inventory now contains **264 distinct cases: 231 case-budget, 30 ownership, one integration and two presentation**. Preserve this failed Review and the earlier failed CI/Review results. The replacement SHA needs a complete hook, exact-head CI, complete Codecov diff coverage and a fresh Bugbot Review.
+
+
+<!-- 1253-review-followup-c265-c267 -->
+Review on `5fbcac96b264d6909967101e6a3818927acba2bc` failed with three new findings even though exact-head CI and public Codecov diff coverage passed. C265 keeps a present numeric floor after a future condition in the same sentence unresolved instead of discarding the entire clause; the privately reviewed example reproduced the old `none` result and now returns `ambiguous`, without publishing that example. C266 refuses one numeric answer for slash-separated numeric response classes while retaining the existing atomic `HTTP/2` control. C267 refuses one numeric answer when a comma adds a request for a recovery action. All three public synthetic controls failed before their respective corrections and passed afterward. The section-14 inventory now contains **267 distinct cases: 234 case-budget, 30 ownership, one integration and two presentation**. Preserve this failed Review and the earlier failed or interrupted local runs as separate negative evidence. A replacement SHA needs full local coverage and hook, exact-head CI, complete Codecov diff coverage and a fresh Bugbot Review before merge.
+
+<!-- 1253-codecov-followup-c268 -->
+On `87fbec7eb06c3900fe8a1a244b86798188d302b4`, the remote coverage suite passed but public Codecov reported one partially covered new line in the numeric-answer policy, so the head did not meet the complete-diff-coverage gate. C268 exercises the previously unhit response-artifact branch with a public synthetic status-and-body question and a status-only control. Focused coverage confirms that branch is now hit. The section-14 inventory now contains **268 distinct cases: 235 case-budget, 30 ownership, one integration and two presentation**. Preserve the incomplete Codecov result as negative evidence. Full local coverage, hook, exact-head CI, complete Codecov diff coverage and fresh Review are required on the replacement SHA.
+
+The first local full-coverage attempt for C268 exited with loopback `EPERM` in unrelated server and package fixtures; it was not a coverage pass. A separate run with local loopback permitted passed Jest, coverage budgets, acceptance validation and the extension tests, and hit the C268 branch. Both outcomes remain recorded independently.
+
+<!-- 1253-review-followup-c269-c271 -->
+Review on `87fbec7eb06c3900fe8a1a244b86798188d302b4` failed with three new findings after exact-head CI passed; public Codecov on that head also reported incomplete diff coverage. C269 distinguishes a request to select which of these cases belong to the budget from a request for a number. C270 ties a retained same-round budget reply to the active card question when that card still has questions, while preserving completed legacy cards. C271 retains a numeric floor explicitly required now before a separate if-later condition. Public synthetic controls for each defect failed before correction and passed afterward; the section-14 inventory now contains **271 distinct cases: 238 case-budget, 30 ownership, one integration and two presentation**. The C268 test-only correction is in a validated local commit, still unpublished while this Review was running. Preserve the failed Review, the partial Codecov result, and the earlier sandbox-blocked local run as separate negative evidence. The replacement SHA needs full local coverage and hook, exact-head CI, complete Codecov diff coverage and fresh Review before merge.
+
+<!-- 1253-review-followup-c272-c277 -->
+### Review refinement for denied floors, area scope, and question identity — #1253 (2026-12-26)
+
+Review on `2f0cb8c7d589f0a546241d7189bf17fd8f8ff1eb` failed with seven new inline findings after exact-head CI and complete public Codecov diff coverage passed. These remain negative evidence; none is a qualified Review. The defects concern denial wording, a separately stated per-area quantity, a weak denied-word assertion, an HTTP-status question mentioning a test case, and an explicit catalog-owner question. No private finding text is reproduced here.
+
+The pure issue-contract policy MUST retain a numeric floor disputed by “never required”, by a separate statement that the minimum is not considered binding, or by a written-number denial as ambiguous until an authorized clarification. C272, C273 and C275 exercise those three paths, including a historical observation that cannot settle the denial; the earlier C200 assertion is strengthened from “not minimum five” to the exact ambiguous state. A separate per-area count MUST remain unresolved even when a global count is recognized; C274 checks that combination, an isolated area count, and a global count with an unrelated area description. An explicit historical replacement that names a new global floor still resolves the old per-area obligation, as C207 already tests. The one-scalar gate record and its pre-publication block remain unchanged.
+
+Question classification MUST follow the requested decision. C276 recognizes an explicit catalog-owner question while preserving an operational-task negative. C277 treats a minimum HTTP status for a test case as one status decision, not a case-budget question, while keeping a genuine minimum number of test cases in the budget path. This change adds no configuration, provider call, storage field or new publication route. The domain and pure policy decisions remain independent of adapters; the existing gate and evidence-query use cases consume their answers.
+
+The incremental budget is **six distinct controls, C272–C277**, with positive and negative variants rather than six regex assertions. The then-current section-14 inventory contained **277 distinct cases: 243 case-budget, 31 ownership, one integration and two presentation**. All six public synthetic controls failed before their respective corrections and passed afterward; their focal result is not the full gate. The updated user guide explains ambiguous denials, per-area counts, catalog-owner replies and status questions. Acceptance requires a complete local hook and coverage, specification/catalog and documentation validation, exact-head CI, complete Codecov diff coverage, and a fresh terminal Bugbot Review. A new finding or partial coverage remains blocking and must be recorded without rewriting this failed result.
+
+<!-- 1253-review-followup-c278-c279 -->
+### Review refinement for scoped obligations and conditional numeric answers — #1253 (2026-12-26)
+
+Review on `5c1f195bf0492025b9d6f1e56126d7db269f367d` failed with four new inline findings after exact-head CI and public Codecov diff coverage passed. Its dependent acknowledgment completed, but the actionable Review remains failed and cannot qualify merge. Two findings identified stale SDD budget references: the six previously added controls were described in the amendment but absent from the section-14 inventory rows and totals, and earlier text still called historical status and gate budgets current. The inventory now lists C272–C279 once, with **279 distinct cases: 245 case-budget, 31 ownership, one integration and two presentation**. The companion status-extension budget is 194; older 149, 151, 195 and 198 figures remain dated history, not current thresholds.
+
+C278 requires a separately stated per-area obligation to remain unresolved when phrased as “requires at least” or “needs a minimum of”; the existing one-number global record cannot satisfy both obligations. An area statement with no quantity remains a negative control. C279 rejects a single bare number for an HTTP-status question that asks for a mapping depending on whether a condition holds, while retaining one numeric answer for a single-condition status question. Both public synthetic controls failed before correction and passed afterward. The pure policies retain the existing ambiguity and question-purpose contracts, without a new provider call, setting, storage field or workflow permission. The operator must clarify per-area obligations or provide the conditional mapping before SDD publication; the prior failed attempt stays visible.
+
+The two new tests and corrected inventory are incremental to the 277-case historical revision. Focused success alone is insufficient: full local coverage and hook, specification/catalog and documentation validators, exact-head CI, complete public Codecov diff coverage and a fresh terminal Bugbot Review are required on the replacement SHA. A later branch synchronization or changed base also needs a current-head Review; none of these corrections reclassifies the failed `5c1f195bf` attempt.
+
+### Punctuated area scopes, owner-order proof and mixed case families — #1253 (2026-12-26)
+
+Review on `afc5f38a5e59e16be5ffb991ac13da7f7d451884` failed with three actionable inline findings. Exact-head CI, Verification and public Codecov diff coverage passed, but that failed Review remains a separate negative result and does not qualify merge. Its findings extend three existing inventory identities without changing their expected outcomes or the numeric budget:
+
+- C278 retains a per-area obligation when an imperative after a comma assigns a minimum to each area. The punctuation cannot turn that count into a global floor. The new English variants failed before the parser correction and passed afterward.
+- C235 now forces the analyzed plan to choose the older of two authorized owner answers in its regression. The gate must block that plan because the latest answer names the other owner. This strengthened synthetic test passed with the existing owner-precedence implementation, proving the selection instead of only observing a successful draft.
+- C198 treats a bare conjunction or comma-separated list of cases and scenarios as two count families, including Spanish wording and the reverse order. A numeric-only answer cannot close both decisions. The original new variants failed before the policy correction and passed afterward; the comma variant was added before complete validation. A single “scenario cases” phrase remains one case family.
+
+The section-14 inventory remains **279 distinct cases: 245 case-budget, 31 ownership, one integration and two presentation**. The failed Review and the pre-fix local failures remain recorded. A replacement head still requires full coverage, build and hook validation, specification and documentation checks, exact-head CI, complete public Codecov diff coverage and a fresh passing Bugbot Review before merge.
+
+### Scoped floor evidence and numeric response-class lists — #1253 (2026-12-26)
+
+Review on `9702f2650b66f01b41c6aa7504ea2a856c4208c1` failed after exact-head CI and public Codecov reported complete diff coverage. Three new inline findings require follow-up; this failed Review remains visible and does not qualify merge. The findings extend existing C278 and C252 controls without changing the section-14 inventory or the one-number gate record.
+
+- C278 now checks a global minimum and an imperative per-area minimum in the same issue, including equal-valued global and per-area counts. This combined regression passed on the prior implementation; the isolated per-area example alone was insufficient evidence of the interaction. The parser also recognizes “each area has to include” as a scoped count. A count for every area still requires clarification before publication, regardless of a global count.
+- C252 now checks numeric HTTP response-class lists separated by commas, including `2xx, 4xx` and `200, 404`. Those variants failed before correction and pass afterward. A conjunction remains a mixed decision, while one status-code question for an individual condition remains atomic. The protocol version `HTTP/2` remains an atomic control.
+
+The section-14 budget remains **279 distinct cases: 245 case-budget, 31 ownership, one integration and two presentation**. Acceptance still requires the complete local hook and coverage, specification and documentation validation, exact-head CI, complete public Codecov diff coverage and a fresh terminal passing Bugbot Review. No earlier failed Review is reclassified by this amendment.

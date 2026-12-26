@@ -1,6 +1,7 @@
 import { visibleSddContract } from './sdd_visible_references';
+import { canonicalSddNumericLiteral } from './sdd_numeric_literal';
 import { SDD_QUESTION_KINDS, type SddQuestionKind } from './sdd_clarification';
-import { admitSddArtifact, requireSddCapacity, sddBytes, SDD_RESOURCES } from './sdd_resource_budget';
+import { admitSddArtifact, requireSddCapacity, sddBytes, SDD_RESOURCES, SDD_MAX_EXPLICIT_CASE_MINIMUM } from './sdd_resource_budget';
 import { SddCatalogCompatibilityFailure, isSddCatalogOwnerPath, type SddCatalogCapability } from './sdd_catalog_compatibility';
 import { normalizeSddValidationDiagnostic, type SddDraftFormatReason, type SddValidationDiagnostic } from './sdd_validation_diagnostic';
 /** Pure, bounded contracts for clarification before an Action-owned issue branch exists. */
@@ -21,6 +22,7 @@ export interface SddPlan {
   readonly capabilityId: string;
   readonly reason: string;
   readonly questions: readonly SddQuestion[];
+  readonly minimumDistinctCases?: number;
 }
 
 export interface SddAnswer {
@@ -61,6 +63,8 @@ export const SDD_GATE_MARKER = 'copilot:sdd-gate:v1';
 export const SDD_MIN_DRAFT_CHARACTERS = 1800;
 export const SDD_MAX_DRAFT_CHARACTERS = 70_000;
 export const SDD_MAX_UPDATE_CHARACTERS = 18_000;
+export const SDD_MAX_OWNER_CANDIDATE_PATHS = 32;
+export const SDD_MAX_OWNER_CANDIDATES = 4;
 
 /** Prior answers are context only; the use case must independently satisfy the current questions. */
 export function retainSddAnswers(previous: readonly SddAnswer[], current: readonly SddAnswer[]): readonly SddAnswer[] {
@@ -89,12 +93,20 @@ export function isSafeSddPath(path: string): boolean {
 }
 
 export type SddOwnershipFailureReason = 'update-owner-mismatch' | 'companion-owner-unknown'
-  | 'companion-path-registered' | 'new-owner-registered' | 'new-path-registered';
+  | 'companion-path-registered' | 'new-owner-registered' | 'new-path-registered'
+  | 'behavior-owner-mismatch' | 'behavior-owner-ambiguous';
 
 /** Closed diagnostics contain no model-selected identifiers or provider text. */
 export class SddOwnershipFailure extends Error {
-  constructor(readonly reason: SddOwnershipFailureReason) {
+  constructor(readonly reason: SddOwnershipFailureReason,
+    readonly candidates: readonly { readonly id: string; readonly paths: readonly string[] }[] = []) {
     super(`SDD ownership analysis rejected (${reason}).`);
+    if (candidates.length > SDD_MAX_OWNER_CANDIDATES || candidates.some(candidate => !CAPABILITY_ID.test(candidate.id)
+      || candidate.paths.length < 1 || candidate.paths.length > SDD_MAX_OWNER_CANDIDATE_PATHS
+      || candidate.paths.some(path => !isSddCatalogOwnerPath(path))
+      || new Set(candidate.paths).size !== candidate.paths.length)) {
+      throw new TypeError('Invalid trusted SDD owner candidates.');
+    }
     this.name = 'SddOwnershipFailure';
   }
 }
@@ -116,10 +128,13 @@ export function parseSddPlan(value: unknown, catalog: ReadonlyMap<string, readon
   const path = value.path;
   const capabilityId = value.capabilityId;
   const reason = value.reason;
+  const minimumDistinctCases = value.minimumDistinctCases;
   if (!['update', 'companion', 'new'].includes(String(action))
     || typeof path !== 'string' || !isSafeSddPath(path)
     || typeof capabilityId !== 'string' || !CAPABILITY_ID.test(capabilityId)
-    || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200) {
+    || typeof reason !== 'string' || reason.trim().length < 20 || reason.length > 1200
+    || (minimumDistinctCases !== undefined && (!Number.isSafeInteger(minimumDistinctCases)
+      || Number(minimumDistinctCases) < 1 || Number(minimumDistinctCases) > SDD_MAX_EXPLICIT_CASE_MINIMUM))) {
     throw new Error('The SDD analysis has an invalid owner, path, or reason.');
   }
   const ownerPaths = catalog.get(capabilityId);
@@ -154,7 +169,8 @@ export function parseSddPlan(value: unknown, catalog: ReadonlyMap<string, readon
       ...(typeof question.suggestion === 'string' ? { suggestion: question.suggestion } : {}),
     });
   });
-  return Object.freeze({ action: action as SddOwnerAction, path, capabilityId, reason, questions: Object.freeze(questions) });
+  return Object.freeze({ action: action as SddOwnerAction, path, capabilityId, reason, questions: Object.freeze(questions),
+    ...(minimumDistinctCases !== undefined ? { minimumDistinctCases: minimumDistinctCases as number } : {}) });
 }
 
 export function readSddGateRecord(body: string | null | undefined, issueNumber: number): SddGateRecord | undefined {
@@ -290,13 +306,19 @@ export function isSddAnswerComment(body: string): boolean {
   return /^\s*SDD\s+Q[1-8]:/im.test(body);
 }
 
-export function parseSddAnswer(body: string, questionId: string): string | undefined {
+export function parseSddAnswer(body: string, questionId: string, allowNumericAnswer = false): string | undefined {
   if (!/^Q[1-8]$/u.test(questionId)) return undefined;
   const prefix = new RegExp(`^ {0,3}SDD[ \t]+${questionId}:[ \t]*`, 'i');
   const lines = visibleSddContract(body).split('\n').filter(candidate => prefix.test(candidate));
   if (lines.length !== 1) return undefined;
   const text = lines[0].replace(prefix, '').trim();
-  return text.length >= 3 && text.length <= 3000 ? text : undefined;
+  // The same reply-size bound applies to numeric and prose answers.
+  if (text.length > 3000) return undefined;
+  // A number alone answers only an explicit atomic numeric question.
+  if (/^[\d.,_]+$/u.test(text)) return allowNumericAnswer && canonicalSddNumericLiteral(text) !== undefined
+    ? text : undefined;
+  return text.length <= 3000 && text.length >= 3
+    ? text : undefined;
 }
 
 /** Only these content failures may trigger a bounded draft regeneration. */
