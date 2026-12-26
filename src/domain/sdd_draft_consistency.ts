@@ -96,8 +96,8 @@ export function readSddCaseInventoryIds(markdown: string): readonly string[] {
   return caseIds;
 }
 
-/** Different IDs cannot make one executable scenario count twice. */
-function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
+/** Preserve preconditions, polarity and observable outcomes across inventories. */
+function normalizedScenario(scenario: string): string {
   // Ignore surface wording, not preconditions, polarity or observable outcomes.
   // A second ID cannot turn the same assertion into another budget case.
   const neutral = new Set(['a', 'an', 'the', 'when', 'then', 'is', 'are', 'was', 'were',
@@ -107,33 +107,58 @@ function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
     'produces', 'produced', 'producing']);
   const copulas = new Set(['is', 'are', 'was', 'were']);
   const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
-  const normalize = (scenario: string): string => {
-    // A row number or variant label is not an executable precondition/outcome.
-    // Retain meaningful numbers such as HTTP status codes and retry counts.
-    const withoutOrdinalLabels = scenario.replace(
-      /\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu,
-      '',
-    );
-    const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
-      .split(/[^a-z0-9]+/u).filter(Boolean);
-    const ordered: string[] = [];
-    for (let index = 0; index < words.length; index += 1) {
-      // "Credentials are missing" and "missing credentials" name one state;
-      // actions on either side of "then" must keep their executable order.
-      if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
-        ordered.push(words[index + 2], words[index]);
-        index += 2;
-      } else ordered.push(words[index]);
-    }
-    return ordered.filter(word => !neutral.has(word))
-      .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
-      .join(' ');
-  };
-  const scenarios = cases.map(row => normalize(row[3]));
+  // A row number or variant label is not an executable precondition/outcome.
+  // Retain meaningful numbers such as HTTP status codes and retry counts.
+  const withoutOrdinalLabels = scenario.replace(
+    /\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu,
+    '',
+  );
+  const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+    .split(/[^a-z0-9]+/u).filter(Boolean);
+  const ordered: string[] = [];
+  for (let index = 0; index < words.length; index += 1) {
+    // "Credentials are missing" and "missing credentials" name one state;
+    // actions on either side of "then" must keep their executable order.
+    if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
+      ordered.push(words[index + 2], words[index]);
+      index += 2;
+    } else ordered.push(words[index]);
+  }
+  return ordered.filter(word => !neutral.has(word))
+    .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
+    .join(' ');
+}
+
+/** Different IDs cannot make one executable scenario count twice. */
+function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
+  const scenarios = cases.map(row => normalizedScenario(row[3]));
   if (new Set(scenarios).size !== scenarios.length) {
     fail('case-identity', { detail: 'duplicate-scenario', section: 14,
       expected: scenarios.length, observed: new Set(scenarios).size });
   }
+}
+
+/** Read only a retained owner's standard inventory; legacy prose stays untouched. */
+function retainedScenarios(markdown: string): readonly string[] {
+  const source = visibleSddContract(markdown);
+  const headings = [...source.matchAll(/^## (\d+)\. [^\n]*$/gmu)];
+  const inventoryHeadings = headings.filter(heading => heading[1] === '14');
+  if (inventoryHeadings.length !== 1) return [];
+  const start = inventoryHeadings[0].index + inventoryHeadings[0][0].length;
+  const end = headings.find(heading => heading.index > start)?.index ?? source.length;
+  const lines = source.slice(start, end).split('\n');
+  const cells = (line: string): string[] => line.trim().replace(/^\||\|$/gu, '').split('|').map(clean);
+  const first = lines.findIndex(line => /^\s*\|/u.test(line)
+    && cells(line).join('\u0000') === ['Case ID', 'Area', 'Requirements', 'Scenario'].join('\u0000'));
+  if (first < 0) return [];
+  const separator = cells(lines[first + 1] ?? '');
+  if (separator.length !== 4 || !separator.every(cell => /^:?-{3,}:?$/u.test(cell))) return [];
+  const scenarios: string[] = [];
+  for (let index = first + 2; index < lines.length && /^\s*\|/u.test(lines[index]); index += 1) {
+    const row = cells(lines[index]);
+    if (row.length === 4 && row.every(Boolean)) scenarios.push(normalizedScenario(row[3]));
+  }
+  return scenarios;
 }
 
 /** Every positive area allocation must cite a concrete inventory behavior, regardless of the issue floor. */
@@ -157,7 +182,7 @@ export function validateSddRiskBudget(markdown: string): void {
   const specific = (value: string): Set<string> => new Set([...terms(value)].filter(word => !generic.has(word)));
   const disclaimsRisk = (value: string): boolean => {
     const normalized = ` ${phrase(value)} `;
-    return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+    return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:does|do|did) not (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:doesn|don|didn) t (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
       || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
       || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
       || /\b(?:no risks? (?:for|from|to|in)|no risks? (?:is|are) (?:present|posed|identified|introduced)\b|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
@@ -480,6 +505,10 @@ export function validateSddDraftConsistency(
   const reserved = new Set(reservedSddCaseIds(owners));
   uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
   assertDistinctScenarios(cases);
+  const priorScenarios = new Set(owners.flatMap(owner => retainedScenarios(owner.markdown)));
+  if (cases.some(row => priorScenarios.has(normalizedScenario(row[3])))) {
+    fail('case-identity', { detail: 'duplicate-retained-scenario', section: 14 });
+  }
   const collisions = caseIds.filter(id => reserved.has(id)).length;
   if (collisions) fail('case-identity', { detail: 'case-reserved', section: 14, expected: 0, observed: collisions });
   // References to existing owner cases are allowed, but cannot count as newly defined cases.

@@ -1198,6 +1198,15 @@ describe('SDD issue contract (#1253)', () => {
     )).toEqual({ status: 'ambiguous' });
   });
 
+  it('1253 C281: a current per-area allocation remains scoped beside a global floor', () => {
+    expect(assessSddCaseMinimum('A global minimum of 3 cases is required. At least 3 cases in each area.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('A global minimum of 3 cases is required. Each area should include 3 cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('A global minimum of 3 cases instead of 3 cases in each area.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 C228: a mandatory per-module floor stays scoped after a copular obligation', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases are required for every module.', []))
       .toEqual({ status: 'ambiguous' });

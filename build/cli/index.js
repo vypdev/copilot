@@ -68663,6 +68663,9 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words))
         return false;
+    // A conditional shared value has not resolved the per-category mapping.
+    if (/\b(?:unless|if|when|except(?: when| if)?|a menos que|salvo si)\b[^?]*\b(?:same|shared|mismo|unico)\b/u.test(words))
+        return false;
     // A per-category decision needs a mapping unless the question explicitly asks for one shared value.
     if (/\b(?:for (?:each|every)|per|para cada|por cada)\b/u.test(words)
         && !/\b(?:one shared (?:numeric )?value|(?:the )?same (?:http )?(?:status code|port number|numeric value)|un mismo valor|un unico valor)\b/u.test(words))
@@ -68816,6 +68819,7 @@ const UI = Object.freeze({
 });
 const FACTS = Object.freeze({
     'duplicate-scenario': ['Different case IDs repeat the same executable scenario; distinct scenarios are required.', 'Varios identificadores repiten el mismo escenario ejecutable; se requieren escenarios distintos.'],
+    'duplicate-retained-scenario': ['A proposed case repeats a scenario in the retained owning SDD; only new executable scenarios count.', 'Un caso propuesto repite un escenario del SDD propietario conservado; solo cuentan escenarios ejecutables nuevos.'],
     'case-shorthand': ['Unqualified shorthand case references are present; their meaning cannot be established as a full case identity.', 'Hay referencias abreviadas a casos; no se puede establecer su significado como identidad completa.'],
     'traceability-membership': ['The reverse mapping has the expected number of case IDs but different members; the count reports mismatched links.', 'El mapeo inverso tiene la cantidad esperada de casos, pero sus miembros no coinciden; la cantidad indica vínculos distintos.'],
     'traceability-requirement': ['A reverse mapping row names an undefined or repeated requirement.', 'Una fila de mapeo inverso nombra un requisito no definido o repetido.'],
@@ -86354,12 +86358,16 @@ class PreBranchSddGateUseCase {
                 // Only the current card can authorize a budget decision. An older atomic
                 // answer must not become current merely because this card asks no budget question.
                 const activeRound = card?.record.round;
-                // A completed legacy card may have no remaining questions. Otherwise,
-                // retained answers must still match an active question by ID and text.
+                // A completed legacy card can retain a same-round answer, but it
+                // cannot discharge a newly parsed, different budget question.
+                const parsedBudgetQuestions = (0, sdd_clarification_1.blockingSddQuestions)(parsed.questions)
+                    .filter(question => (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question.text));
                 const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
                     && typeof answer.questionText === 'string'
                     && (activeQuestionKeys.size === 0
                         || activeQuestionKeys.has(`${answer.questionId}\u0000${answer.questionText}`))
+                    && (parsedBudgetQuestions.length === 0
+                        || parsedBudgetQuestions.some(question => question.text === answer.questionText))
                     && (0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(answer.questionText));
                 // The atomic filter above excludes answers without question provenance.
                 const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer => (0, sdd_numeric_answer_policy_1.isCanonicalBudgetQuestion)(answer.questionText));
@@ -127101,8 +127109,8 @@ function readSddCaseInventoryIds(markdown) {
     assertDistinctScenarios(rows);
     return caseIds;
 }
-/** Different IDs cannot make one executable scenario count twice. */
-function assertDistinctScenarios(cases) {
+/** Preserve preconditions, polarity and observable outcomes across inventories. */
+function normalizedScenario(scenario) {
     // Ignore surface wording, not preconditions, polarity or observable outcomes.
     // A second ID cannot turn the same assertion into another budget case.
     const neutral = new Set(['a', 'an', 'the', 'when', 'then', 'is', 'are', 'was', 'were',
@@ -127112,32 +127120,59 @@ function assertDistinctScenarios(cases) {
         'produces', 'produced', 'producing']);
     const copulas = new Set(['is', 'are', 'was', 'were']);
     const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
-    const normalize = (scenario) => {
-        // A row number or variant label is not an executable precondition/outcome.
-        // Retain meaningful numbers such as HTTP status codes and retry counts.
-        const withoutOrdinalLabels = scenario.replace(/\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu, '');
-        const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
-            .split(/[^a-z0-9]+/u).filter(Boolean);
-        const ordered = [];
-        for (let index = 0; index < words.length; index += 1) {
-            // "Credentials are missing" and "missing credentials" name one state;
-            // actions on either side of "then" must keep their executable order.
-            if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
-                ordered.push(words[index + 2], words[index]);
-                index += 2;
-            }
-            else
-                ordered.push(words[index]);
+    // A row number or variant label is not an executable precondition/outcome.
+    // Retain meaningful numbers such as HTTP status codes and retry counts.
+    const withoutOrdinalLabels = scenario.replace(/\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu, '');
+    const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+        .split(/[^a-z0-9]+/u).filter(Boolean);
+    const ordered = [];
+    for (let index = 0; index < words.length; index += 1) {
+        // "Credentials are missing" and "missing credentials" name one state;
+        // actions on either side of "then" must keep their executable order.
+        if (copulas.has(words[index + 1]) && states.has(words[index + 2])) {
+            ordered.push(words[index + 2], words[index]);
+            index += 2;
         }
-        return ordered.filter(word => !neutral.has(word))
-            .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
-            .join(' ');
-    };
-    const scenarios = cases.map(row => normalize(row[3]));
+        else
+            ordered.push(words[index]);
+    }
+    return ordered.filter(word => !neutral.has(word))
+        .map(word => verbs.has(word) ? 'return' : word === 'credentials' ? 'credential' : word)
+        .join(' ');
+}
+/** Different IDs cannot make one executable scenario count twice. */
+function assertDistinctScenarios(cases) {
+    const scenarios = cases.map(row => normalizedScenario(row[3]));
     if (new Set(scenarios).size !== scenarios.length) {
         fail('case-identity', { detail: 'duplicate-scenario', section: 14,
             expected: scenarios.length, observed: new Set(scenarios).size });
     }
+}
+/** Read only a retained owner's standard inventory; legacy prose stays untouched. */
+function retainedScenarios(markdown) {
+    const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
+    const headings = [...source.matchAll(/^## (\d+)\. [^\n]*$/gmu)];
+    const inventoryHeadings = headings.filter(heading => heading[1] === '14');
+    if (inventoryHeadings.length !== 1)
+        return [];
+    const start = inventoryHeadings[0].index + inventoryHeadings[0][0].length;
+    const end = headings.find(heading => heading.index > start)?.index ?? source.length;
+    const lines = source.slice(start, end).split('\n');
+    const cells = (line) => line.trim().replace(/^\||\|$/gu, '').split('|').map(clean);
+    const first = lines.findIndex(line => /^\s*\|/u.test(line)
+        && cells(line).join('\u0000') === ['Case ID', 'Area', 'Requirements', 'Scenario'].join('\u0000'));
+    if (first < 0)
+        return [];
+    const separator = cells(lines[first + 1] ?? '');
+    if (separator.length !== 4 || !separator.every(cell => /^:?-{3,}:?$/u.test(cell)))
+        return [];
+    const scenarios = [];
+    for (let index = first + 2; index < lines.length && /^\s*\|/u.test(lines[index]); index += 1) {
+        const row = cells(lines[index]);
+        if (row.length === 4 && row.every(Boolean))
+            scenarios.push(normalizedScenario(row[3]));
+    }
+    return scenarios;
 }
 /** Every positive area allocation must cite a concrete inventory behavior, regardless of the issue floor. */
 function validateSddRiskBudget(markdown) {
@@ -127160,7 +127195,7 @@ function validateSddRiskBudget(markdown) {
     const specific = (value) => new Set([...terms(value)].filter(word => !generic.has(word)));
     const disclaimsRisk = (value) => {
         const normalized = ` ${phrase(value)} `;
-        return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
+        return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:does|do|did) not (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:doesn|don|didn) t (?:pose|create|introduce|represent|present|constitute) (?:an? )?risk|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
             || /\b(?:no risks? (?:for|from|to|in)|no risks? (?:is|are) (?:present|posed|identified|introduced)\b|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
@@ -127514,6 +127549,10 @@ function validateSddDraftConsistency(markdown, owners, inventory, sddPath, requi
     const reserved = new Set(reservedSddCaseIds(owners));
     uniqueIdentifiers(caseIds, CASE_ID, 'case-identity', 14);
     assertDistinctScenarios(cases);
+    const priorScenarios = new Set(owners.flatMap(owner => retainedScenarios(owner.markdown)));
+    if (cases.some(row => priorScenarios.has(normalizedScenario(row[3])))) {
+        fail('case-identity', { detail: 'duplicate-retained-scenario', section: 14 });
+    }
     const collisions = caseIds.filter(id => reserved.has(id)).length;
     if (collisions)
         fail('case-identity', { detail: 'case-reserved', section: 14, expected: 0, observed: collisions });
@@ -128614,7 +128653,7 @@ exports.SDD_VALIDATION_DETAILS = Object.freeze([
     'validation-contract', 'size-limit', 'response-shape', 'minimum-length', 'required-heading', 'numeric-budget',
     'section-count', 'table-count', 'table-separator', 'table-columns', 'table-empty-cell', 'table-empty',
     'derived-slot-count', 'derived-slot-placement',
-    'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'duplicate-scenario', 'case-reference', 'case-shorthand',
+    'identifier-list', 'requirement-identity', 'requirement-reserved', 'case-identity', 'case-reserved', 'duplicate-scenario', 'duplicate-retained-scenario', 'case-reference', 'case-shorthand',
     'budget-area', 'budget-integer', 'budget-order', 'budget-total', 'budget-distribution', 'minimum-distinct-cases', 'minimum-row-capacity', 'risk-justification',
     'requirement-reference', 'requirement-coverage', 'traceability-links', 'traceability-membership', 'traceability-requirement',
     'owner-path', 'path-identity', 'create-existing-path', 'create-path-overlap', 'create-path-parent',

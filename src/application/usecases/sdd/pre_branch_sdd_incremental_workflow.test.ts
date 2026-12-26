@@ -253,7 +253,12 @@ describe('bounded incremental SDD drafting (#763)', () => {
     const next = { ...plan, action, path: target };
     const previous = sddConsistencyFixture('prior', ownerPath, 'update').replace('## 4.', '### 4.');
     const owners = [{ path: ownerPath, markdown: previous }];
-    const seed = sddConsistencyFixture('impact', target, action === 'update' ? 'update' : 'create');
+    const seed = sddConsistencyFixture('impact', target, action === 'update' ? 'update' : 'create')
+      .replace('Missing credentials return 401; valid credentials are accepted.',
+        'Expired credentials return 403; revoked credentials produce an audit record.')
+      .replace(/Missing credentials return 401\./gu, 'Expired credentials return 403.')
+      .replace(/Valid credentials produce an accepted principal\./gu, 'Revoked credentials produce an audit record.')
+      .replace(/Publishing preserves the principal\./gu, 'Publishing reports the latest revision.');
     const repository = { ...inventory, files: new Set([ownerPath, 'docs/payments.mdx']) };
     const writer = jest.fn(async (markdown: string) => validateSddDraftConsistency(markdown, owners, repository, target));
     const actual = explicitSddObligations([seed]);

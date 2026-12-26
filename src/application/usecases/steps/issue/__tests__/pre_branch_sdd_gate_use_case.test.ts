@@ -438,6 +438,22 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft.mock.calls[0][1].minimumDistinctCases).toBeUndefined();
   });
 
+  it('1253 C280: a newly parsed budget question cannot inherit a different retained answer', async () => {
+    const h = harness();
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question, text: canonical }], newCapability: null });
+    expect((await h.useCase.begin(context())).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
+      answers: [{ questionId: 'Q1', questionText: canonical, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: prior.round, text: '12' }] });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [{ ...question,
+      text: 'How many distinct new cases should this change include?' }], newCapability: null });
+    const outcome = await h.useCase.begin(context());
+    expect(outcome.status).toBe('waiting');
+    expect(h.validateDraft).not.toHaveBeenCalled();
+  });
+
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {
     const h = harness();
     const singular = 'What is the current minimum number of distinct new case scenarios?';

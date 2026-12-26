@@ -296,12 +296,16 @@ export class PreBranchSddGateUseCase {
         // Only the current card can authorize a budget decision. An older atomic
         // answer must not become current merely because this card asks no budget question.
         const activeRound = card?.record.round;
-        // A completed legacy card may have no remaining questions. Otherwise,
-        // retained answers must still match an active question by ID and text.
+        // A completed legacy card can retain a same-round answer, but it
+        // cannot discharge a newly parsed, different budget question.
+        const parsedBudgetQuestions = blockingSddQuestions(parsed.questions)
+          .filter(question => isAtomicBudgetQuestion(question.text));
         const currentBudgetAnswers = answers.filter(answer => answer.round === activeRound
           && typeof answer.questionText === 'string'
           && (activeQuestionKeys.size === 0
             || activeQuestionKeys.has(`${answer.questionId}\u0000${answer.questionText}`))
+          && (parsedBudgetQuestions.length === 0
+            || parsedBudgetQuestions.some(question => question.text === answer.questionText))
           && isAtomicBudgetQuestion(answer.questionText));
         // The atomic filter above excludes answers without question provenance.
         const hasCanonicalBudgetAnswer = currentBudgetAnswers.some(answer =>

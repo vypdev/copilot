@@ -108,6 +108,15 @@ it('1253 C252: comma-separated response classes need separate decisions', () => 
     .toBe(true);
 });
 
+it('1253 C284: a conditional shared value does not answer every response category', () => {
+  expect(isAtomicNumericAnswerQuestion(
+    'What is the HTTP status code for each response category unless the same status code is chosen?',
+  )).toBe(false);
+  expect(isAtomicNumericAnswerQuestion(
+    'What is the HTTP status code for each response category with one shared value?',
+  )).toBe(true);
+});
+
 it('requires an actual question before treating case-budget prose as replaceable', () => {
   expect(isReplaceableBudgetQuestion('The minimum number of cases should be 12.')).toBe(false);
   expect(isAtomicNumericAnswerQuestion('The minimum number of cases should be 12.')).toBe(false);

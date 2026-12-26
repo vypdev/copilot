@@ -437,7 +437,7 @@ Atomic questions that use a singular “case” or “scenario”, or ask how ma
 cases a change should cover, can also supply the budget-only slot on a full
 eight-question card. A question asking whether a numeric minimum should apply
 needs an authorized answer before its number becomes binding.
-A possible count such as “we could have at least twelve cases” does not impose a current floor. An answer to an older budget card cannot be reused when the current card asks only about a different decision. Even within one retained round, a budget answer must match the current card's question ID and text when that card still has active questions. A fully answered legacy card with no remaining questions can retain its current-round answer.
+A possible count such as “we could have at least twelve cases” does not impose a current floor. An answer to an older budget card cannot be reused when the current card asks only about a different decision. Within one retained round, a budget answer must match an active question on the current card by ID and text. A completed legacy card can retain its accepted answer, but a newly parsed budget question with different text needs a new answer.
 A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
 answer that scenario selection. A standalone `N/A` risk rationale cannot justify
@@ -530,7 +530,8 @@ binding minimum instead of enforcing twelve cases immediately.
 A spelled-out Spanish requirement such as “Requerimos doce casos distintos”
 asks for a digit count before drafting. A status or port question for each
 category needs a mapping; one number works only when the question explicitly
-asks for a shared value.
+asks for a shared value. A conditional exception such as “unless the same
+status code is chosen” leaves the category mapping unresolved.
 A question about the cause of a previous case count still needs prose; only a
 direct historical count question accepts a number. “There must be a dozen
 cases” asks for the count in digits before a hard floor is enforced.
@@ -540,6 +541,10 @@ floor. A named previous floor or previous need for cases also requires
 clarification unless a separate current floor is stated; completed past test
 counts remain observations. Distinct case IDs must define distinct executable
 scenarios; repeated scenario text under new IDs cannot satisfy a case minimum.
+For a retained owner with a standard section-14 inventory, an exact or
+normalized repeat of its executable scenario also cannot count as a new case.
+Legacy owners without that table remain outside this automatic comparison;
+the maintainer must assess those scenarios during review.
 Minor paraphrases of the same precondition and observable outcome also count
 once; changing the outcome or explicitly negating it remains a separate case.
 A directive not to treat an observed count as a binding floor leaves the
@@ -547,6 +552,7 @@ minimum unresolved, even when the count appears in current issue text.
 A concrete risk involving unrelated users remains a valid risk rationale.
 An inventory scenario that explicitly says it is not a risk cannot justify
 an area allocation, even when the unchanged rationale shares its terms.
+The same applies when a copied scenario says it does not pose a risk.
 “No risk score is returned” remains a valid domain scenario rather than a
 risk disclaimer. A floor of twelve cases required **for every module** is
 not a global floor of twelve: Copilot asks for the total or another explicit

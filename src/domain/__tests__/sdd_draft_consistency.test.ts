@@ -39,6 +39,34 @@ describe('generated SDD consistency', () => {
       diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
   });
 
+  it('1253 C282: a renamed retained-owner scenario cannot count as a new case', () => {
+    for (const header of ['| Case ID | Area | Requirements | Scenario |',
+      '|Case ID|Area|Requirements|Scenario|']) {
+      const retained = [{ path: 'specs/payments.md', markdown: [
+        '## 14. Test inventory', header,
+        '|---|---|---|---|',
+        '| prior-payments-C01 | Policy | G-01 | Missing credentials return 401. |',
+      ].join('\n') }];
+      expect(() => validateSddDraftConsistency(sddConsistencyFixture(), retained, inventory, 'specs/change.md'))
+        .toThrow(expect.objectContaining({ reason: 'case-identity', diagnostic: expect.objectContaining({
+          facts: [expect.objectContaining({ detail: 'duplicate-retained-scenario', section: 14 })],
+        }) }));
+      retained[0].markdown = retained[0].markdown.replace('return 401.', 'return 403.');
+      expect(() => validateSddDraftConsistency(sddConsistencyFixture(), retained, inventory, 'specs/change.md'))
+        .not.toThrow();
+    }
+  });
+
+  it('1253 C283: a copied scenario that denies its risk cannot ground an allocation', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401; valid credentials are accepted.',
+        'Missing credentials return 401; this does not pose a risk.')
+      .replace('| payments-change-C01 | Policy | G-01 | Missing credentials return 401. |',
+        '| payments-change-C01 | Policy | G-01 | Missing credentials return 401; this does not pose a risk. |');
+    expect(() => validateSddRiskBudget(markdown)).toThrow(expect.objectContaining({ reason: 'case-budget',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'risk-justification', section: 14 })] }) }));
+  });
+
   it('1253 C217: trailing comma cannot make a duplicate scenario distinct', () => {
     const markdown = sddConsistencyFixture().replace(
       'Valid credentials produce an accepted principal.', 'Missing credentials return 401,');

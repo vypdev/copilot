@@ -94,6 +94,8 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (/\b(?:accompanied by|alongside) (?:(?:the|an?|its|their) )?(?:(?:response|error) )?(?:payload|body|message|schema|headers?|format|example)\b/u.test(words)) return false;
   if (/\b(?:with|without|including|include|includes|accompanied by|alongside) (?:(?:the|an?|its|their|corresponding|associated|exact|response|error) )*(?:content type|media type)(?: (?:header|value))?\b/u.test(words)) return false;
   if (/\b(?:and|or|y|o|as well as|along with|together with|plus|in addition to|versus|vs|while also|also (?:specify|describe|provide|include|define|select|choose|decide)|asi como|ademas de)\b/u.test(words)) return false;
+  // A conditional shared value has not resolved the per-category mapping.
+  if (/\b(?:unless|if|when|except(?: when| if)?|a menos que|salvo si)\b[^?]*\b(?:same|shared|mismo|unico)\b/u.test(words)) return false;
   // A per-category decision needs a mapping unless the question explicitly asks for one shared value.
   if (/\b(?:for (?:each|every)|per|para cada|por cada)\b/u.test(words)
     && !/\b(?:one shared (?:numeric )?value|(?:the )?same (?:http )?(?:status code|port number|numeric value)|un mismo valor|un unico valor)\b/u.test(words)) return false;

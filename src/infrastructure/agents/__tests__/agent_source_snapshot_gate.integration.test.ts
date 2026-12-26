@@ -25,7 +25,12 @@ it.each([
     f.git('remote', 'add', 'origin', remote); f.git('push', 'origin', `${f.selected}:refs/heads/develop`);
     const plan = { action: 'update', path: 'specs/payments.md', capabilityId: 'payments',
         reason: 'The issue modifies existing payment behavior and its acceptance contract.', questions: [], newCapability: null };
-    const markdown = sddConsistencyFixture('payments-source-change', 'specs/payments.md', 'update');
+    const markdown = sddConsistencyFixture('payments-source-change', 'specs/payments.md', 'update')
+        .replace('Missing credentials return 401; valid credentials are accepted.',
+            'Expired credentials return 403; revoked credentials produce an audit record.')
+        .replace(/Missing credentials return 401\./gu, 'Expired credentials return 403.')
+        .replace(/Valid credentials produce an accepted principal\./gu, 'Revoked credentials produce an audit record.')
+        .replace(/Publishing preserves the principal\./gu, 'Publishing reports the latest revision.');
     const responses = [plan, ...(repair ? [{ markdown: markdown.replace('C02 | Policy | G-01 |', 'C02 | Policy | G-99 |') }] : []), { markdown }];
     const admitted: AgentExecutionPlan[] = [], observations: unknown[] = [];
     const cli = new AgentCliClient({ prepare(request) {
