@@ -59,6 +59,21 @@ it('does not use one number for slash-separated response classes', () => {
   expect(isAtomicNumericAnswerQuestion('What is the HTTP/2 status code?')).toBe(true);
 });
 
+it('1253 C266: numeric response classes separated by a slash need distinct decisions', () => {
+  for (const classes of ['2xx/4xx', '200/404', '2xx/404']) {
+    expect(isAtomicNumericAnswerQuestion(`What HTTP status code should ${classes} responses return?`)).toBe(false);
+  }
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP/2 status code?')).toBe(true);
+});
+
+it('1253 C267: a directive after a comma cannot be answered with one number', () => {
+  for (const suffix of [', provide the recovery action?', ', also provide the recovery action?',
+    ', including the recovery action?', ', with the recovery action?']) {
+    expect(isAtomicNumericAnswerQuestion(`What HTTP status code should the API return${suffix}`)).toBe(false);
+  }
+  expect(isAtomicNumericAnswerQuestion('What is the HTTP status code, at minimum?')).toBe(true);
+});
+
 it('1253 C252: comma-separated response classes need separate decisions', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should success, failure responses return?'))
     .toBe(false);

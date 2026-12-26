@@ -5,6 +5,7 @@ function hasMultipleQuestionClauses(text: string): boolean {
   if (/\?\s*\S/u.test(text)) return true;
   const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   if (normalized.includes(';')) return true;
+  if (/,\s+(?:(?:also|please)\s+)*(?:provide|include|including|with|describe|explain|specify|select|choose|decide|list|show|give|indicate|proporciona|proporcione|proporcionar|incluye|incluya|incluyendo|con|describa|explica|explique|especifica|especifique|indica|indique)\b/u.test(normalized)) return true;
   if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:when|how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized)) return true;
   // "When a request is invalid" is a condition; "when should it retry" is another decision.
   return (normalized.match(/\b(?:what|which|where|when(?=\s+(?:should|must|can|could|would|will|do|does|did|is|are)\b)|why|who|how many|how much|how long|how often|cuantos|cuantas|cual|cuales|que|donde|cuando|por que|quien)\b/gu) ?? []).length > 1;
@@ -71,8 +72,8 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   if (isCaseBudgetQuestion(text)) return false;
   if (/^\s*¿?\s*(?:what|which|qu[eé]|cu[aá]l(?:es)?)\s+(?:(?:new|distinct|which|current|nuevos?|distintos?)\s+)*(?:cases?|tests?|controls?|scenarios?|casos?|pruebas?|controles?|escenarios?)\b/iu.test(text)) return false;
   if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text)) return false;
-  // Any slash between words asks about more than one value; HTTP/2 has a numeric side.
-  if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text)) return false;
+  // Slash-separated response classes need a mapping; HTTP/2 is one protocol version.
+  if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text)) return false;
   // A list of request/response classes asks for a mapping, even with one question mark.
   if (/\b(?:[\p{L}][\p{L}-]*\s*,\s*)+[\p{L}][\p{L}-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')

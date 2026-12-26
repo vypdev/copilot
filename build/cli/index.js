@@ -68553,6 +68553,8 @@ function hasMultipleQuestionClauses(text) {
     const normalized = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
     if (normalized.includes(';'))
         return true;
+    if (/,\s+(?:(?:also|please)\s+)*(?:provide|include|including|with|describe|explain|specify|select|choose|decide|list|show|give|indicate|proporciona|proporcione|proporcionar|incluye|incluya|incluyendo|con|describa|explica|explique|especifica|especifique|indica|indique)\b/u.test(normalized))
+        return true;
     if (/(?:,|\b(?:and|or|y|o)\b)\s+¿?\s*(?:(?:the|we|you|they|it|tests?|cases?|pruebas?|casos?)\s+){0,2}(?:when|how|como|should|must|can|could|would|will|do|does|did|is|are|debe(?:n)?|puede(?:n)?)\b/u.test(normalized))
         return true;
     // "When a request is invalid" is a condition; "when should it retry" is another decision.
@@ -68628,8 +68630,8 @@ function isAtomicNumericAnswerQuestion(text) {
         return false;
     if (/\b(?:meaning|mean|means|signify|signifies|explain|describe|purpose|used\s+for|significado|significa|explicar|describir|prop[oó]sito|para\s+qu[eé])\b/iu.test(text))
         return false;
-    // Any slash between words asks about more than one value; HTTP/2 has a numeric side.
-    if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b/iu.test(text))
+    // Slash-separated response classes need a mapping; HTTP/2 is one protocol version.
+    if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text))
         return false;
     // A list of request/response classes asks for a mapping, even with one question mark.
     if (/\b(?:[\p{L}][\p{L}-]*\s*,\s*)+[\p{L}][\p{L}-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text))
@@ -128227,6 +128229,15 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
             && matches(clause).length > 0)
             && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|case\s+count|count|number|m[ií]nimo|recuento|cantidad)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
+        // A later condition and a present floor can share one sentence. Do not drop
+        // the whole clause just because its opening words refer to the future.
+        const presentFloorAfterFuture = clauses.some(clause => {
+            const conditional = futureConditional.exec(clause);
+            if (!conditional || matches(clause).length === 0)
+                return false;
+            const remainder = clause.slice(conditional.index + conditional[0].length);
+            return matches(remainder).length > 0 && /\b(?:now|currently|today|ahora|actualmente|hoy)\b/iu.test(remainder);
+        });
         const operative = binding.map(operativeMatches);
         const values = operative.flatMap(({ found }) => found.map(match => {
             const literal = match[1];
@@ -128248,7 +128259,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                 .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
                 || historicalCaseRequirement.test(clause.slice(match.index + match[0].length))))
             && !explicitlyAbsentHistoricalMinimum.test(clause));
-        if (negated || adjacentDenial || scopedCaseFloor || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || unresolvedHistory
+        if (negated || adjacentDenial || scopedCaseFloor || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || presentFloorAfterFuture || unresolvedHistory
             || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
             || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
             || value < 1 || value > sdd_resource_budget_1.SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

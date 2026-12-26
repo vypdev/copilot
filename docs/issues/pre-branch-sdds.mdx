@@ -434,6 +434,10 @@ For other numeric decisions, a slash-separated status/port question is mixed
 and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
 version and does not make an otherwise atomic status-code question mixed.
 Separate success/error response classes are also mixed when separated by `/`.
+Numeric response classes such as `2xx/4xx` or `200/404` are likewise separate
+alternatives; `HTTP/2` remains one protocol version. A comma followed by
+“provide”, “including” or “with” an additional recovery action also asks for
+more than one decision, even if the question contains only one question mark.
 A timeout question comparing mobile versus desktop clients likewise needs
 separate answers; one bare number cannot resolve both alternatives. A single
 “How many times should the API retry?” question accepts an authorized number.
@@ -468,7 +472,9 @@ indirectly whether the count is required. If the issue gives conflicting floors,
 say that the answer replaces the issue minimum to remove the floor. If a
 future-only count is called the minimum that applies now without restating an
 operative numeric floor, Copilot asks the maintainer to clarify the current
-number. An atomic numeric answer may end with a sentence period. Otherwise it must use
+number. A present numeric floor after a future condition in the same sentence
+also needs clarification; the whole sentence cannot be discarded as future-only.
+An atomic numeric answer may end with a sentence period. Otherwise it must use
 ungrouped digits: `1,000` and `1.000` can mean different values by locale, so
 both leave a bare budget answer open in the gate and read-only status query.
 Grouped counts in issue prose follow the effective issue locale: an English

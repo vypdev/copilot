@@ -321,6 +321,14 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
       && matches(clause).length > 0)
       && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|case\s+count|count|number|m[ií]nimo|recuento|cantidad)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
+    // A later condition and a present floor can share one sentence. Do not drop
+    // the whole clause just because its opening words refer to the future.
+    const presentFloorAfterFuture = clauses.some(clause => {
+      const conditional = futureConditional.exec(clause);
+      if (!conditional || matches(clause).length === 0) return false;
+      const remainder = clause.slice(conditional.index + conditional[0].length);
+      return matches(remainder).length > 0 && /\b(?:now|currently|today|ahora|actualmente|hoy)\b/iu.test(remainder);
+    });
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
       const literal = match[1];
@@ -343,7 +351,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
           || historicalCaseRequirement.test(clause.slice(match.index! + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
-    if (negated || adjacentDenial || scopedCaseFloor || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || unresolvedHistory
+    if (negated || adjacentDenial || scopedCaseFloor || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || presentFloorAfterFuture || unresolvedHistory
       || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
