@@ -280,13 +280,13 @@ describe('workflow contract validator', () => {
     expect(() => assertIssueBranchConfigurationInputs(file, workflow)).toThrow('must pass consistent');
   });
 
-  it('rejects installed and generated PR workflows that omit the draft-to-ready event', () => {
+  it('rejects an unprotected draft-to-ready event in installed and generated PR workflows', () => {
     for (const directory of ['.github/workflows', 'setup/workflows']) {
       const file = path.join(process.cwd(), directory, 'copilot_pull_request.yml');
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
       expect(() => assertDirectEventTriggers(file, workflow)).not.toThrow();
-      workflow.on.pull_request.types = workflow.on.pull_request.types.filter((type: string) => type !== 'ready_for_review');
-      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('must handle code/lifecycle PR events');
+      workflow.on.pull_request.types.push('ready_for_review');
+      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('ready_for_review cannot establish a required workflow attempt');
     }
   });
 
@@ -297,6 +297,25 @@ describe('workflow contract validator', () => {
     producer.uses = './';
     expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
   });
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'requires the bot identity on the PR analysis step in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      const producer = workflow.jobs['copilot-pull-requests'].steps.find((step: { id?: string }) => step.id === 'copilot');
+      expect(producer.env.COPILOT_BOT_LOGIN).toBe('${{ vars.COPILOT_BOT_LOGIN }}');
+      delete producer.env.COPILOT_BOT_LOGIN;
+      expect(() => validateWorkflow(file, workflow)).toThrow('deferred Bugbot acknowledgment');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects a PR workflow that admits configured-bot close events to normal lifecycle in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      workflow.jobs['copilot-pull-requests'].if = '${{ github.event.pull_request.head.repo.full_name == github.repository }}';
+      expect(() => validateWorkflow(file, workflow)).toThrow('required bot actor');
+    },
+  );
 
   it.each(['.github/workflows', 'setup/workflows'])(
     'keeps the Codex model fallback and exact allowlist synchronized in %s',
@@ -372,7 +391,8 @@ describe('workflow contract validator', () => {
             : `copilot-pr-${'${{ github.repository }}'}-${'${{ github.event.pull_request.number }}'}-${manifest.file === 'copilot_pull_request.yml' ? 'analysis' : 'review-state'}`;
           expect(workflow.jobs[manifest.jobId].concurrency).toEqual({
             group: expectedGroup,
-            'cancel-in-progress': true,
+            ...(manifest.file === 'copilot_pull_request.yml' ? {} : { 'cancel-in-progress': true }),
+            ...(manifest.file === 'copilot_pull_request.yml' ? { queue: 'max' } : {}),
           });
         } else {
           expect(workflow.jobs[manifest.jobId].concurrency).toBeUndefined();
@@ -416,13 +436,22 @@ describe('workflow contract validator', () => {
     [directory, 'copilot_pull_request.yml', 'copilot-pull-requests'],
     [directory, 'copilot_pull_request_review_state.yml', 'copilot-pull-request-review-state'],
   ]))(
-    'rejects pull-request workflows that do not cancel superseded events in %s/%s',
+    'rejects pull-request workflows with the wrong cancellation policy in %s/%s',
     (directory, fileName, jobId) => {
       const file = path.join(process.cwd(), directory, fileName);
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
-      workflow.jobs[jobId].concurrency['cancel-in-progress'] = false;
+      workflow.jobs[jobId].concurrency['cancel-in-progress'] = fileName === 'copilot_pull_request.yml';
 
-      expect(() => validateWorkflow(file, workflow)).toThrow('cancel superseded runs');
+      expect(() => validateWorkflow(file, workflow)).toThrow('cancellation policy');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'rejects even a false cancel-in-progress setting in the required PR workflow in %s', directory => {
+      const file = path.join(process.cwd(), directory, 'copilot_pull_request.yml');
+      const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+      workflow.jobs['copilot-pull-requests'].concurrency['cancel-in-progress'] = false;
+      expect(() => validateWorkflow(file, workflow)).toThrow('cancellation policy');
     },
   );
 
@@ -513,7 +542,7 @@ describe('workflow contract validator', () => {
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
 
       workflow.on.pull_request.types.push('edited');
-      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('metadata-only edited events');
+      expect(() => assertDirectEventTriggers(file, workflow)).toThrow('must use opened/reopened/synchronize/closed only');
 
       workflow.on.pull_request.types = workflow.on.pull_request.types.filter((type: string) => type !== 'edited');
       workflow.on.merge_group = { types: ['checks_requested'] };
@@ -1883,7 +1912,8 @@ describe('workflow contract validator', () => {
     const job = workflow.jobs['copilot-pull-requests'];
     expect(job['runs-on']).toEqual(['self-hosted', 'codex', 'Linux']);
     expect(job['timeout-minutes']).toBe(300);
-    expect(job.concurrency['cancel-in-progress']).toBe(true);
+    expect(job.concurrency['cancel-in-progress']).toBeUndefined();
+    expect(job.concurrency.queue).toBe('max');
   });
 
   it.each(['.github/workflows', 'setup/workflows'])(
@@ -1891,7 +1921,7 @@ describe('workflow contract validator', () => {
       const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
       expect(() => validateWorkflow(file, workflow)).not.toThrow();
       expect(Object.keys(workflow.jobs).sort()).toEqual([
-        'acknowledge-bugbot-status-card', 'copilot-pull-requests',
+        'acknowledge-bugbot-status-card', 'copilot-pull-requests', 'guarded-review-merge-gate',
       ]);
       const source = workflow.jobs['copilot-pull-requests'];
       expect(source.steps.find((step: { id?: string }) => step.id === 'copilot')
@@ -1916,6 +1946,16 @@ describe('workflow contract validator', () => {
       source.outputs['bugbot-status-card-handoff'] = '${{ steps.copilot.outputs.bugbot-status-card-handoff }}';
       delete workflow.jobs['acknowledge-bugbot-status-card'];
       expect(() => validateWorkflow(file, workflow)).toThrow('credential-free deferred Bugbot acknowledgment');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'keeps the guarded gate mandatory for open PR runs and skips only closed events in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      const gate = workflow.jobs['guarded-review-merge-gate'];
+      expect(gate.if).toBe("${{ always() && github.event.action != 'closed' }}");
+      gate.if = "${{ always() && github.event.action != 'synchronize' }}";
+      expect(() => validateWorkflow(file, workflow)).toThrow('open-PR, source-pinned guarded Review gate');
     },
   );
 

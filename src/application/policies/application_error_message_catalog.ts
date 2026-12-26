@@ -207,6 +207,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Revisa el estado actual y reintenta el paso fallido.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.guarded-review-gate-blocked': Object.freeze({
+    impact: 'El gate obligatorio de Bugbot Review rechazó la revisión actual de la PR.',
+    action: 'Consulta el motivo guarded-review-gate en este job, corrige el fallo de Review o del publicador y ejecuta el workflow completo de la PR en el head actual.',
+    retainedState: 'Se conservaron las revisiones existentes; este resultado bloquea el merge hasta que un nuevo intento válido termine correctamente.',
+  }),
   'workflow.deployment-presentation-failed': Object.freeze({
     impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
     action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',

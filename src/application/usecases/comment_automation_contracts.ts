@@ -52,6 +52,7 @@ export interface CommentAutomationOptions {
   readonly doUserRequestUseCase: CommentCapability<CommentUserRequest>;
   /** Optional read-only review route used by /copilot review/findings/recheck. */
   readonly reviewPotentialProblemsUseCase?: ParamUseCase<BugbotReviewOperationContext, Result[]>;
+  readonly guardedReviewRecheckPort?: import('../ports/guarded_review_recheck_port').GuardedReviewRecheckPort;
   readonly bugbotGitMutationPort: BugbotGitMutationPort;
   readonly dismissBugbotFindingsUseCase?: ParamUseCase<DismissBugbotFindingsParam, Result[]>;
   readonly rememberBugbotRuleUseCase?: ParamUseCase<RememberBugbotRuleParam, Result[]>;

@@ -20,7 +20,7 @@ Use separate workflows for code/lifecycle analysis and review-state observation:
 ```yaml
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 ```
 
 ```yaml
@@ -39,6 +39,9 @@ on:
 
 Do not subscribe the supplied PR workflow to `pull_request: edited`. Copilot
 updates the PR body itself, so that metadata event would create redundant runs.
+Do not subscribe it to `ready_for_review`: GitHub does not start a required
+workflow attempt for that activity. After marking a draft ready, synchronize
+its branch or close and reopen it to establish a fresh required review.
 Human title/body edits do not trigger Copilot. Issue-derived title normalization
 still runs on open/reopen when a distinct issue exists; an unlinked PR keeps its
 title. Existing conventional PR headers take precedence over the issue's display
@@ -88,7 +91,7 @@ run-name: Copilot PR · ${{ github.event_name }}:${{ github.event.action }}
 
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 
 jobs:
   copilot-pull-requests:
@@ -96,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      cancel-in-progress: true
+      queue: max
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -171,7 +174,7 @@ for upgrading and rerunning affected older jobs.
 
 1. **Admission on every trigger** (with valid `token`): The action first compares the **event actor** with the **token owner**. If they are the same, the normal pipeline completes successfully before queueing or loading PR context (see [Troubleshooting](/security-operations/operations/troubleshooting)); use a **bot account** for the PAT if you want full behavior when you open your own PRs. Valid explicit single actions still run.
 
-   Set the optional Repository Variable `COPILOT_BOT_LOGIN` to the PAT bot's login to skip bot-authored event jobs before a runner starts. The expression is generic and optional; the authenticated in-Action admission remains the fallback. This workflow is event-driven and does not require or install a `workflow_run` trigger. Consumers may add private, explicitly scoped workflow chaining in their own repositories.
+   Set the Repository Variable `COPILOT_BOT_LOGIN` to the PAT bot's login. Other event workflows use it to skip bot-authored jobs before a runner starts; the required PR workflow passes it to the analysis step so bot-triggered same-repository changes remain review-only even if the configured login and PAT owner temporarily differ. In guarded mode the same-repository PR Action stops before analysis when the effective login differs from the authenticated runtime PAT user; setup and doctor report a valid login as a warning until a protected live run confirms that match. Correct any mismatch before relying on guarded approval. Guarded approval also uses this identity to verify that an excluded fork has no active bot approval before its human-decision gate can pass. If the Variable is absent or invalid, that fork gate fails with a named blocker. The workflow is event-driven and does not require or install a `workflow_run` trigger. Consumers may add private, explicitly scoped workflow chaining in their own repositories.
 
 2. **Optional PR–issue linking:** The action infers a distinct **issue number** from the PR branch name (e.g. `feature/123-add-login` → issue `123`) and links the PR to that issue. Without a distinct match, PR-native enrichment continues and Copilot never treats the PR as its own issue. Routine linkage uses GitHub's native linked-PR UI and does not post a recap comment.
 

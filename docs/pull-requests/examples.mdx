@@ -17,7 +17,7 @@ run-name: Copilot PR · ${{ github.event_name }}:${{ github.event.action }}
 
 on:
   pull_request:
-    types: [opened, reopened, closed, synchronize, ready_for_review]
+    types: [opened, reopened, closed, synchronize]
 
 jobs:
   copilot-pull-requests:
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      cancel-in-progress: true
+      queue: max
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5

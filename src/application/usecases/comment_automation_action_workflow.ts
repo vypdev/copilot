@@ -9,6 +9,7 @@ import { logInfo } from "../ports/logging_ports";
 import { ApplicationError, toApplicationError } from "../errors/application_error";
 
 import { resolveCommentMutationBranch } from './comment_mutation_target_workflow';
+import { routeGuardedCommentReview } from './guarded_comment_review_workflow';
 
 export type CommentAutomationAction = "autofix" | "do-user-request" | "review" | "think";
 
@@ -102,15 +103,18 @@ async function runAutofixAction(
     return autofixResults;
   }
   if (autofixResults.at(-1)?.success && options.reviewPotentialProblemsUseCase) {
-    logInfo('Running an independent post-autofix review because bot-authored push workflows are intentionally discarded.');
-    let reviewResults = await options.reviewPotentialProblemsUseCase.invoke(
-      param.bugbot.review,
-    );
-    if (reviewResults.some(isSupersededReviewResult)) {
-      logInfo('Post-autofix review was superseded; reloading the current PR for one bounded read-only retry.');
-      reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
+    const guarded = await routeGuardedCommentReview(param, options, { afterMutation: true });
+    if (guarded) {
+      autofixResults.push(...guarded);
+    } else {
+      logInfo('Running an independent post-autofix review under the ordinary policy; no guarded gate is claimed.');
+      let reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
+      if (reviewResults.some(isSupersededReviewResult)) {
+        logInfo('Post-autofix review was superseded; reloading the current PR for one bounded read-only retry.');
+        reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
+      }
+      autofixResults.push(...reviewResults);
     }
-    autofixResults.push(...reviewResults);
   }
   if (completedOutcome) autofixResults.push(new Result({ id: 'CommentAutomation.FixReply', success: true, executed: true,
     payload: { publication: Object.freeze({ kind: 'fix-result', outcome: completedOutcome }) } }));

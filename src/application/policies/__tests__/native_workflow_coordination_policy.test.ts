@@ -1,6 +1,9 @@
 import { expectedNativeWorkflowGroup, hasNativeWorkflowCoordination } from '../native_workflow_coordination_policy';
 import type { PreviousWorkflowRunsQuery } from '../../ports/workflow_run_ports';
 import trustedAck from '../trusted_bugbot_ack_action.json';
+import trustedGateSource from '../trusted_guarded_gate_source.json';
+import { readFileSync } from 'node:fs';
+import { JSON_SCHEMA, load } from 'js-yaml';
 
 const group = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis';
 const native = {
@@ -15,8 +18,64 @@ const workflow = (concurrency: unknown = { group, 'cancel-in-progress': true }) 
 });
 
 describe('native workflow coordination policy', () => {
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'grants the guarded gate job-local Checks read in %s', directory => {
+      const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
+        { schema: JSON_SCHEMA }) as { jobs: Record<string, { permissions?: Record<string, string> }> };
+      expect(source.jobs['guarded-review-merge-gate'].permissions?.checks).toBe('read');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'recognizes only the installed guarded max queue in %s', directory => {
+      const source = load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
+        { schema: JSON_SCHEMA }) as { jobs: Record<string, unknown> };
+      expect(hasNativeWorkflowCoordination(source, 'copilot-pull-requests', group)).toBe(true);
+      const missingBotIdentity = JSON.parse(JSON.stringify(source)) as { jobs: Record<string, { steps: { env?: Record<string, string> }[] }> };
+      const producer = missingBotIdentity.jobs['copilot-pull-requests'].steps.find(step => step.env?.COPILOT_BUGBOT_STATUS_CARD_ACK === 'deferred-v1');
+      delete producer?.env?.COPILOT_BOT_LOGIN;
+      expect(hasNativeWorkflowCoordination(missingBotIdentity, 'copilot-pull-requests', group)).toBe(false);
+      const openRunSkipped = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
+        ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>,
+        if: "${{ always() && github.event.action != 'synchronize' }}",
+      } } };
+      expect(hasNativeWorkflowCoordination(openRunSkipped, 'copilot-pull-requests', group)).toBe(false);
+      const missingGate = { ...source, jobs: { ...source.jobs } };
+      delete missingGate.jobs['guarded-review-merge-gate'];
+      expect(hasNativeWorkflowCoordination(missingGate, 'copilot-pull-requests', group)).toBe(false);
+      const foreignGate = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
+        ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>,
+        steps: [{ uses: 'actions/checkout@v5', with: { repository: 'foreign/source' } }],
+      } } };
+      expect(hasNativeWorkflowCoordination(foreignGate, 'copilot-pull-requests', group)).toBe(false);
+      const missingSteps = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
+        ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>, steps: undefined,
+      } } };
+      expect(hasNativeWorkflowCoordination(missingSteps, 'copilot-pull-requests', group)).toBe(false);
+    },
+  );
+  it('uses the official workflow commit in source and an immutable gate commit in consumer templates', () => {
+    const read = (directory: string) => load(readFileSync(`${directory}/copilot_pull_request.yml`, 'utf8'),
+      { schema: JSON_SCHEMA }) as { jobs: Record<string, { steps: { with?: { ref?: string } }[] }> };
+    expect(read('.github/workflows').jobs['guarded-review-merge-gate'].steps[0].with?.ref)
+      .toBe('${{ github.workflow_sha }}');
+    expect(trustedGateSource.sha).toMatch(/^[a-f\d]{40}$/u);
+    expect(read('setup/workflows').jobs['guarded-review-merge-gate'].steps[0].with?.ref)
+      .toBe(trustedGateSource.sha);
+  });
+  it('rejects mutable or unreviewed guarded gate checkout refs', () => {
+    const source = load(readFileSync('setup/workflows/copilot_pull_request.yml', 'utf8'),
+      { schema: JSON_SCHEMA }) as { jobs: Record<string, { steps: { with?: { ref?: string } }[] }> };
+    const checkout = source.jobs['guarded-review-merge-gate'].steps[0];
+    for (const ref of ['v3', 'main', 'a'.repeat(40)]) {
+      checkout.with = { ...checkout.with, ref };
+      expect(hasNativeWorkflowCoordination(source, 'copilot-pull-requests', group)).toBe(false);
+    }
+  });
   const dependent = () => ({ jobs: {
-    'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
+    'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: {
+      COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1', COPILOT_BOT_LOGIN: '${{ vars.COPILOT_BOT_LOGIN }}',
+    } }],
       outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',
         'bugbot-status-card-head': '${{ steps.copilot.outputs.bugbot-status-card-head }}' },
       concurrency: { group, 'cancel-in-progress': true } },

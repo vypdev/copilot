@@ -1,5 +1,6 @@
 import type { SddDiffQueryPort } from '../ports/sdd_diff_read_ports';
 import type { GithubRuntimeDoctorPorts } from '../ports/github_runtime_doctor_ports';
+import type { GuardedReviewRecheckPort } from '../ports/guarded_review_recheck_port';
 import { invalidCommentCommandResult } from './comment_automation_command_workflow';
 import { readCopilotHistory } from './read_copilot_history_workflow';
 import type { CopilotHistoryReadPort } from '../ports/copilot_history_ports';
@@ -60,6 +61,7 @@ export class IssueCommentUseCase implements ParamUseCase<Execution, Result[]> {
     private readonly nativeStatusReadPort?: BoundNativeStatusReadPort,
     private readonly doctorReadPorts?: GithubRuntimeDoctorPorts,
     private readonly pendingLinkRecoveryUseCase: ParamUseCase<LinkPullRequestIssueContext, Result[]> | undefined = undefined,
+    private readonly guardedReviewRecheckPort?: GuardedReviewRecheckPort,
   ) {}
 
   async invoke(param: Execution): Promise<Result[]> {
@@ -116,6 +118,7 @@ export class IssueCommentUseCase implements ParamUseCase<Execution, Result[]> {
         rememberBranchPorts: this.rememberBranchPorts,
         statusReadPorts: this.statusReadPorts,
         doctorReadPorts: this.doctorReadPorts,
+        guardedReviewRecheckPort: this.guardedReviewRecheckPort,
         nativeStatusReadPort: this.nativeStatusReadPort,
         sddQueryPort: this.sddQueryPort,
         sddDiffQueryPort: this.sddDiffQueryPort,

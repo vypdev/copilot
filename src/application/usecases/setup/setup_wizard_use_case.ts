@@ -37,6 +37,7 @@ import {
 import { cloneSetupConfiguration } from '../../policies/setup_configuration_clone_policy';
 import { resolveStaticSetupDoctorCatalog } from '../../policies/setup_doctor_message_catalog';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../../domain/pull_request_approval_policy';
+import { inspectGuardedBotLogin } from '../../policies/setup_guarded_bot_login_policy';
 import type { SetupApprovalReadinessPort } from '../../ports/setup_approval_readiness_port';
 import type { SetupApprovalCheckDiscoveryPort } from '../../ports/setup_approval_check_discovery_port';
 import type { SetupProjectDiscoveryPort } from '../../ports/setup_project_discovery_port';
@@ -324,12 +325,16 @@ export class SetupWizardUseCase {
         }),
       ];
       if (remoteStorageErrors.length > 0) {
+        const botLoginUnverified = configuration.pullRequestApproval.mode === 'guarded'
+          && inspectGuardedBotLogin(remoteConfiguration) !== 'ready';
         return {
           status: 'blocked',
           reason: 'remote-storage-unavailable',
           exitCode: 1,
           configuration: cloneSetupConfiguration(configuration),
-          errors: remoteStorageErrors,
+          errors: botLoginUnverified
+            ? [...remoteStorageErrors, 'COPILOT_BOT_LOGIN is missing, invalid, or unreadable; set the runtime PAT bot login and retry guarded setup.']
+            : remoteStorageErrors,
           remoteConfiguration,
         };
       }
@@ -348,6 +353,22 @@ export class SetupWizardUseCase {
       : [];
     const approvalReadiness: DoctorCheck[] = [];
     if (configuration.pullRequestApproval.mode !== 'off') {
+      if (configuration.pullRequestApproval.mode === 'guarded') {
+        const login = inspectGuardedBotLogin(remoteConfiguration);
+        const diagnosis = login === 'ready' ? 'The configured runtime bot login has valid syntax; its match to the workflow PAT user is not yet verified by setup.'
+          : login === 'missing' ? 'COPILOT_BOT_LOGIN is missing from the effective GitHub Actions Variables.'
+            : login === 'invalid' ? 'COPILOT_BOT_LOGIN is invalid in the effective GitHub Actions Variables.'
+              : 'COPILOT_BOT_LOGIN could not be inspected in the effective GitHub Actions Variables.';
+        approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'warn' : login === 'unavailable' ? 'skipped' : 'fail',
+          summary: diagnosis,
+          action: login === 'ready'
+            ? 'Run the protected PR workflow and confirm the runtime identity check before guarded rollout.'
+            : 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.',
+          evidence: {}, blockedBy: [] });
+        if (login !== 'ready' && !request.previewOnly) {
+          throw new ApplicationError('configuration.invalid', `Guarded approval is blocked: ${diagnosis} Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.`);
+        }
+      }
       if (!request.remoteTarget || !this.dependencies.approvalReadiness) {
         approvalReadiness.push({
           id: 'approval.remote', status: 'skipped',
@@ -371,12 +392,18 @@ export class SetupWizardUseCase {
               : rule.approvalCheckCycle
                 ? { summary: `${rule.branch}: Copilot / Approval is required by its own branch rule.`,
                   action: 'Remove Copilot / Approval from required checks or choose recommend/off.' }
-                : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckRequired
-                  ? { summary: `${rule.branch}: Copilot / Review is not required by branch rules.`,
-                    action: 'Require Copilot / Review from the GitHub Actions App or choose recommend/off.' }
-                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckPinnedToActions
-                    ? { summary: `${rule.branch}: Copilot / Review is not pinned to the GitHub Actions App.`,
-                      action: 'Pin the required Copilot / Review check to the GitHub Actions App or choose recommend/off.' }
+                : configuration.pullRequestApproval.mode === 'guarded' && rule.reviewCheckRequired
+                  ? { summary: `${rule.branch}: the separate required Copilot / Review status can block fork PRs.`,
+                    action: 'Require the trusted guarded Review workflow and remove the separate Copilot / Review status requirement, or choose recommend/off.' }
+                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.staleApprovalRulePresent
+                    ? { summary: `${rule.branch}: no effective rule requires an approval with stale-review dismissal.`,
+                      action: 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
+                      ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
+                        action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }
+                      : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
+                        ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
+                          action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
                     : undefined;
           approvalReadiness.push({
             id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',

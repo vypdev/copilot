@@ -91,7 +91,7 @@ configuration for adding it.
 
 ## Bugbot on PRs
 
-**Bugbot** (potential problems) reviews the full PR on `opened`, `reopened`, and `ready_for_review`. Marking a draft ready triggers review without regenerating its description, assignments or project linkage. On `synchronize`, the PR workflow exclusively owns Bugbot: it reviews the newly pushed commit range and checks every open finding against current code. The paired **push** workflow still updates issue progress but skips Bugbot after discovering the open PR; push-time Bugbot remains available for issue-linked branches without an open PR. The single action `detect_potential_problems_action` remains available on demand. Bugbot posts up to the configured comment limit as **review comments** at validated file/line or file-level anchors and summarizes overflow in the review. Each submitted review remains a historical snapshot; after every mutation Bugbot re-reads GitHub, projects durable per-review facts into generated review status blocks, and projects every accepted current finding—including overflow—into one canonical PR status card, labels, Job Summary, and Check. The review block explicitly flags historical overflow because those entries have no individual thread to reconcile. You can **ask the bot to fix findings** by replying in the thread or commenting on the PR. See [Bugbot](/bugbot).
+**Bugbot** (potential problems) reviews the full PR on `opened` and `reopened`. After marking a draft ready, synchronize its branch or close and reopen it to establish a fresh required review attempt. On `synchronize`, the PR workflow exclusively owns Bugbot: it reviews the newly pushed commit range and checks every open finding against current code. The paired **push** workflow still updates issue progress but skips Bugbot after discovering the open PR; push-time Bugbot remains available for issue-linked branches without an open PR. The single action `detect_potential_problems_action` remains available on demand. Bugbot posts up to the configured comment limit as **review comments** at validated file/line or file-level anchors and summarizes overflow in the review. Each submitted review remains a historical snapshot; after every mutation Bugbot re-reads GitHub, projects durable per-review facts into generated review status blocks, and projects every accepted current finding—including overflow—into one canonical PR status card, labels, Job Summary, and Check. The review block explicitly flags historical overflow because those entries have no individual thread to reconcile. You can **ask the bot to fix findings** by replying in the thread or commenting on the PR. See [Bugbot](/bugbot).
 
 ## Review state and evidence
 
@@ -156,9 +156,11 @@ the original parent. Eligible PR lifecycle invocations recover it before normal
 metadata, description or review work. A newer head on the same native PR and
 repository/ref may repair metadata. An obsolete event can finish that repair but
 cannot continue with stale enrichment or configuration writes. Ready-for-review
-repairs pending state and then performs its normal review without repeating
-opening enrichment. The PAT-authored analysis-only exception gains no write
-capability.
+can repair pending state if invoked separately, without repeating opening
+enrichment. The supplied PR workflow does not subscribe to `ready_for_review`
+or publish a Review on that event, which cannot establish a required workflow
+attempt. The PAT-authored analysis-only exception gains no write capability
+and follows the same event boundary.
 
 A verified original base is required before removing the owned temporary record.
 Provider failures, changed ownership or conflicting bases retain evidence and

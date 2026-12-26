@@ -7,7 +7,7 @@ const configuration = createDefaultSetupConfiguration();
 const remote = (value?: string): SetupRemoteConfiguration => ({
   ownerType: 'Organization', repositoryId: 1, repositoryVisibility: 'private',
   repositorySecrets: ['PAT'], repositorySecretsAccess: 'available', organizationSecrets: [],
-  repositoryVariables: value === undefined ? [] : [{ name: 'PR_APPROVAL_POLICY', value }],
+  repositoryVariables: value === undefined ? [] : [{ name: 'PR_APPROVAL_POLICY', value }, { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }],
   repositoryVariablesAccess: 'available',
   organizationVariables: [],
   organizationAccess: 'available', organizationSecretsAccess: 'available', organizationVariablesAccess: 'available',
@@ -19,7 +19,9 @@ const guarded = JSON.stringify({ ...configuration.pullRequestApproval, mode: 'gu
 const facts = {
   defaultBranchWorkflow: 'matching' as const,
   rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true,
-    approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true }],
+    approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+    guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+    staleApprovalRulePresent: true }],
   missingWorkflowNames: [],
 };
 
@@ -44,12 +46,16 @@ describe('approval doctor result policy', () => {
       botCredential: { id: 'credential.PAT', status: 'pass', summary: 'healthy', evidence: {}, blockedBy: [] },
     });
     expect(checks.map(check => check.id)).toEqual([
-      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.rules',
+      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule',
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
+    expect(checks.find(check => check.id === 'approval.bot-login')).toMatchObject({
+      status: 'warn', summary: expect.stringContaining('live identity'),
+    });
     expect(checks.find(check => check.id === 'approval.overall')?.status).toBe('warn');
-    expect(checks.filter(check => !['approval.bot', 'approval.overall'].includes(check.id)).every(check => check.status === 'pass')).toBe(true);
+    expect(checks.filter(check => !['approval.bot', 'approval.bot-login', 'approval.overall'].includes(check.id))
+      .every(check => check.status === 'pass')).toBe(true);
   });
   it('identifies an unsafe branch rule and an approval-check dependency cycle', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),
@@ -58,20 +64,50 @@ describe('approval doctor result policy', () => {
     expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
     expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.rules');
   });
-  it('requires a branch-protected Review only when native guarded approval is enabled', () => {
-    const missingReview = { ...facts, rules: [{ ...facts.rules[0], reviewCheckRequired: false }] };
-    const guardedChecks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: missingReview });
+  it('rejects a separate branch-protected Review when native guarded approval is enabled', () => {
+    const separateReview = { ...facts, rules: [{ ...facts.rules[0], reviewCheckRequired: true }] };
+    const guardedChecks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: separateReview });
     expect(guardedChecks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
-    expect(guardedChecks.find(check => check.id === 'approval.rules')?.action).toContain('require Copilot / Review');
+    expect(guardedChecks.find(check => check.id === 'approval.rules')?.action).toContain('remove the separate Copilot / Review');
     const recommend = JSON.stringify({ ...JSON.parse(guarded), mode: 'recommend' });
-    const recommendChecks = buildApprovalDoctorChecks({ configuration, remote: remote(recommend), facts: missingReview });
+    const recommendChecks = buildApprovalDoctorChecks({ configuration, remote: remote(recommend), facts: separateReview });
     expect(recommendChecks.find(check => check.id === 'approval.rules')?.status).toBe('pass');
   });
-  it('fails guarded readiness when the required Review has no pinned Actions source', () => {
-    const unpinned = { ...facts, rules: [{ ...facts.rules[0], reviewCheckPinnedToActions: false }] };
-    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unpinned });
-    expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
-    expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('GitHub Actions');
+  it('uses the trusted workflow pin when Review is not separately required', () => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts });
+    expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('pass');
+  });
+  it('names the approval rule required to keep dismissal merge-blocking without claiming a human approved', () => {
+    const unsafe = { ...facts, rules: [{ ...facts.rules[0], staleApprovalRulePresent: false }] };
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unsafe });
+    expect(checks.find(check => check.id === 'approval.stale-approval-rule')).toMatchObject({
+      status: 'fail', summary: expect.stringContaining('dismissed approval'),
+      action: expect.stringContaining('at least one approving review'),
+    });
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.stale-approval-rule');
+  });
+  it.each([{ ...facts, rules: [] }, { ...facts, rules: [{ ...facts.rules[0], readable: false }] }])('reports unavailable approval-rule evidence without claiming guarded readiness', unavailable => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unavailable });
+    expect(checks.find(check => check.id === 'approval.stale-approval-rule')).toMatchObject({
+      status: 'skipped', summary: expect.stringContaining('could not be verified'),
+    });
+    expect(checks.find(check => check.id === 'approval.stale-approval-rule')?.action).toContain('read access');
+    expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('read access');
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.stale-approval-rule');
+  });
+  it('describes a passing rule without claiming that a human has approved this PR', () => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts });
+    const rule = checks.find(check => check.id === 'approval.stale-approval-rule');
+    expect(rule).toMatchObject({ status: 'pass' });
+    expect(rule?.summary).toContain('does not prove a human approval');
+    expect(rule?.summary).toContain('fork and bot-authored PRs');
+  });
+  it('fails guarded readiness when the required trusted workflow is absent or unpinned', () => {
+    for (const change of [{ guardedWorkflowRequired: false }, { guardedWorkflowPinnedToTrustedSource: false }]) {
+      const current = { ...facts, rules: [{ ...facts.rules[0], ...change }] };
+      const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: current });
+      expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
+    }
   });
   it('never treats a missing runtime PAT or producer as ready', () => {
     const checks = buildApprovalDoctorChecks({ configuration,
@@ -80,6 +116,17 @@ describe('approval doctor result policy', () => {
     });
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('fail');
     expect(checks.find(check => check.id === 'approval.producers')?.status).toBe('fail');
+  });
+  it.each(['missing', 'invalid', 'unavailable'] as const)('reports a %s guarded bot login as a blocker', state => {
+    const configured = remote(guarded);
+    const candidate = state === 'unavailable' ? { ...configured, repositoryVariablesAccess: 'unavailable' as const }
+      : { ...configured, repositoryVariables: configured.repositoryVariables.filter(variable => variable.name !== 'COPILOT_BOT_LOGIN')
+        .concat(state === 'invalid' ? [{ name: 'COPILOT_BOT_LOGIN', value: 'bad_login' }] : []) };
+    const checks = buildApprovalDoctorChecks({ configuration, remote: candidate, facts });
+    expect(checks.find(check => check.id === 'approval.bot-login')?.status).toBe(state === 'unavailable' ? 'skipped' : 'fail');
+    if (state === 'unavailable') expect(checks.find(check => check.id === 'approval.bot-login')?.action)
+      .toContain('read access to GitHub Actions Variables');
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.bot-login');
   });
   it('keeps numeric reporter readiness unverified until a current PR artifact exists', () => {
     const numeric = JSON.stringify({ ...JSON.parse(guarded), coverage: {
@@ -91,7 +138,7 @@ describe('approval doctor result policy', () => {
   });
   it('renders approval diagnosis and actions in the selected Spanish catalog', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),
-      facts: { ...facts, rules: [{ ...facts.rules[0], reviewCheckRequired: false }] },
+      facts: { ...facts, rules: [{ ...facts.rules[0], reviewCheckRequired: true }] },
       catalog: resolveStaticSetupDoctorCatalog('es-ES'),
     });
     expect(checks.find(check => check.id === 'approval.producers')?.summary).toContain('Los workflows productores');

@@ -4,7 +4,8 @@ export interface ApprovalReadinessFacts {
     readonly defaultBranchWorkflow: 'matching' | 'missing' | 'drift' | 'unavailable';
     readonly rules: readonly { role: 'development' | 'main'; branch: string; readable: boolean;
         dismissesStaleReviews: boolean; approvalCheckCycle: boolean; reviewCheckRequired: boolean;
-        reviewCheckPinnedToActions: boolean }[];
+        reviewCheckPinnedToActions: boolean; guardedWorkflowRequired: boolean;
+        guardedWorkflowPinnedToTrustedSource: boolean; staleApprovalRulePresent: boolean }[];
     readonly missingWorkflowNames: readonly string[];
 }
 

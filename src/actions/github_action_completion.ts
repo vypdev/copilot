@@ -176,7 +176,7 @@ export async function finishBotAuthoredPullRequestReview(
     const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
     if (pendingStatusCard || pendingResults.length) {
         if (!pendingStatusCard || pendingResults.length !== 1) {
-            throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no exact status card handoff.');
+            throw new ApplicationError('provider.contract-invalid', 'Bot-triggered PR review has no exact status card handoff.');
         }
     }
     // Omit an approval receipt: the bot-authored route can report its Review
@@ -192,7 +192,7 @@ export async function finishBotAuthoredPullRequestReview(
         || results.some(result => getResultPayload(result.payload)?.dryRun === true);
     const completionError = firstApplicationError(results)
         ?? (results.some(result => !result.success)
-            ? new ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
+            ? new ApplicationError('workflow.failed', 'Bot-triggered pull-request analysis did not complete.')
             : bugbotCompletionError(execution, results, dryRun));
     if (dryRun) {
         if (completionError) throw completionError;
@@ -205,7 +205,7 @@ export async function finishBotAuthoredPullRequestReview(
             catch { logInfo('The failed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
             throw completionError;
         }
-        if (pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+        if (pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bot-triggered PR review has no Review Check evidence.');
         return;
     }
     if (completionError) {

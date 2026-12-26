@@ -22,8 +22,9 @@ function evidence(): ApprovalEvidence {
     targetRole: 'development', branchKind: 'feature', linkedIssue: true,
     open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
     changedPaths: ['src/feature.ts'], filesComplete: true,
-    rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check', 'Copilot / Review'],
+    rulesReadable: true, dismissesStaleReviews: true, humanReviewRequired: true, requiredChecks: ['CI Check'],
     reviewCheckPinnedToActions: true,
+    guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
     checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: head,
       conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
     reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:42:${base}:${head}:default:14:1`, headSha: head,
@@ -88,24 +89,31 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.submitApproval).toHaveBeenCalledWith(target, head, expect.stringContaining('copilot:guarded-approval:v1'));
     expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.objectContaining({ headSha: head }), expect.objectContaining({ code: 'approved' }), 7);
   });
-  it('does not post an approval when the target branch does not require Review', async () => {
-    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), requiredChecks: ['CI Check'] }) });
+  it('does not post an approval when the target branch does not require the trusted gate', async () => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), guardedWorkflowRequired: false }) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
-    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-not-required' });
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'guarded-workflow-not-required' });
     expect(gateway.submitApproval).not.toHaveBeenCalled();
     expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
-      expect.objectContaining({ code: 'review-check-not-required' }), undefined);
+      expect.objectContaining({ code: 'guarded-workflow-not-required' }), undefined);
   });
-  it('cancels the approval POST if the Review branch requirement disappears during the pre-submit reread', async () => {
+  it('cancels the approval POST if the trusted workflow requirement disappears during the pre-submit reread', async () => {
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
-      .mockResolvedValueOnce({ ...evidence(), requiredChecks: ['CI Check'] }) });
+      .mockResolvedValueOnce({ ...evidence(), guardedWorkflowRequired: false }) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
-    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-not-required' });
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'guarded-workflow-not-required' });
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
-  it('withholds the assessment when a pre-submit reread finds an approval after the Review rule disappears', async () => {
+  it('1140 review C67: cancels the approval POST if the human-review rule disappears during the pre-submit reread', async () => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
+      .mockResolvedValueOnce({ ...evidence(), humanReviewRequired: false }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'human-approval-rule-missing' });
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
+  it('withholds the assessment when a pre-submit reread finds an approval after the trusted gate disappears', async () => {
     const current = evidence();
-    const unprotected = { ...current, requiredChecks: ['CI Check'], reviews: [approved] };
+    const unprotected = { ...current, guardedWorkflowRequired: false, reviews: [approved] };
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(unprotected) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
     expect(result).toMatchObject({ decision: { status: 'pending', code: 'compensation-superseded' },
@@ -114,11 +122,11 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.requestChanges).not.toHaveBeenCalled();
     expect(gateway.publishAssessment).not.toHaveBeenCalled();
   });
-  it('cancels the approval POST if the required Review source becomes unpinned', async () => {
+  it('cancels the approval POST if the required workflow source becomes unpinned', async () => {
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
-      .mockResolvedValueOnce({ ...evidence(), reviewCheckPinnedToActions: false }) });
+      .mockResolvedValueOnce({ ...evidence(), guardedWorkflowPinnedToTrustedSource: false }) });
     const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
-    expect(result.decision).toMatchObject({ status: 'blocked', code: 'review-check-source-not-required' });
+    expect(result.decision).toMatchObject({ status: 'blocked', code: 'guarded-workflow-not-required' });
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
   it('compensates a same-head approval first seen during the pre-submit reread', async () => {
@@ -161,8 +169,8 @@ describe('ObservePullRequestApprovalUseCase', () => {
       expect.objectContaining({ code: 'review-check-pending' }), undefined);
   });
   it.each([
-    ['Review is not required', { requiredChecks: ['CI Check'] }, 'review-check-not-required'],
-    ['Review is not App-pinned', { reviewCheckPinnedToActions: false }, 'review-check-source-not-required'],
+    ['trusted gate is not required', { guardedWorkflowRequired: false }, 'guarded-workflow-not-required'],
+    ['human-review rule is absent', { humanReviewRequired: false }, 'human-approval-rule-missing'],
     ['branch rules are unreadable', { rulesReadable: false }, 'unsafe-rules'],
     ['stale review dismissal is off', { dismissesStaleReviews: false }, 'unsafe-rules'],
   ])('does not request changes for an earlier approval when %s', async (_label, change, code) => {
@@ -192,8 +200,9 @@ describe('ObservePullRequestApprovalUseCase', () => {
     ['pull request', { pullNumber: 43 }],
     ['head', { headSha: 'd'.repeat(40) }],
     ['base', { baseSha: 'd'.repeat(40) }],
-    ['Review requirement', { requiredChecks: ['CI Check'] }],
-    ['Review producer', { reviewCheckPinnedToActions: false }],
+    ['guarded workflow requirement', { guardedWorkflowRequired: false }],
+    ['human-review requirement', { humanReviewRequired: false }],
+    ['guarded workflow source', { guardedWorkflowPinnedToTrustedSource: false }],
   ])('does not post a compensating review after the %s changes', async (_label, change) => {
     const failed = { ...evidence(), reviewCheck: { ...evidence().reviewCheck!, conclusion: 'failure' }, reviews: [approved] };
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(failed).mockResolvedValueOnce({ ...failed, ...change }) });
@@ -329,9 +338,12 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.requestChanges).toHaveBeenCalledTimes(1);
     expect(gateway.submitApproval).not.toHaveBeenCalled();
   });
-  it('reports the removed rule after an accepted approval without posting a change request', async () => {
+  it.each([
+    ['guarded workflow', { guardedWorkflowRequired: false }],
+    ['human-review', { humanReviewRequired: false }],
+  ])('reports the removed %s rule after an accepted approval without posting a change request', async (_label, change) => {
     const current = evidence();
-    const unprotected = { ...current, requiredChecks: ['CI Check'], reviews: [approved] };
+    const unprotected = { ...current, ...change, reviews: [approved] };
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(current)
       .mockResolvedValueOnce(unprotected)
       .mockResolvedValueOnce(unprotected) });

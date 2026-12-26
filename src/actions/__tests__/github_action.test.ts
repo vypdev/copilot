@@ -21,6 +21,7 @@ import { ACTIONS } from '../../data/model/action_types';
 import { INPUT_KEYS } from '../../application/contracts/input_keys';
 import { ApplicationError } from '../../application/errors/application_error';
 import { logError } from '../../utils/logger';
+import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../domain/pull_request_approval_policy';
 
 const mockResolveApprovalTargets = jest.fn();
 const mockRunApprovalAction = jest.fn();
@@ -30,6 +31,10 @@ const mockReadExactProducer = jest.fn();
 const mockReadDeferredAcknowledgmentRuntime = jest.fn();
 const mockRunDeferredAcknowledgment = jest.fn();
 const mockSettleMissingDeferredHandoff = jest.fn();
+const mockRunGuardedReviewWorkflowGate = jest.fn();
+jest.mock('../guarded_review_workflow_gate_action', () => ({
+  runGuardedReviewWorkflowGate: (...args: unknown[]) => mockRunGuardedReviewWorkflowGate(...args),
+}));
 jest.mock('../../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment', () => ({
   readDeferredAcknowledgmentRuntime: (...args: unknown[]) => mockReadDeferredAcknowledgmentRuntime(...args),
   runGithubBugbotDeferredStatusCardAcknowledgment: (...args: unknown[]) => mockRunDeferredAcknowledgment(...args),
@@ -152,17 +157,31 @@ const finishBotReviewSpy = jest.spyOn(actionCompletion, 'finishBotAuthoredPullRe
 
 describe('runGitHubAction', () => {
   const payloadRepository = (id: number) => ({ id, name: 'test-repo', owner: { login: 'test-owner' } });
+  const approvalMode = (mode: 'off' | 'recommend' | 'guarded') => {
+    const policy = { ...DEFAULT_PULL_REQUEST_APPROVAL_POLICY, mode,
+      ...(mode !== 'off' ? { producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check' as const, checkName: 'CI Check' } } : {}) };
+    (github.getOctokit as jest.Mock).mockReturnValue({ rest: { actions: {
+      getRepoVariable: jest.fn().mockResolvedValue({ data: { value: JSON.stringify(policy) } }),
+    } } });
+  };
   const previousOpenAiApiKey = process.env.OPENAI_API_KEY;
   const previousCodexHome = process.env.CODEX_HOME;
   const previousStatusCardAck = process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
   const previousStatusCardWriter = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
+  const previousGuardedGate = process.env.COPILOT_GUARDED_REVIEW_GATE;
+  const previousBotLogin = process.env.COPILOT_BOT_LOGIN;
 
   beforeEach(() => {
     process.env.OPENAI_API_KEY = 'fixture-openai-key-not-a-credential';
     process.env.CODEX_HOME = `${process.cwd()}/.fixture-no-codex-auth-${process.pid}`;
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_ACK;
     delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
+    delete process.env.COPILOT_GUARDED_REVIEW_GATE;
+    delete process.env.COPILOT_BOT_LOGIN;
     jest.clearAllMocks();
+    (github.getOctokit as jest.Mock).mockReset();
     (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
       if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
       return '';
@@ -195,6 +214,20 @@ describe('runGitHubAction', () => {
     else process.env.COPILOT_BUGBOT_STATUS_CARD_ACK = previousStatusCardAck;
     if (previousStatusCardWriter === undefined) delete process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW;
     else process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW = previousStatusCardWriter;
+    if (previousGuardedGate === undefined) delete process.env.COPILOT_GUARDED_REVIEW_GATE;
+    else process.env.COPILOT_GUARDED_REVIEW_GATE = previousGuardedGate;
+    if (previousBotLogin === undefined) delete process.env.COPILOT_BOT_LOGIN;
+    else process.env.COPILOT_BOT_LOGIN = previousBotLogin;
+  });
+
+  it('dispatches the guarded terminal job before any ordinary action path', async () => {
+    process.env.COPILOT_GUARDED_REVIEW_GATE = 'verify-v1';
+    mockRunGuardedReviewWorkflowGate.mockResolvedValue(undefined);
+
+    await runGitHubAction();
+
+    expect(mockRunGuardedReviewWorkflowGate).toHaveBeenCalledWith('fake-token');
+    expect(mockMainRun).not.toHaveBeenCalled();
   });
 
   it('reports an obsolete optional progress wake as a visible successful no-op', async () => {
@@ -357,6 +390,63 @@ describe('runGitHubAction', () => {
     expect(finishActionSpy).not.toHaveBeenCalled();
   });
 
+  it('routes bot-triggered synchronize on a human PR to review only', async () => {
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'synchronize',
+      pull_request: { number: 42, state: 'open', user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(finishActionSpy).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps a configured bot out of PR lifecycle mutation when its login differs from the PAT owner', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode('recommend');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'synchronize',
+      pull_request: { number: 42, state: 'open', user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(finishActionSpy).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
+  it('never sends a configured bot close event through the PR lifecycle route', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode('off');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'closed',
+      pull_request: { number: 42, state: 'closed', merged: true, user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
   it('includes an optional bot-authored Review Check diagnostic in the Job Summary', async () => {
     mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
     github.context.eventName = 'pull_request';
@@ -401,7 +491,7 @@ describe('runGitHubAction', () => {
     expect(mockCreateLanguageQueryPort).not.toHaveBeenCalled();
     expect(mockReviewOnly).toHaveBeenCalledTimes(1);
     expect(core.summary.addRaw).toHaveBeenCalledWith(
-      'Copilot analyzed this bot-authored pull request. Native bot approval is never permitted.',
+      'Copilot analyzed this bot-triggered pull request. This review-only run does not submit a native approval.',
     );
   });
 
@@ -547,11 +637,58 @@ describe('runGitHubAction', () => {
         base: { ref: 'develop' } },
     };
 
-    await expect(runGitHubAction()).rejects.toThrow('Bot-authored pull-request analysis did not complete.');
+    await expect(runGitHubAction()).rejects.toThrow('Bot-triggered pull-request analysis did not complete.');
 
     expect(mockReviewOnly).toHaveBeenCalledTimes(1);
     expect(mockMainRun).not.toHaveBeenCalled();
     expect(core.summary.write).not.toHaveBeenCalled();
+  });
+
+  it.each(['other-bot', 'bad_login'])(
+    'blocks PR analysis when the configured bot login %s differs from the authenticated PAT user', async login => {
+    process.env.COPILOT_BOT_LOGIN = login;
+    approvalMode('guarded');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop' } },
+    };
+
+    await expect(runGitHubAction()).rejects.toThrow('COPILOT_BOT_LOGIN does not match');
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+  });
+
+  it('keeps guarded PR analysis available when the configured login matches the authenticated PAT user', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'TEST-ACTOR';
+    approvalMode('guarded');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'test-actor' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop' } },
+    };
+    await runGitHubAction();
+    expect(mockReviewOnly).toHaveBeenCalledTimes(1);
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('blocks an identity mismatch when approval mode cannot be read', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'other-bot';
+    github.context.eventName = 'pull_request';
+    github.context.payload = { repository: payloadRepository(17), action: 'opened',
+      pull_request: { number: 42, state: 'open', user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17 } }, base: { ref: 'develop' } } };
+    (github.getOctokit as jest.Mock).mockReturnValue({ rest: { actions: {
+      getRepoVariable: jest.fn().mockRejectedValue({ status: 403 }),
+    } } });
+    await expect(runGitHubAction()).rejects.toThrow('approval mode could not be read');
+    expect(mockMainRun).not.toHaveBeenCalled();
   });
 
   it.each([['closed', 42, true], ['closed', 0, false], ['labeled', 42, false]] as const)(

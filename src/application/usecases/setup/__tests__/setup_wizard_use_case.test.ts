@@ -14,7 +14,7 @@ const remote = {
   repositorySecrets: ['PAT'],
   organizationSecrets: [] as string[],
   repositorySecretsAccess: 'available' as const,
-  repositoryVariables: [] as { name: string; value: string }[],
+  repositoryVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] as { name: string; value: string }[],
   repositoryVariablesAccess: 'available' as const,
   organizationVariables: [] as { name: string; value: string }[],
   organizationAccess: 'available' as const,
@@ -199,14 +199,18 @@ describe('SetupWizardUseCase', () => {
     ['unreadable', { readable: false }, 'develop: branch rules could not be read.'],
     ['stale approvals', { dismissesStaleReviews: false }, 'develop: branch rules do not dismiss stale approvals.'],
     ['approval cycle', { approvalCheckCycle: true }, 'develop: Copilot / Approval is required by its own branch rule.'],
-    ['missing Review', { reviewCheckRequired: false }, 'develop: Copilot / Review is not required by branch rules.'],
-    ['unpinned Review', { reviewCheckPinnedToActions: false }, 'develop: Copilot / Review is not pinned to the GitHub Actions App.'],
+    ['separate Review', { reviewCheckRequired: true }, 'develop: the separate required Copilot / Review status can block fork PRs.'],
+    ['no stale approval rule', { staleApprovalRulePresent: false }, 'develop: no effective rule requires an approval with stale-review dismissal.'],
+    ['missing guarded workflow', { guardedWorkflowRequired: false }, 'develop: the guarded Review workflow is not required by branch rules.'],
+    ['untrusted guarded workflow', { guardedWorkflowPinnedToTrustedSource: false }, 'develop: the guarded Review workflow is not pinned to the trusted source.'],
   ])('names the specific unsafe branch rule when guarded setup is %s',
     async (_label, ruleOverride, expected) => {
     const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
       defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
-        approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true,
+        approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+        guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+        staleApprovalRulePresent: true,
         ...ruleOverride,
       }],
     }) };
@@ -223,6 +227,75 @@ describe('SetupWizardUseCase', () => {
     expect(approvalReadiness.inspect).toHaveBeenCalledTimes(1);
     expect(deps.planPresenter.present).not.toHaveBeenCalled();
     });
+
+  it('accepts guarded setup when the required Review workflow is pinned to trusted source', async () => {
+    const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
+      defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
+        role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
+        approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+        guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+        staleApprovalRulePresent: true,
+      }],
+    }) };
+    const deps = dependencies({ approvalReadiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } });
+    const result = await new SetupWizardUseCase(deps).execute({
+      mode: 'non-interactive', previewOnly: true,
+      remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: {
+        mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' },
+      } },
+    });
+    expect(result.status).toBe('completed');
+    expect(approvalReadiness.inspect).toHaveBeenCalledTimes(1);
+    expect(deps.planPresenter.present).toHaveBeenCalledWith(expect.objectContaining({
+      approvalReadiness: expect.arrayContaining([expect.objectContaining({
+        id: 'approval.bot-login', status: 'warn',
+        summary: expect.stringContaining('not yet verified'),
+      })]),
+    }));
+  });
+
+  it.each(['missing', 'invalid', 'unavailable'] as const)('blocks guarded setup when COPILOT_BOT_LOGIN is %s', async state => {
+    const repositoryVariables = state === 'missing' ? []
+      : [{ name: 'COPILOT_BOT_LOGIN', value: state === 'invalid' ? 'bad_login' : 'vypbot' }];
+    const candidate = { ...remote, repositoryVariables,
+      repositoryVariablesAccess: state === 'unavailable' ? 'unavailable' as const : 'available' as const };
+    const readiness = { inspect: jest.fn().mockResolvedValue({ defaultBranchWorkflow: 'matching',
+      missingWorkflowNames: [], rules: [] }) };
+    const deps = dependencies({ approvalReadiness: readiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(candidate) } });
+    const operation = new SetupWizardUseCase(deps).execute({ mode: 'non-interactive',
+      remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: { mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' } } },
+    });
+    if (state === 'unavailable') {
+      await expect(operation).resolves.toEqual(expect.objectContaining({ status: 'blocked',
+        errors: expect.arrayContaining([expect.stringContaining('COPILOT_BOT_LOGIN')]) }));
+    } else await expect(operation).rejects.toThrow('COPILOT_BOT_LOGIN');
+    expect(deps.planPresenter.present).not.toHaveBeenCalled();
+  });
+
+  it('reports an unreadable bot login as skipped in an offline guarded preview', async () => {
+    const deps = dependencies();
+    const result = await new SetupWizardUseCase(deps).execute({
+      mode: 'non-interactive', previewOnly: true,
+      overrides: { pullRequestApproval: { mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' } } },
+    });
+    expect(result.status).toBe('completed');
+    expect(deps.planPresenter.present).toHaveBeenCalledWith(expect.objectContaining({
+      approvalReadiness: expect.arrayContaining([expect.objectContaining({
+        id: 'approval.bot-login', status: 'skipped',
+        summary: expect.stringContaining('could not be inspected'),
+      })]),
+    }));
+  });
 
   it('turns the suggested approval mode off when PR automation was disabled before its stage', async () => {
     const result = await new SetupWizardUseCase(dependencies()).execute({
