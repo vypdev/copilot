@@ -312,6 +312,8 @@ export function parseSddAnswer(body: string, questionId: string, allowNumericAns
   const lines = visibleSddContract(body).split('\n').filter(candidate => prefix.test(candidate));
   if (lines.length !== 1) return undefined;
   const text = lines[0].replace(prefix, '').trim();
+  // The same reply-size bound applies to numeric and prose answers.
+  if (text.length > 3000) return undefined;
   // A number alone answers only an explicit atomic numeric question.
   if (/^[\d.,_]+$/u.test(text)) return allowNumericAnswer && canonicalSddNumericLiteral(text) !== undefined
     ? text : undefined;

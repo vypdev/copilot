@@ -408,7 +408,7 @@ needs an authorized answer before its number becomes binding.
 A question that also asks which scenarios apply remains a separate decision,
 even if every word resembles a case-budget question. A number alone cannot
 answer that scenario selection. A standalone `N/A` risk rationale cannot justify
-a positive case allocation by copying an inventory scenario.
+a positive case allocation by copying an inventory scenario. The generated area rationale cites a concrete inventory scenario even when an explicit issue minimum is present. A rationale that denies risk or relevance cannot justify a positive allocation by repeating that scenario.
 Questions asking which cases the minimum applies to also require a case
 selection answer; they cannot be replaced by an atomic numeric budget question.
 Only an actual atomic budget question may be replaced by the canonical budget
@@ -944,6 +944,7 @@ as “The owner is ...”. A negated, incidental or unresolved latest answer can
 select an owner by title fallback. An ID and its exact registered path name the
 same owner. If the owner or path remains ambiguous, Copilot asks a
 focused question with a valid provisional target and keeps drafting blocked.
+An authorized reply naming the responsible catalog capability selects its registered ID; a negated reply does not select an owner.
 Only a question explicitly asking for the catalog capability or SDD owner/path,
 including “Which SDD should own this behavior?” or “Who should own this SDD?”,
 can carry that owner clarification. A reply about who handles an operational

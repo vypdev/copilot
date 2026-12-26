@@ -96,6 +96,18 @@ describe('SDD issue contract (#1253)', () => {
       ['The owner is not guarded-pull-request-approval.']).status).toBe('ambiguous');
   });
 
+  it('1253-C256: accepts an explicit responsible capability choice without inferring one from incidental prose', () => {
+    const selected = catalog[0];
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(selected.id, selected.specs[0]), catalog,
+      ['The responsible capability is issue-start-and-sdd-readiness.']))
+      .toEqual({ status: 'aligned' });
+    expect(assessSddOwner('Guarded approval may remain mergeable', '',
+      plan(catalog[1].id, catalog[1].specs[0]), catalog,
+      ['The responsible capability is not issue-start-and-sdd-readiness.']).status)
+      .toBe('ambiguous');
+  });
+
   it('preserves the case of registered SDD paths in direct answers and owner declarations', () => {
     const path = 'specs/team/Owner.md';
     const owner = { ...catalog[1], specs: [...catalog[1].specs, path] };

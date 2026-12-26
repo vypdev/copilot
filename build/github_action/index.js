@@ -127700,7 +127700,7 @@ async function draftSddMarkdown(agent, configuration, plan, prompt, validate, so
             throw minimumFailure(attempt, observedLength);
         let assembledCandidate = false;
         try {
-            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, plan.minimumDistinctCases === undefined, plan.minimumDistinctCases), plan.path), plan.path);
+            const assembled = (0, sdd_draft_consistency_1.renderSddNavigation)((0, sdd_draft_consistency_1.renderSddFileLinks)((0, sdd_draft_consistency_1.renderSddDerivedTables)(markdown, true, plan.minimumDistinctCases), plan.path), plan.path);
             if (assembled.length > maximum || (replaceOversized && (0, sdd_resource_budget_1.sddBytes)(assembled) > maximum)) {
                 if (attempt === 0 && replaceOversized)
                     return replaceOversized();
@@ -158534,6 +158534,9 @@ function parseSddAnswer(body, questionId, allowNumericAnswer = false) {
     if (lines.length !== 1)
         return undefined;
     const text = lines[0].replace(prefix, '').trim();
+    // The same reply-size bound applies to numeric and prose answers.
+    if (text.length > 3000)
+        return undefined;
     // A number alone answers only an explicit atomic numeric question.
     if (/^[\d.,_]+$/u.test(text))
         return allowNumericAnswer && (0, sdd_numeric_literal_1.canonicalSddNumericLiteral)(text) !== undefined
@@ -160600,7 +160603,7 @@ function validateSddRiskBudget(markdown) {
         return /\b(?:not applicable|not covered|not tested|not included|(?:does|do|did) not cover|(?:doesn|don|didn) t cover|(?:is|are|was|were) unrelated to|unrelated to (?:the |this |these )?(?:risks?|scenarios?|cases?|requirements?|change|work|behavior)|irrelevant|not relevant|no longer relevant|not related|does not apply|do not apply|no relation|not a risk|not an actual risk|not (?:currently )?considered (?:an? )?(?:actual )?risk|(?:isn|aren|wasn|weren) t (?:an? )?(?:actual )?risk|no risk applies|no risks apply|no risks? aris(?:e|es) from|no risks? (?:is|are|was|were) (?:associated|related|linked|connected)|no risks? (?:associated|related|linked|connected)|no es un riesgo|no (?:es|son|resulta|resultan) (?:relevantes?|pertinentes?)|no aplica|no corresponde|no cubierto|no se cubre|sin cobertura|sin relacion|ningun riesgo (?:asociado|relacionado)|irrelevante|ajeno)\b/u.test(normalized)
             || /^\s*n\s*[/.]\s*a\.?\s*(?::|[.;]|$)/iu.test(value)
             || /\b(?:no risks?|sin riesgos?)\b(?=\s*(?:[.:;!?]|$))/iu.test(value)
-            || /\b(?:no risks? (?:for|from|to)|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
+            || /\b(?:no risks? (?:for|from|to|in)|no risks? (?:is|are) (?:present|posed|identified|introduced)\b|no risks? (?:exist|exists|remain|remains)\b|sin riesgos? (?:para|por|de))\b/u.test(normalized);
     };
     for (const [area, count, rationale] of budget) {
         if (area === 'Total')
@@ -161452,7 +161455,7 @@ function assessSddOwner(title, issueText, plan, capabilities, authorizedAnswers 
         }
         // These are replies to an owner question. Accept one explicit catalog identity in prose,
         // but do not infer a choice from a negated or unresolved answer.
-        if (!/\b(?:(?:the\s+)?owner\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?owning\s+sdd\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?sdd\s+(?:owner\s+)?(?:is|should\s+be|must\s+be)|(?:use|choose|select|usar|elegir|seleccionar)\b|(?:el|la)\s+propietari[oa]\s+(?:es|debe\s+ser))\b/iu.test(answer)
+        if (!/\b(?:(?:the\s+)?owner\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?owning\s+sdd\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?responsible\s+capability\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?sdd\s+(?:owner\s+)?(?:is|should\s+be|must\s+be)|(?:use|choose|select|usar|elegir|seleccionar)\b|(?:el|la)\s+propietari[oa]\s+(?:es|debe\s+ser))\b/iu.test(answer)
             || /\b(?:not|no|never|cannot|can't|isn't|wasn't|instead of|rather than)\b/iu.test(answer))
             return undefined;
         const mentions = new Set();

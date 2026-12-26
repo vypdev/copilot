@@ -83,7 +83,7 @@ export function assessSddOwner(title: string, issueText: string, plan: SddPlan,
     }
     // These are replies to an owner question. Accept one explicit catalog identity in prose,
     // but do not infer a choice from a negated or unresolved answer.
-    if (!/\b(?:(?:the\s+)?owner\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?owning\s+sdd\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?sdd\s+(?:owner\s+)?(?:is|should\s+be|must\s+be)|(?:use|choose|select|usar|elegir|seleccionar)\b|(?:el|la)\s+propietari[oa]\s+(?:es|debe\s+ser))\b/iu.test(answer)
+    if (!/\b(?:(?:the\s+)?owner\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?owning\s+sdd\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?responsible\s+capability\s+(?:is|should\s+be|must\s+be)|(?:the\s+)?sdd\s+(?:owner\s+)?(?:is|should\s+be|must\s+be)|(?:use|choose|select|usar|elegir|seleccionar)\b|(?:el|la)\s+propietari[oa]\s+(?:es|debe\s+ser))\b/iu.test(answer)
       || /\b(?:not|no|never|cannot|can't|isn't|wasn't|instead of|rather than)\b/iu.test(answer)) return undefined;
     const mentions = new Set<string>();
     for (const capability of capabilities) {

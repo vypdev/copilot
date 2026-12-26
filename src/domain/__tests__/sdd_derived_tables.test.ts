@@ -164,6 +164,17 @@ describe('SDD derived tables', () => {
     expect(() => validateSddRiskBudget(sddConsistencyFixture())).not.toThrow();
   });
 
+  it('1253-C255: a denial of risk in the cited behavior cannot justify a positive budget', () => {
+    for (const rationale of [
+      'There is no risk in missing credentials; Missing credentials return 401; valid credentials are accepted.',
+      'No risk is present for missing credentials; Missing credentials return 401; valid credentials are accepted.',
+    ]) {
+      expect(() => validateSddRiskBudget(sddConsistencyFixture().replace(
+        'Missing credentials return 401; valid credentials are accepted.', rationale)))
+        .toThrow(expect.objectContaining({ reason: 'case-budget' }));
+    }
+  });
+
   it('1253 review: a rationale cannot deny that its cited scenario is still relevant', () => {
     const markdown = sddConsistencyFixture().replace(
       'Missing credentials return 401; valid credentials are accepted.',
