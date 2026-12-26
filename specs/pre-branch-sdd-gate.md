@@ -4165,3 +4165,12 @@ Review on `afc5f38a5e59e16be5ffb991ac13da7f7d451884` failed with three actionabl
 - C198 treats a bare conjunction or comma-separated list of cases and scenarios as two count families, including Spanish wording and the reverse order. A numeric-only answer cannot close both decisions. The original new variants failed before the policy correction and passed afterward; the comma variant was added before complete validation. A single “scenario cases” phrase remains one case family.
 
 The section-14 inventory remains **279 distinct cases: 245 case-budget, 31 ownership, one integration and two presentation**. The failed Review and the pre-fix local failures remain recorded. A replacement head still requires full coverage, build and hook validation, specification and documentation checks, exact-head CI, complete public Codecov diff coverage and a fresh passing Bugbot Review before merge.
+
+### Scoped floor evidence and numeric response-class lists — #1253 (2026-12-26)
+
+Review on `9702f2650b66f01b41c6aa7504ea2a856c4208c1` failed after exact-head CI and public Codecov reported complete diff coverage. Three new inline findings require follow-up; this failed Review remains visible and does not qualify merge. The findings extend existing C278 and C252 controls without changing the section-14 inventory or the one-number gate record.
+
+- C278 now checks a global minimum and an imperative per-area minimum in the same issue, including equal-valued global and per-area counts. This combined regression passed on the prior implementation; the isolated per-area example alone was insufficient evidence of the interaction. The parser also recognizes “each area has to include” as a scoped count. A count for every area still requires clarification before publication, regardless of a global count.
+- C252 now checks numeric HTTP response-class lists separated by commas, including `2xx, 4xx` and `200, 404`. Those variants failed before correction and pass afterward. A conjunction remains a mixed decision, while one status-code question for an individual condition remains atomic. The protocol version `HTTP/2` remains an atomic control.
+
+The section-14 budget remains **279 distinct cases: 245 case-budget, 31 ownership, one integration and two presentation**. Acceptance still requires the complete local hook and coverage, specification and documentation validation, exact-head CI, complete public Codecov diff coverage and a fresh terminal passing Bugbot Review. No earlier failed Review is reclassified by this amendment.

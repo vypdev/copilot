@@ -96,6 +96,12 @@ it('1253 C269: choosing among these cases is not a numeric minimum decision', ()
 it('1253 C252: comma-separated response classes need separate decisions', () => {
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should success, failure responses return?'))
     .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should 2xx, 4xx responses return?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should 200, 404 responses return?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should 2xx and 4xx responses return?'))
+    .toBe(false);
   expect(isAtomicNumericAnswerQuestion('What HTTP status code should the API return for invalid requests?'))
     .toBe(true);
   expect(isAtomicNumericAnswerQuestion('What is the HTTP status code, at minimum?'))

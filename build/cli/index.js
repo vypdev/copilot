@@ -68641,7 +68641,7 @@ function isAtomicNumericAnswerQuestion(text) {
     if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text))
         return false;
     // A list of request/response classes asks for a mapping, even with one question mark.
-    if (/\b(?:[\p{L}][\p{L}-]*\s*,\s*)+[\p{L}][\p{L}-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text))
+    if (/\b(?:[\p{L}0-9][\p{L}0-9-]*\s*,\s*)+[\p{L}0-9][\p{L}0-9-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text))
         return false;
     const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
         .replace(/[^a-z0-9]+/gu, ' ').trim();
@@ -128228,7 +128228,7 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
                 ? clause.slice(replacement.index + replacement[0].length)
                 : reverse?.index !== undefined ? clause.slice(0, reverse.index)
                     : verb?.index !== undefined && matches(currentBeforeVerb).length > 0 ? currentBeforeVerb : clause;
-            return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}(?:,\s*|\s+)(?:(?:must|shall)\s+(?:have|include|cover)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
+            return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}(?:,\s*|\s+)(?:(?:must|shall)\s+(?:have|include|cover)\s+|(?:has|have|needs?)\s+to\s+(?:have|include|contain|cover|provide)\s+|(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+)(?:(?:at least|a minimum of|minimum of|al menos|un m[ií]nimo de)\s+)?[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
                 || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:per|for\s+each|in\s+each|por\s+cada|en\s+cada)\s+\p{L}+/iu.test(operativeClause);
         });
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;

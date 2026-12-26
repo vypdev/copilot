@@ -422,6 +422,8 @@ least” or “needs a minimum of” a specified count. A global count remains
 usable when the other clause describes an area without assigning case counts.
 An instruction such as “For each area, include at least three cases” keeps
 its per-area scope even with a comma after the area name.
+“Each area has to include at least three cases” keeps the same scope, even
+when the issue also names a global minimum with the same number.
 A minimum conditional on broader coverage added later does not bind the current
 issue; a separately stated current minimum does. An unrelated denial about
 test-case logging leaves a current minimum intact even without a comma before
@@ -454,7 +456,8 @@ and cannot be answered with a bare number; the slash in `HTTP/2` is a protocol
 version and does not make an otherwise atomic status-code question mixed.
 Separate success/error response classes are also mixed when separated by `/`.
 Numeric response classes such as `2xx/4xx` or `200/404` are likewise separate
-alternatives; `HTTP/2` remains one protocol version. A comma followed by
+alternatives. Comma-separated classes such as `2xx, 4xx` and `200, 404`
+also need separate answers; `HTTP/2` remains one protocol version. A comma followed by
 “provide”, “including” or “with” an additional recovery action also asks for
 more than one decision, even if the question contains only one question mark.
 A timeout question comparing mobile versus desktop clients likewise needs

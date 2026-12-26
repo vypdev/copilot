@@ -80,7 +80,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   // Slash-separated response classes need a mapping; HTTP/2 is one protocol version.
   if (/\b[\p{L}]+\s*\/\s*[\p{L}]+\b|\b\d(?:xx|\d{2})\s*\/\s*\d(?:xx|\d{2})\b/iu.test(text)) return false;
   // A list of request/response classes asks for a mapping, even with one question mark.
-  if (/\b(?:[\p{L}][\p{L}-]*\s*,\s*)+[\p{L}][\p{L}-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text)) return false;
+  if (/\b(?:[\p{L}0-9][\p{L}0-9-]*\s*,\s*)+[\p{L}0-9][\p{L}0-9-]*\s+(?:responses?|requests?|outcomes?|cases?|respuestas?|solicitudes?|resultados?|casos?)\b/iu.test(text)) return false;
   const words = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
     .replace(/[^a-z0-9]+/gu, ' ').trim();
   // A conditional status mapping asks for more than one outcome, even when it
