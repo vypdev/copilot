@@ -82838,7 +82838,7 @@ async function runAutofixAction(param, options, intentPayload) {
             autofixResults.push(...guarded);
         }
         else {
-            (0, logging_ports_1.logInfo)('Running an independent post-autofix review because bot-authored push workflows are intentionally discarded.');
+            (0, logging_ports_1.logInfo)('Running an independent post-autofix review under the ordinary policy; no guarded gate is claimed.');
             let reviewResults = await options.reviewPotentialProblemsUseCase.invoke(param.bugbot.review);
             if (reviewResults.some(isSupersededReviewResult)) {
                 (0, logging_ports_1.logInfo)('Post-autofix review was superseded; reloading the current PR for one bounded read-only retry.');
