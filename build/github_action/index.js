@@ -160624,28 +160624,18 @@ function assertDistinctScenarios(cases) {
 /** Read only a retained owner's standard inventory; legacy prose stays untouched. */
 function retainedScenarios(markdown) {
     const source = (0, sdd_visible_references_1.visibleSddContract)(markdown);
-    const headings = [...source.matchAll(/^## (\d+)\. [^\n]*$/gmu)];
-    const inventoryHeadings = headings.filter(heading => heading[1] === '14');
-    if (inventoryHeadings.length !== 1)
+    if (!/^## 14\. [^\n]*$/mu.test(source))
         return [];
-    const start = inventoryHeadings[0].index + inventoryHeadings[0][0].length;
-    const end = headings.find(heading => heading.index > start)?.index ?? source.length;
-    const lines = source.slice(start, end).split('\n');
-    const cells = (line) => line.trim().replace(/^\||\|$/gu, '').split('|').map(clean);
-    const first = lines.findIndex(line => /^\s*\|/u.test(line)
-        && cells(line).join('\u0000') === ['Case ID', 'Area', 'Requirements', 'Scenario'].join('\u0000'));
-    if (first < 0)
+    const headers = ['Case ID', 'Area', 'Requirements', 'Scenario'];
+    const hasInventory = section(source, 14, 'case-identity').split('\n').some(line => {
+        if (!/^\s*\|/u.test(line))
+            return false;
+        const cells = line.trim().replace(/^\||\|$/gu, '').split('|').map(clean);
+        return cells.length === headers.length && cells.every((cell, index) => cell === headers[index]);
+    });
+    if (!hasInventory)
         return [];
-    const separator = cells(lines[first + 1] ?? '');
-    if (separator.length !== 4 || !separator.every(cell => /^:?-{3,}:?$/u.test(cell)))
-        return [];
-    const scenarios = [];
-    for (let index = first + 2; index < lines.length && /^\s*\|/u.test(lines[index]); index += 1) {
-        const row = cells(lines[index]);
-        if (row.length === 4 && row.every(Boolean))
-            scenarios.push(normalizedScenario(row[3]));
-    }
-    return scenarios;
+    return table(source, 14, headers, 'case-identity').map(row => normalizedScenario(row[3]));
 }
 /** Every positive area allocation must cite a concrete inventory behavior, regardless of the issue floor. */
 function validateSddRiskBudget(markdown) {

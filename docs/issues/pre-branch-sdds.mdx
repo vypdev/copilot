@@ -545,6 +545,8 @@ For a retained owner with a standard section-14 inventory, an exact or
 normalized repeat of its executable scenario also cannot count as a new case.
 Legacy owners without that table remain outside this automatic comparison;
 the maintainer must assess those scenarios during review.
+If the standard inventory header is present but its separator or rows are
+malformed, publication stops with a specific case-inventory diagnostic.
 Minor paraphrases of the same precondition and observable outcome also count
 once; changing the outcome or explicitly negating it remains a separate case.
 A directive not to treat an observed count as a binding floor leaves the

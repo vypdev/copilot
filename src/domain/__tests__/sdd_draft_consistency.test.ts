@@ -57,6 +57,25 @@ describe('generated SDD consistency', () => {
     }
   });
 
+  it('1253 C282: a malformed retained inventory cannot silently authorize a duplicate', () => {
+    const header = '| Case ID | Area | Requirements | Scenario |';
+    const row = '| prior-payments-C01 | Policy | G-01 | Missing credentials return 401. |';
+    const validateOwner = (lines: string[]) => validateSddDraftConsistency(
+      sddConsistencyFixture(), [{ path: 'specs/payments.md', markdown: lines.join('\n') }],
+      inventory, 'specs/change.md');
+    expect(() => validateOwner(['## 14. Legacy notes', '| Identifier | Behavior |', '|---|---|',
+      '| prior-payments-C01 | Missing credentials return 401. |'])).not.toThrow();
+    expect(() => validateOwner(['## 14. Test inventory', header, '|---|---|wrong|---|', row]))
+      .toThrow(expect.objectContaining({ reason: 'case-identity', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'table-separator', section: 14 })],
+      }) }));
+    expect(() => validateOwner(['## 14. Test inventory', header, '|---|---|---|---|',
+      '| prior-payments-C01 | Policy | Missing credentials return 401. |']))
+      .toThrow(expect.objectContaining({ reason: 'case-identity', diagnostic: expect.objectContaining({
+        facts: [expect.objectContaining({ detail: 'table-columns', section: 14 })],
+      }) }));
+  });
+
   it('1253 C283: a copied scenario that denies its risk cannot ground an allocation', () => {
     const markdown = sddConsistencyFixture()
       .replace('Missing credentials return 401; valid credentials are accepted.',
