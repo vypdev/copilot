@@ -160,14 +160,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       /\b(distinct|unique|independent|different|new|strengthened),(\s+)(?=(?:distinct|unique|independent|different|new|strengthened)\b)/giu,
       (_, modifier: string, space: string) => `${modifier} ${space}`);
     const futureConditional = /\b(?:if|when|si|cuando)\b[^.!?;]*\b(?:later|in the future|subsequently|m[aá]s adelante|en el futuro|despu[eé]s)\b/iu;
-    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu)
-      .flatMap(clause => {
-        const future = futureConditional.exec(clause);
-        if (!future || future.index === 0) return [clause];
-        const before = clause.slice(0, future.index);
-        if (!/\b(?:now|currently|today|ahora|actualmente|hoy)\s*,\s*$/iu.test(before)) return [clause];
-        return [before.replace(/,\s*$/u, '').trimEnd(), clause.slice(future.index)];
-      });
+    const clauses = input.split(/(?<=[.!?;])\s+|\r?\n+|,\s+(?:and|y)\s+(?!is\b|are\b|was\b|were\b|should\b|must\b|debe(?:n)?\b)|\s+and\s+(?!(?:this|that|it|the minimum|that minimum|these cases|those cases|the cases)\b)(?=(?:[a-z][\w-]*\s+){1,5}(?:is|are|should|must)(?:\s+not|n['’]t)\b)|\s+(?:but|pero|now|ahora)\s+/iu);
     const history = /\b(?:historical|previously|previous|earlier|prior|in the past|last run|old cases|old minimum|former minimum|hist[oó]ric[oa]s?|en el pasado|anterior(?:es)?)\b/iu;
     const stillCurrent = /\b(?:still appl(?:y|ies)|still required|remains? (?:in force|required)|continues? to apply|sigue vigente|a[uú]n (?:aplica|rige)|se mantiene)\b/iu;
     const historicalMinimum = /\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu;
@@ -348,13 +341,16 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const futureReaffirmation = clauses.some(clause => futureConditional.test(clause)
       && matches(clause).length > 0)
       && clauses.some(clause => /\b(?:same|that|this|este|ese)\s+(?:minimum|case\s+floor|lower\s+bound|case\s+count|count|number|m[ií]nimo|recuento|cantidad)\b[^.!?;]*\b(?:applies|required|in\s+force|rige|aplica|vigente)\b[^.!?;]*\b(?:now|currently|ahora|actualmente)\b/iu.test(clause));
-    // A later condition and a present floor can share one sentence. Do not drop
-    // the whole clause just because its opening words refer to the future.
-    const presentFloorAfterFuture = clauses.some(clause => {
+    // A future condition and a present floor in either order share one clause.
+    // A trailing "if" must not turn a conditional floor into a current minimum.
+    const mixedTemporalFloor = clauses.some(clause => {
       const conditional = futureConditional.exec(clause);
       if (!conditional || matches(clause).length === 0) return false;
+      const before = clause.slice(0, conditional.index);
       const remainder = clause.slice(conditional.index + conditional[0].length);
-      return matches(remainder).length > 0 && /\b(?:now|currently|today|ahora|actualmente|hoy)\b/iu.test(remainder);
+      const present = /\b(?:now|currently|today|ahora|actualmente|hoy)\b/iu;
+      return matches(before).length > 0 && present.test(before)
+        || matches(remainder).length > 0 && present.test(remainder);
     });
     const operative = binding.map(operativeMatches);
     const values = operative.flatMap(({ found }) => found.map(match => {
@@ -378,7 +374,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
           || historicalCaseRequirement.test(clause.slice(match.index! + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
-    if (negated || adjacentDenial || scopedCaseFloor || perAreaCaseCount || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || presentFloorAfterFuture || unresolvedHistory
+    if (negated || adjacentDenial || scopedCaseFloor || perAreaCaseCount || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || mixedTemporalFloor || unresolvedHistory
       || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {

@@ -204,6 +204,10 @@ it('accepts an atomic timeout question when the unit precedes timeout in English
 });
 
 it('1253 C192: a contextual request timeout with one unit accepts a numeric answer', () => {
+  expect(isCaseBudgetQuestion('What is the minimum timeout duration for these cases?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What is the minimum timeout duration for these cases?'))
+    .toBe(true);
+  expect(isCaseBudgetQuestion('What is the minimum number of cases for timeout recovery?')).toBe(true);
   expect(isAtomicNumericAnswerQuestion('What should the API request timeout be in milliseconds?'))
     .toBe(true);
   expect(isAtomicNumericAnswerQuestion('What should the API request timeout be in milliseconds, and which port?'))

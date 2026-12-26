@@ -240,6 +240,8 @@ wording. A combined timeout-and-port question still needs separate answers.
 A single request-timeout question that names its unit, such as “What should the
 API request timeout be in milliseconds?”, also accepts one numeric reply;
 questions that add a port or compare clients remain mixed.
+A question asking for the minimum timeout duration remains a timeout decision
+when it mentions cases only as context; it does not become a case-budget question.
 Two numeric fields, including a status code joined to a port by “as well as”,
 or two question clauses still require a substantive answer for each decision.
 This includes a second clause introduced by "and should" or ", how" even when
@@ -496,8 +498,9 @@ future-only count is called the minimum that applies now without restating an
 operative numeric floor, Copilot asks the maintainer to clarify the current
 number. A present numeric floor after a future condition in the same sentence
 also needs clarification; the whole sentence cannot be discarded as future-only.
-A current floor stated before a separate “if … later” condition remains binding
-when it is explicitly marked as applying now.
+A present-looking floor followed in the same clause by “if … later” remains
+ambiguous, even when it says “now”. A floor stated in a separate sentence
+before the future condition remains binding when it explicitly applies now.
 An atomic numeric answer may end with a sentence period. Otherwise it must use
 ungrouped digits: `1,000` and `1.000` can mean different values by locale, so
 both leave a bare budget answer open in the gate and read-only status query.

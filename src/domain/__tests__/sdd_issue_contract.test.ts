@@ -434,8 +434,10 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
-  it('1253 C271: a present floor before a later condition stays operative', () => {
+  it('1253 C271: a trailing future condition cannot make a current floor unconditional', () => {
     expect(assessSddCaseMinimum('At least 6 cases are required now, if broader coverage is added later.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 6 cases are required now. If broader coverage is added later, add more cases.', []))
       .toEqual({ status: 'minimum', value: 6 });
     expect(assessSddCaseMinimum('If we need at least 12 cases later, no minimum applies now.', []))
       .toEqual({ status: 'none' });
