@@ -97909,15 +97909,15 @@ async function requireStaleApprovalRule(api, scope, branch) {
     if (!(0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules))
         stop('human-approval-rule-missing');
 }
-async function resolveConfiguredBotId(api) {
-    const botLogin = process.env.COPILOT_BOT_LOGIN ?? '';
-    if (!(0, github_user_policy_1.isValidGithubLogin)(botLogin))
+async function resolveConfiguredBotIdentity(api) {
+    const botLogin = process.env.COPILOT_BOT_LOGIN;
+    if (!botLogin || !(0, github_user_policy_1.isValidGithubLogin)(botLogin))
         stop('bot-identity-unverified');
     try {
         const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
         const botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? (0, positive_integer_policy_1.parsePositiveSafeInteger)(bot.id) : undefined;
         if (botId)
-            return botId;
+            return { id: botId, login: botLogin };
     }
     catch { /* An unresolved identity cannot authorize the gate. */ }
     stop('bot-identity-unverified');
@@ -98036,7 +98036,7 @@ async function runGuardedForkWorkflowGate(token) {
         stop('source-stale');
     }
     await requireStaleApprovalRule(api, scope, pull.base.ref);
-    const botId = await resolveConfiguredBotId(api);
+    const { id: botId } = await resolveConfiguredBotIdentity(api);
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
     if (!authorId)
         stop('fork-unverified');
@@ -98124,10 +98124,8 @@ async function runGuardedReviewWorkflowGate(token) {
         stop('author-unverified');
     // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
     // before deciding that any same-repository author is exempt from human review.
-    const botId = await resolveConfiguredBotId(api);
-    const configuredBotLogin = process.env.COPILOT_BOT_LOGIN ?? '';
-    const configuredBotAuthor = (0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin)
-        && (0, github_user_policy_1.githubUsersMatch)(authorLogin, configuredBotLogin);
+    const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
+    const configuredBotAuthor = (0, github_user_policy_1.githubUsersMatch)(authorLogin, configuredBotLogin);
     if (configuredBotAuthor && authorId !== botId)
         stop('bot-identity-unverified');
     if (authorId === botId || authorType === 'Bot') {

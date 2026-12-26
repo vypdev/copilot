@@ -50,13 +50,13 @@ async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, br
     if (!hasGuardedStaleApprovalRule(rules)) stop('human-approval-rule-missing');
 }
 
-async function resolveConfiguredBotId(api: GateApi): Promise<number> {
-    const botLogin = process.env.COPILOT_BOT_LOGIN ?? '';
-    if (!isValidGithubLogin(botLogin)) stop('bot-identity-unverified');
+async function resolveConfiguredBotIdentity(api: GateApi): Promise<{ id: number; login: string }> {
+    const botLogin = process.env.COPILOT_BOT_LOGIN;
+    if (!botLogin || !isValidGithubLogin(botLogin)) stop('bot-identity-unverified');
     try {
         const { data: bot } = await api.rest.users.getByUsername({ username: botLogin });
         const botId = bot.login.toLowerCase() === botLogin.toLowerCase() ? parsePositiveSafeInteger(bot.id) : undefined;
-        if (botId) return botId;
+        if (botId) return { id: botId, login: botLogin };
     } catch { /* An unresolved identity cannot authorize the gate. */ }
     stop('bot-identity-unverified');
 }
@@ -159,7 +159,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
             || canonicalGitObjectId(ref.object.sha) !== eventBase) stop('source-stale');
     } catch { stop('source-stale'); }
     await requireStaleApprovalRule(api, scope, pull.base.ref);
-    const botId = await resolveConfiguredBotId(api);
+    const { id: botId } = await resolveConfiguredBotIdentity(api);
     const authorId = parsePositiveSafeInteger(pull.user?.id);
     if (!authorId) stop('fork-unverified');
     const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } =
@@ -236,10 +236,8 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         || (authorType !== 'User' && authorType !== 'Bot')) stop('author-unverified');
     // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
     // before deciding that any same-repository author is exempt from human review.
-    const botId = await resolveConfiguredBotId(api);
-    const configuredBotLogin = process.env.COPILOT_BOT_LOGIN ?? '';
-    const configuredBotAuthor = isValidGithubLogin(configuredBotLogin)
-        && githubUsersMatch(authorLogin, configuredBotLogin);
+    const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
+    const configuredBotAuthor = githubUsersMatch(authorLogin, configuredBotLogin);
     if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
     if (authorId === botId || authorType === 'Bot') {
         await requireStaleApprovalRule(api, scope, baseRef);
