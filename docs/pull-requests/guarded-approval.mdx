@@ -143,6 +143,13 @@ native Checks reads; the workflow PAT is used for the authorized Actions rerun.
 For fork PRs that share a commit SHA, the recheck selects the latest guarded gate
 associated with the target PR. A newer gate for another PR does not displace it;
 a newer gate for this PR with stale base evidence still blocks the recheck.
+For a same-repository PR, the selected source workflow run must itself list
+the target PR with its current head, base commit and base branch before a rerun
+is requested. A Review Check receipt alone cannot authorize rerunning an
+unassociated run. Fork rechecks instead rely on the separately associated
+native merge-gate Check when GitHub omits the run's PR list. A missing or
+conflicting source-run association reports `source-run-association-unverified`:
+inspect the linked run and request a fresh Review on the current PR head.
 If doctor cannot read the effective bot-login Variable or branch rules, restore
 read access and rerun doctor before changing those settings or protections.
 If the job token is absent, recheck stops with `check-token-unavailable` before
@@ -294,7 +301,7 @@ exact `Copilot / Review` Check ID it observed. Guarded approval reads that
 receipt from the writer's successful default-branch run and compares its PR,
 base, head, policy, source attempt, Check ID, and writer attempt. A successful
 terminal source job by itself cannot make a different or synthetic Check
-eligible. For a comment recheck, GitHub may omit the PR association from the source run; the protected writer's exact receipt supplies that association only when the API gives no conflicting PR. If the receipt is missing or stale, the assessment stays blocked;
+eligible. For approval assessment after a comment recheck, GitHub may omit the PR association from the source run; the protected writer's exact receipt supplies that association only when the API gives no conflicting PR. This assessment fallback does not authorize dispatch of an unassociated same-repository run. If the receipt is missing or stale, the assessment stays blocked;
 rerun the complete Bugbot review on the current PR head after checking the
 protected writer artifact upload. No model content is stored in this receipt.
 

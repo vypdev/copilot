@@ -16,6 +16,8 @@ const fail = (reason: string): ApplicationError => new ApplicationError('workflo
             ? 'Guarded Review recheck stopped (check-token-unavailable). Restore the comment job GITHUB_TOKEN with Checks read before retrying; the workflow PAT cannot replace that read.'
         : reason === 'source-stale'
             ? 'Guarded Review recheck stopped (source-stale). The PR head, base, or branch changed; start a new recheck on the current revision.'
+        : reason === 'source-run-association-unverified'
+            ? 'Guarded Review recheck stopped (source-run-association-unverified). The selected workflow run is not associated with this PR and its current head and base. Inspect the linked workflow run, then start a fresh Review on this PR head before retrying.'
             : reason === 'source-revision-unavailable'
                 ? 'Guarded Review recheck stopped (source-revision-unavailable). GitHub did not return the current PR revision; inspect the PR before retrying.'
         : reason === 'new-gate-inventory-unavailable'
@@ -188,11 +190,12 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             || run.head_sha !== head
             || run.head_branch !== pull.head.ref || run.run_attempt !== identity.attempt
             || run.status !== 'completed' || identity.attempt >= 50
-            || (headRepositoryId !== repositoryId && (run.pull_requests?.length ?? 0) > 0
-                && !run.pull_requests?.some(associated => associated.number === target.pullNumber
-                    && associated.head?.sha === head && associated.base?.sha === base
-                    && associated.base?.ref === pull.base.ref))
             || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000) throw fail('source-run-unverified');
+        const runAssociatedWithPull = run.pull_requests?.some(associated => associated.number === target.pullNumber
+            && associated.head?.sha === head && associated.base?.sha === base
+            && associated.base?.ref === pull.base.ref);
+        if ((headRepositoryId === repositoryId || (run.pull_requests?.length ?? 0) > 0)
+            && !runAssociatedWithPull) throw fail('source-run-association-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
             ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
             : undefined;

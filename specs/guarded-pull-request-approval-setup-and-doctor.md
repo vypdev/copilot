@@ -401,7 +401,7 @@ Setup records a policy digest, selected resource names, producer identities, eff
 
 ## 14. Testing strategy and numeric budget
 
-The minimum **93 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Within that minimum, five recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Five guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a missing required Review Check, and an unpinned Review source. The runtime SDD requires **189 distinct base cases** in separate areas; with no shared case identities, the combined base implementation floor is **282** before separately stated incremental budgets.
+The minimum **94 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Within that minimum, five recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Six guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a separate required `Copilot / Review` status, an absent required guarded workflow, and an untrusted workflow source. A separate Review status conflicts with the protected gate; it is not a substitute for the required workflow. The runtime SDD requires **189 distinct base cases** in separate areas; with no shared case identities, the combined base implementation floor is **283** before separately stated incremental budgets.
 
 Incremental budget for #536: **8 distinct regression cases**, comprising six
 pure-policy cases (`off`, `recommend`, `guarded` for intent URLs and final grants)
@@ -416,12 +416,12 @@ readiness. Existing coverage thresholds remain in force.
 | Area | Minimum cases | Required risk cases |
 |---|---:|---|
 | Domain/defaults/codec/validation | 25 | every field/bound, absent/unknown version, invalid combinations, precedence, explicit vs default severity; recommend-mode permissions and scope parity |
-| Questionnaire/plan/install/replay | 19 | interactive/non-interactive, ambiguous producer, cancel, backup, partial Variable/file, disable retirement; five unsafe branch-rule causes block guarded setup with specific actions |
+| Questionnaire/plan/install/replay | 20 | interactive/non-interactive, ambiguous producer, cancel, backup, partial Variable/file, disable retirement; six distinct unsafe branch-rule causes block guarded setup with specific actions |
 | Doctor/adapters | 16 | all seven checks, blockedBy, PAT/rule permission denial, identity, source mismatch, no mutation |
 | Workflow/render/schema/architecture | 14 | exact static workflow names, safe escaping, default-branch trigger, no PR checkout/agent/cache, package parity |
 | CLI UX/localization/sanitization | 8 | five states, narrow width, en/es/dynamic fallback, hostile diagnostics, secret masking |
 | Integration/security/migration | 11 | fresh vs upgrade, same bot author, producer order, numeric reporter missing, rollback, live-shaped fixtures |
-| **Total** | **93** | no double counting |
+| **Total** | **94** | no double counting |
 
 Keep global 90% lines/statements, 88% functions, and 82% branches. New config codec, validation, workflow renderer, and doctor result policies MUST achieve 100% statements/branches/functions/lines; changed setup/doctor application modules MUST meet 95% lines/statements and 90% branches/functions. Use temporary workspaces, fake terminal/GitHub/health ports, deterministic IDs/clocks, no real waits or live services. YAML and manifest tests parse structure and compare exact expected outputs. Golden plan/report fixtures require semantic assertions, not snapshots alone. Manual evidence covers interactive confirmation/cancel, 80-column terminal, masked Secret prompt, real branch-rule permissions, fresh default-branch installation, and controlled `workflow_run` producer-order inversions.
 
@@ -486,7 +486,7 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 - [ ] Every `S1`–`S10` and normative requirement has observable acceptance and traceability.
 - [ ] New setup defaults to recommendation-only for fresh installations; guarded requires explicit attestation, existing missing-policy installations remain off, and invalid config fails closed.
 - [ ] Setup's workflow/Variable/Secret plan, confirmation, backup, retry, disable, and partial states are proven; doctor has no repository mutation port.
-- [ ] At least 92 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's separate 189 base cases.
+- [ ] At least 94 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's separate 189 base cases.
 - [ ] Workflow event, default-branch trust, no PR-head execution, PAT separation, strict producer identity, and effective stale-rule checks pass automated and controlled live evidence.
 - [ ] Pending, action-required, blocked, partial, and complete setup/doctor UX is localized, accessible, narrow-width readable, sanitized, and secret-free.
 - [ ] User/setup/operator/security/contributor documentation, navigation, examples, and migration/rollback instructions are implemented and validated.
@@ -517,3 +517,5 @@ The doctor check above reports only the existence of a branch rule with a positi
 ### Trusted gate source correction — #1284 (2026-12-26)
 
 Review on `987deb5609c01d1c65cc46003e6093247c55f9bd` failed with four findings after exact-head CI and public Codecov diff coverage passed; the dependent guarded gate also failed. The distributed template still pinned `6185ba5ee3b7bc4169a31b463e1a0f9558aeec4f`, which predates the verified bot-identity gate fix. The replacement pin `987deb5609c01d1c65cc46003e6093247c55f9bd` contains that fix but is not yet a reviewed `master` ancestor. A failing-first setup-C93 regression showed that checking only the required workflow commit allowed a consumer template to select a gate commit outside reviewed `master`. Source provenance now checks both revisions. Setup and doctor must remain blocked until promotion to `master`; no current rollout qualification is claimed. The ruleset supports `opened`, `synchronize` and `reopened` PR activities, so the closed-event skip does not grant an open PR a passing gate. This is the documented GitHub ruleset behavior: https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#supported-ruleset-workflow-events. The source and template comments now describe that boundary. These findings and the failed gate remain negative evidence; a new exact-head Review and gate are required.
+
+Review on `73477b53b22c38c336534303c0d6c0d90d365bba` failed after CI and public diff coverage passed. Its setup finding exposed an obsolete five-case inventory: a separately required `Copilot / Review` status is a conflict, while absence of the pinned required workflow and an untrusted workflow source are distinct blockers. The six existing guarded setup controls are now named separately in the current 94-case floor, with the questionnaire/plan area increased by one. This does not rewrite the historical 92-case baseline or qualify a guarded rollout. The other finding and its C117 correction are recorded in the runtime SDD. A new exact-head Review and gate remain mandatory.

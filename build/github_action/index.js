@@ -170486,19 +170486,21 @@ const fail = (reason) => new application_error_1.ApplicationError('workflow.inva
         ? 'Guarded Review recheck stopped (check-token-unavailable). Restore the comment job GITHUB_TOKEN with Checks read before retrying; the workflow PAT cannot replace that read.'
         : reason === 'source-stale'
             ? 'Guarded Review recheck stopped (source-stale). The PR head, base, or branch changed; start a new recheck on the current revision.'
-            : reason === 'source-revision-unavailable'
-                ? 'Guarded Review recheck stopped (source-revision-unavailable). GitHub did not return the current PR revision; inspect the PR before retrying.'
-                : reason === 'new-gate-inventory-unavailable'
-                    ? 'Guarded Review recheck stopped (new-gate-inventory-unavailable). The rerun was accepted, but the new attempt job inventory is unreadable. Inspect the linked workflow attempt and its terminal gate before retrying or treating the recheck as complete.'
-                    : reason === 'new-gate-missing'
-                        ? 'Guarded Review recheck stopped (new-gate-missing). The new workflow attempt completed without a guarded merge gate in its job inventory. Inspect the linked attempt before retrying; no Review result was certified.'
-                        : reason === 'new-attempt-status-unavailable'
-                            ? 'Guarded Review recheck stopped (new-attempt-status-unavailable). GitHub showed the requested workflow attempt without a recognized status. Inspect that attempt before retrying or treating its gate as complete.'
-                            : reason === 'new-attempt-superseded'
-                                ? 'Guarded Review recheck stopped (new-attempt-superseded). A later workflow attempt replaced the requested attempt. Inspect the workflow attempts and their gates before retrying.'
-                                : reason === 'new-attempt-not-observed'
-                                    ? 'Guarded Review recheck stopped (new-attempt-not-observed). The rerun was requested, but GitHub did not show a new workflow attempt. Inspect the original run before retrying to avoid duplicate attempts.'
-                                    : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
+            : reason === 'source-run-association-unverified'
+                ? 'Guarded Review recheck stopped (source-run-association-unverified). The selected workflow run is not associated with this PR and its current head and base. Inspect the linked workflow run, then start a fresh Review on this PR head before retrying.'
+                : reason === 'source-revision-unavailable'
+                    ? 'Guarded Review recheck stopped (source-revision-unavailable). GitHub did not return the current PR revision; inspect the PR before retrying.'
+                    : reason === 'new-gate-inventory-unavailable'
+                        ? 'Guarded Review recheck stopped (new-gate-inventory-unavailable). The rerun was accepted, but the new attempt job inventory is unreadable. Inspect the linked workflow attempt and its terminal gate before retrying or treating the recheck as complete.'
+                        : reason === 'new-gate-missing'
+                            ? 'Guarded Review recheck stopped (new-gate-missing). The new workflow attempt completed without a guarded merge gate in its job inventory. Inspect the linked attempt before retrying; no Review result was certified.'
+                            : reason === 'new-attempt-status-unavailable'
+                                ? 'Guarded Review recheck stopped (new-attempt-status-unavailable). GitHub showed the requested workflow attempt without a recognized status. Inspect that attempt before retrying or treating its gate as complete.'
+                                : reason === 'new-attempt-superseded'
+                                    ? 'Guarded Review recheck stopped (new-attempt-superseded). A later workflow attempt replaced the requested attempt. Inspect the workflow attempts and their gates before retrying.'
+                                    : reason === 'new-attempt-not-observed'
+                                        ? 'Guarded Review recheck stopped (new-attempt-not-observed). The rerun was requested, but GitHub did not show a new workflow attempt. Inspect the original run before retrying to avoid duplicate attempts.'
+                                        : `Guarded Review recheck stopped (${reason}). The current protected PR workflow must be completed and source-bound; inspect the PR checks, then retry on the same head.`);
 const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'skipped', 'timed_out',
     'neutral', 'action_required', 'stale', 'startup_failure']);
 function completedGateError(runUrl, conclusion) {
@@ -170673,12 +170675,14 @@ class GithubGuardedReviewRecheckAdapter {
             || run.head_sha !== head
             || run.head_branch !== pull.head.ref || run.run_attempt !== identity.attempt
             || run.status !== 'completed' || identity.attempt >= 50
-            || (headRepositoryId !== repositoryId && (run.pull_requests?.length ?? 0) > 0
-                && !run.pull_requests?.some(associated => associated.number === target.pullNumber
-                    && associated.head?.sha === head && associated.base?.sha === base
-                    && associated.base?.ref === pull.base.ref))
             || Date.parse(run.created_at) < Date.now() - 30 * 24 * 60 * 60 * 1000)
             throw fail('source-run-unverified');
+        const runAssociatedWithPull = run.pull_requests?.some(associated => associated.number === target.pullNumber
+            && associated.head?.sha === head && associated.base?.sha === base
+            && associated.base?.ref === pull.base.ref);
+        if ((headRepositoryId === repositoryId || (run.pull_requests?.length ?? 0) > 0)
+            && !runAssociatedWithPull)
+            throw fail('source-run-association-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
             ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
             : undefined;

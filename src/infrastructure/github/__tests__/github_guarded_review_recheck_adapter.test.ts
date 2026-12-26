@@ -27,7 +27,8 @@ function client() {
     node_id: 'workflow-run-50',
     event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
     head_sha: head, head_branch: 'feature/42-example', run_attempt: 1,
-    status: 'completed', conclusion: 'success', created_at: new Date().toISOString() };
+    status: 'completed', conclusion: 'success', created_at: new Date().toISOString(),
+    pull_requests: [{ number: 42, head: { sha: head }, base: { sha: base, ref: 'develop' } }] };
   return { graphql: jest.fn().mockResolvedValue({ node: { databaseId: 50, file: {
     path: '.github/workflows/copilot_pull_request.yml', repositoryName: 'vypdev/copilot',
     repositoryFileUrl: `https://github.com/vypdev/copilot/blob/${sourceSha}/.github/workflows/copilot_pull_request.yml`,
@@ -118,6 +119,23 @@ describe('guarded Review comment rerun', () => {
     expect(checks.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['missing', []],
+    ['another PR', [{ number: 99, head: { sha: head }, base: { sha: base, ref: 'develop' } }]],
+    ['stale base', [{ number: 42, head: { sha: head }, base: { sha: 'c'.repeat(40), ref: 'develop' } }]],
+  ])('does not rerun a same-repository workflow with %s PR association', async (_label, association) => {
+    const api = client();
+    const original = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.actions.getWorkflowRun.mockReset()
+      .mockResolvedValueOnce({ data: { ...original, pull_requests: association } })
+      .mockResolvedValue({ data: { ...original, run_attempt: 2, status: 'in_progress' } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const rerun = createAdapter('pat').rerun(target);
+    await expect(rerun).rejects.toThrow('source-run-association-unverified');
+    await expect(rerun).rejects.toThrow('start a fresh Review');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it('blocks guarded rechecks without the job-local Checks credential', async () => {
     const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(new GithubGuardedReviewRecheckAdapter('pat').rerun(target))
@@ -188,15 +206,15 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
   });
 
-  it('reruns the trusted human-decision workflow for an associated fork PR without a Review Check', async () => {
+  it('reruns an associated fork gate when the source run omits PR association and has no Review Check', async () => {
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
     const run = (await api.rest.actions.getWorkflowRun()).data;
     api.rest.actions.getWorkflowRun.mockReset().mockResolvedValueOnce({ data: {
-      ...run, head_repository: { id: 18 },
+      ...run, head_repository: { id: 18 }, pull_requests: undefined,
     } }).mockResolvedValue({ data: { ...run, head_repository: { id: 18 },
-      run_attempt: 2, status: 'in_progress' } });
+      pull_requests: undefined, run_attempt: 2, status: 'in_progress' } });
     const gateCheck = { id: 9001, name: 'Copilot / Guarded Merge Gate', head_sha: head,
       app: { slug: 'github-actions' }, status: 'completed',
       details_url: 'https://github.com/vypdev/copilot/actions/runs/50/job/91',
@@ -242,7 +260,7 @@ describe('guarded Review comment rerun', () => {
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(createAdapter('pat').rerun(target))
-      .rejects.toThrow('source-run-unverified');
+      .rejects.toThrow('source-run-association-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
