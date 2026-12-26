@@ -354,3 +354,10 @@ it('1253 C277: a minimum HTTP status for a test case is a status decision, not a
   expect(isAtomicNumericAnswerQuestion(question)).toBe(true);
   expect(isCaseBudgetQuestion('What is the minimum number of test cases?')).toBe(true);
 });
+
+it('1253 C279: a conditional status mapping cannot be answered by one bare number', () => {
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the endpoint return depending on whether credentials are valid?'))
+    .toBe(false);
+  expect(isAtomicNumericAnswerQuestion('What HTTP status code should the endpoint return if credentials are invalid?'))
+    .toBe(true);
+});

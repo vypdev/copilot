@@ -1397,6 +1397,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 36 });
   });
 
+  it('1253 C278: a per-area floor with a mandatory phrase cannot collapse into a global count', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each area requires at least 3 cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Each area requires at least 3 cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Each area needs a minimum of 3 cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each area needs a status page.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C275: historical observations cannot settle a denied written minimum', () => {
     expect(assessSddCaseMinimum('The minimum is not five cases. The previous run tested five cases.', []))
       .toEqual({ status: 'ambiguous' });

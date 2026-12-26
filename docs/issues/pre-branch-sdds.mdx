@@ -415,7 +415,8 @@ intended contract.
 If the issue also gives a global count, that count alone cannot discharge the
 separate per-area obligation; Copilot keeps the scope unresolved for clarification.
 The same applies when a separate clause assigns a specified case count to
-each area without using the word “minimum”. A global count remains
+each area without using the word “minimum”, or says each area “requires at
+least” or “needs a minimum of” a specified count. A global count remains
 usable when the other clause describes an area without assigning case counts.
 A minimum conditional on broader coverage added later does not bind the current
 issue; a separately stated current minimum does. An unrelated denial about
@@ -503,7 +504,10 @@ A status question that asks “while also specifying” a response format likewi
 cannot be completed by a numeric-only answer. A saved legacy answer to a mixed
 question remains unresolved even when it contains digits. A JSON response body
 requested “with” the status also stays open; an invalid JSON request body
-remains a condition on an atomic status question. The minimum number of cases
+remains a condition on an atomic status question.
+An HTTP-status question asking for different outcomes depending on whether a
+condition holds needs a mapping; one number cannot close it. A question about
+one stated condition and one status remains atomic. The minimum number of cases
 and a separate number of tests are two decisions; one number cannot close both.
 If an authorized replacement names two different current case minima, Copilot
 asks which one applies instead of choosing the first. A correction that names
