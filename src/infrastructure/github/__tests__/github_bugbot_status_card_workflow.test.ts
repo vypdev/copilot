@@ -204,6 +204,17 @@ it('rejects equal PR-controlled workflows that differ from the authoritative def
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
+it('rejects equal workflows without a published Copilot Action using the specific source diagnostic', async () => {
+    const untrustedWorkflow = trustedWorkflow.replace('vypdev/copilot@v3', './');
+    mockApi.rest.repos.getContent.mockResolvedValue({ data: workflowFile(untrustedWorkflow) });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        publicReason: expect.stringContaining('does not select exactly one published Copilot Action step'),
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('fails closed when the authoritative default workflow cannot be read', async () => {
     const original = mockApi.rest.repos.getContent.getMockImplementation()!;
     mockApi.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => {

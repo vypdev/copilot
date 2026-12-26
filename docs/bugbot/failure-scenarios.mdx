@@ -548,7 +548,10 @@ workflow bytes agree, then configure the guarded required workflow and run a
 fresh PR canary. If the required guarded rule is already active, its comment
 recheck reruns the required workflow rather than substituting an ordinary
 Review; keep the migration blocked until a separately trusted source can
-verify the candidate. A changed base or head requires a new review. The
+verify the candidate. Matching workflow bytes still fail closed if they do not
+select exactly one published Copilot Action step; repair the trusted workflow
+through the reviewed release path before retrying. A changed base or head
+requires a new review. The
 [guarded approval guide](../pull-requests/guarded-approval.mdx) lists the
 remaining live canaries and activation prerequisites.
 `workflow.status-card-observation-unavailable` means the exact
