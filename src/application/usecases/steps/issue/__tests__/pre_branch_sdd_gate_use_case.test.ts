@@ -454,6 +454,25 @@ describe('PreBranchSddGateUseCase', () => {
     expect(h.validateDraft).not.toHaveBeenCalled();
   });
 
+  it('1253 C287: an explicit issue minimum conflicts with a retained no-minimum reply and blocks publication', async () => {
+    const h = harness();
+    const issue = { ...context(), issueBody: 'At least 12 distinct cases are required.' };
+    const canonical = resolveStaticSddPreparationCatalog('en-US').message('sddPreparation.caseMinimumQuestion');
+    h.query.mockResolvedValueOnce({ ...plan, questions: [question], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    const prior = readSddGateRecord(h.comments[0].body, 42)!;
+    h.comments[0].body = renderSddGateRecord({ ...prior, plan: { ...prior.plan, questions: [] },
+      answers: [{ questionId: 'Q1', questionText: canonical, questionOwner: 'maintainer',
+        author: 'maintainer', commentId: 101, round: prior.round, text: 'No minimum.' }] });
+    h.comments.push({ id: 101, body: 'SDD Q1: No minimum.', user: { login: 'maintainer' } });
+    h.query.mockResolvedValueOnce({ ...plan, questions: [], newCapability: null });
+    expect((await h.useCase.begin(issue)).status).toBe('waiting');
+    expect(readSddGateRecord(h.comments[0].body, 42)?.plan.questions)
+      .toEqual([expect.objectContaining({ text: canonical })]);
+    expect(h.validateDraft).not.toHaveBeenCalled();
+    expect(h.publish).not.toHaveBeenCalled();
+  });
+
   it('1253 review: reuses an atomic singular-case question on a full card', async () => {
     const h = harness();
     const singular = 'What is the current minimum number of distinct new case scenarios?';

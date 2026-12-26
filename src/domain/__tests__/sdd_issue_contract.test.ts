@@ -1051,6 +1051,17 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'none' });
   });
 
+  it('1253 C285: half a dozen cases requires digits while completed history does not', () => {
+    expect(assessSddCaseMinimum('At least half a dozen distinct cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Half a dozen cases are required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Previously, half a dozen cases were required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Half a dozen cases were tested.', []))
+      .toEqual({ status: 'none' });
+  });
+
   it('1253 C188: an unrelated retry count does not become a case-floor question', () => {
     expect(assessSddCaseMinimum('There must be 3 retry attempts before the test cases are rerun.', []))
       .toEqual({ status: 'none' });
@@ -1431,6 +1442,13 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each area needs a status page.', []))
       .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C286: should include a per-area count cannot become a global minimum', () => {
+    expect(assessSddCaseMinimum('Each area should include 3 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each area should include 3 distinct cases.', []))
+      .toEqual({ status: 'ambiguous' });
   });
 
   it('1253 C275: historical observations cannot settle a denied written minimum', () => {
