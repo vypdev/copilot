@@ -108,7 +108,13 @@ function assertDistinctScenarios(cases: readonly (readonly string[])[]): void {
   const copulas = new Set(['is', 'are', 'was', 'were']);
   const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
   const normalize = (scenario: string): string => {
-    const words = scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+    // A row number or variant label is not an executable precondition/outcome.
+    // Retain meaningful numbers such as HTTP status codes and retry counts.
+    const withoutOrdinalLabels = scenario.replace(
+      /\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu,
+      '',
+    );
+    const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
       .split(/[^a-z0-9]+/u).filter(Boolean);
     const ordered: string[] = [];
     for (let index = 0; index < words.length; index += 1) {

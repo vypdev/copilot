@@ -68589,6 +68589,12 @@ function isReplaceableBudgetQuestion(text) {
         && /\b(?:number|count|numero|cantidad)(?: minimo)? (?:of|de) (?:(?:distinct|independent|unique|different|distintos?|distintas?|independientes?|unicos?|unicas?|diferentes?) )*(?:tests?|pruebas?)(?: (?:independientes?|distintos?|distintas?|unicos?|unicas?|diferentes?))?\b/u.test(counts);
     if (separateCaseAndTestCounts)
         return false;
+    // A single count phrase can still ask for two quantities. "Test cases" names
+    // one case family; a separate tests/pruebas noun names another decision.
+    const withoutTestCaseCompound = counts.replace(/\b(?:test|testing|prueba(?:s)?) (?:cases?|casos?|scenarios?|escenarios?)\b/gu, '');
+    if (/\b(?:cases?|casos?|scenarios?|escenarios?|controls?|controles?)\b/u.test(counts)
+        && /\b(?:tests?|pruebas?)\b/u.test(withoutTestCaseCompound))
+        return false;
     if (/\b(?:and|or|y|o)\s+(?:(?:the|el|la)\s+)?(?:(?:test|testing|pruebas?|scenarios?|escenarios?)\s+)?(?:budget|presupuesto)\b/u.test(words.join(' ')))
         return false;
     const normalizedWords = words.join(' ');
@@ -127085,7 +127091,10 @@ function assertDistinctScenarios(cases) {
     const copulas = new Set(['is', 'are', 'was', 'were']);
     const states = new Set(['missing', 'valid', 'invalid', 'expired', 'revoked']);
     const normalize = (scenario) => {
-        const words = scenario.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
+        // A row number or variant label is not an executable precondition/outcome.
+        // Retain meaningful numbers such as HTTP status codes and retry counts.
+        const withoutOrdinalLabels = scenario.replace(/\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu, '');
+        const words = withoutOrdinalLabels.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
             .split(/[^a-z0-9]+/u).filter(Boolean);
         const ordered = [];
         for (let index = 0; index < words.length; index += 1) {

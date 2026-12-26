@@ -1172,6 +1172,12 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 C262: a global count does not silently discharge a separate per-area floor', () => {
+    expect(assessSddCaseMinimum(
+      'At least 12 distinct cases globally. Every area must have at least 2 distinct cases.', [],
+    )).toEqual({ status: 'ambiguous' });
+  });
+
   it('1253 C228: a mandatory per-module floor stays scoped after a copular obligation', () => {
     expect(assessSddCaseMinimum('At least 12 distinct cases are required for every module.', []))
       .toEqual({ status: 'ambiguous' });

@@ -266,6 +266,19 @@ it('1253 C243: a case minimum and a separate test count cannot share one numeric
 });
 
 it.each([
+  'What is the minimum number of cases and distinct tests?',
+  'How many independent cases and tests should we add?',
+  '¿Cuál es el número mínimo de casos y pruebas distintas?',
+])('1253 C263: one number cannot answer separate case and test counts: %s', question => {
+  expect(isReplaceableBudgetQuestion(question)).toBe(false);
+  expect(isAtomicNumericAnswerQuestion(question)).toBe(false);
+});
+
+it('1253 C263: test cases is one case quantity, not two separate counts', () => {
+  expect(isReplaceableBudgetQuestion('What is the minimum number of test cases?')).toBe(true);
+});
+
+it.each([
   'What is the minimum number of independent cases and the number of unique tests?',
   '¿Cuál es el número mínimo de casos independientes y el número de pruebas distintas?',
 ])('1253 C260: independent case and test counts remain separate: %s', question => {

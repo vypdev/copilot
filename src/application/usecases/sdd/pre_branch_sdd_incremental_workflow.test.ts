@@ -9,9 +9,16 @@ const plan = { action: 'update', path: 'specs/payments.md', capabilityId: 'payme
   reason: 'Keep the baseline and document the resolved delta.', questions: [] } as const;
 const inventory = { files: new Set([plan.path, 'docs/payments.mdx']), directories: new Set(['docs', 'specs']), blocked: new Set<string>() };
 
+const paymentConditions = ['payer', 'card', 'amount', 'currency', 'merchant', 'region', 'consent', 'window', 'nonce', 'tax'];
+
+function scenario(index: number): string {
+  const preconditions = paymentConditions.map((condition, bit) => `${condition} ${index & (1 << bit) ? 'valid' : 'invalid'}`).join('; ');
+  return `Given ${preconditions}, ${index === 1023 ? 'accept' : 'deny'} payment and retain the agreed behavior.`;
+}
+
 function fixture(count: number): string {
   const rows = Array.from({ length: count }, (_, index) => '| impact-C' + (index + 1)
-    + ' | Functional | PAY-01 | Verify independent scenario ' + (index + 1) + ' and retain the agreed behavior. |').join('\n');
+    + ' | Functional | PAY-01 | ' + scenario(index) + ' |').join('\n');
   return '# Authoritative decisions\n\n| Requirement | Behavior |\n|---|---|\n| PAY-01 | Keep all resolved scenarios observable. |'
     + '\n\n| Case ID | Area | Requirements | Scenario |\n|---|---|---|---|\n' + rows
     + '\n\n| Path | Change |\n|---|---|\n| docs/payments.mdx | update |\n';
@@ -67,11 +74,11 @@ describe('bounded incremental SDD drafting (#763)', () => {
     expect(result).toContain('| docs/payments.mdx | update |');
     const cases = Array.from({ length: 1024 }, (_, i) => 'impact-C' + (i + 1));
     expect(result).toContain('| PAY-01 | ' + cases.join(', ') + ' |');
-    expect(result).toContain('| impact-C1024 | Functional | PAY-01 | Verify independent scenario 1024 and retain the agreed behavior. |');
+    expect(result).toContain('| impact-C1024 | Functional | PAY-01 | ' + scenario(1023) + ' |');
     expect(query).toHaveBeenCalledTimes(6);
     expect(query.mock.calls[0][0].prompt).toContain('Canonical cases table: 1024 rows retained by the host.');
-    expect(query.mock.calls.every(([request]) => !request.prompt.includes('Verify independent scenario 1024'))).toBe(true);
-    expect(query.mock.calls[1][0].prompt).toContain('Verify independent scenario 1');
+    expect(query.mock.calls.every(([request]) => !request.prompt.includes(scenario(1023)))).toBe(true);
+    expect(query.mock.calls[1][0].prompt).toContain(scenario(0));
     expect(query.mock.calls[1][0].prompt).toContain('1024 rows retained by the host');
     expect(query.mock.calls.every(([request]) => request.sourceSnapshot.baseSha === 'a'.repeat(40))).toBe(true);
   });
@@ -179,10 +186,13 @@ describe('bounded incremental SDD drafting (#763)', () => {
   });
 
   it('905: reproduces eight invalid IDs, repairs one unit, and derives reciprocal links for host-assigned IDs', async () => {
+    const credentialState = (index: number) => ['issuer', 'signature', 'expiry']
+      .map((condition, bit) => `${condition} ${index & (1 << bit) ? 'valid' : 'invalid'}`).join('; ');
     const unit = (id: (n: number) => string) => ({
       unitId: 'inventory-1',
-      requirements: Array.from({ length: 8 }, (_, i) => [id(i + 1), 'Verify distinct behavior ' + (i + 1)]),
-      cases: Array.from({ length: 8 }, (_, i) => ['inventory-C' + (i + 1), 'Functional', id(i + 1), 'Reject invalid credential with status 401 for variant ' + (i + 1)]),
+      requirements: Array.from({ length: 8 }, (_, i) => [id(i + 1), 'Verify credential state: ' + credentialState(i)]),
+      cases: Array.from({ length: 8 }, (_, i) => ['inventory-C' + (i + 1), 'Functional', id(i + 1),
+        'Given ' + credentialState(i) + ', reject credential with status 401.']),
       paths: [],
     });
     const query = jest.fn(async ({ prompt }) => reply(prompt))

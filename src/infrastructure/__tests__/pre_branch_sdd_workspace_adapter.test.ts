@@ -252,8 +252,14 @@ describe('PreBranchSddWorkspaceAdapter with a local bare remote', () => {
     git(repo, 'add', '--', plan.path);
     git(repo, 'commit', '-m', 'Retain a large owned baseline');
     git(repo, 'push', 'origin', 'develop');
-    const sourceRows = Array.from({ length: 1024 }, (_, index) => '| update-C' + (index + 1)
-      + ' | Policy | PAY-01 | Verify resolved independent payment scenario ' + (index + 1) + ' on the selected base. |');
+    // Ten independent validity conditions yield 1,024 observable input states;
+    // the row ordinal never serves as evidence that scenarios differ.
+    const conditions = ['payer', 'card', 'amount', 'currency', 'merchant', 'region', 'consent', 'window', 'nonce', 'tax'];
+    const sourceRows = Array.from({ length: 1024 }, (_, index) => {
+      const preconditions = conditions.map((condition, bit) => `${condition} ${index & (1 << bit) ? 'valid' : 'invalid'}`).join('; ');
+      return `| update-C${index + 1} | Policy | PAY-01 | Given ${preconditions}, ${index === 1023 ? 'accept' : 'deny'} payment on the selected base. |`;
+    });
+    expect(new Set(sourceRows.map(row => row.split(' | ')[3].replace(/\d+/gu, '#'))).size).toBe(1024);
     const scope = ['| Requirement | Behavior |', '|---|---|', '| PAY-01 | Keep the resolved payment scenarios observable. |', '',
       '| Case ID | Area | Requirements | Scenario |', '|---|---|---|---|', ...sourceRows, '',
       '| Path | Change |', '|---|---|', '| docs/payments.mdx | update |'].join('\n');

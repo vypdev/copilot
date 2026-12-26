@@ -45,6 +45,15 @@ describe('generated SDD consistency', () => {
     expect(() => validate(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
       diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
   });
+  it('1253 C264: ordinal labels cannot make one executable scenario distinct', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401.', 'Missing credentials return 401 (scenario 1).')
+      .replace('Valid credentials produce an accepted principal.', 'Missing credentials return 401 (scenario 2).');
+    expect(() => readSddCaseInventoryIds(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+    expect(readSddCaseInventoryIds(sddConsistencyFixture().replace(
+      'Valid credentials produce an accepted principal.', 'Missing credentials return 403 (scenario 2).'))).toHaveLength(3);
+  });
   it('1253 C236: paraphrasing the same precondition and outcome does not create another case', () => {
     const markdown = sddConsistencyFixture().replace(
       'Valid credentials produce an accepted principal.',
