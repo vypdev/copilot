@@ -66,21 +66,33 @@ describe('guarded Review terminal job', () => {
       check_name: 'Copilot / Review' }));
     expect(core.summary.write).toHaveBeenCalled();
     expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
-    expect(api.rest.users.getByUsername).not.toHaveBeenCalled();
+    expect(api.rest.users.getByUsername).toHaveBeenCalledWith({ username: 'vypbot' });
   });
 
   it.each(['missing', 'invalid', 'unavailable'] as const)(
-    'accepts a human PR with clean evidence when the optional bot identity is %s', async condition => {
+    'C116: blocks a same-repository PR when the bot identity is %s', async condition => {
       const api = client();
+      const pull = (await api.rest.pulls.get()).data;
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull,
+        user: { id: 23, login: 'vypbot', type: 'User' },
+      } });
       if (condition === 'missing') delete process.env.COPILOT_BOT_LOGIN;
       if (condition === 'invalid') process.env.COPILOT_BOT_LOGIN = ' invalid ';
       if (condition === 'unavailable') api.rest.users.getByUsername.mockRejectedValue(new Error('unavailable'));
       (github.getOctokit as jest.Mock).mockReturnValue(api);
-      await runGuardedReviewWorkflowGate('job-token');
-      expect(api.rest.users.getByUsername).not.toHaveBeenCalled();
+      await expect(runGuardedReviewWorkflowGate('job-token'))
+        .rejects.toThrow('guarded-review-gate.bot-identity-unverified');
       expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
-      expect(core.summary.write).toHaveBeenCalled();
+      expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
     });
+
+  it('C116: cannot infer a human exemption when the configured bot is unknown', async () => {
+    delete process.env.COPILOT_BOT_LOGIN;
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.bot-identity-unverified');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
 
   it('rejects a ready-for-review event before reading an unrequired Review', async () => {
     const event = github.context.payload as { action?: string };

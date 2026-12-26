@@ -26,6 +26,8 @@ function stop(reason: string): never {
                             ? 'The target branch has no effective ruleset requiring an approval after a human review is dismissed. Require one approval with stale-review dismissal, then rerun the workflow.'
                             : reason === 'human-approval-rule-unverified'
                                 ? 'The gate could not read the target branch approval rule. Restore Metadata read access, then rerun the workflow.'
+                        : reason === 'bot-identity-unverified'
+                            ? 'The gate could not verify COPILOT_BOT_LOGIN as the runtime bot identity. Set it to the PAT owner and rerun the required workflow.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
         `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
@@ -232,12 +234,14 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     const authorType = pull.user?.type;
     if (!authorId || typeof authorLogin !== 'string' || !authorLogin
         || (authorType !== 'User' && authorType !== 'Bot')) stop('author-unverified');
+    // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
+    // before deciding that any same-repository author is exempt from human review.
+    const botId = await resolveConfiguredBotId(api);
     const configuredBotLogin = process.env.COPILOT_BOT_LOGIN ?? '';
     const configuredBotAuthor = isValidGithubLogin(configuredBotLogin)
         && githubUsersMatch(authorLogin, configuredBotLogin);
-    if (configuredBotAuthor || authorType === 'Bot') {
-        const botId = await resolveConfiguredBotId(api);
-        if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
+    if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
+    if (authorId === botId || authorType === 'Bot') {
         await requireStaleApprovalRule(api, scope, baseRef);
         const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
         if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
