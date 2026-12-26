@@ -1002,7 +1002,7 @@ describe('SDD issue contract (#1253)', () => {
     expect(assessSddCaseMinimum('El mínimo es cinco casos.', []))
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The minimum is not five cases.', []))
-      .not.toEqual({ status: 'minimum', value: 5 });
+      .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('The previous run tested five cases.', []))
       .toEqual({ status: 'none' });
   });
@@ -1367,6 +1367,45 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'ambiguous' });
     expect(assessSddCaseMinimum('There must be 12 cases.', []))
       .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C272: never-required wording cannot authorize a case floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are never required.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C273: a referential nonbinding statement disputes the earlier minimum', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. That minimum is not binding.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required, but that minimum is not considered binding.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. That minimum remains binding.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 C274: a separate per-area count cannot be collapsed into a global floor', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each platform gets 3 cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Each platform gets 3 cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. Each platform has a status page.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases in each area.',
+      ['The current minimum of 36 distinct cases globally replaces the previous minimum of 12 distinct cases per area.']))
+      .toEqual({ status: 'minimum', value: 36 });
+  });
+
+  it('1253 C275: historical observations cannot settle a denied written minimum', () => {
+    expect(assessSddCaseMinimum('The minimum is not five cases. The previous run tested five cases.', []))
+      .toEqual({ status: 'ambiguous' });
+  });
+
+  it('1253 C276: an explicit catalog-owner question retains answer provenance', () => {
+    expect(isSddOwnerQuestion('Which catalog owner should own this behavior?')).toBe(true);
+    expect(isSddOwnerQuestion('Which catalog owner should own the response schema?')).toBe(true);
+    expect(isSddOwnerQuestion('Who should own the operational review task?')).toBe(false);
   });
 
   it('1253 C180: fenced catalog examples cannot corroborate the selected SDD owner', () => {

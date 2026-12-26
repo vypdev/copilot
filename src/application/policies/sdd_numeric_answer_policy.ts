@@ -13,6 +13,9 @@ function hasMultipleQuestionClauses(text: string): boolean {
 
 export function isCaseBudgetQuestion(text?: string): boolean {
   if (!text || !/\b(?:cases?|casos?|tests?|pruebas?|controls?|controles?|scenarios?|escenarios?)\b/iu.test(text)) return false;
+  // A test case can be context for a different numeric field. The question's
+  // requested field, rather than a nearby "minimum" or "case", owns the answer.
+  if (/^\s*¿?\s*(?:(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?(?:HTTP\s+)?status(?:\s+code)?\b|cu[aá]l\s+(?:es\s+)?(?:el\s+)?(?:c[oó]digo\s+de\s+)?estado\s+HTTP\b)/iu.test(text)) return false;
   if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text)) return false;
   if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;
   return /\b(?:how many|number of|cu[aá]ntos|n[uú]mero de)\b/iu.test(text)
@@ -99,7 +102,7 @@ export function isAtomicNumericAnswerQuestion(text: string): boolean {
   }
   // Mentioning a numeric field is insufficient: "Which endpoint returns status 404?"
   // asks for an endpoint, while a number-only reply would discard that decision.
-  if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
+  if (!/^(?:what|which|que|cual)(?: is| es| should| must)?(?: the| el| la)?(?: minimum)?(?: http(?: 2)?| tcp| udp)? (?:status(?: code)?|code(?: of)? status|codigo de estado|port(?: number)?|puerto|numero de puerto|timeout(?: duration| value)?|tiempo de espera|retry count|number of retries|numero de reintentos)\b/u.test(words)
     && !/^(?:how many|cuantos|cuantas) (?:seconds|minutes|milliseconds|times|retries|segundos|minutos|milisegundos|veces|reintentos)\b/u.test(words)
     && !/^what (?:should|must) (?:the|an?|this|that) (?:[a-z][a-z0-9]* ){1,6}(?:return|send|produce) as (?:its|the) http status(?: code)?\b/u.test(words)
     && !contextualTimeout) return false;

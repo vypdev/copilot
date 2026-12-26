@@ -1,4 +1,4 @@
-import { isAtomicNumericAnswerQuestion, isReplaceableBudgetQuestion } from '../sdd_numeric_answer_policy';
+import { isAtomicNumericAnswerQuestion, isCaseBudgetQuestion, isReplaceableBudgetQuestion } from '../sdd_numeric_answer_policy';
 import { resolveStaticSddPreparationCatalog } from '../sdd_preparation_message_catalog';
 
 it('1253 C216: both localized budget questions request ungrouped digits and remain atomic', () => {
@@ -345,4 +345,12 @@ it('reuses an atomic independent or unique case-budget question', () => {
   expect(isReplaceableBudgetQuestion('What is the minimum number of unique cases?')).toBe(true);
   expect(isReplaceableBudgetQuestion('What is the minimum number of independent cases and which scenarios?'))
     .toBe(false);
+});
+
+it('1253 C277: a minimum HTTP status for a test case is a status decision, not a case budget', () => {
+  const question = 'What is the minimum HTTP status code for the test case with input size 0?';
+  expect(isCaseBudgetQuestion(question)).toBe(false);
+  expect(isReplaceableBudgetQuestion(question)).toBe(false);
+  expect(isAtomicNumericAnswerQuestion(question)).toBe(true);
+  expect(isCaseBudgetQuestion('What is the minimum number of test cases?')).toBe(true);
 });

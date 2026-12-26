@@ -182,6 +182,9 @@ An authorized answer to a question asking which capability should **own** or be
 behavior can give a registered capability ID or existing SDD path directly,
 or declare `SDD owner: <capability ID>`; that answer is checked against the
 catalog before drafting. An unknown direct answer blocks for clarification.
+An explicit question naming the **catalog owner** also retains that ownership
+context when the requested artifact is a response schema or another concrete
+product behavior; an operational task without a catalog owner remains separate.
 A registered SDD path keeps its catalog spelling, including uppercase filename
 characters; capability IDs are normalized separately. A differently cased path
 does not silently select that owner.
@@ -222,6 +225,9 @@ Fenced and inline code examples, including example replacement wording, cannot
 lower that floor or declare that no minimum applies.
 A number alone answers an unrelated question only when it explicitly asks for one numeric decision,
 for example an HTTP status code; that answer never sets the case budget.
+The requested numeric field controls the classification: asking for a minimum
+HTTP status for a test case is a status decision, even if the same question
+mentions a case and the word “minimum”.
 An atomic question such as “What should the HTTP status code be?” also accepts
 one authorized number. A question asking for both status code and port still
 needs separate decisions.
@@ -303,6 +309,8 @@ also asks for a numeric clarification rather
 than silently dropping the floor. The same applies when a mandatory verb comes
 first, as in “The SDD must include twelve distinct new cases”, or when the
 statement says “The minimum is five cases” or “El mínimo es cinco casos”.
+“The minimum is not five cases” also leaves the intended floor unresolved; a
+previous run with five completed cases cannot supply the missing decision.
 “Twelve or more distinct cases are required” and “Doce o más casos son
 obligatorios” also require digits before drafting. A range such as “between
 12 and 15 distinct cases” requires clarification because the typed gate keeps
@@ -406,11 +414,16 @@ the maintainer must explicitly replace it with a global minimum if that is the
 intended contract.
 If the issue also gives a global count, that count alone cannot discharge the
 separate per-area obligation; Copilot keeps the scope unresolved for clarification.
+The same applies when a separate clause assigns a specified case count to
+each area without using the word “minimum”. A global count remains
+usable when the other clause describes an area without assigning case counts.
 A minimum conditional on broader coverage added later does not bind the current
 issue; a separately stated current minimum does. An unrelated denial about
 test-case logging leaves a current minimum intact even without a comma before
 “and”, including a contracted “isn't required”. A denial referring back to
 that same minimum still needs clarification.
+“Never required” beside a stated floor and a later statement that the minimum
+is not considered binding both dispute the floor and require clarification.
 Atomic questions that use a singular “case” or “scenario”, or ask how many
 cases a change should cover, can also supply the budget-only slot on a full
 eight-question card. A question asking whether a numeric minimum should apply

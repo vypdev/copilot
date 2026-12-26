@@ -43,12 +43,13 @@ function ownerDeclarations(markdown: string): Set<string> {
 /** An operational responsibility answer cannot amend the issue's catalog owner. */
 export function isSddOwnerQuestion(text: string): boolean {
   const explicitSddOwner = /\b(?:SDD\s+(?:owner|ownership|path|(?:should|must|would|could|can|will)\s+own|owns?)|(?:owner|owning)\s+SDD|(?:ruta|propietari[oa])\s+del\s+SDD)\b/iu;
+  const explicitCatalogOwner = /\b(?:catalog\s+(?:owner|ownership)|(?:owner|ownership)\s+(?:of|in)\s+the\s+catalog|propietari[oa]\s+del\s+cat[aá]logo)\b/iu;
   const verbFirstSddOwner = /\bowns?\s+(?:the|this|that)\s+SDD\b/iu;
   const catalogCapability = /\b(?:catalog\s+)?capabilit(?:y|ies)\b|\bcapacidad(?:es)?\s+del\s+cat[aá]logo\b/iu;
   const ownershipDecision = /\b(?:owner|owning|owns?|ownership|responsib(?:le|ility)|responsable|responsabilidad|propietari[oa]s?|pertenece|belongs?)\b/iu;
   const requestedBehavior = /\b(?:behaviou?r|functionality|feature|change|requirement|comportamiento|funcionalidad|cambio|requisito)\b/iu;
   const deicticTarget = /\b(?:this|that|it)\s*[?.!]*$/iu;
-  return explicitSddOwner.test(text)
+  return explicitSddOwner.test(text) || explicitCatalogOwner.test(text)
     || verbFirstSddOwner.test(text)
     || catalogCapability.test(text) && ownershipDecision.test(text)
       && (requestedBehavior.test(text) || deicticTarget.test(text));
@@ -212,6 +213,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
       + String.raw`\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
     const wordNumberFirstRequired = new RegExp(String.raw`\b${numberWord}(?:[-\s]+(?:(?:and|y)\s+)?${numberWord}){0,4}(?:\s+(?:or more|o m[aá]s))?`
       + String.raw`\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:are|is|were|was|son|eran|fueron)\s+)?(?:required|needed|mandatory|obligatory|requerid[oa]s?|necesari[oa]s?|obligatori[oa]s?|exigid[oa]s?)\b`, 'iu');
+    const deniedWrittenFloor = new RegExp(String.raw`\b(?:minimum|m[ií]nimo)\s+(?:(?:is|es)\s+)?(?:not|no)\s+${numberWord}\s+(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`, 'iu');
     // Unknown case modifiers may need clarification, but an unrelated count must
     // stop at a clause connector or another quantity noun before reaching "cases".
     const unparsedCaseNounPhrase = String.raw`(?:(?!(?:and|or|before|after|until|while|when|for|with|without|in|on|at|by|the|a|an|attempts?|retries|minutes?|seconds?|hours?|days?|steps?|logs?|requests?|calls?)\b)[\p{L}-]+\s+){0,4}(?:test\s+)?(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b`;
@@ -284,11 +286,28 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         || /^\s*(?:per\s+\p{L}+|(?:for|in|across)\s+(?:each|every)\s+\p{L}+|por(?:\s+cada)?\s+\p{L}+|en\s+cada\s+\p{L}+)\s*,\s*$/iu.test(before)
         || /\b(?:each|every)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:(?:must|shall|should)\s+(?:have|include|contain|cover|provide)|needs?(?:\s+to\s+(?:have|include|contain|cover|provide))?)\s*$/iu.test(before);
     }));
+    // A per-area quantity cannot be represented by the one global minimum in
+    // the gate record, even when a separate clause supplies a global count.
+    const perAreaCaseCount = active.some(clause => {
+      const replacement = allowHistoricalOverride && affirmativeOverride(clause)
+        ? clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza|corrige)\b[\s\S]*?\b(?:with|by|por)\b/iu) : undefined;
+      const reverse = allowHistoricalOverride && affirmativeOverride(clause)
+        ? clause.match(/\b(?:instead of|rather than)\b/iu) : undefined;
+      const verb = allowHistoricalOverride && affirmativeOverride(clause)
+        ? clause.match(/\b(?:supersedes?|replaces?|sustituye|reemplaza)\b/iu) : undefined;
+      const currentBeforeVerb = verb?.index === undefined ? '' : clause.slice(0, verb.index);
+      const operativeClause = replacement?.index !== undefined
+        ? clause.slice(replacement.index + replacement[0].length)
+        : reverse?.index !== undefined ? clause.slice(0, reverse.index)
+          : verb?.index !== undefined && matches(currentBeforeVerb).length > 0 ? currentBeforeVerb : clause;
+      return /\b(?:each|every|cada)\s+\p{L}+(?:\s+\p{L}+){0,2}\s+(?:gets?|has|needs?|requires?|contains?|includes?|tiene|recibe|requiere|incluye)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(operativeClause)
+        || /\b[0-9][\d,._]*\s+(?:(?:distinct|new|test|nuevos?|distintos?)\s+){0,3}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:per|for\s+each|in\s+each|por\s+cada|en\s+cada)\s+\p{L}+/iu.test(operativeClause);
+    });
     const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
     const nonBindingDirective = /\b(?:(?:do|does)\s+not|(?:don|doesn)['’]t|(?:should|must)\s+not|(?:shouldn|mustn)['’]t)\s+(?:treat|count|regard|consider|interpret|read)\s+(?:(?:that|this|it|these cases|those cases|these tests|those tests|(?:the|this|that)\s+(?:count|number|minimum|case floor))\s+)?(?:as|like)\s+(?:an?\s+)?(?:binding|hard|strict|required|mandatory|obligatory|minimum|floor|requirement)\b/iu;
     const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|have|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
     const negated = active.some(clause => matches(clause).length > 0
-      && (/\b(?:not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+      && (/\b(?:never required|never needed|never mandatory|never obligatory|not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
         || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)
         || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:do|does)\s+not|(?:don['’]t|doesn['’]t))\s+have\s+to\s+be\s+(?:added|included|provided|covered|implemented)\b/iu.test(clause)
         || /\bno\s+(?:se\s+)?(?:requiere|requieren|necesita|necesitan|necesitamos|necesito|requerimos|requiero)\b/iu.test(clause)
@@ -305,7 +324,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const adjacentDenial = activeIndices.some(index => {
       const clause = clauses[index];
       return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
-        && (/\b(?:not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+        && (/\b(?:not (?:(?:considered|regarded|treated)\s+(?:as\s+)?)?binding|not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:binding|required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
           || nonBindingDirective.test(clause)
           || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
         && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
@@ -313,6 +332,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
     const rangeAmbiguous = active.some(clause => numericCaseRange.test(clause));
     const unparsedMinimum = active.some(clause => matches(clause).length === 0
       && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
+        || deniedWrittenFloor.test(clause)
         || /\b(?:need|needs|require|requires)\s+[0-9][\d,._]*\s+(?:more|additional|extra)\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,4}(?:cases?|tests?|controls?)\b/iu.test(clause)
         || /\b(?:must|shall|should|may|might|could|needs? to|has to|have to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
         || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
@@ -358,7 +378,7 @@ export function assessSddCaseMinimum(issueText: string, authorizedAnswers: reado
         .some(match => /^there\s+(?:must|shall|should)\s+be\b/iu.test(match[0])
           || historicalCaseRequirement.test(clause.slice(match.index! + match[0].length))))
       && !explicitlyAbsentHistoricalMinimum.test(clause));
-    if (negated || adjacentDenial || scopedCaseFloor || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || presentFloorAfterFuture || unresolvedHistory
+    if (negated || adjacentDenial || scopedCaseFloor || perAreaCaseCount || rangeAmbiguous || unparsedMinimum || interrogativeMinimum || futureReaffirmation || presentFloorAfterFuture || unresolvedHistory
       || (unique.length === 0 && recommended.some(clause => matches(clause).length > 0))
       || operative.some(result => result.unresolved) || unique.some(value => !Number.isSafeInteger(value)
       || value < 1 || value > SDD_MAX_EXPLICIT_CASE_MINIMUM) || unique.length > 1 || (explicitlyNone && unique.length > 0)) {
