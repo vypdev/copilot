@@ -118004,6 +118004,8 @@ function setupRunnerRole(file, job) {
         return 'isolated';
     if (agentJobs[file] === job)
         return 'agent';
+    if (file === 'copilot_issue_comment.yml' && job === 'refresh-approval-after-recheck')
+        return 'observer';
     if (file === 'copilot_pull_request_approval.yml' && ['observe-approval', 'observe-approval-enforced'].includes(job))
         return 'observer';
     if (file === 'copilot_pull_request_merge_queue.yml' && job === 'copilot-pull-request-required-check')
@@ -175323,6 +175325,18 @@ function renderSetupWorkflowUpgrade(template, existing, selection) {
         let changed = false;
         for (const [name, value] of Object.entries(jobs)) {
             const job = object(value);
+            if (name === 'refresh-approval-after-recheck' && selection?.file === 'copilot_issue_comment.yml') {
+                const steps = job.steps;
+                const step = Array.isArray(steps) && steps.length === 1 ? object(steps[0]) : undefined;
+                const previousRefresh = previousJobs[name];
+                if (job.uses !== undefined || job.needs !== 'copilot-issues'
+                    || step?.uses !== 'actions/github-script@v9'
+                    || !(0, node_util_1.isDeepStrictEqual)(job.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
+                    || previousRefresh !== undefined && !(0, node_util_1.isDeepStrictEqual)(previousRefresh, job)) {
+                    throw new Error('Approval refresh job differs from the reviewed comment template; review the workflow separately.');
+                }
+                continue;
+            }
             if (!(0, copilot_comment_workflow_1.isCopilotCommentWorkflow)(job.uses))
                 throw new Error('Mixed comment workflow jobs require separate workflow review before setup.');
             const previousJob = object(previousJobs[name]);
