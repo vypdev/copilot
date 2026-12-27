@@ -1,6 +1,7 @@
 import { runGithubBugbotStatusCardWorkflow } from '../github_bugbot_status_card_workflow';
 import { encodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } from '../github_bugbot_status_card_handoff';
 import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
+import { buildBugbotActionableReviewMarker } from '../../../application/policies/bugbot_actionable_review_marker_policy';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
 import { readFileSync } from 'node:fs';
@@ -69,6 +70,10 @@ const summary = buildBugbotProgressCheckMarker({
 const nativeReviewCheck = { id: 38, name: 'Copilot / Review', head_sha: source.head,
     external_id: externalId, details_url: runUrl, status: 'in_progress',
     app: { slug: 'github-actions' }, output: { summary } };
+const actionableMarker = buildBugbotActionableReviewMarker({ repositoryId: source.repositoryId,
+    pullNumber: source.pullNumber, baseSha: source.base, runId: 23, attempt: 2 }, source.head, 1)!;
+const completedFindingCheck = { ...nativeReviewCheck, status: 'completed', conclusion: 'failure',
+    output: { summary: actionableMarker } };
 const oldBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.base, verifiedHeadSha: source.base,
     findings: [], coverage: { status: 'complete', sources: [] },
@@ -82,6 +87,11 @@ const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     findings: [], coverage: { status: 'complete', sources: [] },
 }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
 const terminal = { source, runId: 23, attempt: 2, kind: 'analysis-result' as const, verifiedBody };
+const findingBody = renderBugbotStatusCard(buildBugbotReviewProjection({
+    pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
+    findings: [{ id: 'public-synthetic-finding', state: 'open', title: 'Synthetic finding' }],
+    coverage: { status: 'complete', sources: [] },
+}), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
 const commentRun = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
     event: 'issue_comment', head_branch: 'develop', head_sha: 'f'.repeat(40),
     status: 'completed', conclusion: 'success', pull_requests: [] };
@@ -163,9 +173,12 @@ it.each([
     ['local Action', trustedWorkflow.replace('vypdev/copilot@v3', './')],
 ] as const)('rejects a native PR status-card source with %s', async (_label, headWorkflow) => {
     mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
-        data: workflowFile(ref === source.base ? trustedWorkflow : headWorkflow),
+        data: workflowFile(ref === source.head ? headWorkflow : trustedWorkflow),
     }));
-    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        publicReason: expect.stringContaining('Its native run cannot attest itself'),
+    });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -183,7 +196,21 @@ it('rejects equal PR-controlled workflows that differ from the authoritative def
     mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
         data: workflowFile(ref === 'develop' ? trustedWorkflow : attackerWorkflow),
     }));
-    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: expect.stringContaining('target branch Review workflow differs'),
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects equal workflows without a published Copilot Action using the specific source diagnostic', async () => {
+    const untrustedWorkflow = trustedWorkflow.replace('vypdev/copilot@v3', './');
+    mockApi.rest.repos.getContent.mockResolvedValue({ data: workflowFile(untrustedWorkflow) });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        publicReason: expect.stringContaining('does not select exactly one published Copilot Action step'),
+    });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -195,6 +222,16 @@ it('fails closed when the authoritative default workflow cannot be read', async 
         return original(params);
     });
     await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-observation-unavailable' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('distinguishes malformed workflow content from a candidate workflow migration', async () => {
+    mockApi.rest.repos.getContent.mockResolvedValueOnce({ data: { type: 'symlink' } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        publicReason: expect.stringContaining('incomplete or invalid'),
+    });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
@@ -335,6 +372,20 @@ it('binds a delayed recheck Check after a failed native Check on the same head',
 
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
     expect(mockApi.rest.checks.listForRef.mock.calls.length).toBeGreaterThan(1);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+    expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('uses only the trusted-default comment source for a workflow-changing PR migration review', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockApi.rest.repos.getContent.mockImplementation(({ ref }: { ref: string }) => Promise.resolve({
+        data: workflowFile(ref === source.head ? trustedWorkflow + '# candidate workflow change\n' : trustedWorkflow),
+    }));
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockApi.rest.repos.getContent).not.toHaveBeenCalled();
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
     expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
 });
@@ -562,11 +613,151 @@ it('rejects a completed failed source without accepting an active-job projection
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'failure' } });
     await expect(invoke(terminal)).rejects.toMatchObject({
         code: 'workflow.status-card-source-unverified',
-        message: 'The source workflow run is no longer active for this status card handoff.',
+        message: 'The failed native Review has no authenticated completed actionable Check for this attempt.',
     });
     expect(mockApi.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
     expect(mockApi.rest.actions.listWorkflowRuns).toHaveBeenCalledTimes(1);
     expect(mockIssueComments).not.toHaveBeenCalled();
+});
+
+function configureFailedActionableReview() {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'failure' } });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [completedFindingCheck] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], conclusion: 'failure' }, nativeJobs[1],
+    ] } });
+}
+
+it('publishes the failed actionable Review with its exact failed producer and active ACK', async () => {
+    configureFailedActionableReview();
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(findingBody), { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('publishes a completed actionable Check while GitHub still projects its run as active', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('rejects a failed actionable Check contradicted by a successful native run', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native run outcome contradicts the completed actionable Review Check.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('waits for the ACK after the exact failed actionable producer finishes', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], conclusion: 'failure' },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('rejects a completed finding from an earlier attempt of the same native run', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1,
+        workflow_runs: [{ ...run, run_attempt: 3 }] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The native Review attempt changed before the actionable result was published.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['completed ACK', { ...nativeJobs[1], status: 'completed', conclusion: 'success' }],
+    ['foreign ACK attempt', { ...nativeJobs[1], run_attempt: 3 }],
+] as const)('rejects a failed actionable Review with a %s', async (_label, ack) => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], conclusion: 'failure' }, ack,
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['technical failure', 'Provider failed without completed finding evidence'],
+    ['missing marker', ''],
+] as const)('keeps a failed %s source blocked without the exact actionable marker', async (_label, checkSummary) => {
+    configureFailedActionableReview();
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
+        { ...completedFindingCheck, output: { summary: checkSummary } },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a finding marker bound to a different attempt', async () => {
+    configureFailedActionableReview();
+    const wrongAttempt = buildBugbotActionableReviewMarker({ repositoryId: source.repositoryId,
+        pullNumber: source.pullNumber, baseSha: source.base, runId: 23, attempt: 3 }, source.head, 1)!;
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
+        { ...completedFindingCheck, output: { summary: wrongAttempt } },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects failed actionable evidence when the trusted workflow bytes changed', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.repos.getContent.mockResolvedValueOnce({ data: workflowFile('jobs: {}') });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('does not treat a successful producer as the source of a failed actionable Check', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects the old failed handoff after a newer native attempt supersedes it', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 2, workflow_runs: [
+        run, { ...run, id: 24, run_attempt: 1, created_at: '2026-11-18T04:30:00Z' },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('allows a later clean Review on the same head to replace a failed findings card', async () => {
+    configureFailedActionableReview();
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
+    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [nativeReviewCheck] } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenLastCalledWith(11, 55, expect.stringContaining(verifiedBody),
+        { commitSha: source.head });
 });
 
 it('rejects a source whose run status is absent before reading job evidence', async () => {

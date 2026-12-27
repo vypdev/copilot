@@ -162,6 +162,8 @@ jobs:
           pnpm run validate:agent-docs
 
       - name: Run tests with coverage
+        env:
+          COPILOT_CI_SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: pnpm run test:coverage
 
       - name: Verify tests preserved generated guidance

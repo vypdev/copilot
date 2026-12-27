@@ -368,7 +368,8 @@ branch. Finding dismissal and learned rules require explicit follow-up commands.
 | Untracked-directory mutation boundary | 2 | Real Git reveals nested runtime/sensitive paths and rejects 101 files in one new directory before commit |
 | Bounded prose requests | 10 | Eight established prose/rule commands accept more than twenty words; implement and remember still reject oversized character input |
 | Actionable rejected commands (#701) | 12 | Four parser boundaries, five distinct cause/recovery/privacy paths, three effect-free route/replay/corrected-retry cases; additional locale matrix below |
-| **Total** | **220** | no double counting |
+| Early comment-route validation (#1290) | 2 | Issue and PR review-comment entry points preserve the closed parser diagnostic before special history/doctor routing; no effects or raw input in replies |
+| **Total** | **222** | no double counting |
 
 The 31 canonical remember/quoted-dismiss cases belong to the companion Bugbot SDD budget and are not counted again here.
 
@@ -653,3 +654,24 @@ full Jest/extension coverage and architecture checks, type/lint, generated
 bundles, specification/catalog/documentation validation, Graphify refresh,
 complete remote review and 100% modified coverable lines in Codecov against the
 exact current base. Existing protected-path approval remains independent.
+
+### Early comment-route diagnostic preservation — #1290 (2026-12-22)
+
+Issue and PR review-comment entry points parse commands before their special
+history route. They MUST pass the parser's closed validation descriptor into
+the shared invalid-command result. Otherwise a rejected command loses its
+specific cause and the Job Summary and reply show generic input advice even
+though downstream comment automation has actionable diagnostics. The two
+additional cases in section 14 exercise the actual entry points, one per event,
+and assert localized recovery, no raw operand in the result, and no language,
+model or authorization effects. The grammar, limits, authorization, error code,
+reply correlation and publication mechanism remain unchanged. No configuration,
+provider call, migration or new permission is required.
+
+The first branch commit `524da657eb1fadefed275e56c507a6c90d3afbb6` passed
+the full hook, but a focused coverage audit found that its one-operand route
+fixtures reached only downstream option validation: both early-return
+statements remained unexecuted. That negative test result is retained. The
+replacement fixtures use 21 structured operands, assert the specific bounded
+argument-count recovery in both locales, and now execute each early return.
+They are still the same two distinct route controls in section 14.

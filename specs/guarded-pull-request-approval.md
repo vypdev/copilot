@@ -854,3 +854,58 @@ The table is the operator's textual decision flow. The [guarded approval guide](
 The incremental floor is **three distinct cases**: one pure policy case covering foreign, malformed, wrong-head and same-PR identities; one repository case with A and B sharing a SHA; one repository case retaining ambiguous or untrusted newer Checks. Existing newest-failure, pending, foreign-App and duplicate-ID tests remain mandatory. Focused tests, typecheck, lint, repository-wide coverage, specification/catalog validation, final-SHA CI, Codecov and Bugbot Review must pass before merge. The implementation changes only the pure predicate and GitHub read adapter; the policy remains independent of provider DTOs.
 
 Acceptance: for a common head, PR A's Review evidence selects its own latest applicable Check despite B's newer valid Check; any newer ambiguous or same-PR non-success still blocks; every later approval gate and reread uses that selected fact. The final public PR and its checks provide reviewable evidence; no live approval POST is required to prove this selection bug fix.
+
+### Diagnose approval scope without changing eligibility — #1305 (2026-12-27)
+
+The neutral `scope` result hid three different repairs on #1284: an unsupported
+target role, an unsupported managed branch kind, and the missing formal issue
+link required by the effective policy. The initial result remains historical
+evidence. The pure decision keeps the same eligibility predicates and order,
+but publishes a stable code for the first failed condition:
+
+| Condition, in decision order | Code | Card and Job Summary repair |
+|---|---|---|
+| PR target role is absent or not selected | `target-role` | Target a configured destination branch. |
+| Managed branch kind is absent or not selected | `branch-kind` | Use a managed branch of an allowed kind. |
+| `requireLinkedIssue` is true and the explicit closing link is absent | `linked-issue` | Add a standalone closing reference such as `Closes #123` for the distinct managed branch issue. |
+
+```mermaid
+flowchart LR
+  A[Open same-repository PR] --> B{Target role allowed?}
+  B -- No --> C[Recommend: target-role]
+  B -- Yes --> D{Branch kind allowed?}
+  D -- No --> E[Recommend: branch-kind]
+  D -- Yes --> F{Required closing link present?}
+  F -- No --> G[Recommend: linked-issue]
+  F -- Yes --> H[Continue existing safety and evidence gates]
+```
+
+The card example `Status: The pull request needs an explicit closing reference`
+and `Action required: Add a standalone closing reference such as Closes #123`
+corresponds to `linked-issue`; the Spanish card uses `Falta una referencia de
+cierre explícita` and `Añade ... Closes #123`. A plain issue mention never
+becomes linkage. The Job Summary carries the same code and recovery action.
+All three results remain `recommend` and submit no native review. `off`,
+unsupported PR shape, bot ownership, protected paths, Review evidence and every
+later gate retain their existing priority. When `requireLinkedIssue` is false,
+the link is not required. No Variable, permission, artifact or workflow changes.
+
+The incremental budget is **12 distinct cases**: five domain facts covering
+missing and disallowed role/kind plus absent linkage, one decision-order and
+optional-link case, three application no-write cases, and three bilingual
+card/Job Summary cases. Existing provider tests for a missing body and an
+incidental issue mention retain their negative linkage evidence. The base
+197-case floor and its historical results remain unchanged. Documentation
+updates the [guarded approval guide](../docs/pull-requests/guarded-approval.mdx)
+and [workflow setup](../docs/pull-requests/workflow-setup.mdx); the catalog
+records this contract and the generated index is refreshed. Run targeted tests,
+full hook, specification and documentation validators, coverage, final-SHA CI,
+Codecov and Bugbot Review. Acceptance: each failure yields its distinct bounded
+code and the correct en/es action; the explicit link repair advances to the
+next existing gate; no failed scope fact can issue an approval.
+
+### Protected workflow migration cannot authorize native approval — #1301 (2026-12-26)
+
+PR #1284 changed the protected native workflow and its terminal writer rejected the attempted publication as source-unverified. The producer's successful analysis is insufficient: until base, head and trusted default workflow bytes agree, the Approval adapter MUST keep `executableVerified=false` and MUST NOT submit a native `APPROVE`, even if the candidate file still names `vypdev/copilot@v3`. A same-head comment Review run from the trusted default source can independently document the candidate during a pre-rule migration, but it does not turn the failed native attempt, its guarded gate, or the approval assessment green. When a guarded required rule is active, comment rechecks rerun that rule and cannot substitute an ordinary Review. Existing branch rules and a separately documented maintainer decision govern any migration merge; no automated approval exception is introduced.
+
+The shared provenance classifier now distinguishes a changed PR head from target/default drift and an untrusted published Action while retaining the same strict boolean consumed by Approval. An existing repository-adapter regression is strengthened to assert `review-executable-untrusted` for a candidate-edited workflow with otherwise plausible Review evidence; pure-policy and writer cases M01–M07 live in the [Bugbot review-state SDD](bugbot-review-state-reconciliation.md#protected-workflow-migration-remains-source-bound--1301-2026-12-26). The operator [recovery guide](../docs/bugbot/failure-scenarios.mdx) defines the staged review, promotion, source alignment and fresh guarded canary. No variable, permission, runner, model, threshold, historical oracle or approval mutation is changed. Full local validation and exact-head public checks are required for code merge; controlled C14–C17 canaries still gate guarded activation. The failed #1284 Review and gate remain negative evidence.

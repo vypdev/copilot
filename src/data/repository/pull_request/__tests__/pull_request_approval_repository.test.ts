@@ -497,6 +497,7 @@ describe('PullRequestApprovalRepository', () => {
 
   it('rejects a candidate-edited Review workflow even when both versions name the published Action', async () => {
     const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
     const original = f.pat.rest.repos.getContent.getMockImplementation()!;
     f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === head
       ? { data: { type: 'file', encoding: 'base64',
@@ -504,6 +505,8 @@ describe('PullRequestApprovalRepository', () => {
       } } : original(params));
     const evidence = await f.repository.loadEvidence(target);
     expect(evidence.reviewCheck?.executableVerified).toBe(false);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
     expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: base }));
     expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
   });
@@ -1369,8 +1372,8 @@ describe('description publication and actual approval evidence agree', () => {
       const decision = decidePullRequestApproval(policy, evidence);
       if (scenario.protected) expect(decision.code).toBe('protected-path');
       else if (scenario.foreign) expect(decision.code).toBe('unsupported-pr');
-      else if (!scenario.linked) expect(decision.code).toBe('scope');
-      else expect(decision.code).not.toBe('scope');
+      else if (!scenario.linked) expect(decision.code).toBe('linked-issue');
+      else expect(decision.code).not.toBe('linked-issue');
       expect(await readNative()).toEqual(nativeBefore);
       if (attempt === 0) firstPublished = body;
       else expect(body).toBe(firstPublished);
@@ -1389,7 +1392,7 @@ describe('description publication and actual approval evidence agree', () => {
     const repository = new PullRequestApprovalRepository('fixture-no-authority', settings);
     const evidence = await repository.loadEvidence(target);
     expect(evidence.linkedIssue).toBe(false);
-    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await repository.readPolicy(target)), evidence).code).toBe('scope');
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await repository.readPolicy(target)), evidence).code).toBe('linked-issue');
     expect(client.rest.pulls.createReview).not.toHaveBeenCalled();
   });
 
