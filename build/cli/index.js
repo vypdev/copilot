@@ -57032,6 +57032,9 @@ exports.APPROVAL_DOCTOR_MESSAGE_IDS = Object.freeze([
     'doctor.approval.botLoginReady', 'doctor.approval.botLoginReadyAction', 'doctor.approval.botLoginMissing',
     'doctor.approval.botLoginInvalid', 'doctor.approval.botLoginUnavailable', 'doctor.approval.botLoginAction',
     'doctor.approval.botLoginUnavailableAction',
+    'doctor.approval.humanIdsReady', 'doctor.approval.humanIdsMissing',
+    'doctor.approval.humanIdsInvalid', 'doctor.approval.humanIdsUnavailable',
+    'doctor.approval.humanIdsAction',
     'doctor.approval.rulesReady', 'doctor.approval.rulesUnsafe', 'doctor.approval.rulesAction',
     'doctor.approval.rulesUnavailableAction',
     'doctor.approval.staleApprovalRuleReady', 'doctor.approval.staleApprovalRuleMissing',
@@ -57072,6 +57075,11 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botLoginUnavailable': 'The effective {name} Variable could not be inspected; guarded readiness is unverified.',
     'doctor.approval.botLoginAction': 'Set {name} to the runtime PAT bot login in GitHub Actions Variables and rerun doctor.',
     'doctor.approval.botLoginUnavailableAction': 'Restore read access to GitHub Actions Variables, then rerun doctor before changing {name}.',
+    'doctor.approval.humanIdsReady': 'The effective {name} Variable has valid syntax; only the operator can attest that its accounts are human-operated.',
+    'doctor.approval.humanIdsMissing': '{name} is missing; the protected gate will block guarded approval.',
+    'doctor.approval.humanIdsInvalid': '{name} is malformed; the protected gate will block guarded approval.',
+    'doctor.approval.humanIdsUnavailable': '{name} could not be inspected; guarded approval readiness is unknown.',
+    'doctor.approval.humanIdsAction': 'Set {name} to comma-separated GitHub account IDs operated by people, exclude automation accounts, and rerun doctor.',
     'doctor.approval.rulesReady': 'Selected branch rules satisfy this approval mode: they are readable, dismiss stale approvals, and have no approval-check cycle.',
     'doctor.approval.rulesUnsafe': 'Selected branch rules are unsafe or could not be verified; native approval is blocked.',
     'doctor.approval.rulesAction': 'Enable stale-review dismissal, require the pinned guarded Review workflow, remove the separate Copilot / Review and Copilot / Approval required statuses, or grant rules read access.',
@@ -57124,6 +57132,11 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.botLoginUnavailable': 'No se pudo inspeccionar la Variable efectiva {name}; la preparación no está verificada.',
     'doctor.approval.botLoginAction': 'Define {name} con el login del bot dueño del PAT en GitHub Actions Variables y vuelve a ejecutar doctor.',
     'doctor.approval.botLoginUnavailableAction': 'Restablece el acceso de lectura a GitHub Actions Variables y vuelve a ejecutar doctor antes de cambiar {name}.',
+    'doctor.approval.humanIdsReady': 'La Variable efectiva {name} tiene formato válido; solo el operador puede atestiguar que las cuentas pertenecen a personas.',
+    'doctor.approval.humanIdsMissing': 'Falta {name}; el gate protegido bloqueará la aprobación guarded.',
+    'doctor.approval.humanIdsInvalid': '{name} tiene un formato inválido; el gate protegido bloqueará la aprobación guarded.',
+    'doctor.approval.humanIdsUnavailable': 'No se pudo inspeccionar {name}; la preparación de la aprobación guarded es desconocida.',
+    'doctor.approval.humanIdsAction': 'Define {name} con IDs de cuentas GitHub operadas por personas, separados por comas, excluye cuentas de automatización y vuelve a ejecutar doctor.',
     'doctor.approval.rulesReady': 'Las reglas de rama cumplen este modo de aprobación: se pueden leer, descartan aprobaciones antiguas y no contienen ciclos con el check de aprobación.',
     'doctor.approval.rulesUnsafe': 'Las reglas de rama no son seguras o no se pudieron verificar; la aprobación nativa está bloqueada.',
     'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige el workflow guarded fijado a una revisión confiable, quita Copilot / Review y Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
@@ -63632,12 +63645,13 @@ function hasNativeGuardedMergeGate(jobs) {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 5
+        && environment !== undefined && Object.keys(environment).length === 6
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
         && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
-        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}';
+        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}'
+        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}';
 }
 function keysWithoutDisabledContinuation(value) {
     if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
@@ -69758,6 +69772,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildApprovalDoctorChecks = buildApprovalDoctorChecks;
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
 const setup_guarded_bot_login_policy_1 = __nccwpck_require__(82776);
+const setup_guarded_human_ids_policy_1 = __nccwpck_require__(85064);
 const setup_doctor_message_catalog_1 = __nccwpck_require__(80226);
 /** Stable ordered checks; unknown prerequisites never project native-approval readiness. */
 function buildApprovalDoctorChecks(input) {
@@ -69787,7 +69802,7 @@ function buildApprovalDoctorChecks(input) {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -69813,6 +69828,11 @@ function buildApprovalDoctorChecks(input) {
             : login === 'missing' ? 'doctor.approval.botLoginMissing'
                 : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable), message(login === 'ready' ? 'doctor.approval.botLoginReadyAction' : login === 'unavailable'
             ? 'doctor.approval.botLoginUnavailableAction' : 'doctor.approval.botLoginAction', variable)));
+        const humans = (0, setup_guarded_human_ids_policy_1.inspectGuardedHumanIds)(input.remote);
+        const humanVariable = { name: 'COPILOT_TRUSTED_HUMAN_IDS' };
+        checks.push(check('approval.human-ids', humans === 'ready' ? 'warn' : humans === 'unavailable' ? 'skipped' : 'fail', message(humans === 'ready' ? 'doctor.approval.humanIdsReady'
+            : humans === 'missing' ? 'doctor.approval.humanIdsMissing'
+                : humans === 'invalid' ? 'doctor.approval.humanIdsInvalid' : 'doctor.approval.humanIdsUnavailable', humanVariable), message('doctor.approval.humanIdsAction', humanVariable)));
     }
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
@@ -71960,6 +71980,36 @@ function inspectGuardedBotLogin(remote) {
         const organizationValue = remote.organizationVariables.find(variable => variable.name === 'COPILOT_BOT_LOGIN')?.value;
         if (organizationValue !== undefined)
             return (0, github_user_policy_1.isValidGithubLogin)(organizationValue) ? 'ready' : 'invalid';
+    }
+    return 'missing';
+}
+
+
+/***/ }),
+
+/***/ 85064:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.inspectGuardedHumanIds = inspectGuardedHumanIds;
+const guarded_human_identity_policy_1 = __nccwpck_require__(90033);
+/** A repository Variable overrides the organization Variable; unreadable inventory never falls back. */
+function inspectGuardedHumanIds(remote) {
+    if (!remote || remote.repositoryVariablesAccess !== 'available')
+        return 'unavailable';
+    const repositoryValue = remote.repositoryVariables.find(variable => variable.name === 'COPILOT_TRUSTED_HUMAN_IDS')?.value;
+    if (repositoryValue !== undefined)
+        return (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(repositoryValue) ? 'ready' : 'invalid';
+    if (remote.ownerType === 'Unknown')
+        return 'unavailable';
+    if (remote.ownerType === 'Organization') {
+        if (remote.organizationVariablesAccess !== 'available')
+            return 'unavailable';
+        const organizationValue = remote.organizationVariables.find(variable => variable.name === 'COPILOT_TRUSTED_HUMAN_IDS')?.value;
+        if (organizationValue !== undefined)
+            return (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(organizationValue) ? 'ready' : 'invalid';
     }
     return 'missing';
 }
@@ -90525,6 +90575,7 @@ const setup_configuration_clone_policy_1 = __nccwpck_require__(85881);
 const setup_doctor_message_catalog_1 = __nccwpck_require__(80226);
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
 const setup_guarded_bot_login_policy_1 = __nccwpck_require__(82776);
+const setup_guarded_human_ids_policy_1 = __nccwpck_require__(85064);
 const setup_project_selection_policy_1 = __nccwpck_require__(73750);
 const setup_token_permission_policy_1 = __nccwpck_require__(99590);
 const setup_configuration_storage_policy_1 = __nccwpck_require__(2554);
@@ -90714,14 +90765,16 @@ class SetupWizardUseCase {
             if (remoteStorageErrors.length > 0) {
                 const botLoginUnverified = configuration.pullRequestApproval.mode === 'guarded'
                     && (0, setup_guarded_bot_login_policy_1.inspectGuardedBotLogin)(remoteConfiguration) !== 'ready';
+                const humanIdsUnverified = configuration.pullRequestApproval.mode === 'guarded'
+                    && (0, setup_guarded_human_ids_policy_1.inspectGuardedHumanIds)(remoteConfiguration) !== 'ready';
                 return {
                     status: 'blocked',
                     reason: 'remote-storage-unavailable',
                     exitCode: 1,
                     configuration: (0, setup_configuration_clone_policy_1.cloneSetupConfiguration)(configuration),
-                    errors: botLoginUnverified
-                        ? [...remoteStorageErrors, 'COPILOT_BOT_LOGIN is missing, invalid, or unreadable; set the runtime PAT bot login and retry guarded setup.']
-                        : remoteStorageErrors,
+                    errors: [...remoteStorageErrors,
+                        ...(botLoginUnverified ? ['COPILOT_BOT_LOGIN is missing, invalid, or unreadable; set the runtime PAT bot login and retry guarded setup.'] : []),
+                        ...(humanIdsUnverified ? ['COPILOT_TRUSTED_HUMAN_IDS is missing, invalid, or unreadable; attest human account IDs and retry guarded setup.'] : [])],
                     remoteConfiguration,
                 };
             }
@@ -90741,6 +90794,7 @@ class SetupWizardUseCase {
         if (configuration.pullRequestApproval.mode !== 'off') {
             if (configuration.pullRequestApproval.mode === 'guarded') {
                 const login = (0, setup_guarded_bot_login_policy_1.inspectGuardedBotLogin)(remoteConfiguration);
+                const humans = (0, setup_guarded_human_ids_policy_1.inspectGuardedHumanIds)(remoteConfiguration);
                 const diagnosis = login === 'ready' ? 'The configured runtime bot login has valid syntax; its match to the workflow PAT user is not yet verified by setup.'
                     : login === 'missing' ? 'COPILOT_BOT_LOGIN is missing from the effective GitHub Actions Variables.'
                         : login === 'invalid' ? 'COPILOT_BOT_LOGIN is invalid in the effective GitHub Actions Variables.'
@@ -90753,6 +90807,19 @@ class SetupWizardUseCase {
                     evidence: {}, blockedBy: [] });
                 if (login !== 'ready' && !request.previewOnly) {
                     throw new application_error_1.ApplicationError('configuration.invalid', `Guarded approval is blocked: ${diagnosis} Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.`);
+                }
+                const humanDiagnosis = humans === 'ready' ? 'The configured human account IDs have valid syntax; setup cannot prove those accounts are operated by people.'
+                    : humans === 'missing' ? 'COPILOT_TRUSTED_HUMAN_IDS is missing from the effective GitHub Actions Variables.'
+                        : humans === 'invalid' ? 'COPILOT_TRUSTED_HUMAN_IDS is invalid in the effective GitHub Actions Variables.'
+                            : 'COPILOT_TRUSTED_HUMAN_IDS could not be inspected in the effective GitHub Actions Variables.';
+                approvalReadiness.push({ id: 'approval.human-ids', status: humans === 'ready' ? 'warn' : humans === 'unavailable' ? 'skipped' : 'fail',
+                    summary: humanDiagnosis,
+                    action: humans === 'ready'
+                        ? 'Confirm that every listed GitHub account is human-operated; run a protected PR workflow before guarded rollout.'
+                        : 'Set COPILOT_TRUSTED_HUMAN_IDS to comma-separated human GitHub account IDs, excluding automation accounts, then retry setup.',
+                    evidence: {}, blockedBy: [] });
+                if (humans !== 'ready' && !request.previewOnly) {
+                    throw new application_error_1.ApplicationError('configuration.invalid', `Guarded approval is blocked: ${humanDiagnosis} Set COPILOT_TRUSTED_HUMAN_IDS to human GitHub account IDs, then retry setup.`);
                 }
             }
             if (!request.remoteTarget || !this.dependencies.approvalReadiness) {
@@ -123361,6 +123428,36 @@ function githubUsersMatch(left, right) {
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
     return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
+}
+
+
+/***/ }),
+
+/***/ 90033:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.parseGuardedHumanIds = parseGuardedHumanIds;
+/** Operator-attested GitHub account IDs. GitHub reports PAT-backed machine users as `User`. */
+function parseGuardedHumanIds(value) {
+    if (!value || value.length > 4096)
+        return undefined;
+    const entries = value.split(',');
+    if (entries.length > 100)
+        return undefined;
+    const ids = new Set();
+    for (const entry of entries) {
+        const token = entry.trim();
+        if (!/^[1-9][0-9]*$/u.test(token))
+            return undefined;
+        const id = Number(token);
+        if (!Number.isSafeInteger(id) || ids.has(id))
+            return undefined;
+        ids.add(id);
+    }
+    return ids;
 }
 
 

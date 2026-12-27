@@ -56,6 +56,7 @@ describe('guarded Review terminal job', () => {
     process.env.COPILOT_GUARDED_ACK_JOB = 'success';
     process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff(handoff());
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
+    process.env.COPILOT_TRUSTED_HUMAN_IDS = '24,25,31';
   });
   afterAll(() => { process.env = old; });
 
@@ -67,6 +68,39 @@ describe('guarded Review terminal job', () => {
     expect(core.summary.write).toHaveBeenCalled();
     expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
     expect(api.rest.users.getByUsername).toHaveBeenCalledWith({ username: 'vypbot' });
+  });
+
+  it('C1302: treats an unlisted PAT-backed User as automation requiring a trusted human decision', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull,
+      user: { id: 99, login: 'other-automation', type: 'User' } } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.human-review-required');
+    expect(api.rest.pulls.listReviews).toHaveBeenCalled();
+  });
+
+  it.each([undefined, '', '24,24', '24,23,31'])(
+    'C1302: blocks an absent, invalid or bot-contaminated trusted human list: %s', async ids => {
+      if (ids === undefined) delete process.env.COPILOT_TRUSTED_HUMAN_IDS;
+      else process.env.COPILOT_TRUSTED_HUMAN_IDS = ids;
+      const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+      await expect(runGuardedReviewWorkflowGate('job-token'))
+        .rejects.toThrow('guarded-review-gate.human-roster-unverified');
+      expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+    });
+
+  it('C1302: a User reviewer outside the attested human list cannot authorize a bot PR', async () => {
+    process.env.COPILOT_TRUSTED_HUMAN_IDS = '25,31';
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull,
+      user: { id: 23, login: 'vypbot', type: 'User' } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.human-review-required');
   });
 
   it.each(['missing', 'invalid', 'unavailable'] as const)(
@@ -332,6 +366,41 @@ describe('guarded Review terminal job', () => {
       expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
     } finally { delete event.head.repo; }
   });
+
+  it('C1302: a fork review by an unlisted User cannot satisfy the human-decision path', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    process.env.COPILOT_TRUSTED_HUMAN_IDS = '31';
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token'))
+        .rejects.toThrow('guarded-review-gate.human-review-required');
+    } finally { delete event.head.repo; }
+  });
+
+  it.each([undefined, '23,31'])(
+    'C1302: a fork gate rejects an absent or bot-contaminated human roster: %s', async ids => {
+      process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+      process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+      if (ids === undefined) delete process.env.COPILOT_TRUSTED_HUMAN_IDS;
+      else process.env.COPILOT_TRUSTED_HUMAN_IDS = ids;
+      const api = client();
+      const pull = (await api.rest.pulls.get()).data;
+      api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+      const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+      event.head.repo = { id: 18 };
+      (github.getOctokit as jest.Mock).mockReturnValue(api);
+      try {
+        await expect(runGuardedReviewWorkflowGate('job-token'))
+          .rejects.toThrow('guarded-review-gate.human-roster-unverified');
+      } finally { delete event.head.repo; }
+    });
 
   it('blocks a fork with an approved human when the effective rule requires zero approvals', async () => {
     process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';

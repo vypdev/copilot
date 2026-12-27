@@ -97868,6 +97868,7 @@ const guarded_review_workflow_gate_1 = __nccwpck_require__(99876);
 const git_object_id_1 = __nccwpck_require__(88623);
 const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 const github_user_policy_1 = __nccwpck_require__(84403);
+const guarded_human_identity_policy_1 = __nccwpck_require__(90033);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const native_list_pagination_1 = __nccwpck_require__(60666);
 const application_error_1 = __nccwpck_require__(75999);
@@ -97889,7 +97890,9 @@ function stop(reason) {
                                 ? 'The gate could not read the target branch approval rule. Restore Metadata read access, then rerun the workflow.'
                                 : reason === 'bot-identity-unverified'
                                     ? 'The gate could not verify COPILOT_BOT_LOGIN as the runtime bot identity. Set it to the PAT owner and rerun the required workflow.'
-                                    : 'The required Review workflow cannot authorize this revision.';
+                                    : reason === 'human-roster-unverified'
+                                        ? 'The gate could not verify COPILOT_TRUSTED_HUMAN_IDS. Set a nonempty comma-separated list of operator-attested human GitHub account IDs, exclude automation accounts, then rerun the required workflow.'
+                                        : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 /** Enforce branch approval preservation; the separate human decision check proves reviewer identity. */
@@ -97922,7 +97925,7 @@ async function resolveConfiguredBotIdentity(api) {
     catch { /* An unresolved identity cannot authorize the gate. */ }
     stop('bot-identity-unverified');
 }
-async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId) {
+async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds) {
     let reviewHistoryComplete = false;
     let activeBotApproval = false;
     const latestHumanReviews = new Map();
@@ -97944,6 +97947,7 @@ async function readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, a
             for (const review of reviews) {
                 const reviewerId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(review.user?.id);
                 if (!reviewerId || reviewerId === botId || reviewerId === authorId
+                    || !trustedHumanIds.has(reviewerId)
                     || review.user?.type !== 'User' || typeof review.user.login !== 'string')
                     continue;
                 const previous = latestHumanReviews.get(reviewerId);
@@ -98037,10 +98041,13 @@ async function runGuardedForkWorkflowGate(token) {
     }
     await requireStaleApprovalRule(api, scope, pull.base.ref);
     const { id: botId } = await resolveConfiguredBotIdentity(api);
+    const trustedHumanIds = (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(process.env.COPILOT_TRUSTED_HUMAN_IDS);
+    if (!trustedHumanIds || trustedHumanIds.has(botId))
+        stop('human-roster-unverified');
     const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
     if (!authorId)
         stop('fork-unverified');
-    const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
+    const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
     if (!eligibleHumanApproval && permissionUnverified)
         stop('human-permission-unverified');
     const decision = (0, guarded_review_workflow_gate_1.decideGuardedExcludedReview)({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
@@ -98125,12 +98132,15 @@ async function runGuardedReviewWorkflowGate(token) {
     // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
     // before deciding that any same-repository author is exempt from human review.
     const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
+    const trustedHumanIds = (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(process.env.COPILOT_TRUSTED_HUMAN_IDS);
+    if (!trustedHumanIds || trustedHumanIds.has(botId))
+        stop('human-roster-unverified');
     const configuredBotAuthor = (0, github_user_policy_1.githubUsersMatch)(authorLogin, configuredBotLogin);
     if (configuredBotAuthor && authorId !== botId)
         stop('bot-identity-unverified');
-    if (authorId === botId || authorType === 'Bot') {
+    if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
         await requireStaleApprovalRule(api, scope, baseRef);
-        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
+        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
         if (human.permissionUnverified && !human.eligibleHumanApproval)
             stop('human-permission-unverified');
         if (human.activeBotApproval)
@@ -110307,12 +110317,13 @@ function hasNativeGuardedMergeGate(jobs) {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 5
+        && environment !== undefined && Object.keys(environment).length === 6
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
         && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
-        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}';
+        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}'
+        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}';
 }
 function keysWithoutDisabledContinuation(value) {
     if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
@@ -157108,6 +157119,36 @@ function githubUsersMatch(left, right) {
 /** GitHub user login accepted by the guarded workflow's identity lookup. */
 function isValidGithubLogin(value) {
     return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
+}
+
+
+/***/ }),
+
+/***/ 90033:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.parseGuardedHumanIds = parseGuardedHumanIds;
+/** Operator-attested GitHub account IDs. GitHub reports PAT-backed machine users as `User`. */
+function parseGuardedHumanIds(value) {
+    if (!value || value.length > 4096)
+        return undefined;
+    const entries = value.split(',');
+    if (entries.length > 100)
+        return undefined;
+    const ids = new Set();
+    for (const entry of entries) {
+        const token = entry.trim();
+        if (!/^[1-9][0-9]*$/u.test(token))
+            return undefined;
+        const id = Number(token);
+        if (!Number.isSafeInteger(id) || ids.has(id))
+            return undefined;
+        ids.add(id);
+    }
+    return ids;
 }
 
 

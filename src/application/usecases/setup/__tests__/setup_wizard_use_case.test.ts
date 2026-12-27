@@ -14,7 +14,8 @@ const remote = {
   repositorySecrets: ['PAT'],
   organizationSecrets: [] as string[],
   repositorySecretsAccess: 'available' as const,
-  repositoryVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }] as { name: string; value: string }[],
+  repositoryVariables: [{ name: 'COPILOT_BOT_LOGIN', value: 'vypbot' },
+    { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }] as { name: string; value: string }[],
   repositoryVariablesAccess: 'available' as const,
   organizationVariables: [] as { name: string; value: string }[],
   organizationAccess: 'available' as const,
@@ -277,6 +278,25 @@ describe('SetupWizardUseCase', () => {
       await expect(operation).resolves.toEqual(expect.objectContaining({ status: 'blocked',
         errors: expect.arrayContaining([expect.stringContaining('COPILOT_BOT_LOGIN')]) }));
     } else await expect(operation).rejects.toThrow('COPILOT_BOT_LOGIN');
+    expect(deps.planPresenter.present).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'invalid', 'unavailable'] as const)('blocks guarded setup when COPILOT_TRUSTED_HUMAN_IDS is %s', async state => {
+    const repositoryVariables = remote.repositoryVariables.filter(variable => variable.name !== 'COPILOT_TRUSTED_HUMAN_IDS')
+      .concat(state === 'invalid' ? [{ name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,24' }] : []);
+    const candidate = { ...remote, repositoryVariables,
+      repositoryVariablesAccess: state === 'unavailable' ? 'unavailable' as const : 'available' as const };
+    const deps = dependencies({ remoteConfiguration: { inspect: jest.fn().mockResolvedValue(candidate) } });
+    const operation = new SetupWizardUseCase(deps).execute({ mode: 'non-interactive',
+      remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: { mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' } } },
+    });
+    if (state === 'unavailable') {
+      await expect(operation).resolves.toEqual(expect.objectContaining({ status: 'blocked',
+        errors: expect.arrayContaining([expect.stringContaining('COPILOT_TRUSTED_HUMAN_IDS')]) }));
+    } else await expect(operation).rejects.toThrow('COPILOT_TRUSTED_HUMAN_IDS');
     expect(deps.planPresenter.present).not.toHaveBeenCalled();
   });
 

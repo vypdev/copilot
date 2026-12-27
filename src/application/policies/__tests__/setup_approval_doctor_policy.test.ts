@@ -7,7 +7,8 @@ const configuration = createDefaultSetupConfiguration();
 const remote = (value?: string): SetupRemoteConfiguration => ({
   ownerType: 'Organization', repositoryId: 1, repositoryVisibility: 'private',
   repositorySecrets: ['PAT'], repositorySecretsAccess: 'available', organizationSecrets: [],
-  repositoryVariables: value === undefined ? [] : [{ name: 'PR_APPROVAL_POLICY', value }, { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }],
+  repositoryVariables: value === undefined ? [] : [{ name: 'PR_APPROVAL_POLICY', value },
+    { name: 'COPILOT_BOT_LOGIN', value: 'vypbot' }, { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }],
   repositoryVariablesAccess: 'available',
   organizationVariables: [],
   organizationAccess: 'available', organizationSecretsAccess: 'available', organizationVariablesAccess: 'available',
@@ -46,7 +47,7 @@ describe('approval doctor result policy', () => {
       botCredential: { id: 'credential.PAT', status: 'pass', summary: 'healthy', evidence: {}, blockedBy: [] },
     });
     expect(checks.map(check => check.id)).toEqual([
-      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule',
+      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.stale-approval-rule',
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
@@ -54,7 +55,8 @@ describe('approval doctor result policy', () => {
       status: 'warn', summary: expect.stringContaining('live identity'),
     });
     expect(checks.find(check => check.id === 'approval.overall')?.status).toBe('warn');
-    expect(checks.filter(check => !['approval.bot', 'approval.bot-login', 'approval.overall'].includes(check.id))
+    expect(checks.find(check => check.id === 'approval.human-ids')?.status).toBe('warn');
+    expect(checks.filter(check => !['approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.overall'].includes(check.id))
       .every(check => check.status === 'pass')).toBe(true);
   });
   it('identifies an unsafe branch rule and an approval-check dependency cycle', () => {
@@ -127,6 +129,15 @@ describe('approval doctor result policy', () => {
     if (state === 'unavailable') expect(checks.find(check => check.id === 'approval.bot-login')?.action)
       .toContain('read access to GitHub Actions Variables');
     expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.bot-login');
+  });
+  it.each(['missing', 'invalid', 'unavailable'] as const)('reports a %s human ID roster without claiming readiness', state => {
+    const configured = remote(guarded);
+    const candidate = state === 'unavailable' ? { ...configured, repositoryVariablesAccess: 'unavailable' as const }
+      : { ...configured, repositoryVariables: configured.repositoryVariables.filter(variable => variable.name !== 'COPILOT_TRUSTED_HUMAN_IDS')
+        .concat(state === 'invalid' ? [{ name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,24' }] : []) };
+    const checks = buildApprovalDoctorChecks({ configuration, remote: candidate, facts });
+    expect(checks.find(check => check.id === 'approval.human-ids')?.status).toBe(state === 'unavailable' ? 'skipped' : 'fail');
+    expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-ids');
   });
   it('keeps numeric reporter readiness unverified until a current PR artifact exists', () => {
     const numeric = JSON.stringify({ ...JSON.parse(guarded), coverage: {

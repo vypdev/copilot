@@ -2,6 +2,7 @@ import type { ApprovalReadinessFacts } from '../ports/setup_approval_readiness_p
 import type { DoctorCheck, SetupConfiguration, SetupRemoteConfiguration, SetupWorkflowComparison } from '../../domain/setup';
 import { parsePullRequestApprovalPolicy } from '../../domain/pull_request_approval_policy';
 import { inspectGuardedBotLogin } from './setup_guarded_bot_login_policy';
+import { inspectGuardedHumanIds } from './setup_guarded_human_ids_policy';
 import { resolveStaticSetupDoctorCatalog, type SetupDoctorMessageCatalog, type SetupDoctorMessageId } from './setup_doctor_message_catalog';
 
 /** Stable ordered checks; unknown prerequisites never project native-approval readiness. */
@@ -33,7 +34,7 @@ export function buildApprovalDoctorChecks(input: {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -64,6 +65,13 @@ export function buildApprovalDoctorChecks(input: {
                     : login === 'invalid' ? 'doctor.approval.botLoginInvalid' : 'doctor.approval.botLoginUnavailable', variable),
             message(login === 'ready' ? 'doctor.approval.botLoginReadyAction' : login === 'unavailable'
                 ? 'doctor.approval.botLoginUnavailableAction' : 'doctor.approval.botLoginAction', variable)));
+        const humans = inspectGuardedHumanIds(input.remote);
+        const humanVariable = { name: 'COPILOT_TRUSTED_HUMAN_IDS' };
+        checks.push(check('approval.human-ids', humans === 'ready' ? 'warn' : humans === 'unavailable' ? 'skipped' : 'fail',
+            message(humans === 'ready' ? 'doctor.approval.humanIdsReady'
+                : humans === 'missing' ? 'doctor.approval.humanIdsMissing'
+                    : humans === 'invalid' ? 'doctor.approval.humanIdsInvalid' : 'doctor.approval.humanIdsUnavailable', humanVariable),
+            message('doctor.approval.humanIdsAction', humanVariable)));
     }
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'

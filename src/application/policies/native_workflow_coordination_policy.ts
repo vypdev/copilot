@@ -88,12 +88,13 @@ function hasNativeGuardedMergeGate(jobs: Record<string, unknown>): boolean {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 5
+        && environment !== undefined && Object.keys(environment).length === 6
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
         && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
-        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}';
+        && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}'
+        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}';
 }
 
 function keysWithoutDisabledContinuation(value: Record<string, unknown> | undefined): string | undefined {

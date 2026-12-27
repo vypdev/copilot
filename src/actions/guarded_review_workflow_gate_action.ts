@@ -5,6 +5,7 @@ import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '..
 import { canonicalGitObjectId } from '../domain/git_object_id';
 import { hasGuardedStaleApprovalRule } from '../domain/guarded_stale_approval_rule';
 import { githubUsersMatch, isValidGithubLogin } from '../domain/github_user_policy';
+import { parseGuardedHumanIds } from '../domain/guarded_human_identity_policy';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
 import { ApplicationError } from '../application/errors/application_error';
@@ -28,6 +29,8 @@ function stop(reason: string): never {
                                 ? 'The gate could not read the target branch approval rule. Restore Metadata read access, then rerun the workflow.'
                         : reason === 'bot-identity-unverified'
                             ? 'The gate could not verify COPILOT_BOT_LOGIN as the runtime bot identity. Set it to the PAT owner and rerun the required workflow.'
+                        : reason === 'human-roster-unverified'
+                            ? 'The gate could not verify COPILOT_TRUSTED_HUMAN_IDS. Set a nonempty comma-separated list of operator-attested human GitHub account IDs, exclude automation accounts, then rerun the required workflow.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
         `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
@@ -62,7 +65,7 @@ async function resolveConfiguredBotIdentity(api: GateApi): Promise<{ id: number;
 }
 
 async function readCurrentHeadHumanDecision(api: GateApi, scope: RepositoryScope, pullNumber: number,
-    eventHead: string, authorId: number, botId: number): Promise<{
+    eventHead: string, authorId: number, botId: number, trustedHumanIds: ReadonlySet<number>): Promise<{
         reviewHistoryComplete: boolean; activeBotApproval: boolean;
         eligibleHumanApproval: boolean; permissionUnverified: boolean;
     }> {
@@ -86,6 +89,7 @@ async function readCurrentHeadHumanDecision(api: GateApi, scope: RepositoryScope
             for (const review of reviews) {
                 const reviewerId = parsePositiveSafeInteger(review.user?.id);
                 if (!reviewerId || reviewerId === botId || reviewerId === authorId
+                    || !trustedHumanIds.has(reviewerId)
                     || review.user?.type !== 'User' || typeof review.user.login !== 'string') continue;
                 const previous = latestHumanReviews.get(reviewerId);
                 if (!previous || review.id > previous.id) latestHumanReviews.set(reviewerId, {
@@ -160,10 +164,12 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
     } catch { stop('source-stale'); }
     await requireStaleApprovalRule(api, scope, pull.base.ref);
     const { id: botId } = await resolveConfiguredBotIdentity(api);
+    const trustedHumanIds = parseGuardedHumanIds(process.env.COPILOT_TRUSTED_HUMAN_IDS);
+    if (!trustedHumanIds || trustedHumanIds.has(botId)) stop('human-roster-unverified');
     const authorId = parsePositiveSafeInteger(pull.user?.id);
     if (!authorId) stop('fork-unverified');
     const { reviewHistoryComplete, activeBotApproval, eligibleHumanApproval, permissionUnverified } =
-        await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
+        await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
     if (!eligibleHumanApproval && permissionUnverified) stop('human-permission-unverified');
     const decision = decideGuardedExcludedReview({ analysisJob: 'skipped', acknowledgmentJob: 'skipped',
         forkVerified: true, currentSourceValid: true, botIdentityValid: true,
@@ -237,11 +243,13 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
     // before deciding that any same-repository author is exempt from human review.
     const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
+    const trustedHumanIds = parseGuardedHumanIds(process.env.COPILOT_TRUSTED_HUMAN_IDS);
+    if (!trustedHumanIds || trustedHumanIds.has(botId)) stop('human-roster-unverified');
     const configuredBotAuthor = githubUsersMatch(authorLogin, configuredBotLogin);
     if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
-    if (authorId === botId || authorType === 'Bot') {
+    if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
         await requireStaleApprovalRule(api, scope, baseRef);
-        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId);
+        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
         if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
         if (human.activeBotApproval) stop('prior-bot-approval');
         if (!human.reviewHistoryComplete) stop('review-history-incomplete');

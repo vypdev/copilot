@@ -1899,6 +1899,7 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
         COPILOT_GUARDED_ACK_JOB: '${{ needs.acknowledge-bugbot-status-card.result }}',
         COPILOT_GUARDED_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
         COPILOT_BOT_LOGIN: '${{ vars.COPILOT_BOT_LOGIN }}',
+        COPILOT_TRUSTED_HUMAN_IDS: '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}',
       } }) || /\bsecrets\s*(?:\.|\[)/iu.test(JSON.stringify(gate))) {
     throw new Error(`${relativeFile} must preserve the open-PR, source-pinned guarded Review gate without PAT access.`);
   }

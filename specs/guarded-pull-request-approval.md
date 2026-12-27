@@ -1156,3 +1156,24 @@ The existing C45 comment-route permission case covers this correction; the disti
 ### Align the guarded comment guide with Metadata read — #1140 (2026-12-26)
 
 Review on `951c225a8f2f20b33c57376bafe3ed1b3c8565b2` failed with one new finding after exact-head CI and complete public Codecov diff coverage passed; the dependent guarded gate failed too. The guarded approval guide still named Administration read for the comment-only runtime PAT, contradicting the corrected Metadata-read contract in the authentication guide, setup policy and preceding section. The user guide now names Metadata read. The existing permission-policy and off-mode adapter controls cover the runtime boundary; this is a documentation correction, so the 117-case floor is unchanged. Retain the failed Review and gate as negative evidence. The replacement SHA needs full validation, exact-head CI, complete Codecov diff coverage, Review and guarded gate before merge.
+
+### Operator-attested human IDs for guarded Review — #1302 (2026-12-27)
+
+GitHub reports PAT-backed machine accounts as `User`. That type alone cannot authorize the human-authored autoapproval path or the human reviewer exception. The protected gate reads `COPILOT_TRUSTED_HUMAN_IDS` from its trusted workflow environment. The value is an operator-attested, nonempty comma-separated set of immutable positive GitHub numeric account IDs, bounded to 100 unique IDs and 4096 characters. Empty, malformed, duplicate or unsafe integers fail closed with `human-roster-unverified`; the configured runtime bot ID may not be listed. The gate never guesses human identity from account name or `User` type.
+
+```mermaid
+flowchart TD
+  A[PR attempt on current head] --> B{Trusted human ID list valid?}
+  B -->|no| X[Gate blocked: human-roster-unverified]
+  B -->|yes| C{Author is a listed User?}
+  C -->|yes| D[Exact Review and writer evidence gate]
+  C -->|no| E[Current-head approval from listed human writer]
+  E -->|missing or unreadable| Y[Gate blocked with specific reason]
+  E -->|verified| D
+```
+
+The fork path also requires a listed human reviewer. In both paths the reviewer must differ from the author and configured bot, have an active approval for the current head in complete review history, and have repository write permission. A human-authored PR with a listed author may still be automatically approved after all other exact-head evidence succeeds. A PAT-backed automation author outside the list follows the human-decision path even if GitHub calls it `User`. A rostered account used for automation remains an operator configuration error; GitHub does not expose a reliable human/machine flag.
+
+The Variable may be set at organization or repository level, with repository precedence. Runtime failure is explicit; setup blocks non-preview guarded installation when the effective Variable is missing, invalid or unreadable, while doctor reports `approval.human-ids`. No new Secret, privileged token, PR write in the gate, or runner change is introduced. Changing the Variable does not revoke previous native approvals or invalidate an already green GitHub check. Operators must audit surviving approvals and create a fresh protected attempt after roster changes.
+
+Incremental test budget: **at least 20 distinct cases** covering strict parser bounds (7), unknown PAT author and listed human author (2), bot ID exclusion and unreadable roster (2), listed and unlisted current-head reviewers including fork (3), repository/organization precedence and unreadability (3), setup/doctor blocker and preview diagnosis (3), plus exact workflow Variable forwarding in both copies. Existing exact-head CI, Codecov, Review, fork, bot, source and approval rules remain mandatory. Acceptance requires focused red/green tests, full hook and coverage, spec/docs validators, final-SHA remote CI and Review, and live protected canaries before rollout. The new finding in #1284 on `d6181a68a` remains failed Review evidence until a replacement head passes; no retrospective oracle changes are allowed.
