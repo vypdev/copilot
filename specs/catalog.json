@@ -863,9 +863,11 @@
         "specs/execution-error-and-context-hardening.md",
         "specs/execution-boundary-closure-audit.md",
         "specs/push-and-single-action-context-hardening.md",
-        "specs/early-issue-event-admission.md"
+        "specs/early-issue-event-admission.md",
+        "specs/ci-coverage-terminal-receipt.md"
       ],
       "workflows": [
+        ".github/workflows/ci_check.yml",
         ".github/workflows/copilot_issue.yml",
         ".github/workflows/copilot_issue_comment.yml",
         ".github/workflows/copilot_pull_request.yml",
@@ -873,11 +875,17 @@
         ".github/workflows/copilot_commit.yml"
       ],
       "entrypoints": [
+        "scripts/coverage-receipt-cli.cjs",
         "src/actions/github_action.ts",
         "src/actions/common_action.ts",
         "issue-admission/action.yml"
       ],
       "code": [
+        "package.json",
+        "jest.config.js",
+        "scripts/lib/coverage-receipt-policy.cjs",
+        "scripts/run-coverage-with-receipt.cjs",
+        "extension/tooling/package_contract.mts",
         "scripts/coverage-budgets.json",
         "scripts/validate-coverage-budgets.cjs",
         "src/actions/main_run_lifecycle.ts",
@@ -959,6 +967,8 @@
         "src/domain/configuration_markers.ts"
       ],
       "tests": [
+        "src/tooling/__tests__/coverage_receipt.test.ts",
+        "extension/test/integration/package.test.ts",
         "src/tooling/__tests__/coverage_budget_validator.test.ts",
         "src/__tests__/api.test.ts",
         "src/actions/__tests__/github_action.test.ts",
@@ -1021,6 +1031,8 @@
         "src/domain/__tests__/configuration_markers.test.ts"
       ],
       "documentation": [
+        "docs/development/testing.mdx",
+        "docs/development/release-process.mdx",
         "docs/overview.mdx",
         "docs/bugbot/programmatic-api.mdx",
         "docs/security-operations/operations/error-reference.mdx",
