@@ -1,6 +1,6 @@
 # CI coverage can fail without a terminal test receipt
 
-- Status: Draft
+- Status: Candidate — exact local coverage and validators passed; exact-head CI and live receipt pending
 - Catalog capability: execution-lifecycle
 
 ## 1. Executive summary
@@ -61,7 +61,7 @@ The existing `coverage` job in `.github/workflows/ci_check.yml` runs `pnpm run t
 
 ## 6. Functional behavior and state model
 
-The receipt lifecycle follows the command without changing its outcome. A successful child result is recorded as observed success evidence. A nonzero exit or directly observed signal is recorded with its safe phase and the job retains the command’s failure or cancellation outcome. If the child result was not observed, the receipt says `unknown`; it must not infer a result from the enclosing job state. Receipt writing is best effort: if it fails, that failure must not replace the original nonzero command result or trigger an automatic retry. Cancellation preserves the original cancellation behavior and does not retry automatically. Abrupt worker loss can prevent the same-job receipt entirely. The receipt contains no raw output, environment, tokens, private cases, or model responses.
+The receipt lifecycle follows the command without changing its outcome. A successful child result is recorded as observed success evidence. A nonzero exit or directly observed signal is recorded with its safe phase and the job retains the command’s failure or cancellation outcome. If the child result was not observed, the receipt says `unknown`; it must not infer a result from the enclosing job state. Receipt writing is best effort: if it fails, that failure must not replace the original nonzero command result or trigger an automatic retry. Cancellation preserves the original cancellation behavior and does not retry automatically. Signal handlers remain installed through receipt publication; if cancellation arrives after the command result was rendered, a bounded later-event line records it while preserving the original child observation. Failure to append that correction is reported separately from the original command result. Abrupt worker loss can prevent the same-job receipt entirely. The receipt contains no raw output, environment, tokens, private cases, or model responses.
 
 ## 7. User-facing configuration
 
@@ -69,7 +69,18 @@ No user-facing configuration is introduced. Receipt behavior is fixed to the exi
 
 ## 8. Clean Architecture design
 
-Keep receipt production within the existing CI workflow boundary: `.github/workflows/ci_check.yml` owns the job and command ordering, while the invoked package script is declared in `package.json` as `test:coverage`. The receipt adapter must distinguish directly observed child exit or signal evidence from unknown evidence and serialize only the bounded allowlisted fields. It must not pass command output, environment values, credentials, private test cases, or model responses into the summary. Preserve the command’s exit and cancellation semantics even when receipt publication fails; do not retry either the command or receipt automatically. Acceptance must exercise success, nonzero exit, directly observed signal, cancellation, missing child result, receipt-write failure, exact run/attempt/head identity, and sensitive-data exclusion. The specification remains a proposal; these criteria do not claim implementation or executed acceptance.
+The workflow `.github/workflows/ci_check.yml` owns the existing job and passes the actual PR source head separately from GitHub's PR merge SHA. The package script invokes `scripts/coverage-receipt-cli.cjs`; its adapter in `scripts/run-coverage-with-receipt.cjs` runs the five existing phases in order: Jest coverage, coverage budgets, setup acceptance, publisher acceptance, and extension tests. The pure `scripts/lib/coverage-receipt-policy.cjs` maps only a directly observed child exit or OS-known signal to a bounded view; a missing child result remains unknown. The adapter passes through child output to the existing native log, but never passes it to the policy or Job Summary. It writes the summary after the last completed phase, with a bounded later-event correction if cancellation arrives during publication, and returns the original nonzero result or cancellation even if summary writing fails. The extension's existing package contract recognizes the exact new root entrypoint; root adapter tests preserve the five-phase sequence, and CI still calls `pnpm run test:coverage`. The summary is diagnostic UI, not an approval or Check authority.
+
+```mermaid
+flowchart LR
+  A[CI coverage step] --> B[Five fixed phases]
+  B --> C[Direct child result]
+  C --> D[Bounded receipt policy]
+  D --> E[Same-job Job Summary]
+  C --> F[Original command outcome]
+```
+
+In text: the existing CI step runs the five declared phases; the direct child result feeds both the bounded receipt and the unchanged command outcome. The policy cannot read the child's stdout or stderr. The Job Summary link leads to GitHub's native run log. No phase or receipt failure retries a command.
 
 ## 9. UI/UX and content contract
 
@@ -80,24 +91,24 @@ Representative receipt:
 ```markdown
 ## Coverage command receipt
 
-**Status:** Coverage command failed.
-**Impact:** The original command failure is preserved; no automatic retry occurred.
+**Status:** Failed
+**Impact:** The original command failure is retained; no automatic retry occurred.
 **Command:** `test:coverage`
-**Phase:** Test execution
-**Observed result:** Exit code 1
-**Elapsed:** 00:42
-**Run:** [GitHub Actions run, attempt 1](<native run URL>) · Head `0123456789abcdef`
-**Archived log:** [View the native coverage log](<native log URL>)
+**Phase:** Jest coverage
+**Observed child result:** Exit code 1
+**Elapsed:** 42 s
+**Run:** [Run 12345, attempt 2](https://github.com/vypdev/copilot/actions/runs/12345/attempts/2) · Head `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+**Archived log:** [Open the native GitHub Actions log](https://github.com/vypdev/copilot/actions/runs/12345/attempts/2)
 ```
 
-The values above illustrate content only. Rendering MUST use actual run identity and observed evidence, safe labels, and valid descriptive native links. A successful command retains its success result. Cancellation remains cancellation. Receipt-write failure MUST be distinguishable from command outcome and MUST NOT replace it. The summary uses semantic headings and text, remains readable at narrow widths and in light/dark themes, and does not rely on color or icons to convey status. Localization follows the existing CI surface conventions; exact locale support and fallback for this summary remain to be confirmed against the retained owner.
+The values above illustrate content only. Rendering MUST use actual run identity and observed evidence, safe labels, and valid descriptive native links. A successful command retains its success result. Cancellation remains cancellation. Receipt-write failure MUST be distinguishable from command outcome and MUST NOT replace it. The summary uses semantic headings and text, remains readable at narrow widths and in light/dark themes, and does not rely on color or icons to convey status. This repository's CI receipt uses fixed English copy, consistent with the named CI steps; there is no locale input or fallback selected by PR content.
 
 ## 10. Failure, recovery, and cleanup
 
 | Failure or partial state | User impact | Retained facts | Automatic retry | Required action | Cleanup |
 |---|---|---|---|---|---|
 | Coverage child exits nonzero | Job remains failed with the original command result | Directly observed exit code, safe phase and command label, elapsed time, run identity, and native log link when receipt writing succeeds | No | Inspect the native archived log to diagnose the failure | Do not upload a second full-log copy |
-| Child directly reports a signal or is cancelled | Original cancellation or failure behavior remains visible | Record only the directly observed signal; otherwise report unknown | No | Inspect the run and native log | No extra artifact |
+| Child directly reports a signal or is cancelled | Original cancellation or failure behavior remains visible | Record only the directly observed signal; otherwise report unknown; a signal received during summary publication gets a bounded later-event correction when possible | No | Inspect the run and native log | No extra artifact |
 | Child result is not observed | Receipt cannot claim a terminal child outcome | `unknown`, with available safe phase and run identity | No | Inspect the native run; do not infer a child result from job status | No extra artifact |
 | Receipt writing fails | Receipt may be missing, but the command result remains authoritative | Original nonzero result or cancellation is preserved | No | Inspect the native archived log and workflow failure | Do not mask the command result or retry automatically |
 | Worker is lost abruptly | Same-job receipt may never be written | Native run and archived log may remain available; receipt absence is not evidence of success | No | Inspect native run evidence; classify child result as unknown if unobserved | No secondary log upload |
@@ -106,7 +117,7 @@ Errors and summaries state impact, observed cause or uncertainty, the inspection
 
 ## 11. Security, permissions, and privacy
 
-The receipt MUST contain only bounded, safe metadata: exact run, attempt, and head identity; safe phase and command labels; elapsed time; and directly observed exit code or signal, or `unknown`. It MUST exclude raw output, environment values, tokens, private cases, and model responses. The native archived log is linked for authorized inspection; its contents are not copied into a new artifact or summary. Labels and links MUST be generated from trusted workflow context and fixed safe values, not interpolated from child output. Existing workflow permissions remain unchanged. The receipt is diagnostic evidence only and MUST NOT grant authority, alter approval decisions, or change coverage thresholds or runner placement.
+The receipt MUST contain only bounded, safe metadata: exact run, attempt, and head identity; safe phase and command labels; elapsed time; and directly observed exit code or signal, or `unknown`. It MUST exclude raw output, environment values, tokens, private cases, and model responses. The native archived log is linked for authorized inspection; its contents are not copied into a new artifact or summary. Labels are fixed; repository, run, attempt and PR source head are validated before constructing a link. Invalid identity yields an explicit unavailable field and no external URL. The workflow retains its existing read-only job permission and runner placement. Since this CI job executes PR code, the summary is diagnostic evidence only and MUST NOT grant authority, alter approval decisions, or replace a protected Check.
 
 ## 12. Observability and operational UX
 
@@ -120,7 +131,7 @@ No configuration, permission, runner-placement, threshold, or approval change is
 
 ## 14. Testing strategy and numeric budget
 
-Use the existing project test and documentation validation approach where its selected-source invocation is verified. For the new receipt behavior, cover at least eight independent outcomes: successful command, nonzero exit, directly observed signal, cancellation, unavailable child result, receipt-write failure, exact run/attempt/head identity, and exclusion of sensitive diagnostic data. Keep the bounded receipt in the same CI job and link the native archived log. Do not retry automatically or change the coverage command’s original result. A receipt-write failure must not mask that result. Treat abrupt worker loss as a documented limit that can prevent receipt creation. The concrete project validation invocation and its prerequisites remain unverified in this draft; command names or claims of execution require selected-source evidence.
+The selected repository declares `pnpm run test:coverage`, `pnpm run validate:workflows`, `pnpm run validate:specifications`, `pnpm run validate:documentation`, and `pnpm run typecheck`; `pnpm install --frozen-lockfile` provisions the pinned dependencies. For the new receipt behavior, cover at least eight independent outcomes: successful command, nonzero exit, directly observed signal, cancellation, unavailable child result, receipt-write failure, exact run/attempt/head identity, and exclusion of sensitive diagnostic data. Keep the bounded receipt in the same CI job and link the native archived log. Do not retry automatically or change the coverage command’s original result. A receipt-write failure must not mask that result. Treat abrupt worker loss as a documented limit that can prevent receipt creation. The local focused suite has 22 passing cases, including cancellation during receipt publication and failed correction. On 2026-12-27 the exact final local coverage chain passed: 1,004 Jest suites, 22,268 passing tests and 35 configured skips, followed by 5,291 passing extension tests. Typecheck, workflow, documentation and specification validators also passed. The first restricted local coverage run failed three loopback-dependent suites with `EPERM`; the first elevated run passed Jest but failed extension integration because its package contract still required the old script. Those failures remain negative evidence; a passing rerun does not erase them. Exact-head remote CI, Codecov, Review and a live same-job Job Summary are still pending. Global Jest coverage thresholds in `jest.config.js` remain in force.
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
@@ -145,11 +156,17 @@ Use the existing project test and documentation validation approach where its se
 
 ## 15. Documentation and discoverability
 
-Update CI and recovery documentation together so maintainers can locate the same-job Job Summary receipt, understand its safe phase and command label, elapsed time, directly observed exit or signal, and `unknown` outcome, and follow its link to the native archived log. Explain that the receipt excludes raw output, environment, tokens, private cases, and model responses, and that abrupt worker loss can prevent it. Keep broader opt-in diagnostics and live progress in the related #1266 contract. The prospective document is `specs/ci-coverage-terminal-receipt.md`.
+Update CI and recovery documentation together so maintainers can locate the same-job Job Summary receipt, understand its safe phase and command label, elapsed time, directly observed exit or signal, and `unknown` outcome, and follow its link to the native archived log. Explain that the receipt excludes raw output, environment, tokens, private cases, and model responses, and that abrupt worker loss can prevent it. Keep broader opt-in diagnostics and live progress in the related #1266 contract. This companion document is `specs/ci-coverage-terminal-receipt.md`.
 
 | Path | Change |
 | --- | --- |
-| specs/ci-coverage-terminal-receipt.md | create |
+| specs/ci-coverage-terminal-receipt.md and catalog | define the bounded contract and evidence ownership |
+| .github/workflows/ci_check.yml and package.json | pass the PR source head and preserve the five-phase coverage chain |
+| scripts/coverage-receipt-cli.cjs and scripts/run-coverage-with-receipt.cjs | invoke and observe the command chain without copying output |
+| scripts/lib/coverage-receipt-policy.cjs | render only allowlisted, validated facts |
+| src/tooling/__tests__/coverage_receipt.test.ts | exercise result, signal, cancellation, unknown, publication and identity cases |
+| extension/tooling/package_contract.mts and extension/test/integration/package.test.ts | recognize only the reviewed root coverage entrypoint and reject command drift |
+| docs/development/testing.mdx and docs/development/release-process.mdx | explain receipt, native logs, limits and recovery |
 
 [specs/ci-coverage-terminal-receipt.md](ci-coverage-terminal-receipt.md)
 
@@ -159,7 +176,7 @@ The scenarios exercise successful completion without changing the command result
 
 ## 17. Requirements traceability
 
-The three new requirements map only to cases that demonstrate their behavior: truthful bounded terminal evidence and preservation of the command result; explicit unknown status when child evidence is unavailable; and exclusion of raw output, environment, tokens, private cases, and model responses. The success, nonzero, observed-signal, receipt-identity, and unknown-result scenarios exercise the first requirement where applicable; missing evidence also exercises the unknown-result requirement; the sensitive-data scenario exercises the exclusion requirement. Receipt-write failure and cancellation scenarios verify preservation and no-retry behavior as specified. Keep publication constraints in the owning invariant and existing validation evidence: the specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisites for those checks remain unverified.
+The three new requirements map only to cases that demonstrate their behavior: truthful bounded terminal evidence and preservation of the command result; explicit unknown status when child evidence is unavailable; and exclusion of raw output, environment, tokens, private cases, and model responses. The success, nonzero, observed-signal, receipt-identity, and unknown-result scenarios exercise the first requirement where applicable; missing evidence also exercises the unknown-result requirement; the sensitive-data scenario exercises the exclusion requirement. Receipt-write failure and cancellation scenarios verify preservation and no-retry behavior as specified. The repository's Jest, specification, workflow, documentation and typecheck commands provide executable gates; exact-head CI and a real Job Summary remain required before this rollout is considered verified.
 
 | Requirement | Cases |
 |---|---|
@@ -173,10 +190,10 @@ Implement the receipt within the existing `CI / Tests and coverage` job around i
 
 ## 19. Definition of Done
 
-The coverage command’s success result remains unchanged. On failure, the receipt identifies the directly observed exit code or signal and phase while preserving the original failure; if no child result was observed, it says `unknown`. Cancellation remains intact, and no automatic retry occurs. The bounded same-job receipt includes exact run, attempt, and head identity, safe phase and command label, elapsed time, and a link to the native archived log. It contains no raw output, environment, tokens, private cases, or model responses. Receipt-write failure does not mask the command’s original nonzero result. Documentation states that abrupt worker loss can prevent a receipt. The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisites for these checks remain unverified.
+The coverage command’s success result remains unchanged. On failure, the receipt identifies the directly observed exit code or signal and phase while preserving the original failure; if no child result was observed, it says `unknown`. Cancellation remains intact, and no automatic retry occurs. The bounded same-job receipt includes exact run, attempt, and head identity, safe phase and command label, elapsed time, and a link to the native archived log. It contains no raw output, environment, tokens, private cases, or model responses. Receipt-write failure does not mask the command’s original nonzero result. Documentation states that abrupt worker loss can prevent a receipt. The complete coverage chain, local hook, specification and documentation validators, exact-head CI, Codecov, Review, and live same-job Job Summary must all be checked before declaring this implementation complete; the initial #1306 failure remains historical evidence.
 
 ## 20. References and decisions
 
 Scope and rationale: [Issue #1307](https://github.com/vypdev/copilot/issues/1307) records a completed coverage job whose archived log lacked terminal child-result evidence and an actionable failure category; the cause remains unknown. Limit this delta to the existing `CI / Tests and coverage` job and `test:coverage` command chain. Retain the existing owning contracts and cases in `specs/execution-admission-queue-and-publication.md`, `specs/execution-error-and-context-hardening.md`, `specs/execution-boundary-closure-audit.md`, `specs/push-and-single-action-context-hardening.md`, and `specs/early-issue-event-admission.md`; this companion adds the bounded receipt behavior without rewriting them. Broader opt-in diagnostics and live progress remain with [Issue #1266](https://github.com/vypdev/copilot/issues/1266).
 
-Decision: use a same-job bounded Job Summary receipt, preserve the original command outcome, and report only directly observed terminal evidence or `unknown`. Link the native archived log. Do not copy full logs or sensitive diagnostic data. The cited issue describes the observed run, not a deterministic reproduction or established product or runner cause. Concrete repository verification invocations and prerequisites were not established here.
+Decision: use a same-job bounded Job Summary receipt, preserve the original command outcome, and report only directly observed terminal evidence or `unknown`. Link the native archived log. Do not copy full logs or sensitive diagnostic data. The cited issue describes the observed run, not a deterministic reproduction or established product or runner cause. Verification uses the repository's declared `pnpm` commands and exact-head GitHub checks; a candidate-side local run cannot prove the live Job Summary on its own.
