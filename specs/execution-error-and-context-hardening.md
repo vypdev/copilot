@@ -1019,6 +1019,24 @@ and the attempt creates no Review result. The terminal Action boundary also
 uses `unexpected` for a raw unclassified rejection instead of manufacturing a
 retryable orchestration classification.
 
+The setup stage MUST use the closed `execution-setup-unclassified` recovery
+descriptor with no variables. The localized annotation and Job Summary MUST
+render its reviewed impact, action and retained-state copy; the internal
+`ApplicationError.message` is not a presentation field. The descriptor MUST
+reject extra keys or provider text. A representative English annotation is:
+
+```text
+Impact: Execution setup stopped before the requested action could run. The cause was not classified.
+Error code: unexpected
+Action: Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.
+Retryable: No
+Reference: <correlation ID>
+```
+
+The Job Summary presents the same reviewed meaning in Markdown. Both surfaces
+use Spanish copy for a Spanish repository locale and English fallback for an
+unsupported locale; neither copies an exception or model response.
+
 | State | Visible result | Recovery and retained evidence |
 | --- | --- | --- |
 | Pending | The installed workflow runs; no new Review is yet established. | Wait for terminal status. |
@@ -1039,15 +1057,18 @@ The known predecessor-queue failure retains its safe `workflow.failed` code,
 retryability and sequential-execution fence as a typed application error. It
 must not be reclassified as `unexpected` by the final Action boundary.
 
-The additional budget is **seven distinct cases**: two setup cases (unknown
+The additional budget is **ten distinct cases**: two setup cases (unknown
 failure and typed preservation), one unclassified entry annotation and summary,
 one summary-write failure, two localized/fallback entry presentations, and one
-known queue-failure preservation case.
+known queue-failure preservation case, plus two EN/ES rendered setup-stage
+cases and one forbidden-descriptor-variable case. The whole-catalog recovery
+fixture must include this new closed ID and remains an additional validation.
 The existing global coverage and architecture guards remain mandatory. A
 workflow smoke check must confirm the installed `issue_comment` entry still
 fails closed before Review when setup fails; no live private input is needed.
 Update the operator error reference with a PR recheck recovery example and
-retain the original run link. Acceptance requires a reviewer to find the stage,
-code, retry rule, correlation and absent Review from the failed run without
-reading raw logs or model output. A later successful run must be recorded
+retain the original run link. Acceptance requires a reviewer to find the stage
+in the rendered annotation and Job Summary, plus the code, retry rule,
+correlation and absent Review from the failed run without reading raw logs or
+model output. A later successful run must be recorded
 separately and cannot erase the failed attempt.

@@ -84,7 +84,9 @@ export async function mainRun(
         applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
     } catch (cause: unknown) {
         throw toApplicationError(cause, 'unexpected',
-            'Execution setup failed before the requested action could run. The cause was not classified.');
+            'Execution setup failed before the requested action could run. The cause was not classified.', {
+                recovery: { id: 'execution-setup-unclassified', variables: {} },
+            });
     }
     clearAccumulatedLogs();
 

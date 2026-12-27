@@ -1324,6 +1324,28 @@ describe('runGitHubActionEntry', () => {
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-SUMMARY-FAILURE'));
   });
 
+  it.each([
+    ['en-US', 'Execution setup stopped before the requested action could run.'],
+    ['es-MX', 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada.'],
+  ])('shows the closed setup stage in both early failure surfaces for %s', async (locale, stage) => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === INPUT_KEYS.REPOSITORY_LOCALE ? locale : '');
+    const failure = new ApplicationError('unexpected', 'PRIVATE-UNTRUSTED-SETUP-DETAIL', {
+      recovery: { id: 'execution-setup-unclassified', variables: {} },
+    });
+
+    await runGitHubActionEntry(async () => { throw failure; });
+
+    const annotation = (core.setFailed as jest.Mock).mock.calls[0][0] as string;
+    const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+    for (const surface of [annotation, summary]) {
+      expect(surface).toContain(stage);
+      expect(surface).toContain(failure.correlationId);
+      expect(surface).not.toContain('PRIVATE-UNTRUSTED-SETUP-DETAIL');
+    }
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
+  });
+
   it('uses a bundled repository locale for failures before execution is available', async () => {
     (core.getInput as jest.Mock).mockImplementation((key: string) =>
       key === INPUT_KEYS.REPOSITORY_LOCALE ? 'es-MX' : '');

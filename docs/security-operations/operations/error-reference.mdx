@@ -46,6 +46,10 @@ stage-specific setup message identifies where execution stopped; it does not
 establish the underlying cause. Previously completed CI or Review results do not
 replace a Review for the current PR head.
 
+The setup stage comes from a reviewed, localized recovery descriptor with no
+free-text variables. The Action never renders a raw exception message as that
+stage.
+
 An already classified provider or configuration error keeps its code and
 recovery action. An unclassified setup or Action-entry error uses `unexpected`,
 is **not retryable by default**, and includes a correlation ID. Report that ID

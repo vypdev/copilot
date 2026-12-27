@@ -322,6 +322,7 @@ describe('mainRun', () => {
       code: 'unexpected',
       retryable: false,
       message: 'Execution setup failed before the requested action could run. The cause was not classified.',
+      recovery: { id: 'execution-setup-unclassified', variables: {} },
     });
     expect(JSON.stringify(failure)).not.toContain('PRIVATE-PROVIDER-RESPONSE');
     expect(mockIssueCommentInvoke).not.toHaveBeenCalled();
