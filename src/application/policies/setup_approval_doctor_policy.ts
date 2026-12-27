@@ -91,9 +91,12 @@ export function buildApprovalDoctorChecks(input: {
         ? 'doctor.approval.rulesUnavailableAction'
         : looseBranch ? 'doctor.approval.rulesStrictAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
-        const snapshot = rules.find(rule => rule.rosterSnapshot !== 'matching');
-        const snapshotStatus = rules.length !== policy.targetRoles.length ? 'skipped'
-            : !snapshot ? 'pass' : snapshot.rosterSnapshot === 'unavailable' ? 'skipped' : 'fail';
+        const failedSnapshot = rules.find(rule => rule.readable && rule.rosterSnapshot !== 'matching'
+            && rule.rosterSnapshot !== 'unavailable');
+        const unknownSnapshot = rules.find(rule => !rule.readable || rule.rosterSnapshot === 'unavailable');
+        const snapshot = failedSnapshot ?? unknownSnapshot;
+        const snapshotStatus = failedSnapshot ? 'fail'
+            : rules.length !== policy.targetRoles.length || unknownSnapshot ? 'skipped' : 'pass';
         checks.push(check('approval.roster-snapshot', snapshotStatus,
             message(snapshotStatus === 'pass' ? 'doctor.approval.rosterSnapshotReady'
                 : snapshotStatus === 'skipped' ? 'doctor.approval.rosterSnapshotUnavailable'
@@ -104,8 +107,8 @@ export function buildApprovalDoctorChecks(input: {
                 ? 'doctor.approval.rosterSnapshotUnavailableAction' : 'doctor.approval.rosterSnapshotAction')));
         // An approval-count rule does not identify a human reviewer. The guarded gate
         // verifies a human decision separately for forks and bot-authored PRs.
-        const staleApprovalRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
-            ? 'skipped' : rules.some(rule => !rule.staleApprovalRulePresent) ? 'fail' : 'pass';
+        const staleApprovalRuleStatus = rules.some(rule => rule.readable && !rule.staleApprovalRulePresent) ? 'fail'
+            : rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped' : 'pass';
         checks.push(check('approval.stale-approval-rule', staleApprovalRuleStatus,
             message(staleApprovalRuleStatus === 'pass' ? 'doctor.approval.staleApprovalRuleReady'
                 : staleApprovalRuleStatus === 'fail' ? 'doctor.approval.staleApprovalRuleMissing' : 'doctor.approval.staleApprovalRuleUnavailable'),

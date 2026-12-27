@@ -143,6 +143,30 @@ describe('approval doctor result policy', () => {
       expect(checks.find(check => check.id === 'approval.overall')?.blockedBy)
         .toContain('approval.roster-snapshot');
     });
+  it('keeps a known broken roster snapshot failed regardless of unknown target order', () => {
+    const policy = JSON.stringify({ ...JSON.parse(guarded), targetRoles: ['development', 'main'] });
+    const missing = { ...facts.rules[0], rosterSnapshot: 'missing' as const };
+    const unknown = { ...facts.rules[0], role: 'main' as const, branch: 'master', readable: false,
+      rosterSnapshot: 'unavailable' as const };
+    for (const rules of [[unknown, missing], [missing, unknown], [missing]]) {
+      const checks = buildApprovalDoctorChecks({ configuration, remote: remote(policy),
+        facts: { ...facts, rules } });
+      expect(checks.find(check => check.id === 'approval.roster-snapshot')).toMatchObject({
+        status: 'fail', summary: expect.stringContaining('develop'),
+        action: expect.stringContaining('Commit'),
+      });
+    }
+  });
+  it('keeps a known missing stale-review rule failed when another target is unknown', () => {
+    const policy = JSON.stringify({ ...JSON.parse(guarded), targetRoles: ['development', 'main'] });
+    const missing = { ...facts.rules[0], staleApprovalRulePresent: false };
+    const unknown = { ...facts.rules[0], role: 'main' as const, branch: 'master', readable: false };
+    for (const rules of [[unknown, missing], [missing, unknown], [missing]]) {
+      const checks = buildApprovalDoctorChecks({ configuration, remote: remote(policy),
+        facts: { ...facts, rules } });
+      expect(checks.find(check => check.id === 'approval.stale-approval-rule')).toMatchObject({ status: 'fail' });
+    }
+  });
   it('never treats a missing runtime PAT or producer as ready', () => {
     const checks = buildApprovalDoctorChecks({ configuration,
       remote: { ...remote(guarded), repositorySecrets: [] },
