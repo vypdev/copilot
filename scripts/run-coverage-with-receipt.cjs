@@ -9,7 +9,14 @@ const { performance } = require('node:perf_hooks');
 const { observedChildResult, renderCoverageReceipt } = require('./lib/coverage-receipt-policy.cjs');
 const { signalPosixProcessGroup } = require('./process-group-signal.cjs');
 
-function coveragePhases({ root = process.cwd(), nodePath = process.execPath } = {}) {
+function coveragePhases({ root = process.cwd(), nodePath = process.execPath,
+  platform = process.platform, packageManagerPath = process.env.npm_execpath } = {}) {
+  // Windows cannot spawn a package-manager .cmd shim without a shell. pnpm run
+  // exposes its JavaScript CLI path, which Node can launch directly.
+  const extensionCommand = platform === 'win32' &&
+    typeof packageManagerPath === 'string' && /\.(?:c|m)?js$/i.test(packageManagerPath)
+    ? { command: nodePath, args: [packageManagerPath, 'run', 'test:extension'] }
+    : { command: 'pnpm', args: ['run', 'test:extension'] };
   return [
     { id: 'jest-coverage', command: nodePath,
       args: [join(root, 'scripts/run-jest.cjs'),
@@ -22,7 +29,7 @@ function coveragePhases({ root = process.cwd(), nodePath = process.execPath } = 
     { id: 'publisher-acceptance', command: nodePath,
       args: [join(root, 'scripts/validate-setup-publisher-acceptance.cjs'),
         'coverage/setup-acceptance-jest.json'] },
-    { id: 'extension-tests', command: 'pnpm', args: ['run', 'test:extension'] },
+    { id: 'extension-tests', ...extensionCommand },
   ];
 }
 

@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
 
 const policy = require('../../../scripts/lib/coverage-receipt-policy.cjs');
 const runner = require('../../../scripts/run-coverage-with-receipt.cjs');
@@ -81,17 +82,25 @@ describe('same-job coverage receipt policy', () => {
   });
 
   it('keeps the existing five coverage commands and their order', () => {
-    const plan = runner.coveragePhases({ root: '/repo', nodePath: '/usr/bin/node' });
+    const plan = runner.coveragePhases({ root: '/repo', nodePath: '/usr/bin/node',
+      platform: 'linux', packageManagerPath: undefined });
     expect(plan.map((phase: { id: string }) => phase.id)).toEqual(phases.map(phase => phase.id));
-    expect(plan[0].args).toEqual(['/repo/scripts/run-jest.cjs', '--coverage', '--json',
+    expect(plan[0].args).toEqual([join('/repo', 'scripts/run-jest.cjs'), '--coverage', '--json',
       '--outputFile=coverage/setup-acceptance-jest.json']);
-    expect(plan[1].args).toEqual(['/repo/scripts/validate-coverage-budgets.cjs']);
-    expect(plan[2].args).toEqual(['/repo/scripts/validate-setup-assistant-acceptance.cjs',
+    expect(plan[1].args).toEqual([join('/repo', 'scripts/validate-coverage-budgets.cjs')]);
+    expect(plan[2].args).toEqual([join('/repo', 'scripts/validate-setup-assistant-acceptance.cjs'),
       'coverage/setup-acceptance-jest.json']);
-    expect(plan[3].args).toEqual(['/repo/scripts/validate-setup-publisher-acceptance.cjs',
+    expect(plan[3].args).toEqual([join('/repo', 'scripts/validate-setup-publisher-acceptance.cjs'),
       'coverage/setup-acceptance-jest.json']);
     expect(plan[4].command).toBe('pnpm');
     expect(plan[4].args).toEqual(['run', 'test:extension']);
+  });
+
+  it('launches the package-manager JavaScript CLI through Node on Windows', () => {
+    const plan = runner.coveragePhases({ root: 'C:\\repo', nodePath: 'C:\\node\\node.exe',
+      platform: 'win32', packageManagerPath: 'C:\\pnpm\\pnpm.cjs' });
+    expect(plan[4]).toEqual({ id: 'extension-tests', command: 'C:\\node\\node.exe',
+      args: ['C:\\pnpm\\pnpm.cjs', 'run', 'test:extension'] });
   });
 
   it('uses the package CLI solely to start the tested runner', () => {
