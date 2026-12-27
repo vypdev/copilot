@@ -357,15 +357,23 @@ it.each([
   const f = nodeModuleFixture(row.specifier, row.helper, row.form, 'main' in row ? row.main : undefined);
   await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
 });
-it.each(['./helper.cjs#reviewed', './helper%2Ecjs'])(
-  'publisher-inventory-C27: CommonJS retains a literal filesystem specifier: %s', async specifier => {
+// Separate inventory inspection from child execution so a coverage timeout identifies its phase.
+const commonJsLiteralSpecifiers = ['./helper.cjs#reviewed', './helper%2Ecjs'] as const;
+it.each(commonJsLiteralSpecifiers)(
+  'publisher-inventory-C27: CommonJS inventory retains a literal filesystem specifier: %s', async specifier => {
     const f = nodeModuleFixture(specifier, 'action/' + specifier.slice(2), 'require', 'action/main.cjs');
     await expect(f.inspectComplete()).resolves.toHaveProperty('inspection.installation.inventoryReview.approvals');
+  });
+it.each(commonJsLiteralSpecifiers)(
+  'publisher-inventory-C27: CommonJS child executes the literal filesystem specifier: %s', async specifier => {
+    const f = nodeModuleFixture(specifier, 'action/' + specifier.slice(2), 'require', 'action/main.cjs');
     const directory = await mkdtemp(join(tmpdir(), 'copilot-commonjs-literal-'));
     try {
       await writeFile(join(directory, 'main.cjs'), f.files.get('action/main.cjs')!);
       await writeFile(join(directory, specifier.slice(2)), f.files.get('action/' + specifier.slice(2))!);
-      expect(execFileSync(process.execPath, [join(directory, 'main.cjs')], { cwd: directory, env: {}, encoding: 'utf8' })).toBe('BOUND_HELPER\n');
+      expect(execFileSync(process.execPath, [join(directory, 'main.cjs')], {
+        cwd: directory, env: {}, encoding: 'utf8', timeout: 4_000,
+      })).toBe('BOUND_HELPER\n');
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 it.each(['../../__copilot_inventory_left__/action/helper.mjs', '../../__copilot_inventory_right__/action/helper.mjs',
