@@ -36,7 +36,7 @@ import {
     waitForPreviousWorkflowRuns,
 } from './main_run_lifecycle';
 import { decideIssueWorkflowRuntime } from '../domain/issue_workflow_runtime_policy';
-import { ApplicationError } from '../application/errors/application_error';
+import { ApplicationError, toApplicationError } from '../application/errors/application_error';
 import { ISSUE_START_LABEL } from '../domain/issue_start_policy';
 import { blockedDeployDispatchResult } from '../application/usecases/issue_workflow';
 
@@ -80,7 +80,14 @@ export async function mainRun(
         repository: repository.repo,
         token: execution.tokens.token,
     });
-    applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
+    try {
+        applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
+    } catch (cause: unknown) {
+        throw toApplicationError(cause, 'unexpected',
+            'Execution setup failed before the requested action could run. The cause was not classified.', {
+                recovery: { id: 'execution-setup-unclassified', variables: {} },
+            });
+    }
     clearAccumulatedLogs();
 
     logDebugInfo(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);

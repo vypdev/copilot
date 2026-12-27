@@ -1301,11 +1301,49 @@ describe('runGitHubActionEntry', () => {
   });
 
   it('converts an unhandled rejection into an action failure without forcing process exit', async () => {
-    await runGitHubActionEntry(jest.fn().mockRejectedValue(new Error('entry failed')));
+    await runGitHubActionEntry(jest.fn().mockRejectedValue(new Error('PRIVATE-entry failed')));
 
-    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.failed'));
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: unexpected'));
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Retryable: No'));
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('GitHub Action execution failed.'));
-    expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('entry failed'));
+    expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-entry failed'));
+    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('unexpected'));
+    expect(core.summary.addRaw).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-entry failed'));
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the original unclassified failure when its diagnostic summary cannot be written', async () => {
+    (core.summary.write as jest.Mock).mockRejectedValueOnce(new Error('PRIVATE-SUMMARY-FAILURE'));
+
+    await expect(runGitHubActionEntry(jest.fn().mockRejectedValue(new Error('PRIVATE-SETUP-FAILURE'))))
+      .resolves.toBeUndefined();
+
+    expect(core.setFailed).toHaveBeenCalledTimes(1);
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: unexpected'));
+    expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-SETUP-FAILURE'));
+    expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('PRIVATE-SUMMARY-FAILURE'));
+  });
+
+  it.each([
+    ['en-US', 'Execution setup stopped before the requested action could run.'],
+    ['es-MX', 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada.'],
+  ])('shows the closed setup stage in both early failure surfaces for %s', async (locale, stage) => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === INPUT_KEYS.REPOSITORY_LOCALE ? locale : '');
+    const failure = new ApplicationError('unexpected', 'PRIVATE-UNTRUSTED-SETUP-DETAIL', {
+      recovery: { id: 'execution-setup-unclassified', variables: {} },
+    });
+
+    await runGitHubActionEntry(async () => { throw failure; });
+
+    const annotation = (core.setFailed as jest.Mock).mock.calls[0][0] as string;
+    const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+    for (const surface of [annotation, summary]) {
+      expect(surface).toContain(stage);
+      expect(surface).toContain(failure.correlationId);
+      expect(surface).not.toContain('PRIVATE-UNTRUSTED-SETUP-DETAIL');
+    }
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
   });
 
   it('uses a bundled repository locale for failures before execution is available', async () => {
@@ -1315,8 +1353,8 @@ describe('runGitHubActionEntry', () => {
     await runGitHubActionEntry(jest.fn().mockRejectedValue(new Error('entry failed')));
 
     expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Impacto:'));
-    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Código de error: workflow.failed'));
-    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Reintentable: Sí'));
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Código de error: unexpected'));
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Reintentable: No'));
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('Impact:'));
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('entry failed'));
   });
@@ -1328,7 +1366,7 @@ describe('runGitHubActionEntry', () => {
     await runGitHubActionEntry(jest.fn().mockRejectedValue(new Error('entry failed')));
 
     expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Impact:'));
-    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.failed'));
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: unexpected'));
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('Impacto:'));
     expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('entry failed'));
   });
