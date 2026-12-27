@@ -32,6 +32,8 @@ describe('same-job coverage receipt policy', () => {
   it('records only a directly observed exit, a known signal, or unknown evidence', () => {
     expect(policy.observedChildResult(0, null)).toEqual({ kind: 'exit', code: 0 });
     expect(policy.observedChildResult(23, null)).toEqual({ kind: 'exit', code: 23 });
+    expect(policy.observedChildResult(256, null)).toEqual({ kind: 'exit', code: 256 });
+    expect(policy.observedChildResult(Number.MAX_SAFE_INTEGER + 1, null)).toEqual({ kind: 'unknown' });
     expect(policy.observedChildResult(null, 'SIGKILL')).toEqual({ kind: 'signal', signal: 'SIGKILL' });
     expect(policy.observedChildResult(null, 'SIGPIPE')).toEqual({ kind: 'signal', signal: 'SIGPIPE' });
     expect(policy.observedChildResult(null, null)).toEqual({ kind: 'unknown' });
@@ -141,6 +143,18 @@ describe('coverage command adapter', () => {
     expect(f.spawnChild).toHaveBeenCalledTimes(2);
     expect(f.appendSummary.mock.calls[0][1]).toContain('Coverage budget validation');
     expect(f.appendSummary.mock.calls[0][1]).toContain('Exit code 17');
+  });
+
+  it('shows an observed wide exit without letting POSIX wrap a failure to success', async () => {
+    const f = fakeDependencies([256]);
+    const result = await runner.runCoverageChain({ ...f, platform: 'linux',
+      signals: new EventEmitter() });
+    expect(result.exitCode).toBe(1);
+    expect(f.spawnChild).toHaveBeenCalledTimes(1);
+    expect(f.appendSummary.mock.calls[0][1]).toContain('**Status:** Failed');
+    expect(f.appendSummary.mock.calls[0][1]).toContain('Exit code 256');
+    expect(runner.commandExitCode({ kind: 'exit', code: 256 }, 'win32')).toBe(256);
+    expect(runner.commandExitCode({ kind: 'exit', code: 0x1_0000_0000 }, 'win32')).toBe(1);
   });
 
   it('records a directly observed signal and retains a failed result', async () => {

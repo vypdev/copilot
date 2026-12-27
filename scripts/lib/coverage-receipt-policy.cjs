@@ -15,7 +15,7 @@ const OBSERVED_SIGNALS = new Set(Object.keys(constants.signals)
 
 function observedChildResult(code, signal, hadSpawnError = false) {
   if (hadSpawnError) return Object.freeze({ kind: 'unknown' });
-  if (Number.isInteger(code) && code >= 0 && code <= 255) {
+  if (Number.isSafeInteger(code) && code >= 0) {
     return Object.freeze({ kind: 'exit', code });
   }
   if (OBSERVED_SIGNALS.has(signal)) return Object.freeze({ kind: 'signal', signal });
@@ -31,8 +31,8 @@ function safeRunIdentity({ repository, runId, attempt, headSha } = {}) {
 }
 
 function resultText(result) {
-  if (result?.kind === 'exit' && Number.isInteger(result.code)
-    && result.code >= 0 && result.code <= 255) return `Exit code ${result.code}`;
+  if (result?.kind === 'exit' && Number.isSafeInteger(result.code)
+    && result.code >= 0) return `Exit code ${result.code}`;
   if (result?.kind === 'signal' && OBSERVED_SIGNALS.has(result.signal)) {
     return `Signal ${result.signal}`;
   }

@@ -38,8 +38,13 @@ function signalExitCode(signal) {
   return Number.isInteger(number) ? 128 + number : 1;
 }
 
-function commandExitCode(result) {
-  if (result.kind === 'exit') return result.code;
+function commandExitCode(result, platform = process.platform) {
+  if (result.kind === 'exit') {
+    if (!Number.isSafeInteger(result.code) || result.code < 0) return 1;
+    // Both OSes can wrap an oversized parent status back to success.
+    const maxExitCode = platform === 'win32' ? 0xffff_ffff : 255;
+    return result.code <= maxExitCode ? result.code : 1;
+  }
   if (result.kind === 'signal') return signalExitCode(result.signal);
   return 1;
 }
@@ -117,7 +122,7 @@ async function runCoverageChain({ phases = coveragePhases(), spawnChild = spawn,
       stderr.write('Coverage receipt unavailable (summary-path-missing).\n');
     }
     return { exitCode: cancellationSignal ? signalExitCode(cancellationSignal)
-      : commandExitCode(terminal.result), cancellationSignal, receiptWritten };
+      : commandExitCode(terminal.result, platform), cancellationSignal, receiptWritten };
   } finally {
     signals.removeListener('SIGINT', onInterrupt);
     signals.removeListener('SIGTERM', onTerminate);
