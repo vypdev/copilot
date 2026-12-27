@@ -227,6 +227,19 @@ The jobs can overlap when matching runners are available; inspect the Actions
 timeline for queue time as well as execution time. Run the three-platform
 setup matrix by manual dispatch from protected `master`.
 
+After `Run tests with coverage`, the same coverage job writes a **Coverage
+command receipt** to its Job Summary. It names the current run, attempt and
+source head, the last of the five coverage phases reached, elapsed time, and
+the direct child exit code or signal when observed. `Unknown` means the child
+result was not observed; it is not an inferred exit from the job status. The
+receipt links the native GitHub Actions run, where the archived job log remains
+the source for detailed test output. A failed command stays failed, cancellation
+stays cancellation, and a summary-write error cannot turn either into success.
+An abrupt worker loss can prevent even this same-job receipt. No second copy
+of full logs is uploaded. See [release failure recovery](./release-process.mdx)
+for the rule against inferring a host cause without host evidence; broader
+optional diagnostics remain tracked in [issue #1266](https://github.com/vypdev/copilot/issues/1266).
+
 Several runner registrations may share one server. The model-free Bugbot
 command fixes Node's concurrent test files at two, matching Jest's existing
 two-worker allocation rather than deriving another allocation from all host
