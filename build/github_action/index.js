@@ -95962,7 +95962,12 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         repository: repository.repo,
         token: execution.tokens.token,
     });
-    (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
+    try {
+        (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
+    }
+    catch (cause) {
+        throw (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.');
+    }
     (0, logger_1.clearAccumulatedLogs)();
     (0, logger_1.logDebugInfo)(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);
     if (!execution.isSingleAction && execution.isIssue && execution.eventName === 'issues'
@@ -96692,14 +96697,15 @@ async function runGitHubActionEntry(run = runGitHubAction) {
             await run();
         }
         catch (cause) {
-            const semanticError = (0, application_error_1.toApplicationError)(cause, 'workflow.failed', 'GitHub Action execution failed.');
+            const semanticError = (0, application_error_1.toApplicationError)(cause, 'unexpected', 'GitHub Action failed before a classified result was available.');
             (0, logger_1.logError)(semanticError);
             const message = earlyGithubActionErrorMessage();
             const writerGuard = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1'
                 && semanticError instanceof github_bugbot_status_card_workflow_1.BugbotStatusCardWriterError
                 ? `\nStatus card guard: ${semanticError.publicReason}` : '';
             core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(semanticError, message) + writerGuard);
-            if (semanticError.recovery?.id.startsWith('stored-configuration-')
+            if (semanticError.code === 'unexpected'
+                || semanticError.recovery?.id.startsWith('stored-configuration-')
                 || semanticError.recovery?.id === 'issue-description-read-failed') {
                 try {
                     await (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)().publish((0, application_error_presentation_policy_1.renderApplicationErrorMarkdown)(semanticError, message));
@@ -98214,10 +98220,9 @@ exports.WORKFLOW_QUEUE_FAILURE_MESSAGE = 'Workflow queue check failed; sequentia
  * Keeps provider diagnostics out of the action's externally visible failure
  * channel while preserving fail-closed queue behavior.
  */
-class WorkflowQueueFailureError extends Error {
+class WorkflowQueueFailureError extends application_error_1.ApplicationError {
     constructor() {
-        super(exports.WORKFLOW_QUEUE_FAILURE_MESSAGE);
-        this.name = 'WorkflowQueueFailureError';
+        super('workflow.failed', exports.WORKFLOW_QUEUE_FAILURE_MESSAGE);
     }
 }
 exports.WorkflowQueueFailureError = WorkflowQueueFailureError;

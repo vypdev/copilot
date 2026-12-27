@@ -53069,7 +53069,12 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         repository: repository.repo,
         token: execution.tokens.token,
     });
-    (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
+    try {
+        (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
+    }
+    catch (cause) {
+        throw (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.');
+    }
     (0, logger_1.clearAccumulatedLogs)();
     (0, logger_1.logDebugInfo)(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);
     if (!execution.isSingleAction && execution.isIssue && execution.eventName === 'issues'
@@ -53916,10 +53921,9 @@ exports.WORKFLOW_QUEUE_FAILURE_MESSAGE = 'Workflow queue check failed; sequentia
  * Keeps provider diagnostics out of the action's externally visible failure
  * channel while preserving fail-closed queue behavior.
  */
-class WorkflowQueueFailureError extends Error {
+class WorkflowQueueFailureError extends application_error_1.ApplicationError {
     constructor() {
-        super(exports.WORKFLOW_QUEUE_FAILURE_MESSAGE);
-        this.name = 'WorkflowQueueFailureError';
+        super('workflow.failed', exports.WORKFLOW_QUEUE_FAILURE_MESSAGE);
     }
 }
 exports.WorkflowQueueFailureError = WorkflowQueueFailureError;

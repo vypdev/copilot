@@ -2,9 +2,9 @@
 
 - Status: Implemented — P0-A and P2-A through P2-G complete
 - Date: 2026-09-11
-- Last updated: 2026-09-14
+- Last updated: 2026-12-27
 - Catalog capability ID: `execution-lifecycle`
-- Last verified: 2026-09-14 on `develop` (P2-G local and pull-request validation)
+- Last verified: 2026-12-27 on the #1315 candidate (focused local tests and type/lint; live workflow evidence pending)
 - Owners: Copilot maintainers
 - Scope: make application failures typed and safe, stop growth of the shared
   `Execution` aggregate, and replace every leaf use-case input with a narrow immutable
@@ -994,3 +994,60 @@ Result and whole-catalog localization rules apply unchanged. Successful model
 scope/response JSON and SDD-size remediation remain unchanged. That owning
 section allocates the 84 additional cases; this reference does not count them a
 second time. There is no new mutable aggregate import, permission or configuration.
+
+## 22. Unclassified early PR recheck failure — #1315 (2026-12-27)
+
+The authorized `/copilot recheck` on #1284 at head `77073639` failed in the
+installed Issue Comment workflow before a current-head Review Check appeared.
+The run reported `workflow.failed` and retryable `yes`; it did not disclose the
+failing stage or prove an underlying provider, host, or configuration cause.
+The historical run remains failed. This extension repairs the error contract,
+not the unknown cause of that run or the Review requirement for #1284.
+
+```text
+Issue Comment recheck -> execution setup -> Review route -> terminal result
+                              | failure
+                              v
+                    classified code or unexpected
+                    -> safe annotation and summary -> no new Review
+```
+
+Text equivalent: a recheck first loads execution state; a setup failure stops
+before Review. Its already classified error is preserved. An unclassified
+failure is presented as `unexpected` with the setup stage and correlation ID,
+and the attempt creates no Review result. The terminal Action boundary also
+uses `unexpected` for a raw unclassified rejection instead of manufacturing a
+retryable orchestration classification.
+
+| State | Visible result | Recovery and retained evidence |
+| --- | --- | --- |
+| Pending | The installed workflow runs; no new Review is yet established. | Wait for terminal status. |
+| Classified setup failure | The existing safe semantic code and action are shown. | Follow that code; the failed run remains evidence. |
+| Unclassified setup failure | `unexpected`, setup stage, nonretryable, correlation ID in annotation and Job Summary. | Investigate before retrying; no Review or Approval is implied. |
+| Summary publication failure | The original failed annotation remains terminal. | Investigate the summary separately; do not mark the recheck successful. |
+| Successful recheck | A current-head Review and its normal terminal evidence determine next steps. | Apply the configured guarded gate and approval policy. |
+
+The entrypoint owns the safe final boundary; `mainRun` owns the setup stage.
+Typed application errors pass through without changing code, retryability or
+correlation. Raw causes stay in the private in-memory cause field. Neither
+layer imports provider diagnostics into product text, writes an approval, or
+changes the Review/Approval policy. There is no new setting, permission,
+schema, persistence, retry loop, migration or background job; this applies to
+all installed Action entry events and preserves in-flight state.
+
+The known predecessor-queue failure retains its safe `workflow.failed` code,
+retryability and sequential-execution fence as a typed application error. It
+must not be reclassified as `unexpected` by the final Action boundary.
+
+The additional budget is **seven distinct cases**: two setup cases (unknown
+failure and typed preservation), one unclassified entry annotation and summary,
+one summary-write failure, two localized/fallback entry presentations, and one
+known queue-failure preservation case.
+The existing global coverage and architecture guards remain mandatory. A
+workflow smoke check must confirm the installed `issue_comment` entry still
+fails closed before Review when setup fails; no live private input is needed.
+Update the operator error reference with a PR recheck recovery example and
+retain the original run link. Acceptance requires a reviewer to find the stage,
+code, retry rule, correlation and absent Review from the failed run without
+reading raw logs or model output. A later successful run must be recorded
+separately and cannot erase the failed attempt.
