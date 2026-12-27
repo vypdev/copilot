@@ -763,9 +763,9 @@ jobs:
         run: pnpm run validate:build
       - run: pnpm run typecheck
       - name: Local setup fixtures only
-        run: pnpm exec jest src/application/usecases/setup/__tests__/setup_session_coordinator.test.ts src/cli/__tests__/web_setup_server.test.ts src/cli/__tests__/setup_session_guard.test.ts src/cli/__tests__/setup_apply_snapshot.test.ts src/tooling/__tests__/setup_acceptance_path.test.ts --runInBand --silent
+        run: node scripts/run-jest.cjs src/application/usecases/setup/__tests__/setup_session_coordinator.test.ts src/cli/__tests__/web_setup_server.test.ts src/cli/__tests__/setup_session_guard.test.ts src/cli/__tests__/setup_apply_snapshot.test.ts src/tooling/__tests__/setup_acceptance_path.test.ts --runInBand --silent
       - name: Isolated agent runtime fixtures
-        run: pnpm exec jest src/infrastructure/agents/__tests__/agent_executable_file.test.ts src/infrastructure/agents/__tests__/agent_executable_invocation.test.ts src/infrastructure/agents/__tests__/agent_execution_planner.test.ts src/infrastructure/agents/__tests__/agent_windows_runtime.test.ts src/infrastructure/agents/__tests__/agent_official_installer.test.ts --runInBand --silent
+        run: node scripts/run-jest.cjs src/infrastructure/agents/__tests__/agent_executable_file.test.ts src/infrastructure/agents/__tests__/agent_executable_invocation.test.ts src/infrastructure/agents/__tests__/agent_execution_planner.test.ts src/infrastructure/agents/__tests__/agent_windows_runtime.test.ts src/infrastructure/agents/__tests__/agent_official_installer.test.ts --runInBand --silent
       - name: Isolated npm package checks
         run: pnpm run validate:npm-package && pnpm run smoke:npm-package
       - name: Prepare official Firefox ESR and native driver
@@ -803,7 +803,7 @@ jobs:
       - name: Full Windows repository coverage and acceptance budgets
         if: runner.os == 'Windows'
         run: |
-          pnpm exec jest --coverage --json --outputFile=coverage/setup-acceptance-jest.json --verbose=false
+          node scripts/run-jest.cjs --coverage --json --outputFile=coverage/setup-acceptance-jest.json --verbose=false
           node scripts/validate-coverage-budgets.cjs
           node scripts/validate-setup-assistant-acceptance.cjs coverage/setup-acceptance-jest.json
       - name: Full Windows extension coverage
@@ -957,9 +957,9 @@ jobs:
       - run: pnpm run validate:build
       - run: pnpm run typecheck
       - name: Local setup fixtures only
-        run: pnpm exec jest src/application/usecases/setup/__tests__/setup_session_coordinator.test.ts src/cli/__tests__/web_setup_server.test.ts src/cli/__tests__/setup_session_guard.test.ts src/cli/__tests__/setup_apply_snapshot.test.ts src/tooling/__tests__/setup_acceptance_path.test.ts --runInBand --silent
+        run: node scripts/run-jest.cjs src/application/usecases/setup/__tests__/setup_session_coordinator.test.ts src/cli/__tests__/web_setup_server.test.ts src/cli/__tests__/setup_session_guard.test.ts src/cli/__tests__/setup_apply_snapshot.test.ts src/tooling/__tests__/setup_acceptance_path.test.ts --runInBand --silent
       - name: Isolated agent runtime fixtures
-        run: pnpm exec jest src/infrastructure/agents/__tests__/agent_executable_file.test.ts src/infrastructure/agents/__tests__/agent_executable_invocation.test.ts src/infrastructure/agents/__tests__/agent_execution_planner.test.ts src/infrastructure/agents/__tests__/agent_windows_runtime.test.ts src/infrastructure/agents/__tests__/agent_official_installer.test.ts --runInBand --silent
+        run: node scripts/run-jest.cjs src/infrastructure/agents/__tests__/agent_executable_file.test.ts src/infrastructure/agents/__tests__/agent_executable_invocation.test.ts src/infrastructure/agents/__tests__/agent_execution_planner.test.ts src/infrastructure/agents/__tests__/agent_windows_runtime.test.ts src/infrastructure/agents/__tests__/agent_official_installer.test.ts --runInBand --silent
       - name: Isolated npm package checks
         run: pnpm run validate:npm-package && pnpm run smoke:npm-package
       - name: Full platform coverage and acceptance budgets

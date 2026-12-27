@@ -343,15 +343,24 @@ behavior change.
 
 ## 19. Definition of Done
 
-- [ ] Every normative requirement has acceptance and traceability.
-- [ ] Architecture boundaries are implemented and automatically enforced.
-- [ ] Numeric test budget, distribution, and coverage requirements pass.
-- [ ] Configuration defaults, limits, validation, persistence, and migration agree.
-- [ ] Primary UI states and content examples are implemented and reviewed.
+- [ ] Origin and current behavior are supported by evidence; fixed safety invariants are explicit.
+- [ ] A user can understand the product and normal journey without reading implementation code.
+- [ ] Product defaults, configurable limits, non-configurable safety boundaries,
+      validation, persistence, and migration agree.
+- [ ] Architecture boundaries and executable constraints are clear, implemented,
+      and automatically enforced.
+- [ ] The numeric test budget is proportional to the risk inventory and complete;
+      its distribution, substantive risk coverage, and coverage requirements pass.
+- [ ] UI examples cover pending, action, error, partial success, and completed states;
+      status and required action are quickly understandable without technical logs.
 - [ ] Accessibility, localization, responsive behavior, sanitization, and noise
       budgets pass.
-- [ ] User/setup/operator/contributor documentation is complete and discoverable.
-- [ ] Failure, partial success, retry, idempotency, security, and cleanup pass.
+- [ ] User/setup/operator/contributor documentation and migration deliverables
+      are named, complete, and discoverable.
+- [ ] Security, failure, partial success, retry, idempotency, concurrency,
+      cancellation, recovery, and cleanup pass.
+- [ ] Every `MUST` maps to executable acceptance and a test or other verification
+      in the requirement traceability.
 - [ ] Required generated artifacts and repository validation commands pass.
 - [ ] `specs/catalog.json` evidence and `specs/CATALOG.md` are current;
       specification structure, ownership/evidence and generated-view consistency

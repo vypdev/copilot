@@ -883,7 +883,11 @@ the same number. A deleted-only changed line retains its exact LEFT anchor.
 Missing exact locations or stale head identity remain inconclusive without a
 verifier call. Historical resolutions keep their separate base comparison.
 The selected candidate is frozen before investigation; source integrity,
-citations, write blocking and the 174/42 qualification gates still apply.
+citations and write blocking still apply. The earlier detector corpus pass and
+full-review qualification failure remain separate frozen results. Implementation
+of the generic A→B mechanism does not require that profile to improve recall or
+latency. A future rollout of a project-specific model pair needs its own
+prospective evidence.
 
 The collector records why each read was requested, its status and the exact
 ranges delivered. A verifier uses a short evidence alias. The diagnostic
@@ -894,8 +898,12 @@ material premise, the verdict can be inconclusive with that specific gap.
 
 The pull request workflow reads `REVIEWER_PROVIDER`,
 `REVIEWER_MODEL_PROVIDER`, `REVIEWER_MODEL` and `REVIEWER_EFFORT` from
-Actions variables. The effective reviewer profile goes to the detector and
-is inherited by the shadow verifier. `BUGBOT_EFFORT` sets review depth.
+Actions variables. The Commit route uses the corresponding `FINDINGS_*`
+profile. With no verifier override, B inherits the effective detector on its
+route. Setup emits a concrete B provider/backend/model tuple based on its
+shared findings profile; that tuple takes effect when the workflow supplies
+its variables, even if the PR detector uses a different reviewer profile.
+`BUGBOT_EFFORT` sets review depth.
 A trusted dry-run manifest can supply a separate verifier profile for a
 matched comparison. Both arms use the same candidates and evidence access.
 A reported provider mismatch is a technical failure.
@@ -916,7 +924,15 @@ when needed. See [GitHub variable precedence](https://docs.github.com/en/actions
 | `BUGBOT_VERIFIER_PROVIDER` | `bugbot-verifier-provider` | Optional agent: `codex`, `opencode` or `cursor`. Use the provider name without surrounding whitespace. |
 | `BUGBOT_VERIFIER_MODEL_PROVIDER` | `bugbot-verifier-model-provider` | Optional backend: for example, `openai` for Codex or `anthropic` for OpenCode. |
 | `BUGBOT_VERIFIER_MODEL` | `bugbot-verifier-model` | Optional model ID. Required when changing agent or backend. |
-| `BUGBOT_VERIFIER_EFFORT` | `bugbot-verifier-effort` | Optional provider-native setting. On the same backend it inherits the effective reviewer effort when omitted and supported. |
+| `BUGBOT_VERIFIER_EFFORT` | `bugbot-verifier-effort` | Optional provider-native setting. When omitted, it inherits the effective detector effort (`REVIEWER_EFFORT` for PR or `FINDINGS_EFFORT` for Commit) only on a compatible agent and backend. |
+
+Setup defaults to repository Variable storage and can preserve an existing
+organization Variable or select organization scope. Limit a project-specific
+organization B tuple to the intended repositories; repository Variables take
+precedence over organization Variables. The concrete B tuple captures the
+setup-time A selection. If A later changes, rerun setup or update B and its
+model/provider allowlists together. Leaving `BUGBOT_VERIFIER_EFFORT` unset
+preserves route-specific effort inheritance where supported.
 
 For example, a Codex review at `REVIEWER_EFFORT=xhigh` can test a
 different verifier model by setting only `BUGBOT_VERIFIER_MODEL`. To use
@@ -932,10 +948,37 @@ leave the separate effort empty. Both selected profiles must satisfy
 `AGENT_ALLOWED_MODEL_PROVIDERS` and `AGENT_ALLOWED_MODELS` if configured.
 The setup workflow templates carry the same bindings.
 
+For the manual `Copilot - Isolated Bugbot Shadow Pilot`, keep the shared
+mode disabled and set the repository Variable `BUGBOT_SHADOW_PILOT_CANARY_PR`
+to the exact public synthetic PR number. Dispatch from the default branch with
+that PR's exact number, head SHA, base SHA and base ref. The pilot internally
+fixes shadow/dry-run/telemetry-off and uses only the configured Codex/OpenAI
+A and B routes. The source-repository workflow becomes dispatchable after it
+reaches `master`; setup does not install it in other repositories. It runs on
+the repository's self-hosted runner with a read-only GitHub token, checks out
+the workflow's immutable revision and uses the controlled runner's existing
+Codex session; it does not map an Actions API key. Its bounded Job Summary
+separates complete confirmation or
+refutation from inconclusive evidence, technical failure, overflow, stale,
+canceled and no candidates. No candidates means B was not called. A run with
+more than eight accepted candidates remains incomplete even if the first eight
+were assessed. The summary contains counts, model identities and up to eight
+ordinal candidate verdicts with bounded citation counts. Ordinals identify
+positions within that run; no candidate ID, candidate text, source excerpt,
+model response or private-case metric is included. It is not approval
+evidence and does not revise #975's negative qualification.
+For stale admission, the summary names only the changed identity (`head`,
+`base`, `base-ref` or `target`); later source movement is labeled `source`.
+Live replacement SHAs are not copied into the report.
+
 For a no-write pilot, also set `BUGBOT_DRY_RUN=true` in an isolated
 evaluation workflow. The Action reports counts and profile identities in
-`bugbot-shadow-summary` and counts in the Job Summary. The verifier can
-request official sources and read the full pinned repository tree. An initial
+`bugbot-shadow-summary` and the general `bugbot-verification-summary` output,
+and counts in the Job Summary. Both outputs omit candidate text and raw model
+responses; the shadow output is never approval evidence. A future trusted
+`enforced` operation uses only the general output and labels its projection as
+verified, without claiming that the output itself is an approval receipt. The
+verifier can request official sources and read the full pinned repository tree. An initial
 excerpt shows the anchored code with a citable receipt when available.
 The installed source/CI profile does not launch a host interpreter to measure
 SQLite. A Python version pin alone cannot establish the linked SQLite release.

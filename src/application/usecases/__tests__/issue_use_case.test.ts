@@ -43,7 +43,7 @@ const workflowSteps = {
   resumeIssueProject: { taskId: 'resume-project', invoke: mockResumeProjectInvoke },
   prepareBranches: { taskId: 'prepare-branches', invoke: mockPrepareBranchesInvoke },
   removeNotNeededBranches: { taskId: 'remove-not-needed', invoke: mockRemoveNotNeededInvoke },
-  deployAdded: { taskId: 'deploy-added', invoke: mockDeployAddedInvoke },
+  deployAdded: { taskId: 'DeployAddedUseCase', invoke: mockDeployAddedInvoke },
 };
 
 function minimalExecution(overrides: Record<string, unknown> = {}): Execution {
@@ -358,6 +358,73 @@ describe("IssueUseCase", () => {
     expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
   });
 
+  it('1268 review: a blocked deploy after SDD branch preparation failure names branch recovery', async () => {
+    const gate = { status: 'drafted', results: [], prepared: { plan: { path: 'specs/payments.md' } }, record: { issueNumber: 8 } };
+    const begin = jest.fn().mockResolvedValue(gate);
+    const publish = jest.fn();
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: false, executed: true })],
+      configurationPatch: {},
+    });
+    const results = await createUseCase(undefined, { begin, publish } as never).invoke(minimalExecution({
+      issueStartDecision: { started: true, branchRequired: true, sddRequired: true, helpRequired: false },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    }));
+
+    expect(publish).not.toHaveBeenCalled();
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('branch preparation')],
+    })]));
+  });
+
+  it('1268 review: an SDD gate waiting before drafting has its own deploy recovery', async () => {
+    const begin = jest.fn().mockResolvedValue({ status: 'waiting', results: [new Result({
+      id: 'PreBranchSddGateUseCase', success: false, executed: true,
+    })] });
+    const results = await createUseCase(undefined, { begin, publish: jest.fn() } as never).invoke(minimalExecution({
+      issueStartDecision: { started: true, branchRequired: true, sddRequired: true, helpRequired: false },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-sdd-gate-unready' }) })],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+  });
+
+  it('1268 review: an eligible deploy before the in-progress label names the start prerequisite', async () => {
+    const results = await createUseCase().invoke(minimalExecution({
+      issueStartDecision: { started: false, branchRequired: true, sddRequired: false, helpRequired: false },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+      issueWorkflowAdmission: { status: 'eligible', kind: 'release' },
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-issue-not-started' }) })],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('1268 review: unmanaged eligible deploy is visible before route (SDD=%s)', async preBranchSdd => {
+    const results = await createUseCase().invoke(minimalExecution({
+      preBranchSdd,
+      issue: { issueManagedBranches: false, labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+      issueWorkflowAdmission: { status: 'eligible', kind: 'release' },
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({ recovery: expect.objectContaining({ id: 'deploy-dispatch-branch-unmanaged' }) })],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(mockPrepareBranchesInvoke).not.toHaveBeenCalled();
+  });
+
   it('publishes a recovered SDD draft on its existing branch without preparing another', async () => {
     const gate = {
       status: 'drafted', results: [], prepared: { plan: { path: 'specs/payments.md' } },
@@ -436,7 +503,11 @@ describe("IssueUseCase", () => {
       results: [new Result({ id: 'PrepareBranchesUseCase', success: true, executed: true })],
       configurationPatch: { workingBranch: 'feature/8-issue' },
     });
-    const param = minimalExecution({ issue: { issueManagedBranches: true } });
+    const param = minimalExecution({
+      issue: { issueManagedBranches: true, labeled: true, labelAdded: 'deploy' },
+      labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    });
     await createUseCase(undefined, undefined, reconcile).invoke(param);
     expect(reconcile).toHaveBeenCalledWith({
       issueNumber: 8, branchName: 'feature/8-issue', sddRequired: false, sddPublished: false,
@@ -451,6 +522,48 @@ describe("IssueUseCase", () => {
     await createUseCase(undefined, undefined, reconcile).invoke(param);
     expect(mockRemoveNotNeededInvoke).toHaveBeenCalledTimes(1);
     expect(mockDeployAddedInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('1268: reports a blocked deploy event when the release branch is not issue linked', async () => {
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: true, executed: false })],
+      configurationPatch: { workingBranch: 'release/3.19.0' },
+    });
+    mockReconcileBranchReadinessInvoke.mockResolvedValue([new Result({
+      id: 'ReconcileBranchReadinessUseCase', success: true, executed: false,
+      steps: ['Branch readiness is pending verification.'],
+    })]);
+    const results = await createUseCase().invoke(minimalExecution({
+      issue: { labeled: true, labelAdded: 'deploy' },
+      labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    }));
+
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('not dispatched')],
+      errors: [expect.objectContaining({ message: expect.stringContaining('linked branch') })],
+    })]));
+  });
+
+  it.each([
+    ['invalid', { status: 'invalid', kind: 'release', missingHeadings: ['Version'] }],
+    ['disabled', { status: 'disabled', kind: 'release' }],
+    ['conflict', { status: 'conflict', kinds: ['release', 'hotfix'] }],
+  ] as const)('1268 review: reports an unready %s deploy admission without dispatch', async (_kind, admission) => {
+    const results = await createUseCase().invoke(minimalExecution({
+      eventName: 'issues', inputs: { action: 'labeled' },
+      issue: { labeled: true, labelAdded: 'deploy' }, labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+      issueWorkflowAdmission: admission,
+    }));
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('not dispatched')],
+    })]));
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(mockPrepareBranchesInvoke).not.toHaveBeenCalled();
   });
 
   it.each(['preparation failed', 'verification failed', 'verification pending', 'empty verification'])(

@@ -20,6 +20,15 @@ corepack pnpm@10.12.4 run validate:specifications
 git diff --check
 ```
 
+The repository's Jest scripts launch Node with `--no-sparkplug` on macOS arm64.
+This avoids an intermittent Node/V8 GC crash that can terminate an arbitrary
+Jest worker with `SIGSEGV` before its suite runs ([Node.js issue #62393](https://github.com/nodejs/node/issues/62393)).
+Linux and Windows keep their default Node execution. The wrapper preserves all
+Jest arguments, exit status, test assertions, and coverage budgets. A worker
+crash is still a failed run; rerun the complete gate after investigating it.
+The setup platform smoke workflow uses the same launcher for its focused
+fixtures and Windows coverage, so its macOS matrix does not bypass the flag.
+
 `validate:documentation` also enforces heading fragments, the complete setup
 workflow and single-action catalogs, parity between the six embedded issue
 examples and their setup templates, and high-risk release contracts such as
@@ -204,6 +213,9 @@ uses the `vypdev` group for internal reviews. It starts three independent jobs:
 
 - **CI / Static checks:** diff, lint, types, documentation, workflow and
   specification contracts, dependency audit, and deterministic Bugbot checks.
+  This job has a 20-minute execution bound so the complete shadow verification
+  controls can finish under concurrent Linux CI load. A cancellation at the
+  older 10-minute bound is an incomplete result, not a passing static check.
 - **CI / Build and package:** build, generated bundle and extension validation,
   and npm package validation and smoke test in the same checkout.
 - **CI / Tests and coverage:** repository and extension tests, coverage budgets,
@@ -214,6 +226,19 @@ when all three jobs succeed. Use the named job logs to locate a failure.
 The jobs can overlap when matching runners are available; inspect the Actions
 timeline for queue time as well as execution time. Run the three-platform
 setup matrix by manual dispatch from protected `master`.
+
+After `Run tests with coverage`, the same coverage job writes a **Coverage
+command receipt** to its Job Summary. It names the current run, attempt and
+source head, the last of the five coverage phases reached, elapsed time, and
+the direct child exit code or signal when observed. `Unknown` means the child
+result was not observed; it is not an inferred exit from the job status. The
+receipt links the native GitHub Actions run, where the archived job log remains
+the source for detailed test output. A failed command stays failed, cancellation
+stays cancellation, and a summary-write error cannot turn either into success.
+An abrupt worker loss can prevent even this same-job receipt. No second copy
+of full logs is uploaded. See [release failure recovery](./release-process.mdx)
+for the rule against inferring a host cause without host evidence; broader
+optional diagnostics remain tracked in [issue #1266](https://github.com/vypdev/copilot/issues/1266).
 
 Several runner registrations may share one server. The model-free Bugbot
 command fixes Node's concurrent test files at two, matching Jest's existing

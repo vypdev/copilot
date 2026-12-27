@@ -42,6 +42,7 @@ jobs:
         with:
           token: ${{ secrets.PAT }}
           pull-requests-locale: ${{ vars.PULL_REQUESTS_LOCALE || vars.REPOSITORY_LOCALE || 'en-US' }}
+          development-branch: ${{ vars.DEVELOPMENT_BRANCH || 'develop' }}
         env:
           COPILOT_BUGBOT_STATUS_CARD_WORKFLOW: 'write-v1'
           COPILOT_EVIDENCE_TOKEN: ${{ github.token }}

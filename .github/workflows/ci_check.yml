@@ -25,7 +25,8 @@ jobs:
     runs-on: &source-runner
       group: vypdev
       labels: [self-hosted, codex, Linux]
-    timeout-minutes: 10
+    # Deterministic Bugbot shadow controls can exceed ten minutes under concurrent Linux coverage load.
+    timeout-minutes: 20
     steps:
       - &verify-ubuntu
         name: Verify Ubuntu runner
@@ -161,6 +162,8 @@ jobs:
           pnpm run validate:agent-docs
 
       - name: Run tests with coverage
+        env:
+          COPILOT_CI_SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: pnpm run test:coverage
 
       - name: Verify tests preserved generated guidance

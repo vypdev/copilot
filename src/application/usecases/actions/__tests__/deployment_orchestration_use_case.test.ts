@@ -1,4 +1,5 @@
 import { Result } from "../../../../data/model/result";
+import { ApplicationError } from "../../../errors/application_error";
 import { DEFAULT_DEPLOYMENT_CONFIGURATION } from "../../../../domain/deployment_configuration";
 import type { DeploymentOperationSnapshot, DeploymentPhase } from "../../../../domain/deployment_operation";
 import type { Execution } from "../../../../data/model/execution";
@@ -15,6 +16,8 @@ import { PullRequest } from "../../../../data/model/pull_request";
 import { ACTIONS } from "../../../../data/model/action_types";
 import { DeploymentMergeEffectError } from "../../../errors/deployment_merge_effect_error";
 import { projectDeploymentOrchestrationContext } from "../../push_single_action_contexts";
+import { DeploymentOrchestrationRuntime } from "../../../services/deployment_orchestration_runtime";
+import { DeploymentStateBoundary } from "../../../services/deployment_state_boundary";
 
 const sourceSha = "a".repeat(40);
 const originSha = "b".repeat(40);
@@ -196,7 +199,7 @@ function harness() {
   const stateFactory = { bind: jest.fn(() => state) };
   const labels = { getLabels: jest.fn().mockResolvedValue(["release", "deploy"]), setLabels: jest.fn() };
   const issues = { reconcileCompletion: jest.fn().mockResolvedValue([new Result({ id: 'ReconcileClosedIssueMetadataUseCase', success: true, executed: false, payload: { issueCompletion: { nativeClosed: true, reconciled: true, outcome: 'already-converged' } } })]), closeIssue: jest.fn().mockResolvedValue(true), addComment: jest.fn() };
-  const useCase = new DeploymentOrchestrationUseCase({
+  const dependencies = {
     pullRequests,
     targetRules,
     git,
@@ -208,9 +211,11 @@ function harness() {
     issues,
     operationId: () => "operation-12345678",
     catalogResolver,
-  });
+  };
+  const useCase = new DeploymentOrchestrationUseCase(dependencies);
   return {
     useCase,
+    dependencies,
     pullRequests,
     targetRules,
     git,
@@ -226,6 +231,20 @@ function harness() {
 }
 
 describe("DeploymentOrchestrationUseCase", () => {
+  it('does not convert a dashboard write failure into a second deployment failure', async () => {
+    const value = harness();
+    value.presentation.createDashboard.mockRejectedValueOnce(new Error('write rejected'));
+    const input = execution('prepare');
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+    expect(durableState).toEqual(expect.objectContaining({ revision: 1, phase: 'preparing', lastFailure: null }));
+    expect(value.state.save).toHaveBeenCalledTimes(1);
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
   it("prepares a durable operation and opens exactly one promotion PR", async () => {
     const value = harness();
     const source = execution("prepare");
@@ -345,7 +364,7 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.presentation.updateDashboard).toHaveBeenCalledWith(
       355,
       99,
-      expect.stringContaining("Estado actual"),
+      expect.stringContaining("Estado en esta instantánea"),
     );
   });
 
@@ -536,6 +555,91 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.continuation.dispatch).not.toHaveBeenCalled();
   });
 
+  it('retains the saved block and reports a dashboard write failure explicitly', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: false }));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockRejectedValueOnce(new Error('write rejected'));
+    const source = execution('continue', operation('promotion_pr_pending'));
+    source.singleAction = new SingleAction(ACTIONS.CONTINUE_DEPLOYMENT, '355', '3.4.0', 'Release', 'Changes', '', '', '', 'operation-12345678');
+    source.pullRequest = new PullRequest(1, 1, { pull_request: { number: 40 } } as PullRequest['inputs']);
+    const input = projectDeploymentOrchestrationContext(source);
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: 'workflow.failed', retryable: true }),
+      expect.objectContaining({ code: 'workflow.deployment-presentation-failed', retryable: true }),
+    ]);
+    expect(result.steps).toEqual(expect.arrayContaining([
+      expect.stringContaining('closed without merge'),
+      expect.stringContaining('revision 2 was saved'),
+    ]));
+    expect(durableState).toEqual(expect.objectContaining({ revision: 2, phase: 'blocked',
+      lastFailure: expect.objectContaining({ category: 'promotion', previousPhase: 'promotion_pr_pending' }) }));
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
+    expect(value.presentation.createDashboard).not.toHaveBeenCalled();
+  });
+
+  it('renders the fenced saved revision after a closed promotion, not the pre-save proposal', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: false }));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    const source = execution('continue', operation('promotion_pr_pending'));
+    source.singleAction = new SingleAction(ACTIONS.CONTINUE_DEPLOYMENT, '355', '3.4.0', 'Release', 'Changes', '', '', '', 'operation-12345678');
+    source.pullRequest = new PullRequest(1, 1, { pull_request: { number: 40 } } as PullRequest['inputs']);
+
+    const [result] = await value.useCase.invoke(projectDeploymentOrchestrationContext(source));
+
+    expect(result.success).toBe(false);
+    expect(durableState?.revision).toBe(2);
+    expect(value.presentation.updateDashboard).toHaveBeenCalledWith(355, 99,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['another operation', operation('promotion_pr_pending', { operationId: 'other-operation', revision: 3 })],
+    ['older', operation('promotion_pr_pending', { revision: 1 })],
+  ])('renders the supplied dashboard snapshot when the cached state is %s', async (_label, cached) => {
+    const value = harness();
+    const supplied = operation('promotion_pr_pending', { revision: 2 });
+    const context = projectDeploymentOrchestrationContext(execution('continue', supplied));
+    context.currentConfiguration.deploymentOrchestration = cached;
+    const runtime = new DeploymentOrchestrationRuntime(value.dependencies,
+      new DeploymentStateBoundary(value.dependencies.state, value.dependencies.labels));
+
+    await runtime.publishDashboard(context, supplied);
+
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.not.stringContaining('other-operation'));
+  });
+
+  it('reports a milestone write failure after saving the blocked revision', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: false }));
+    value.presentation.publishMilestone.mockRejectedValueOnce(new Error('write rejected'));
+    const source = execution('continue', operation('promotion_pr_pending', { commentMode: 'milestones' }));
+    source.singleAction = new SingleAction(ACTIONS.CONTINUE_DEPLOYMENT, '355', '3.4.0', 'Release', 'Changes', '', '', '', 'operation-12345678');
+    source.pullRequest = new PullRequest(1, 1, { pull_request: { number: 40 } } as PullRequest['inputs']);
+
+    const [result] = await value.useCase.invoke(projectDeploymentOrchestrationContext(source));
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: 'workflow.failed', retryable: true }),
+      expect.objectContaining({ code: 'workflow.deployment-presentation-failed', retryable: true }),
+    ]);
+    expect(durableState).toEqual(expect.objectContaining({ revision: 2, phase: 'blocked' }));
+    expect(value.presentation.createDashboard).toHaveBeenCalledWith(355,
+      expect.stringContaining('Dashboard snapshot revision: 2'));
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
+  });
+
   it("advances an already merged promotion discovered during a retry", async () => {
     const value = harness();
     value.pullRequests.findManagedPullRequests.mockResolvedValue([pr({ state: "closed", merged: true, mergeCommitSha: productionSha })]);
@@ -555,6 +659,29 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({ phase: "publishing", productionSha }));
     expect(value.continuation.dispatch).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['dashboard', 'milestone', 'both'] as const)(
+    'dispatches publication after a %s presentation failure without blocking durable state', async surface => {
+      const value = harness();
+      value.pullRequests.getPullRequest.mockResolvedValue(pr({ state: 'closed', merged: true, mergeCommitSha: productionSha }));
+      if (surface !== 'milestone') value.presentation.createDashboard.mockRejectedValueOnce(new Error('write rejected'));
+      if (surface !== 'dashboard') value.presentation.publishMilestone.mockRejectedValueOnce(new Error('write rejected'));
+      const initial = operation('promotion_pr_pending', { commentMode: surface === 'dashboard' ? 'update' : 'milestones' });
+
+      const [result] = await value.useCase.invoke(execution('continue', initial));
+
+      expect(result.success).toBe(false);
+      expect(result.errors).toEqual([expect.objectContaining({ code: 'workflow.deployment-presentation-failed' })]);
+      expect(result.steps).toEqual(expect.arrayContaining([
+        expect.stringContaining('publication continuation was dispatched'),
+        expect.stringContaining('revision 3 remains publishing'),
+      ]));
+      expect(durableState).toEqual(expect.objectContaining({ revision: 3, phase: 'publishing', lastFailure: null }));
+      expect(value.continuation.dispatch).toHaveBeenCalledTimes(1);
+      expect(value.state.save).toHaveBeenCalledTimes(2);
+      if (surface === 'both') expect(value.presentation.publishMilestone).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("rejects a forged operation marker", async () => {
     const value = harness();
@@ -577,6 +704,27 @@ describe("DeploymentOrchestrationUseCase", () => {
     const input = execution("continue", operation("promotion_pr_pending"));
     await value.useCase.invoke(input);
     expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("blocked");
+  });
+
+  it('keeps a non-retryable promotion block authoritative when its dashboard write fails', async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      headSha: 'f'.repeat(40), state: 'closed', merged: true, mergeCommitSha: productionSha,
+    }));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockRejectedValueOnce(new Error('dashboard write rejected'));
+    const input = execution('continue', operation('promotion_pr_pending'));
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: 'workflow.failed', retryable: false }),
+      expect.objectContaining({ code: 'workflow.deployment-presentation-failed', retryable: true }),
+    ]);
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure).toEqual(
+      expect.objectContaining({ category: 'promotion', retryable: false }),
+    );
+    expect(value.continuation.dispatch).not.toHaveBeenCalled();
   });
 
   it("ignores a duplicate promotion event after publication started", async () => {
@@ -668,6 +816,28 @@ describe("DeploymentOrchestrationUseCase", () => {
     }));
     expect(value.pullRequests.getPullRequest).not.toHaveBeenCalled();
     expect(value.pullRequests.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  it("retains the semantic denial when dashboard publication also fails", async () => {
+    const value = harness();
+    value.pullRequests.enableAutoMerge.mockRejectedValue(new DeploymentMergeEffectError(
+      "enable-auto-merge", false, "authorization.denied", "GitHub rejected enable-auto-merge (authorization.denied; HTTP 403).",
+    ));
+    value.presentation.findDashboard.mockResolvedValue({ id: 99 });
+    value.presentation.updateDashboard.mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("dashboard write rejected"));
+    const input = execution("prepare");
+
+    const [result] = await value.useCase.invoke(input);
+
+    expect(result.success).toBe(false);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ code: "authorization.denied", retryable: false }),
+      expect.objectContaining({ code: "workflow.deployment-presentation-failed", retryable: true }),
+    ]);
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure).toEqual(expect.objectContaining({
+      category: "promotion", retryable: false,
+    }));
   });
 
   it("blocks retryably when the serialized workflow cannot prove a publication effect", async () => {
@@ -812,6 +982,209 @@ describe("DeploymentOrchestrationUseCase", () => {
     else expect(value.pullRequests.enableAutoMerge).toHaveBeenCalled();
   });
 
+  it("completes a merged sync PR after a reviewed descendant head replaced the stored head", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    const mergeHead = "f".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: mergeHead,
+    }));
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(input))[0].success).toBe(true);
+    expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("completed");
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, storedHead);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, productionSha);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(mergeHead, reviewedHead);
+    expect(value.git.deleteBranch).toHaveBeenCalledWith("sync/recovery", reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncSha).toBe(reviewedHead);
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
+  it("pins a verified reviewed descendant on a merged reconciliation event before cleanup", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    const input = execution("continue", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    input.pullRequest = { number: 41 } as never;
+    expect((await value.useCase.invoke(input))[0].success).toBe(true);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, storedHead);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, productionSha);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith("f".repeat(40), reviewedHead);
+    expect(value.git.deleteBranch).toHaveBeenCalledWith("sync/recovery", reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncSha).toBe(reviewedHead);
+  });
+
+  it("blocks a merged reconciliation event whose reviewed descendant cannot be proven", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    value.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) =>
+      !(head === reviewedHead && ancestor === storedHead));
+    const input = execution("continue", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    input.pullRequest = { number: 41 } as never;
+    expect((await value.useCase.invoke(input))[0].success).toBe(false);
+    expect(value.git.deleteBranch).not.toHaveBeenCalled();
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["continue", "merge-reachability"],
+    ["continue", "published-source"],
+    ["published", "merge-reachability"],
+    ["published", "published-source"],
+  ] as const)("keeps %s recovery retryable when %s ancestry cannot be read", async (action, missing) => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    const mergeHead = "f".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: mergeHead,
+    }));
+    value.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) => {
+      if (head === "develop" && ancestor === (missing === "merge-reachability" ? mergeHead : productionSha)) {
+        throw action === "published"
+          ? new ApplicationError("provider.unavailable", "private provider response")
+          : new Error("private provider response");
+      }
+      return true;
+    });
+    const input = execution(action, operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    if (action === "continue") input.pullRequest = { number: 41 } as never;
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(result[0].errors[0]).toMatchObject({ code: "provider.unavailable", retryable: true });
+    expect(result[0].errors[0].message).not.toContain("private provider response");
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: true }),
+    }));
+    expect(value.git.deleteBranch).not.toHaveBeenCalled();
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("retains publication when the sync branch moves beyond the verified reviewed head before cleanup", async () => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    value.git.deleteBranch.mockImplementation(async (branch: string, expectedSha: string) => {
+      if (branch === "sync/recovery" && expectedSha === reviewedHead) {
+        throw new ApplicationError("provider.conflict", "Sync branch moved after review.");
+      }
+    });
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(value.git.deleteBranch).toHaveBeenCalledWith("sync/recovery", reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "cleanup", retryable: true }),
+    }));
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("keeps an open sync PR blocked when its head moves beyond the recorded SHA", async () => {
+    const value = harness();
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: "9".repeat(40), baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: false, state: "open",
+    }));
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: "e".repeat(40), pullRequest: 41, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(input))[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("blocked");
+    expect(value.git.isCommitReachable).not.toHaveBeenCalledWith("9".repeat(40), "e".repeat(40));
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("retains publication with a retryable diagnostic when merged-head ancestry cannot be read", async () => {
+    const value = harness();
+    const reviewedHead = "9".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+    }));
+    value.git.isCommitReachable.mockImplementation(async (head: string) => {
+      if (head === reviewedHead) throw new Error("private provider response");
+      return true;
+    });
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: "e".repeat(40), pullRequest: 41, status: "pending" }],
+    }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(result[0].errors[0]).toMatchObject({ code: "provider.unavailable", retryable: true });
+    expect(result[0].errors[0].message).not.toContain("private provider response");
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: true }),
+    }));
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it.each(["stored-head", "published-source", "merge-head"])("blocks merged sync recovery with unproven %s ancestry", async missing => {
+    const value = harness();
+    const storedHead = "e".repeat(40);
+    const reviewedHead = "9".repeat(40);
+    const mergeHead = "f".repeat(40);
+    value.pullRequests.getPullRequest.mockResolvedValue(pr({
+      number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      merged: true, state: "closed", mergeCommitSha: mergeHead,
+    }));
+    value.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) =>
+      !(missing === "stored-head" && head === reviewedHead && ancestor === storedHead)
+      && !(missing === "published-source" && head === reviewedHead && ancestor === productionSha)
+      && !(missing === "merge-head" && head === mergeHead && ancestor === reviewedHead));
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/recovery", syncSha: storedHead, pullRequest: 41, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(input))[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("blocked");
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+  });
+
   it.each(["closed", "missing-sync-sha", "nonretryable"])("keeps unsafe reconciliation recovery blocked: %s", async (scenario) => {
     const value = harness();
     value.pullRequests.getPullRequest.mockResolvedValue(pr({
@@ -945,6 +1318,75 @@ describe("DeploymentOrchestrationUseCase", () => {
     await value.useCase.invoke(execution("published", operation("publishing")));
     expect(value.git.createOrVerifyBranch).toHaveBeenCalledWith("sync/release-3.4.0-to-develop-operatio", "d".repeat(40));
     expect(value.git.mergeCommitIntoBranch).toHaveBeenCalled();
+  });
+
+  it("retains publication and records a specific retryable sync conflict", async () => {
+    const value = harness();
+    value.targetRules.getTargetCapabilities.mockResolvedValue(capabilities({ requiresStrictStatusChecks: true }));
+    value.git.isCommitReachable.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    value.git.mergeCommitIntoBranch.mockResolvedValueOnce("d".repeat(40))
+      .mockRejectedValueOnce(new ApplicationError("provider.conflict",
+        "GitHub reported conflicting source and target trees for sync branch sync/recovery."));
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending" }],
+    }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(result[0].errors[0]).toMatchObject({ code: "provider.conflict", retryable: true });
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      publicationReceipt: expect.objectContaining({ productionSha }),
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: true,
+        message: expect.stringContaining("conflicting source and target trees") }),
+    }));
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncBranch)
+      .toBe("sync/release-3.4.0-to-develop-operatio");
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("resumes a prepared sync conflict into a recorded managed PR before any merge", async () => {
+    const value = harness();
+    const syncBranch = "sync/release-3.4.0-to-develop-operatio";
+    value.targetRules.getTargetCapabilities.mockResolvedValueOnce(capabilities({ requiresStrictStatusChecks: true }))
+      .mockResolvedValue(capabilities({ requiresStrictStatusChecks: false }));
+    value.git.isCommitReachable.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    value.git.mergeCommitIntoBranch.mockResolvedValueOnce("d".repeat(40))
+      .mockRejectedValueOnce(new ApplicationError("provider.conflict", "Sync merge conflict."));
+    value.pullRequests.createManagedPullRequest.mockResolvedValue(pr({
+      number: 41, body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      headBranch: syncBranch, headSha: "e".repeat(40), baseBranch: "develop",
+    }));
+    const first = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(first))[0].success).toBe(false);
+    expect(first.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncBranch).toBe(syncBranch);
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+
+    const retry = execution("published", first.currentConfiguration.deploymentOrchestration);
+    expect((await value.useCase.invoke(retry))[0].success).toBe(true);
+    expect(value.git.createOrVerifyBranch).toHaveBeenCalledTimes(2);
+    expect(value.pullRequests.createManagedPullRequest).toHaveBeenCalledTimes(1);
+    expect(retry.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0])
+      .toEqual(expect.objectContaining({ syncBranch, syncSha: "e".repeat(40), pullRequest: 41, status: "pending" }));
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("rejects a recorded sync branch that no longer matches the deployment identity", async () => {
+    const value = harness();
+    const input = execution("published", operation("reconciliation_pending", {
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+        syncBranch: "sync/unrelated", status: "pending" }],
+    }));
+    const result = await value.useCase.invoke(input);
+    expect(result[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      phase: "blocked", publicationVerified: true,
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: false }),
+    }));
+    expect(value.git.createOrVerifyBranch).not.toHaveBeenCalled();
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
   });
 
   it("blocks explicit direct reconciliation instead of merging development back into production", async () => {

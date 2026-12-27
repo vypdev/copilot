@@ -1,5 +1,6 @@
 import { expectedNativeWorkflowGroup, hasNativeWorkflowCoordination } from '../native_workflow_coordination_policy';
 import type { PreviousWorkflowRunsQuery } from '../../ports/workflow_run_ports';
+import trustedAck from '../trusted_bugbot_ack_action.json';
 
 const group = 'copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis';
 const native = {
@@ -14,6 +15,70 @@ const workflow = (concurrency: unknown = { group, 'cancel-in-progress': true }) 
 });
 
 describe('native workflow coordination policy', () => {
+  const dependent = () => ({ jobs: {
+    'copilot-pull-requests': { steps: [{ id: 'copilot', uses: './', env: { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' } }],
+      outputs: { 'bugbot-status-card-handoff': '${{ steps.copilot.outputs.bugbot-status-card-handoff }}',
+        'bugbot-status-card-head': '${{ steps.copilot.outputs.bugbot-status-card-head }}' },
+      concurrency: { group, 'cancel-in-progress': true } },
+    'acknowledge-bugbot-status-card': { needs: 'copilot-pull-requests', 'runs-on': 'ubuntu-latest',
+      if: "${{ always() && needs.copilot-pull-requests.result != 'skipped' }}",
+      permissions: { actions: 'read', checks: 'write', contents: 'read', 'pull-requests': 'read' },
+      steps: [{ uses: trustedAck.action, with: { token: '${{ github.token }}' }, env: {
+          COPILOT_BUGBOT_STATUS_CARD_ACK: 'read-v1',
+          COPILOT_BUGBOT_STATUS_CARD_HANDOFF: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}',
+          COPILOT_BUGBOT_STATUS_CARD_HEAD: '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-head }}',
+          COPILOT_BUGBOT_SOURCE_JOB_RESULT: '${{ needs.copilot-pull-requests.result }}',
+        } }],
+    },
+  } });
+
+  it('recognizes only the exact dependent Check acknowledger beside the native PR lane', () => {
+    const value = dependent();
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(true);
+    value.jobs['acknowledge-bugbot-status-card'].steps[0].with.token = '${{ secrets.PAT }}';
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
+  it('accepts reordered exact permissions but rejects an extra permission', () => {
+    const value = dependent();
+    value.jobs['acknowledge-bugbot-status-card'].permissions = {
+      'pull-requests': 'read', contents: 'read', checks: 'write', actions: 'read',
+    };
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(true);
+    Object.assign(value.jobs['acknowledge-bugbot-status-card'].permissions, { deployments: 'write' });
+    expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+  });
+  it('rejects PR-controlled and mutable acknowledgment actions', () => {
+    expect(trustedAck.action).toMatch(/^vypdev\/copilot@[a-f\d]{40}$/u);
+    for (const action of ['./', 'vypdev/copilot@v3']) {
+      const value = dependent();
+      value.jobs['acknowledge-bugbot-status-card'].steps[0].uses = action;
+      expect(hasNativeWorkflowCoordination(value, 'copilot-pull-requests', group)).toBe(false);
+    }
+  });
+  it('does not bypass the predecessor queue for a missing ACK step or handoff output', () => {
+    const missingStep = dependent();
+    missingStep.jobs['acknowledge-bugbot-status-card'].steps.pop();
+    expect(hasNativeWorkflowCoordination(missingStep, 'copilot-pull-requests', group)).toBe(false);
+    const missingOutput = dependent();
+    missingOutput.jobs['copilot-pull-requests'].outputs['bugbot-status-card-handoff'] = 'unrelated';
+    expect(hasNativeWorkflowCoordination(missingOutput, 'copilot-pull-requests', group)).toBe(false);
+    const missingHead = dependent();
+    missingHead.jobs['copilot-pull-requests'].outputs['bugbot-status-card-head'] = 'unrelated';
+    expect(hasNativeWorkflowCoordination(missingHead, 'copilot-pull-requests', group)).toBe(false);
+    const missingResult = dependent();
+    missingResult.jobs['acknowledge-bugbot-status-card'].steps[0].env.COPILOT_BUGBOT_SOURCE_JOB_RESULT = 'unrelated';
+    expect(hasNativeWorkflowCoordination(missingResult, 'copilot-pull-requests', group)).toBe(false);
+  });
+  it('does not infer a trusted producer when the native source has no step list', () => {
+    const missingProducer = dependent();
+    missingProducer.jobs['copilot-pull-requests'].steps = undefined as never;
+    expect(hasNativeWorkflowCoordination(missingProducer, 'copilot-pull-requests', group)).toBe(false);
+  });
+  it('rejects a matrix that would run multiple Check acknowledgers for one handoff', () => {
+    const fanout = dependent();
+    Object.assign(fanout.jobs['acknowledge-bugbot-status-card'], { strategy: { matrix: { shard: [1, 2] } } });
+    expect(hasNativeWorkflowCoordination(fanout, 'copilot-pull-requests', group)).toBe(false);
+  });
   it.each([
     ['pull_request', undefined, 21, group],
     ['pull_request_review', undefined, 21, group.replace('analysis', 'review-state')],

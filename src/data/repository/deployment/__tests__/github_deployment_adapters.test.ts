@@ -966,6 +966,23 @@ describe("GitHub deployment repository", () => {
     expect(value.repos.merge).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { status: 409, code: "provider.conflict", retryable: true },
+    { status: 503, code: "provider.unavailable", retryable: true },
+  ])("classifies a GitHub merge HTTP $status without exposing provider text", async ({ status, code, retryable }) => {
+    const value = harness();
+    value.repos.compareCommits.mockResolvedValue({ data: { merge_base_commit: { sha: "f".repeat(40) } } });
+    value.repos.merge.mockRejectedValue({ status, message: "private provider response" });
+    const error = await value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", "a".repeat(40), "token")
+      .then(() => undefined, cause => cause);
+    expect(error).toMatchObject({ code, retryable });
+    expect(error.message).toContain("sync/release");
+    if (status === 409) expect(error.message).toContain("create its managed PR before review and merge");
+    expect(error.message).not.toContain("private provider response");
+    expect(value.git.createRef).not.toHaveBeenCalled();
+    expect(value.git.deleteRef).not.toHaveBeenCalled();
+  });
+
   it("deletes a branch idempotently when it is already absent", async () => {
     const value = harness();
     value.git.getRef.mockRejectedValue({ status: 404 });

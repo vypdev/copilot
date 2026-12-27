@@ -3,8 +3,10 @@ import type {
   ManagedPullRequestRecord,
 } from "../../../ports/deployment_orchestration_ports";
 import type { DeploymentOperationSnapshot } from "../../../../domain/deployment_operation";
-import type { Result } from "../../../../data/model/result";
+import { Result } from "../../../../data/model/result";
+import { ApplicationError, toApplicationError } from "../../../errors/application_error";
 import {
+  DEPLOYMENT_ORCHESTRATION_TASK_ID,
   DeploymentOrchestrationRuntime,
   deploymentSuccess,
 } from "../../../services/deployment_orchestration_runtime";
@@ -63,12 +65,23 @@ export class AcceptPromotionHandler {
     await this.runtime.persist(context, promoted);
     const publishing: DeploymentOperationSnapshot = { ...promoted, phase: "publishing" };
     await this.runtime.persist(context, publishing);
-    await this.runtime.publishDashboard(context, publishing);
-    await this.runtime.publishMilestone(
-      context,
-      publishing,
-      { kind: "promotion-merged", pullRequest: pullRequest.number, productionSha },
-    );
+    let presentationFailure: ApplicationError | undefined;
+    try {
+      await this.runtime.publishDashboard(context, publishing);
+    } catch (cause) {
+      presentationFailure = toApplicationError(cause, "workflow.deployment-presentation-failed",
+        "The deployment dashboard could not be updated.", { retryable: true });
+    }
+    try {
+      await this.runtime.publishMilestone(
+        context,
+        publishing,
+        { kind: "promotion-merged", pullRequest: pullRequest.number, productionSha },
+      );
+    } catch (cause) {
+      presentationFailure ??= new ApplicationError("workflow.deployment-presentation-failed",
+        "The promotion milestone could not be published.", { cause, retryable: true });
+    }
     await this.runtime.dependencies.continuation.dispatch(
       operation.publicationWorkflow,
       operation.productionBranch,
@@ -76,6 +89,19 @@ export class AcceptPromotionHandler {
       context.singleAction.issue,
       operation.version,
     );
+    if (presentationFailure) {
+      const saved = context.currentConfiguration.deploymentOrchestration!;
+      return new Result({
+        id: DEPLOYMENT_ORCHESTRATION_TASK_ID,
+        success: false,
+        executed: true,
+        steps: [
+          `Promotion PR #${pullRequest.number} was verified and the publication continuation was dispatched.`,
+          `Durable revision ${saved.revision} remains publishing; its dashboard or milestone could not be updated. Inspect the publication workflow and saved revision before recovery.`,
+        ],
+        errors: [presentationFailure],
+      });
+    }
     return deploymentSuccess(
       `Promotion PR #${pullRequest.number} was verified; publication continuation was dispatched from ${operation.productionBranch}.`,
     );

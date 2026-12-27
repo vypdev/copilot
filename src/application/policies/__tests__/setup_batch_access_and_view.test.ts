@@ -21,7 +21,7 @@ function fixture() {
   return { configuration, remote, shared };
 }
 describe('consumed shared bindings and redacted review policy', () => {
-  it.each(['organization', 'repository'] as const)('tracks only the real generic %s binding in shared snapshots and grants', scope => {
+  it.each(['organization', 'repository'] as const)('tracks the generic and verifier %s bindings in shared snapshots and grants', scope => {
     const f = fixture();
     f.shared = f.shared.filter(resource => !SETUP_AGENT_TASKS.some(task => resource.name.startsWith(`${task.toUpperCase()}_`)));
     if (scope === 'repository') f.remote.repositoryVariables = f.shared.filter(resource => resource.kind === 'variable' && resource.name.startsWith('AGENT_'))
@@ -29,9 +29,13 @@ describe('consumed shared bindings and redacted review policy', () => {
     const result = planSetupBatchSharedAccess(f.configuration, target, f.remote, f.shared);
     expect(result.variables.repositoryWrites).toEqual([]);
     const providerGrants = result.grants.filter(grant => grant.kind === 'variable' && grant.name.endsWith('_PROVIDER'));
-    expect(providerGrants).toEqual(scope === 'repository' ? [] : [
-      { kind: 'variable', name: 'AGENT_PROVIDER', repositoryId: target.id },
-      { kind: 'variable', name: 'AGENT_MODEL_PROVIDER', repositoryId: target.id },
+    expect(providerGrants).toEqual([
+      ...(scope === 'repository' ? [] : [
+        { kind: 'variable', name: 'AGENT_PROVIDER', repositoryId: target.id },
+        { kind: 'variable', name: 'AGENT_MODEL_PROVIDER', repositoryId: target.id },
+      ]),
+      { kind: 'variable', name: 'BUGBOT_VERIFIER_PROVIDER', repositoryId: target.id },
+      { kind: 'variable', name: 'BUGBOT_VERIFIER_MODEL_PROVIDER', repositoryId: target.id },
     ]);
     expect(result.sharedSnapshot.some(resource => SETUP_AGENT_TASKS.some(task => resource.name.startsWith(`${task.toUpperCase()}_`)))).toBe(false);
     expect(result.sharedSnapshot.some(resource => resource.name === 'AGENT_PROVIDER')).toBe(scope === 'organization');

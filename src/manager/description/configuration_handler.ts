@@ -58,7 +58,6 @@ export class ConfigurationHandler extends IssueContentInterface {
             );
         } catch (cause) {
             const semanticError = toApplicationError(cause, 'provider.unavailable', 'Unable to read issue configuration.');
-            logError(semanticError);
             throw semanticError;
         }
 

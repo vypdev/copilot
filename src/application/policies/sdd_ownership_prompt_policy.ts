@@ -2,7 +2,8 @@ import type { SddPlan } from '../../domain/pre_branch_sdd';
 import { renderUntrustedContentVerbatim } from '../../domain/security/untrusted_content';
 
 export type SddOwnershipAnalysisContext =
-  | { readonly kind: 'linked-owner'; readonly plan: SddPlan }
+  | { readonly kind: 'linked-owner'; readonly plan: SddPlan; readonly branchName: string;
+      readonly sourceSha: string; readonly parentBranch: string; readonly firstCommitSha?: string }
   | { readonly kind: 'unpublished-proposal'; readonly plan: SddPlan; readonly round: number };
 
 const OWNERSHIP_RULES = [
@@ -25,7 +26,11 @@ const OPERATION_MEANING: Readonly<Record<SddPlan['action'], string>> = {
 export function renderSddOwnershipInstructions(context?: SddOwnershipAnalysisContext): string {
   if (!context) return OWNERSHIP_RULES;
   if (context.kind === 'linked-owner') {
-    return `${OWNERSHIP_RULES}\nThe Action has retained a linked branch for the validated owning SDD. Return action update with exactly path ${JSON.stringify(context.plan.path)} and capabilityId ${JSON.stringify(context.plan.capabilityId)}. Clarify or revise this owner; do not select a different owner during a retry.`;
+    const source = `The immutable source for this SDD revision is the retained linked branch ${JSON.stringify(context.branchName)} at ${JSON.stringify(context.sourceSha)}. ${JSON.stringify(context.parentBranch)} is its historical parent, not the revision source.`;
+    const publication = context.firstCommitSha
+      ? ` The first SDD commit ${JSON.stringify(context.firstCommitSha)} has already been verified on the linked branch. A merge of that branch or its first SDD into the historical parent is not a prerequisite for drafting or publishing a revision on the linked branch. Do not ask for such a merge as a blocking SDD question; PR merge and implementation readiness are later, separate gates. If another capability has a genuine prerequisite PR, identify that distinct PR or issue explicitly instead of asking about an unspecified first SDD.`
+      : '';
+    return `${OWNERSHIP_RULES}\nThe Action has retained a linked branch for the validated owning SDD. ${source}${publication} Return action update with exactly path ${JSON.stringify(context.plan.path)} and capabilityId ${JSON.stringify(context.plan.capabilityId)}. Clarify or revise this owner; do not select a different owner during a retry.`;
   }
   const text = JSON.stringify(context.plan);
   const proposal = renderUntrustedContentVerbatim({
@@ -33,4 +38,14 @@ export function renderSddOwnershipInstructions(context?: SddOwnershipAnalysisCon
     truncated: false, removedControlCharacters: false,
   });
   return `${OWNERSHIP_RULES}\nUnpublished ownership proposal (round ${context.round})\n${proposal}\nRecorded operation meaning (${context.plan.action}): ${OPERATION_MEANING[context.plan.action]}\nThis describes the prior proposal, not a publication lock or execution authority. Latest authorized answers that change ownership take precedence and require reconciliation with the current immutable catalog. When they confirm the valid proposal, preserve its action, capabilityId and path rather than asking the same resolved choice again. This earlier proposal has no linked branch or publication; keep unresolved ownership blocked for clarification.`;
+}
+
+/** Discard only the observed false prerequisite after the first SDD is already verified on the retained branch. */
+export function resolveRetainedSddMergeQuestion(plan: SddPlan, context?: SddOwnershipAnalysisContext): SddPlan {
+  if (context?.kind !== 'linked-owner' || !context.firstCommitSha || plan.questions.length !== 1) return plan;
+  const question = plan.questions[0].text.trim();
+  const english = /^(?:Should|Can|Could|Must) (?:this issue[’']s first(?: verified)? SDD|the first(?: verified)? SDD (?:for|of) this issue) be merged into (?:(?:the )?selected base|(?:its )?historical parent) before (?:branch readiness|revising this linked branch)\?$/iu;
+  const spanish = /^¿Debe fusionarse el primer SDD de esta incidencia en la rama padre antes de revisar la rama\?$/iu;
+  return english.test(question) || spanish.test(question)
+    ? Object.freeze({ ...plan, questions: Object.freeze([]) }) : plan;
 }

@@ -40,3 +40,11 @@ it.each([{ runId: 20 }, { attempt: 1 }, { receipt: 'unbound text' }])('rejects a
         .rejects.toThrow('bugbot-verification-artifact-binding');
     expect(upload).not.toHaveBeenCalled();
 });
+
+it('cannot upload a producer-attempt receipt under a later native acknowledgment attempt', async () => {
+    process.env.GITHUB_RUN_ATTEMPT = '3';
+    const upload = jest.fn();
+    await expect(createGithubBugbotVerificationArtifacts(upload)
+        .publish(71, verification)).rejects.toThrow('bugbot-verification-artifact-binding');
+    expect(upload).not.toHaveBeenCalled();
+});

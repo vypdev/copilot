@@ -158,7 +158,7 @@ configuration without claiming discovery or native approval readiness; guarded
 setup remains blocked when its Checks capability is unavailable. Runtime
 evidence, branch rules, attestations and approval authorization are unchanged.
 
-The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
+The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). In `guarded`, setup MUST block if `Copilot / Review` is absent from effective required checks or is not pinned to the GitHub Actions App, and name that missing gate in its action. `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
 
 Both `recommend` and `guarded` MUST include runtime Actions, Contents,
 Administration, Checks and repository Variables read, plus Pull requests write
@@ -178,7 +178,7 @@ authorize a native approval, and `recommend` never does so.
 | `approval.policy` | versioned effective Variable, mode and bounds | valid and installed | `off` intentional; remote read unavailable | invalid/unknown/drifted policy |
 | `approval.workflow` | managed file on default branch and enabled `workflow_run` producers | exact rendered contract | not yet merged; API unavailable | drift/unsafe trigger/PR checkout |
 | `approval.bot` | runtime Secret health, user ID, PR write | reserved for independently verifiable permission evidence | Secret healthy but future write permission unprovable read-only | Secret missing or identity invalid |
-| `approval.rules` | effective selected target rules, stale dismissal, and no self-required approval Check | on/readable | access unknown or rule absent; no native approval | configured guarded but known unsafe drift or `Copilot / Approval` required |
+| `approval.rules` | effective selected target rules, stale dismissal, no self-required approval Check, and required `Copilot / Review` pinned to GitHub Actions for `guarded` | readable safe rules; Review requirement/pin verified in `guarded` | `skipped` when rule access or target facts are unavailable; no native approval | configured guarded but Review is absent or unpinned, stale dismissal is missing, or `Copilot / Approval` is required |
 | `approval.producers` | exact test/coverage names, App IDs, workflow paths, event wiring | unambiguous | not yet observed/unavailable | nonexistent/duplicate/mismatched producer |
 | `approval.bugbot` | review enabled, telemetry complete-capable, `info` floor, dry-run off, ignored-path policy | compatible | PR workflow not installed yet | known incompatible config |
 | `approval.overall` | conjunction of prerequisites | guarded viable only with verified evidence | recommendation only / disabled, including unprovable PAT write | unsafe invalid contract |
@@ -334,6 +334,12 @@ The planned workflow and Variable remain unapplied. Inspect: Settings → Rules.
 ```
 
 ```text
+Blocked — Guarded approval cannot issue a native review for master: Copilot / Review is not required by that branch.
+Add Copilot / Review to its required checks with the GitHub Actions App as source, then rerun copilot doctor and the observer; or use recommend.
+Any earlier native approval remains visible for an authorized maintainer to assess.
+```
+
+```text
 Partial — The policy Variable was updated, but copilot_pull_request_approval.yml was not replaced.
 Native approval remains unavailable because the default-branch workflow is not installed.
 Rerun setup after reviewing the backed-up file; the Variable is retained.
@@ -382,7 +388,7 @@ Setup records a policy digest, selected resource names, producer identities, eff
 
 ## 14. Testing strategy and numeric budget
 
-The minimum **87 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Five additional recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. It does not double-count the runtime SDD's 116 cases; the combined implementation floor is **203**.
+The minimum **92 distinct setup/doctor cases** is derived from config safety, generated workflow privileges, secret identity, partial multi-resource installation, and diagnosis drift. Within that minimum, five recommendation-mode cases cover approval-only grants, repository evidence reads, selected organization capabilities, a per-variable scope override, and a preserved inherited policy. Five guarded setup cases distinguish unreadable rules, stale approvals, an approval-check cycle, a missing required Review Check, and an unpinned Review source. The runtime SDD requires **189 distinct base cases** in separate areas; with no shared case identities, the combined base implementation floor is **281** before separately stated incremental budgets.
 
 Incremental budget for #536: **8 distinct regression cases**, comprising six
 pure-policy cases (`off`, `recommend`, `guarded` for intent URLs and final grants)
@@ -397,12 +403,12 @@ readiness. Existing coverage thresholds remain in force.
 | Area | Minimum cases | Required risk cases |
 |---|---:|---|
 | Domain/defaults/codec/validation | 25 | every field/bound, absent/unknown version, invalid combinations, precedence, explicit vs default severity; recommend-mode permissions and scope parity |
-| Questionnaire/plan/install/replay | 14 | interactive/non-interactive, ambiguous producer, cancel, backup, partial Variable/file, disable retirement |
+| Questionnaire/plan/install/replay | 19 | interactive/non-interactive, ambiguous producer, cancel, backup, partial Variable/file, disable retirement; five unsafe branch-rule causes block guarded setup with specific actions |
 | Doctor/adapters | 16 | all seven checks, blockedBy, PAT/rule permission denial, identity, source mismatch, no mutation |
 | Workflow/render/schema/architecture | 14 | exact static workflow names, safe escaping, default-branch trigger, no PR checkout/agent/cache, package parity |
 | CLI UX/localization/sanitization | 8 | five states, narrow width, en/es/dynamic fallback, hostile diagnostics, secret masking |
 | Integration/security/migration | 10 | fresh vs upgrade, same bot author, producer order, numeric reporter missing, rollback, live-shaped fixtures |
-| **Total** | **87** | no double counting |
+| **Total** | **92** | no double counting |
 
 Keep global 90% lines/statements, 88% functions, and 82% branches. New config codec, validation, workflow renderer, and doctor result policies MUST achieve 100% statements/branches/functions/lines; changed setup/doctor application modules MUST meet 95% lines/statements and 90% branches/functions. Use temporary workspaces, fake terminal/GitHub/health ports, deterministic IDs/clocks, no real waits or live services. YAML and manifest tests parse structure and compare exact expected outputs. Golden plan/report fixtures require semantic assertions, not snapshots alone. Manual evidence covers interactive confirmation/cancel, 80-column terminal, masked Secret prompt, real branch-rule permissions, fresh default-branch installation, and controlled `workflow_run` producer-order inversions.
 
@@ -467,7 +473,7 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 - [ ] Every `S1`–`S10` and normative requirement has observable acceptance and traceability.
 - [ ] New setup defaults to recommendation-only for fresh installations; guarded requires explicit attestation, existing missing-policy installations remain off, and invalid config fails closed.
 - [ ] Setup's workflow/Variable/Secret plan, confirmation, backup, retry, disable, and partial states are proven; doctor has no repository mutation port.
-- [ ] At least 87 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's 116 cases.
+- [ ] At least 92 distinct setup/doctor cases and stated coverage thresholds pass, in addition to the runtime SDD's separate 189 base cases.
 - [ ] Workflow event, default-branch trust, no PR-head execution, PAT separation, strict producer identity, and effective stale-rule checks pass automated and controlled live evidence.
 - [ ] Pending, action-required, blocked, partial, and complete setup/doctor UX is localized, accessible, narrow-width readable, sanitized, and secret-free.
 - [ ] User/setup/operator/security/contributor documentation, navigation, examples, and migration/rollback instructions are implemented and validated.

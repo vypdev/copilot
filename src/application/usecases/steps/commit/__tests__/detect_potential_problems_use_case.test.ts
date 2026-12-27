@@ -20,6 +20,7 @@ import { buildMarker } from '../../../../policies/bugbot_finding_marker_policy';
 import type { BugbotFinding } from '../../../../../domain/bugbot/finding';
 import type { BugbotContextSource, BugbotSourceCoverage } from '../../../../../domain/bugbot/context';
 import { projectBugbotReviewOperationContext } from '../bugbot/bugbot_review_operation_context';
+import { buildCopilotEvidence } from '../../../../policies/copilot_evidence_policy';
 import { catalogPlaceholders, catalogPluralCategories, type CatalogMessage } from '../../../../../domain/message_catalog';
 
 jest.mock("@actions/github", () => {
@@ -115,6 +116,7 @@ describe("DetectPotentialProblemsUseCase", () => {
   let useCase: DetectPotentialProblemsUseCase;
   let testBaseSha: string | undefined;
   let testLiveBaseSha: string | undefined;
+  let mockSourceBoundRead: jest.Mock;
   let createUseCase: (verifier?: BugbotShadowVerificationPort, profile?: AgentConfiguration, authority?: BugbotVerificationAuthority) => DetectPotentialProblemsUseCase;
 
   beforeEach(() => {
@@ -191,11 +193,12 @@ describe("DetectPotentialProblemsUseCase", () => {
         headRef: 'feature/head',
         headSha: await mockGetPullRequestHeadSha(pullRequestNumber),
       });
+    mockSourceBoundRead = jest.fn(async (pullRequestNumber: number) => ({
+      ...await readIdentity(pullRequestNumber), baseRefSha: testLiveBaseSha ?? testBaseSha,
+    }));
     const context = {
       getPullRequest: readIdentity,
-      getSourceBoundPullRequest: async (pullRequestNumber: number) => ({
-        ...await readIdentity(pullRequestNumber), baseRefSha: testLiveBaseSha ?? testBaseSha,
-      }),
+      getSourceBoundPullRequest: mockSourceBoundRead,
       findOpenPullRequestsByExactHead: async (headOwner: string, headRef: string) => {
         const numbers = await mockFindExactHeadCandidateNumbers(headRef);
         return Promise.all(numbers.map(async (number: number) => ({
@@ -420,6 +423,28 @@ describe("DetectPotentialProblemsUseCase", () => {
       { publicationMode: 'dry-run' }, () => invokeUseCase(useCase, param),
     );
 
+    it('pins the live target before an ordinary published PR review even when the stored base is older', async () => {
+      testLiveBaseSha = 'c'.repeat(40);
+      mockAskAgent.mockResolvedValue({ findings: [], resolved_findings: [] });
+
+      await invokeUseCase(useCase, pr());
+
+      expect(mockSourceBoundRead).toHaveBeenCalledTimes(1);
+      expect(mockSourceBoundRead).toHaveBeenCalledWith(100);
+      expect(mockAskAgent).toHaveBeenCalledTimes(1);
+      expect(mockSourceBoundRead.mock.invocationCallOrder[0])
+        .toBeLessThan(mockAskAgent.mock.invocationCallOrder[0]);
+    });
+
+    it('does not pin the live target for an isolated dry-run review', async () => {
+      testLiveBaseSha = 'c'.repeat(40);
+
+      await dryRun(useCase);
+
+      expect(mockSourceBoundRead).not.toHaveBeenCalled();
+      expect(mockAskAgent).toHaveBeenCalledTimes(1);
+    });
+
     it('inherits the exact resolved detector configuration and carries the pinned hypothesis only', async () => {
       const verify = jest.fn().mockResolvedValue(technicalFailure);
       const [result] = await dryRun(createUseCase({ verify }));
@@ -587,6 +612,60 @@ describe("DetectPotentialProblemsUseCase", () => {
       } });
       expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
       expect(result.payload).toMatchObject({ bugbotShadowVerification: { publicationSimulation: { status: 'complete', individual: [] } } });
+    });
+
+    it('produces an enforced receipt without writing findings or status to the evaluated PR', async () => {
+      testBaseSha = 'b'.repeat(40);
+      const verify = jest.fn().mockResolvedValue(confirmed);
+      const param = pr();
+      param.inputs!.repository = { id: 17 };
+      const [result] = await param.ai.withBugbotReviewConfiguration({ publicationMode: 'dry-run' }, () =>
+        createUseCase({ verify }, undefined, authority).invoke({
+          ...projectBugbotReviewOperationContext(param), verificationOnly: true,
+        }));
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(result.success).toBe(true);
+      expect(result.payload).toMatchObject({ findingStates: { open: 1 }, bugbotVerificationPublication: {
+        repositoryId: 17, pullNumber: 100, headSha: head, baseSha: testBaseSha,
+        verification: 'complete', publication: 'verified',
+      } });
+      expect(buildCopilotEvidence({ eventName: 'pull_request', headSha: head, summary: 'verified',
+        results: [result], bugbotNativeAttempt: { runId: 99, attempt: 1, repositoryId: 17,
+          pullNumber: 100, baseSha: 'b'.repeat(40) } })?.verification?.receipt).toContain('copilot-bugbot-verification:v1');
+      expect(mockAddComment).not.toHaveBeenCalled();
+      expect(mockUpdateComment).not.toHaveBeenCalled();
+      expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+      expect(mockUpdatePullRequestReviewComment).not.toHaveBeenCalled();
+      expect(mockUpdatePullRequestReview).not.toHaveBeenCalled();
+      expect(mockResolvePullRequestReviewThread).not.toHaveBeenCalled();
+    });
+
+    it('rejects verification-only execution without both trusted authority and a verifier', async () => {
+      const param = pr();
+      const operation = { ...projectBugbotReviewOperationContext(param), verificationOnly: true as const };
+      const verify = jest.fn().mockResolvedValue(confirmed);
+      await expect(createUseCase({ verify }).invoke(operation)).rejects.toThrow('requires an enforced trusted producer');
+      await expect(createUseCase(undefined, undefined, authority).invoke(operation)).rejects.toThrow('requires an enforced trusted producer');
+      expect(verify).not.toHaveBeenCalled();
+      expect(mockAskAgent).not.toHaveBeenCalled();
+      expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+    });
+
+    it('withholds the receipt and every evaluated-PR write when B cannot decide', async () => {
+      testBaseSha = 'b'.repeat(40);
+      const verify = jest.fn().mockResolvedValue({ ...refuted, verdict: 'inconclusive',
+        missing: 'The current source does not establish this premise.' });
+      const param = pr();
+      param.inputs!.repository = { id: 17 };
+      const [result] = await param.ai.withBugbotReviewConfiguration({ publicationMode: 'dry-run' }, () =>
+        createUseCase({ verify }, undefined, authority).invoke({
+          ...projectBugbotReviewOperationContext(param), verificationOnly: true,
+        }));
+      expect(result.success).toBe(false);
+      expect(result.payload).not.toHaveProperty('bugbotVerificationPublication');
+      expect(mockAddComment).not.toHaveBeenCalled();
+      expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+      expect(mockUpdatePullRequestReview).not.toHaveBeenCalled();
     });
 
     it('preserves findings and the receipt when a ready PR becomes a draft during verification', async () => {
@@ -1666,7 +1745,10 @@ describe("DetectPotentialProblemsUseCase", () => {
     expect(results).toHaveLength(1);
     expect(results[0].success).toBe(false);
     const errors = results[0].errors.map((error) => error.message).join("\n");
-    expect(errors).toContain("Bugbot finding presentation failed.");
+    expect(results[0].errors.map((error) => error.code)).toEqual([
+      "provider.unavailable", "validation.evidence-unavailable",
+    ]);
+    expect(errors).toContain("Finding mutation failed: stage=publication");
     expect(errors).not.toContain("provider rejected");
     expect(errors).not.toContain("secret-token");
   });

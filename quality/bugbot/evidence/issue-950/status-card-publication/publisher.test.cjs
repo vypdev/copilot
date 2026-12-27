@@ -88,7 +88,7 @@ test('a completed attempt rejects its delayed progress while permitting a replac
     await f.publish();
     const complete = f.current().body;
     f.update({ review: review(5), verifiedBody: undefined });
-    assert.equal(await f.publish(), 'unchanged');
+    assert.equal(await f.publish(), 'obsolete');
     assert.equal(f.current().body, complete);
     f.update({ review: review(5, { attempt: 2 }) });
     assert.equal(await f.publish({ attempt: 2 }), 'updated');
@@ -218,7 +218,7 @@ test('an older progress observation in the same attempt cannot move the card bac
     f.update({ review: review(10) });
     assert.equal(await f.publish(), 'updated');
     f.update({ review: review(7) });
-    assert.equal(await f.publish(), 'skipped');
+    assert.equal(await f.publish(), 'obsolete');
     assert.match(f.current().body, /10\/110 partitions validated/);
     assert.equal(f.effects.length, 1);
 });

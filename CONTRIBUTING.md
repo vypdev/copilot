@@ -7,7 +7,11 @@ Thank you for your interest in contributing to Copilot. This document provides g
 ### Prerequisites
 
 - **Node.js 24** – Use `nvm use 24` if you have nvm.
-- **Git** – A GitHub repository with `origin` pointing to a valid GitHub URL.
+- **Git** – A GitHub repository with `origin` pointing to a valid GitHub URL. If
+  `origin` is your fork, add the official `vypdev/copilot` repository as a
+  separate remote (commonly `upstream`) and fetch its `master` with complete
+  history before running `pnpm run validate:workflows`. The protected Bugbot
+  ACK check identifies the official remote by URL, not by its local name.
 
 ### Initial Setup
 

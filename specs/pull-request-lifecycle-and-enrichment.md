@@ -1067,3 +1067,54 @@ closure; native relationship mocks remain unchanged; machine configuration,
 protected paths, strict schemas, body budgets and stale publication rejection
 remain intact. Live consumer mutations or a fabricated successful native approval
 are not required evidence. No migration or deployment is part of this bug fix.
+
+## Managed deployment description ownership — #1281 (2026-12-20)
+
+A managed promotion or reconciliation PR carries a `copilot-deployment` marker
+that the release workflow needs when the PR merges. The automatic description
+step previously treated that PR like an ordinary PR. In `replace` mode it could
+remove the marker and leave a published release waiting for reconciliation.
+
+```mermaid
+flowchart LR
+  R[Read authoritative PR body] --> M{Deployment marker?}
+  M -->|absent| G[Normal description policy]
+  M -->|valid, automatic| S[Skip; retain reviewed body]
+  M -->|valid, command| E[Explain protected body; retain it]
+  M -->|malformed or repeated| F[Fail closed; retain body]
+```
+
+The provider body, not the event copy, controls this decision after PR identity
+checks. A single valid marker blocks both AI description generation and body
+mutation. Automatic refresh reports an ordinary skip; an authorized description
+command returns a specific `workflow.stale` result. A malformed or repeated
+marker returns `workflow.stale` for either trigger so the operator can repair
+the identity. Example Job Summary: “A managed deployment PR keeps its reviewed
+description and operation marker. Existing body retained.” The existing
+base/head/body race check still protects ordinary PRs. This adds no setting,
+permission, runner, credential or migration.
+
+The **18-case** incremental budget covers eleven pure marker classifications
+(one valid, four malformed/duplicate, one absent, and three distinct deployment
+marker types that remain outside this PR guard, including coexistence with a
+valid managed PR marker, plus null and undefined PR bodies) and seven workflow
+cases (two automatic modes, three
+explicit modes, two duplicate-marker triggers).
+All must avoid a diff, model call and body write for protected bodies. Existing
+ordinary `replace`/`append` behavior remains tested. Require the full hook,
+build, documentation/specification validators, exact-head CI and coverage, and
+Bugbot Review with no active findings. Update the release operator guide and
+catalog evidence with the implementation.
+
+Review on `d82d986b8` found that a word boundary also matched the hyphen in
+other deployment marker names. The three publication, dashboard and milestone
+controls failed before the separator correction and pass afterward. A real
+managed PR marker still protects its body when one of those other markers is
+also present. The failed Review and the independent provider-unavailable step
+remain recorded; the new SHA requires full exact-head checks and Review.
+
+Codecov on `281c31a8c` reported one partial branch on the changed marker-count
+line. Its nullish-body path had no hits. The two missing-body controls exercise
+that path while preserving the existing absent-marker behavior. Targeted
+coverage now records hits on both sides of that branch; the next exact-head
+Codecov report must confirm complete patch coverage before merge.

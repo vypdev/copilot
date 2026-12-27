@@ -78,7 +78,6 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
     const started = performance.now();
     const argv = flags(cwd, schema, threadId, configuration);
     const invocation = codexInvocation(argv);
-    onInvocation?.(invocation);
     const env = runtime?.environment ?? Object.fromEntries(['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL']
         .filter(key => process.env[key]).map(key => [key, process.env[key]]));
     return new Promise(resolve => {
@@ -98,7 +97,11 @@ function ask({ cwd, prompt, schema, threadId, signal, configuration, onInvocatio
             let event;
             try { event = JSON.parse(line); } catch { return; }
             if (event.type === 'thread.started') actualThread = event.thread_id;
-            if (event.type === 'turn.started') turnStarted = true;
+            if (event.type === 'turn.started' && !turnStarted) {
+                turnStarted = true;
+                try { onInvocation?.(invocation); }
+                catch { stop('provider-evidence-unavailable'); }
+            }
             if (event.type === 'turn.failed') {
                 const category = providerFailure(event.error);
                 if (category === 'provider-safety-stop') failure = category;

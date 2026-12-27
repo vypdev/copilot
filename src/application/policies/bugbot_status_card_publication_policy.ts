@@ -47,7 +47,10 @@ export interface BugbotStatusCardSnapshot {
     readonly locale: string;
 }
 
-export type BugbotStatusCardEffect = 'created' | 'updated' | 'unchanged' | 'skipped' | 'dry-run';
+export type BugbotStatusCardEffect = 'created' | 'updated' | 'unchanged' | 'obsolete' | 'skipped' | 'dry-run';
+export type BugbotStatusCardSkipReason = 'invalid-wakeup' | 'lane-mismatch' | 'source-unavailable'
+    | 'review-unavailable' | 'comments-unavailable' | 'ambiguous-card' | 'snapshot-unavailable'
+    | 'snapshot-mismatch' | 'projection-invalid' | 'body-too-large' | 'currentness-lost';
 
 interface AdmittedStatusCardWriter {
     read(): Promise<BugbotStatusCardSnapshot | undefined>;
@@ -106,6 +109,21 @@ function readCard(body: string | undefined, pullNumber: number):
     const previous = body.slice(split + progressEnd.length);
     if (previous && !readStoredStatusHead(previous, pullNumber)) return undefined;
     return { previous, progress: { source: match[2], sequence: Number(match[3]), digest: match[4] } };
+}
+
+/** An older progress observation cannot replace a newer card from the same attempt. */
+function isObsoleteProgress(snapshot: BugbotStatusCardSnapshot): boolean {
+    if (snapshot.review.state === 'complete' || snapshot.verifiedBody !== undefined) return false;
+    const stored = readCard(snapshot.canonical?.body, snapshot.source.pullNumber);
+    if (!stored) return false;
+    const { source, review } = snapshot;
+    const sourceKey = createHash('sha256').update([source.repositoryId, source.pullNumber, source.base, source.baseRef,
+        source.head, source.policy, review.runId, review.attempt].join(':')).digest('hex');
+    if (terminalMarker.exec(stored.previous)?.[1] === sourceKey) return true;
+    if (stored.progress?.source !== sourceKey) return false;
+    const externalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, review.runId, review.attempt].join(':');
+    const observation = readBugbotProgressCheckObservation(review.checkDetails, externalId);
+    return observation !== undefined && observation.sequence < stored.progress.sequence;
 }
 
 /** A candidate comment still requires repository, conversation and author authentication. */
@@ -191,19 +209,27 @@ export function renderBugbotStatusCardUpdate(snapshot: BugbotStatusCardSnapshot)
 
 export async function publishBugbotStatusCard(
     wakeup: BugbotStatusCardWakeup, lane: BugbotStatusCardPublicationLane,
+    onSkip?: (reason: BugbotStatusCardSkipReason) => void,
 ): Promise<BugbotStatusCardEffect> {
+    const skipped = (reason: BugbotStatusCardSkipReason): BugbotStatusCardEffect => {
+        onSkip?.(reason);
+        return 'skipped';
+    };
     if (wakeup.dryRun) return 'dry-run';
     const { source, runId, attempt } = wakeup;
-    if (!isBugbotStatusCardSource(source) || !positive(runId) || !positive(attempt)) return 'skipped';
+    if (!isBugbotStatusCardSource(source) || !positive(runId) || !positive(attempt)) return skipped('invalid-wakeup');
     return lane.exclusive(source.repositoryId, source.pullNumber, async writer => {
         const snapshot = await writer.read();
-        if (!snapshot || !sameSource(source, snapshot.source)
+        if (!snapshot) return skipped('snapshot-unavailable');
+        if (!sameSource(source, snapshot.source)
             || snapshot.review.runId !== runId || snapshot.review.attempt !== attempt
-            || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id))) return 'skipped';
+            || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id))) return skipped('snapshot-mismatch');
+        if (isObsoleteProgress(snapshot)) return 'obsolete';
         const body = renderBugbotStatusCardUpdate(snapshot);
-        if (body === undefined || Buffer.byteLength(body, 'utf8') > maxCommentBytes) return 'skipped';
+        if (body === undefined) return skipped('projection-invalid');
+        if (Buffer.byteLength(body, 'utf8') > maxCommentBytes) return skipped('body-too-large');
+        if (!await writer.isCurrent(snapshot)) return skipped('currentness-lost');
         if (body === snapshot.canonical?.body) return 'unchanged';
-        if (!await writer.isCurrent(snapshot)) return 'skipped';
         await writer.publish({ id: snapshot.canonical?.id, body });
         return snapshot.canonical ? 'updated' : 'created';
     });

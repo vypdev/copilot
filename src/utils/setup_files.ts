@@ -104,11 +104,12 @@ export function copySetupFiles(
         options.setupConfiguration && file ? { file, runners: options.setupConfiguration.runners, source: sourceInstallation } : undefined),
     },
   );
-  const approvalWorkflow = sourceInstallation && fs.existsSync(path.join(cwd, '.github/workflows/copilot_pull_request_approval.yml'))
-    ? { copied: 0, skipped: 1 }
-    : options.setupConfiguration?.pullRequestApproval.mode !== 'off' && options.setupConfiguration
-    ? copyApprovalObserverWorkflow(cwd, setupDir, options.setupConfiguration, options.updateExistingWorkflows === true, approvedWorkflowFiles, backupDirectory)
-    : { copied: 0, skipped: 0 };
+  let approvalWorkflow = { copied: 0, skipped: 0 };
+  if (options.setupConfiguration && isSetupWorkflowEnabled('copilot_pull_request_approval.yml', effectiveFeatures)) {
+    approvalWorkflow = sourceInstallation && fs.existsSync(path.join(cwd, '.github/workflows/copilot_pull_request_approval.yml'))
+      ? { copied: 0, skipped: 1 }
+      : copyApprovalObserverWorkflow(cwd, setupDir, options.setupConfiguration, options.updateExistingWorkflows === true, approvedWorkflowFiles, backupDirectory);
+  }
   const issueTemplates = options.setupConfiguration
     ? copySelectedIssueForms(cwd, setupDir, options.setupConfiguration)
     : copySetupDirectory(
@@ -300,7 +301,7 @@ export function compareSetupWorkflows(
     .some(asset => asset.path.startsWith('.github/workflows/') && asset.status === 'source-only');
   return fs.readdirSync(sourceDirectory)
     .filter(file => (file.endsWith('.yml') || file.endsWith('.yaml')) && isSetupWorkflowEnabled(file, features)
-      && (file !== 'copilot_pull_request_approval.yml' || (configuration && configuration.pullRequestApproval.mode !== 'off')))
+      && (file !== 'copilot_pull_request_approval.yml' || configuration !== undefined))
     .filter(file => fs.statSync(path.join(sourceDirectory, file)).isFile())
     .map(file => {
       const source = path.join(sourceDirectory, file);

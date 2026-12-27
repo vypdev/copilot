@@ -1,0 +1,81 @@
+name: Copilot - Bugbot Verification Producer
+run-name: Copilot verification · ${{ github.event.workflow_run.head_sha }}
+
+on:
+  workflow_run:
+    workflows: ['Copilot - Pull Request']
+    types: [completed]
+
+jobs:
+  produce-verification:
+    if: ${{ vars.BUGBOT_VERIFICATION_MODE == 'enforced' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.id == github.event.repository.id }}
+    name: Copilot - Bugbot Verification Producer
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    concurrency:
+      group: copilot-bugbot-producer-${{ github.repository }}-${{ github.event.workflow_run.id }}
+      cancel-in-progress: true
+    environment:
+      name: bugbot-verification
+      deployment: false
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted default-branch revision and Git objects
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Produce source-bound A to B verification
+        uses: vypdev/copilot@v3
+        with:
+          trusted-bugbot-producer: 'true'
+          bugbot-verification-mode: enforced
+          bugbot-verifier-provider: ${{ vars.BUGBOT_VERIFIER_PROVIDER }}
+          bugbot-verifier-model-provider: ${{ vars.BUGBOT_VERIFIER_MODEL_PROVIDER }}
+          bugbot-verifier-model: ${{ vars.BUGBOT_VERIFIER_MODEL }}
+          bugbot-verifier-effort: ${{ vars.BUGBOT_VERIFIER_EFFORT }}
+          agent-provider: ${{ vars.AGENT_PROVIDER || 'codex' }}
+          agent-model-provider: ${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}
+          agent-model: ${{ vars.AGENT_MODEL || 'gpt-6-luna' }}
+          agent-effort: ${{ vars.AGENT_EFFORT }}
+          findings-provider: ${{ vars.FINDINGS_PROVIDER }}
+          findings-model-provider: ${{ vars.FINDINGS_MODEL_PROVIDER }}
+          findings-model: ${{ vars.FINDINGS_MODEL }}
+          findings-effort: ${{ vars.FINDINGS_EFFORT }}
+          reviewer-provider: ${{ vars.REVIEWER_PROVIDER }}
+          reviewer-model-provider: ${{ vars.REVIEWER_MODEL_PROVIDER }}
+          reviewer-model: ${{ vars.REVIEWER_MODEL }}
+          reviewer-effort: ${{ vars.REVIEWER_EFFORT }}
+          bugbot-effort: ${{ vars.BUGBOT_EFFORT || 'smart' }}
+          bugbot-review-drafts: ${{ vars.BUGBOT_REVIEW_DRAFTS || 'false' }}
+          bugbot-severity: ${{ vars.BUGBOT_SEVERITY || 'low' }}
+          bugbot-comment-limit: ${{ vars.BUGBOT_COMMENT_LIMIT || '20' }}
+          bugbot-dry-run: 'true'
+          bugbot-suggested-changes: ${{ vars.BUGBOT_SUGGESTED_CHANGES || 'true' }}
+          bugbot-telemetry: ${{ vars.BUGBOT_TELEMETRY || 'true' }}
+          bugbot-fail-on-unresolved: ${{ vars.BUGBOT_FAIL_ON_UNRESOLVED || 'false' }}
+          bugbot-organization-rules: ${{ vars.BUGBOT_ORGANIZATION_RULES }}
+          ai-ignore-files: build/*,specs/CATALOG.md,quality/bugbot/evidence/issue-*/*.jsonl,quality/bugbot/evidence/issue-*/*.log.gz,${{ vars.AI_IGNORE_FILES || '' }}
+          repository-locale: ${{ vars.REPOSITORY_LOCALE || 'en-US' }}
+          pull-requests-locale: ${{ vars.PULL_REQUESTS_LOCALE || '' }}
+          main-branch: ${{ vars.MAIN_BRANCH || 'master' }}
+          development-branch: ${{ vars.DEVELOPMENT_BRANCH || 'develop' }}
+          token: ${{ secrets.PAT }}
+        env:
+          BUGBOT_ROLLOUT_POLICY: ${{ secrets.BUGBOT_ROLLOUT_POLICY }}
+          BUGBOT_ROLLOUT_MIN_GENERATION: ${{ secrets.BUGBOT_ROLLOUT_MIN_GENERATION }}
+          AGENT_ALLOWED_MODEL_PROVIDERS: ${{ vars.AGENT_ALLOWED_MODEL_PROVIDERS || 'openai' }}
+          AGENT_ALLOWED_MODELS: ${{ vars.AGENT_ALLOWED_MODELS || 'openai/gpt-6-luna' }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+          COPILOT_EVIDENCE_TOKEN: ${{ github.token }}

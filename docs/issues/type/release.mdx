@@ -45,7 +45,7 @@ full configuration, OIDC setup, strict-branch behavior, UI, and recovery guide.
 <Warning>Deploy workflow files should be located in the `.github/workflows` directory of your repository.</Warning>
 
 <Card title="How do I trigger the release deployment?" icon="code-branch">
-  Once your changes are merged into the `release` branch and ready for deployment, simply add the **deploy-label** to the issue. This will automatically trigger the release deployment workflow.
+  Once your changes are merged into the `release` branch and ready for deployment, add the **deploy-label** to the admitted issue. The release workflow starts only when `in-progress` has started branch management, any required SDD is published, and the exact linked branch is verified. Otherwise the Issue job reports the missing prerequisite without dispatching.
 
   By default, the deployment is triggered with the `deploy` label and uses the `release_workflow.yml` workflow file. You can customize these settings as shown below:
   

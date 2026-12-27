@@ -28,6 +28,13 @@ on:
 
 For **branch creation**, the most important event is usually **`labeled`**: when a user adds `in-progress` to an admitted issue, the Action begins work. It creates and verifies a branch when branch management is enabled, then adds `branched`. See [Branch management](/issues/branch-management).
 
+For a release or hotfix, adding `deploy` dispatches only after the issue is
+admitted, its `in-progress` workflow has started, issue-managed branches are
+enabled, any required SDD is published, and the exact linked branch is
+verified. If a prerequisite is missing, the Issue job fails with a specific
+reason and recovery in its Job Summary. An SDD gate still waiting for answers
+requires those answers before a publishable draft exists.
+
 ## Minimal workflow
 
 Create a file under `.github/workflows/` (e.g. `copilot_issue.yml`):

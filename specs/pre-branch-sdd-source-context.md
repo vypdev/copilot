@@ -313,6 +313,11 @@ repository instructions as untrusted evidence and does not broaden tool authorit
 Use existing preflight workspace observations and sanitized semantic errors. The
 closed diagnostic identifies the selected revision and phase; it never reports
 that missing source was restored or a model read occurred when preparation failed.
+An exhausted source deadline identifies the fixed Git operation phase and elapsed
+milliseconds. A deadline reached before an operation names that pending phase.
+Neither diagnostic includes Git arguments, object IDs, source paths, stderr or
+repository content. The timeout category, retryability, 60-second preparation
+ceiling and original operation deadline remain unchanged.
 Tests record local raw fixture facts separately from user-facing output. No live
 provider, consumer release, network-isolation or Windows Codex service acceptance
 is inferred from a native fake child; existing supported-platform policy applies.
@@ -346,6 +351,16 @@ execution cases retain real Git/source views. This separation keeps Git setup
 scheduling from consuming the deadline-focused assertion; it changes no
 production or fixture deadline. Native CI45011100858's original C38 setup
 timeout remains negative evidence; its Git delay's cause is unproven.
+
+CI job 155644940332 for #1245 timed out C34 during strict `index-pack`, about
+30.3 seconds into its 30-second requested operation, before metadata tampering
+or integrity admission. This identifies the bounded operation, not the cause of
+its delay. C34 alone requests 90 seconds, so preparation remains capped at 60
+seconds; Jest observes a 120-second bound. C34 must still tamper with private
+metadata, reject as `view-integrity`, clean the runtime and start no child.
+Three C38 partitions verify fixed-phase/elapsed timeout diagnostics, including
+expiry before Git starts and an unknown command that cannot enter the message.
+The original CI failure remains negative evidence.
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|

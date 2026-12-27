@@ -29,9 +29,12 @@ describe('setup configuration file loader', () => {
             '  mainBranch: feature/token-refresh',
             '  desiredReviewersCount: 2',
             'ai:',
+            '  actionDebug: true',
+            '  bugbotVerificationMode: shadow',
+            '  bugbotVerifierProvider: opencode',
+            '  bugbotVerifierModelProvider: anthropic',
+            '  bugbotVerifierModel: claude-3-7-sonnet',
             '  bugbotFailOnUnresolved: true',
-            'actionInputs:',
-            '  debug: "true"',
         ].join('\n'));
 
         expect(loadSetupConfigurationOverrides(file)).toEqual({
@@ -44,8 +47,9 @@ describe('setup configuration file loader', () => {
                 },
             },
             repository: { mainBranch: 'feature/token-refresh', desiredReviewersCount: 2 },
-            ai: { bugbotFailOnUnresolved: true },
-            actionInputs: { debug: 'true' },
+            ai: { actionDebug: true, bugbotVerificationMode: 'shadow', bugbotVerifierProvider: 'opencode',
+                bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'claude-3-7-sonnet',
+                bugbotFailOnUnresolved: true },
         });
     });
 

@@ -414,6 +414,7 @@ function deploymentQuestions(): QuestionDefinition[] {
 
 function bugbotQuestions(): QuestionDefinition[] {
   return [
+    { stateId: 'bugbot', id: 'ai.actionDebug', label: 'Enable Action debug logging?', kind: 'boolean' },
     { stateId: 'bugbot', id: 'ai.pullRequestDescriptionMode', label: 'Pull-request description mode', kind: 'choice', choices: ['replace', 'append', 'preserve', 'disabled'] },
     { stateId: 'bugbot', id: 'ai.ignoreFiles', label: 'AI ignore file patterns (comma-separated)', kind: 'text' },
     { stateId: 'bugbot', id: 'ai.membersOnly', label: 'Restrict AI processing to repository members?', kind: 'boolean' },
@@ -422,6 +423,11 @@ function bugbotQuestions(): QuestionDefinition[] {
     { stateId: 'bugbot', id: 'ai.bugbotCommentLimit', label: 'Maximum Bugbot comments per run', kind: 'number' },
     { stateId: 'bugbot', id: 'ai.bugbotFixVerifyCommands', label: 'Bugbot autofix verification commands (comma-separated)', kind: 'text' },
     { stateId: 'bugbot', id: 'ai.bugbotDryRun', label: 'Run Bugbot in analysis-only dry-run mode?', kind: 'boolean' },
+    { stateId: 'bugbot', id: 'ai.bugbotVerificationMode', label: 'Second-model verification mode (shadow is diagnostic; enforced requires separate trusted approval)', kind: 'choice', choices: ['disabled', 'shadow'] },
+    { stateId: 'bugbot', id: 'ai.bugbotVerifierProvider', label: 'Verifier B agent provider (blank inherits the setup agent)', kind: 'text' },
+    { stateId: 'bugbot', id: 'ai.bugbotVerifierModelProvider', label: 'Verifier B model backend (blank inherits when compatible)', kind: 'text' },
+    { stateId: 'bugbot', id: 'ai.bugbotVerifierModel', label: 'Verifier B model ID (blank inherits the setup agent model)', kind: 'text' },
+    { stateId: 'bugbot', id: 'ai.bugbotVerifierEffort', label: 'Verifier B reasoning effort (blank inherits when compatible)', kind: 'text' },
     { stateId: 'bugbot', id: 'ai.bugbotEffort', label: 'Bugbot review effort', kind: 'choice', choices: ['smart', 'low', 'default', 'high'] },
     { stateId: 'bugbot', id: 'ai.bugbotReviewDrafts', label: 'Review draft pull requests?', kind: 'boolean' },
     { stateId: 'bugbot', id: 'ai.bugbotTraceRules', label: 'Include applied rule sources in review summaries?', kind: 'boolean' },

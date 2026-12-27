@@ -112,6 +112,42 @@ describe('setup_files', () => {
     expect(observer?.status).toBe('unchanged');
   });
 
+  it('installs a dormant producer and a matching observer only with PR support', () => {
+    const setupDir = path.resolve(__dirname, '../../../setup');
+    const configuration = createDefaultSetupConfiguration();
+    expect(configuration.pullRequestApproval.mode).toBe('off');
+    ensureGitHubDirs(tmpDir);
+    copySetupFiles(tmpDir, setupDir, configuration.features, { setupConfiguration: configuration });
+    const producer = fs.readFileSync(path.join(tmpDir, '.github/workflows/copilot_bugbot_verification_producer.yml'), 'utf8');
+    const observer = fs.readFileSync(path.join(tmpDir, '.github/workflows/copilot_pull_request_approval.yml'), 'utf8');
+    expect(producer).toContain('uses: vypdev/copilot@v3');
+    expect(producer).toContain("vars.BUGBOT_VERIFICATION_MODE == 'enforced'");
+    expect(observer).toContain('Copilot - Bugbot Verification Producer');
+    expect(observer).toContain("github.event.workflow_run.path == '.github/workflows/copilot_bugbot_verification_producer.yml'");
+    expect(compareSetupWorkflows(tmpDir, configuration.features, setupDir, configuration)
+      .find(item => item.file === 'copilot_bugbot_verification_producer.yml')?.status).toBe('unchanged');
+    expect(compareSetupWorkflows(tmpDir, configuration.features, setupDir, configuration)
+      .find(item => item.file === 'copilot_pull_request_approval.yml')?.status).toBe('unchanged');
+
+    const withoutPr = createDefaultSetupConfiguration();
+    withoutPr.features = { ...withoutPr.features, pullRequests: false };
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'setup_files_no_pr_'));
+    try {
+      ensureGitHubDirs(other);
+      copySetupFiles(other, setupDir, withoutPr.features, { setupConfiguration: withoutPr });
+      expect(fs.existsSync(path.join(other, '.github/workflows/copilot_bugbot_verification_producer.yml'))).toBe(false);
+      expect(fs.existsSync(path.join(other, '.github/workflows/copilot_pull_request_approval.yml'))).toBe(false);
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
+  });
+
+  it('preserves the source repository producer during setup comparison', () => {
+    const sourceRoot = path.resolve(__dirname, '../../..');
+    const configuration = createDefaultSetupConfiguration();
+    const producer = compareSetupWorkflows(sourceRoot, configuration.features, undefined, configuration)
+      .find(item => item.file === 'copilot_bugbot_verification_producer.yml');
+    expect(producer?.status).toBe('unchanged');
+  });
+
   it('copies only selected Issue Forms and generates agent guidance', () => {
     const setupDir = path.resolve(__dirname, '../../../setup');
     const configuration = createDefaultSetupConfiguration();

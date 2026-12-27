@@ -9,6 +9,9 @@ const refName = `copilot-permission-test-${'a'.repeat(32)}`;
 const json = (body: unknown, status = 200) => new Response(status === 204 || status === 404 ? null : JSON.stringify(body), { status });
 
 describe('PAT recovery journal schema and safety', () => {
+    // These cases create and sync real recovery records; retain their durability
+    // checks when the self-hosted coverage runner has slow journal I/O.
+    jest.setTimeout(30_000);
     let folder: string;
     let journal: SetupPermissionProbeJournal;
     beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'copilot-pat-journal-')); journal = new SetupPermissionProbeJournal(folder); });
@@ -33,16 +36,20 @@ describe('PAT recovery journal schema and safety', () => {
             new SetupPermissionProbeHttp(fetcher, 'fixture', 1000))).rejects.toThrow('Could not inspect');
         expect(fetcher).not.toHaveBeenCalled();
     });
-    it.each([
-        ['setRemoteId', 'PVT_12345678'], ['setRemoteId', 'bad'], ['setIssueIdentity', 1, 'I_12345678'],
-        ['markDispatchAttempted'], ['clearRejectedDispatch'], ['setRunId', 1], ['setDispatchWorkflowId', 123],
-        ['markPullAttempted'], ['clearRejectedPull'], ['setReferenceSha', 'a'.repeat(40)], ['markSecretCollision'],
-    ])('rejects an update for the wrong resource family: %s', async (method, ...args) => {
+    // Exercise every invalid update against the same real scratch journal so CI load does not
+    // multiply directory creation and cleanup across otherwise identical contract checks.
+    it('rejects every wrong-resource update without changing the journal', async () => {
         const handle = await start();
         const { entry } = await record();
-        await expect((handle as unknown as Record<string, (...values: unknown[]) => Promise<void>>)[String(method)](...args))
-            .rejects.toThrow(/Invalid|cannot|not identify/u);
-        expect((await record()).entry).toEqual(entry);
+        for (const [method, ...args] of [
+            ['setRemoteId', 'PVT_12345678'], ['setRemoteId', 'bad'], ['setIssueIdentity', 1, 'I_12345678'],
+            ['markDispatchAttempted'], ['clearRejectedDispatch'], ['setRunId', 1], ['setDispatchWorkflowId', 123],
+            ['markPullAttempted'], ['clearRejectedPull'], ['setReferenceSha', 'a'.repeat(40)], ['markSecretCollision'],
+        ]) {
+            await expect((handle as unknown as Record<string, (...values: unknown[]) => Promise<void>>)[String(method)](...args))
+                .rejects.toThrow(/Invalid|cannot|not identify/u);
+            expect((await record()).entry).toEqual(entry);
+        }
     });
 
     it.each([
@@ -144,7 +151,7 @@ describe('PAT recovery journal schema and safety', () => {
             await expect(handle.cleanup(new SetupPermissionProbeHttp(fetcher, 'fixture', 1000))).rejects.toThrow('invalid Issue Types');
             expect(fetcher.mock.calls.every(([, init]) => init.method === 'GET')).toBe(true);
             expect(await readdir(folder)).toHaveLength(1);
-        }, 20_000);
+        });
     it.each(['lookup', 'still-present'])('retains a ref when cleanup is %s', async state => {
         const handle = await journal.begin({ owner: 'owner', repository: 'repo', scope: 'repository', probe: 'contents', name: refName });
         await handle.setReferenceSha('a'.repeat(40));

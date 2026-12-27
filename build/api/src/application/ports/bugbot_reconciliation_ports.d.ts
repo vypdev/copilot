@@ -20,7 +20,7 @@ export interface BugbotStatusCardTerminalPort {
         readonly body: string;
         readonly baseSha?: string;
         readonly baseRefSha?: string;
-    }): Promise<'created' | 'updated' | 'unchanged' | 'published'>;
+    }): Promise<'created' | 'updated' | 'unchanged' | 'published' | 'pending'>;
 }
 /** Repository-bound presentation mutations; credentials never enter the use case. */
 export interface BugbotPresentationMutationPorts {

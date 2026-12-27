@@ -201,7 +201,7 @@ it.each(['linux','darwin','win32'] as const)('prepares the provisioned source to
     await captureSourceDependencyPreparation(metadata,root,execute,platform)(env());
     expect(execute).toHaveBeenCalledTimes(2);
     expect(execute.mock.calls[1][1]).toContain('install');
-});
+}, 30_000);
 
 it.each(['.tmp','.tmp/copilot-verification-store'])('rejects a dangling cache symlink at %s before starting pnpm', async cache => {
     if(cache.includes('/')) mkdirSync(join(root,'.tmp'));

@@ -11,6 +11,14 @@ import type {
   BugbotReviewProjection,
 } from '../../domain/bugbot/review_projection';
 import type { BugbotContextCoverage } from '../../domain/bugbot/context';
+import type { AgentConfiguration } from '../../domain/agent';
+
+export interface BugbotVerificationStatus {
+  readonly mode: 'enforced';
+  readonly generation: number;
+  readonly detector: Readonly<AgentConfiguration>;
+  readonly verifier: Readonly<AgentConfiguration>;
+}
 
 /** Narrow runtime facts required to reconcile one analyzed pull-request head. */
 export interface BugbotReconciliationTarget {
@@ -21,6 +29,7 @@ export interface BugbotReconciliationTarget {
   readonly baseRefSha?: string;
   readonly trustedAuthorLogin?: string;
   readonly locale: string;
+  readonly verificationStatus?: BugbotVerificationStatus;
 }
 
 export type BugbotSnapshotSurfaceState =
@@ -77,6 +86,8 @@ export type BugbotPresentationDiagnostic =
   | { readonly code: 'published-finding-unobservable'; readonly findingId: string }
   | { readonly code: 'review-update-failed'; readonly reviewIdentity: string }
   | { readonly code: 'review-updates-pending'; readonly count: number }
+  | { readonly code: 'status-card-writer-queued' }
+  | { readonly code: 'status-card-source-unverified' }
   | { readonly code: 'status-card-update-failed' };
 
 export interface BugbotReconciliationPlan {
@@ -89,6 +100,6 @@ export interface BugbotPresentationReport {
   readonly projection: BugbotReviewProjection;
   readonly reviewUpdates: number;
   readonly pendingReviewUpdates: number;
-  readonly statusCardOperation: 'created' | 'updated' | 'unchanged' | 'published' | 'failed';
+  readonly statusCardOperation: 'created' | 'updated' | 'unchanged' | 'published' | 'pending' | 'failed';
   readonly errors: readonly Error[];
 }

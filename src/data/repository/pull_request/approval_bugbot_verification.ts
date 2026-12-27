@@ -13,6 +13,8 @@ export interface ApprovalBugbotVerificationRun {
     readonly id: number;
     readonly workflow_id?: number;
     readonly head_sha: string;
+    /** Authenticated PR source revision carried by a trusted default-branch producer. */
+    readonly source_head_sha?: string;
     readonly check_suite_id?: number;
     readonly run_attempt: number;
     readonly status: string;
@@ -23,10 +25,11 @@ export interface ApprovalBugbotVerificationRun {
 export interface ApprovalBugbotVerificationCheck {
     readonly id: number;
     readonly name: string;
-    readonly app?: { readonly id?: number } | null;
+    readonly app?: { readonly id?: number; readonly slug?: string } | null;
     readonly head_sha: string;
     readonly conclusion: string | null;
     readonly status: string;
+    readonly external_id?: string | null;
     readonly check_suite?: { readonly id: number } | null;
     readonly output?: { readonly summary?: string | null };
 }
@@ -49,7 +52,11 @@ export function selectApprovalBugbotVerificationRun(
     runs: readonly ApprovalBugbotVerificationRun[],
 ): ApprovalBugbotVerificationRun | undefined {
     const ordered = runs.filter(run => run.workflow_id === policy.workflowId
-        && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha)
+        && (run.source_head_sha === scope.headSha
+            && /^[a-f0-9]{40}$/u.test(run.head_sha)
+            && run.head_sha !== scope.headSha && run.head_sha !== scope.testedMergeSha
+            || policy.mode !== 'enforced' && run.source_head_sha === undefined
+                && (run.head_sha === scope.headSha || run.head_sha === scope.testedMergeSha))
         && (!Array.isArray(run.pull_requests) || run.pull_requests.length === 0
             || run.pull_requests.some(pr => pr?.number === scope.pullNumber)))
         .sort((left, right) => right.id - left.id || right.run_attempt - left.run_attempt);
@@ -82,7 +89,7 @@ export function readApprovalBugbotVerification(
         if (typeof summary !== 'string' || summary.length > 65_536) return [];
         const matches = [...summary.matchAll(marker)];
         if (matches.length !== 1 || matches[0][0] !== artifact.receipt) return [];
-        const fact = parseReceipt(matches[0][1], scope, policy, latest, check.conclusion);
+        const fact = parseReceipt(matches[0][1], scope, policy, latest, check.conclusion, check.id);
         return fact ? [fact] : [];
     });
     return facts.length === 1 ? facts[0] : undefined;
@@ -94,6 +101,7 @@ function parseReceipt(
     policy: Extract<ApprovalBugbotVerificationPolicy, { requireReceipt: true }>,
     run: ApprovalBugbotVerificationRun,
     checkConclusion: string | null,
+    checkRunId: number,
 ): ApprovalBugbotFact | undefined {
     let receipt: unknown;
     try { receipt = JSON.parse(json); } catch { return undefined; }
@@ -109,7 +117,7 @@ function parseReceipt(
     if (!isRecord(state) || !exactKeys(state, BUGBOT_RECEIPT_COUNT_KEYS) || !BUGBOT_RECEIPT_COUNT_KEYS.every(key => Number.isSafeInteger(state[key]) && (state[key] as number) >= 0)) return undefined;
     return {
         headSha: scope.headSha, outcome: 'complete', coverage: 'complete',
-        verificationReceipt: { runId: run.id, attempt: run.run_attempt,
+        verificationReceipt: { runId: run.id, attempt: run.run_attempt, checkRunId,
             generation: policy.generation, policyDigest: policy.policyDigest },
         open: state.open as number, reopened: state.reopened as number, dismissed: state.dismissed as number,
         verificationRequired: state.verificationRequired as number, unknown: state.unknown as number,

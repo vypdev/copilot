@@ -15,9 +15,12 @@ export function readinessEvidence(extra: Partial<ApprovalEvidence> = {}): Approv
     return { repositoryId: 1, pullNumber: 11, headSha: READINESS_HEAD, baseSha: READINESS_BASE, testedMergeSha: READINESS_MERGE,
         mergeCommitVerified: true, baseRef: 'develop', targetRole: 'development', branchKind: 'feature', linkedIssue: true,
         open: true, draft: false, sameRepository: true, authorId: 10, authorIsBot: false, botUserId: 20,
-        changedPaths: ['src/feature.ts'], filesComplete: true, rulesReadable: true, dismissesStaleReviews: true, requiredChecks: ['CI Check'],
+        changedPaths: ['src/feature.ts'], filesComplete: true, rulesReadable: true, dismissesStaleReviews: true,
+        requiredChecks: ['CI Check', 'Copilot / Review'], reviewCheckPinnedToActions: true,
         checks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check', headSha: READINESS_HEAD,
             conclusion: 'success', status: 'completed', runId: 50, attempt: 1 }],
+        reviewCheck: { id: 90, sourceAppSlug: 'github-actions', externalId: `bugbot:11:${READINESS_BASE}:${READINESS_HEAD}:default:14:1`, headSha: READINESS_HEAD,
+            conclusion: 'success', status: 'completed', producerRunVerified: true, executableVerified: true },
         bugbot: { headSha: READINESS_HEAD, outcome: 'complete', coverage: 'complete', open: 0, reopened: 0, dismissed: 0, verificationRequired: 0, unknown: 0 },
         bugbotSeverity: 'info', bugbotDryRun: false, reviews: [], reviewHistoryComplete: true, ...extra };
 }

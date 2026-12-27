@@ -19,7 +19,7 @@ import {
     type LocalizationSummaryLabels,
 } from '../application/policies/action_summary_policy';
 import type { CatalogResolutionObservation } from '../domain/message_catalog';
-import { resolveActionSummaryCatalog, resolveStaticActionSummaryCatalog } from '../application/policies/action_summary_message_catalog';
+import { resolveActionSummaryCatalog, resolveStaticActionSummaryCatalog, type ActionSummaryMessageCatalog } from '../application/policies/action_summary_message_catalog';
 import { lifecycleStateFromLabels } from '../domain/copilot_lifecycle';
 import type { CopilotEvidencePort } from '../application/ports/copilot_evidence_ports';
 import { buildCopilotEvidence } from '../application/policies/copilot_evidence_policy';
@@ -34,6 +34,18 @@ import type { MessageCatalogResolutionPort } from '../application/ports/message_
 import type { ApplicationErrorMessageReader } from '../application/policies/application_error_message_catalog';
 import type { BoundPublicationSourceQueryPort } from '../application/ports/publication_freshness_ports';
 import { requiredDeploymentFailure } from '../domain/deployment_operation';
+import type { BugbotVerificationAuthority } from '../domain/bugbot/verification_receipt';
+import type { CopilotEvidence } from '../application/ports/copilot_evidence_ports';
+import { encodeBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
+
+export interface PendingBugbotStatusCard {
+    readonly writerRunId: number;
+    readonly title: string;
+    readonly pullNumber: number;
+    readonly baseSha: string;
+    readonly baseRefSha: string;
+    readonly headSha: string;
+}
 
 export async function finishGithubAction(
     execution: Execution,
@@ -44,6 +56,8 @@ export async function finishGithubAction(
     summaryPort?: ActionSummaryPort,
     catalogResolver?: MessageCatalogResolutionPort,
     publicationSourceQuery?: BoundPublicationSourceQueryPort,
+    verificationAuthority?: BugbotVerificationAuthority,
+    pendingStatusCard?: PendingBugbotStatusCard,
 ): Promise<void> {
     const stepCount = results.reduce((acc, result) => acc + (result.steps?.length ?? 0), 0);
     const errorCount = results.reduce((acc, result) => acc + (result.errors?.length ?? 0), 0);
@@ -51,9 +65,9 @@ export async function finishGithubAction(
 
     execution.currentConfiguration.results = results;
     core.setOutput('bugbot-telemetry', JSON.stringify(extractBugbotTelemetry(results)));
-    const shadowSummary = emitBugbotShadowSummary(results);
     const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
         || results.some(result => getResultPayload(result.payload)?.dryRun === true);
+    const shadowSummary = emitBugbotShadowSummary(results, verificationAuthority?.mode, dryRun);
     const verificationBlocked = results.some(result => getResultPayload(result.payload)?.bugbotPublicationBlocked === true);
     const admissionStopped = execution.issueWorkflowRuntimeMode === 'block' || execution.issueWorkflowRuntimeMode === 'noop';
     const ownsDeploymentPresentation = execution.singleAction.isDeploymentOrchestrationAction;
@@ -95,14 +109,33 @@ export async function finishGithubAction(
         try { await summaryPort.publish(shadowSummary); }
         catch { logInfo('Bugbot shadow summary could not be appended.'); }
     }
+    const completionError = firstApplicationError(results)
+        ?? bugbotCompletionError(execution, results, dryRun);
+    const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
+    const deferEvidence = pendingStatusCard !== undefined || pendingResults.length > 0;
+    if (deferEvidence && !completionError && !dryRun && !verificationBlocked) {
+        if (!pendingStatusCard || pendingResults.length !== 1) {
+            throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is incomplete.');
+        }
+    }
+    let staged = false;
     const optionalEvidenceDiagnostic = !dryRun && !verificationBlocked ? await publishCopilotEvidence(
         execution,
         results,
         summary.text,
         evidencePort,
         catalogResolver,
+        deferEvidence && !completionError ? async evidence => {
+            if (!pendingStatusCard || !evidencePort) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff is missing.');
+            await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
+            staged = true;
+        } : undefined,
+        pendingStatusCard,
     ) : undefined;
-    if (!dryRun) {
+    if (deferEvidence && !completionError && !staged) {
+        throw new ApplicationError('provider.contract-invalid', 'Bugbot Review Check evidence is missing from the deferred handoff.');
+    }
+    if (!dryRun && (!deferEvidence || completionError)) {
         try {
             const evidenceToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
             if (verificationBlocked) {
@@ -118,13 +151,131 @@ export async function finishGithubAction(
         try { await summaryPort.publish(optionalEvidenceDiagnostic.text); }
         catch { logInfo(optionalEvidenceDiagnostic.summaryAppendFailure); }
     }
-    const completionError = firstApplicationError(results)
-        ?? bugbotCompletionError(execution, results, dryRun);
-    if (completionError) core.setFailed(renderApplicationErrorText(completionError, summary.errorMessage));
+    if (completionError) {
+        const primaryText = renderApplicationErrorText(completionError, summary.errorMessage);
+        const presentationFailure = ownsDeploymentPresentation
+            && completionError.code !== 'workflow.deployment-presentation-failed'
+            ? results.flatMap(result => result.errors ?? []).find(
+                error => error.code === 'workflow.deployment-presentation-failed')
+            : undefined;
+        core.setFailed(presentationFailure
+            ? `${primaryText}\n\n${renderApplicationErrorText(presentationFailure, summary.errorMessage)}`
+            : primaryText);
+    }
 }
 
-/** Shadow is diagnostic only. Do not export candidate text, receipts, or provider payloads. */
-export function emitBugbotShadowSummary(results: readonly Result[]): string | undefined {
+/** The PAT-authored PR route owns only review presentation and its Check. */
+export async function finishBotAuthoredPullRequestReview(
+    execution: Execution,
+    results: Result[],
+    evidencePort: CopilotEvidencePort,
+    pendingStatusCard?: PendingBugbotStatusCard,
+    verificationAuthority?: BugbotVerificationAuthority,
+    reviewCatalog?: ActionSummaryMessageCatalog,
+): Promise<string | undefined> {
+    const pendingResults = results.filter(result => getResultPayload(result.payload)?.statusCardOperation === 'pending');
+    if (pendingStatusCard || pendingResults.length) {
+        if (!pendingStatusCard || pendingResults.length !== 1) {
+            throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no exact status card handoff.');
+        }
+    }
+    // Omit an approval receipt: the bot-authored route can report its Review
+    // Check but must never become an approval authority for its own PR.
+    const catalog = reviewCatalog ?? resolveStaticActionSummaryCatalog(execution.locale.pullRequest);
+    const evidence = buildCopilotEvidence({ eventName: execution.eventName,
+        headSha: execution.inputs?.pull_request?.head?.sha,
+        summary: catalog.message('summary.botAuthoredReview'),
+        locale: execution.locale.pullRequest,
+        catalog,
+        results, failOnUnresolvedFindings: execution.ai.getBugbotReviewConfiguration().failOnUnresolved });
+    const dryRun = execution.ai.getBugbotReviewConfiguration().publicationMode === 'dry-run'
+        || results.some(result => getResultPayload(result.payload)?.dryRun === true);
+    const completionError = firstApplicationError(results)
+        ?? (results.some(result => !result.success)
+            ? new ApplicationError('workflow.failed', 'Bot-authored pull-request analysis did not complete.')
+            : bugbotCompletionError(execution, results, dryRun));
+    if (dryRun) {
+        if (completionError) throw completionError;
+        return;
+    }
+    if (!evidence || evidence.name !== 'Copilot / Review') {
+        if (completionError) {
+            const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
+            try { await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure'); }
+            catch { logInfo('The failed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
+            throw completionError;
+        }
+        if (pendingStatusCard) throw new ApplicationError('provider.contract-invalid', 'Bot-authored PR review has no Review Check evidence.');
+        return;
+    }
+    if (completionError) {
+        const token = process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token;
+        try {
+            await evidencePort.publish(evidence, execution.owner, execution.repo, token);
+        } catch {
+            try { await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure'); }
+            catch { logInfo('The failed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
+        }
+        throw completionError;
+    }
+    if (pendingStatusCard) {
+        await stageBugbotDeferredStatusCard(execution, evidence, evidencePort, pendingStatusCard, verificationAuthority);
+        return;
+    }
+    const dedicatedToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim();
+    const token = dedicatedToken || execution.tokens.token;
+    try {
+        await evidencePort.publish(evidence, execution.owner, execution.repo, token);
+    } catch (error) {
+        const diagnostic = optionalCheckDiagnostic(evidence,
+            dedicatedToken ? 'dedicated-evidence-token' : 'action-token-fallback', error, catalog);
+        logInfo(diagnostic);
+        try { await evidencePort.retireLiveReviews?.(execution.owner, execution.repo, token, 'failure'); }
+        catch { logInfo('The unconfirmed bot-authored Review Check could not be retired. Inspect the native workflow.'); }
+        return diagnostic;
+    }
+}
+
+async function stageBugbotDeferredStatusCard(
+    execution: Execution,
+    evidence: CopilotEvidence,
+    evidencePort: CopilotEvidencePort,
+    pendingStatusCard: PendingBugbotStatusCard,
+    verificationAuthority?: BugbotVerificationAuthority,
+): Promise<void> {
+    const encoded = encodeBugbotDeferredStatusCardHandoff({
+        version: 1,
+        repositoryId: Number(execution.inputs?.repository?.id),
+        pullNumber: pendingStatusCard.pullNumber,
+        sourceRunId: Number(process.env.GITHUB_RUN_ID),
+        sourceAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+        writerRunId: pendingStatusCard.writerRunId,
+        writerTitle: pendingStatusCard.title,
+        baseSha: pendingStatusCard.baseSha,
+        baseRefSha: pendingStatusCard.baseRefSha,
+        headSha: pendingStatusCard.headSha,
+        policyDigest: verificationAuthority?.policyDigest ?? 'default',
+        evidence,
+    });
+    if (!encoded) throw new ApplicationError('provider.contract-invalid', 'Bugbot status card handoff could not be validated.');
+    if (!evidencePort.deferReview) throw new ApplicationError('provider.contract-invalid', 'The live Bugbot Review Check cannot be marked pending.');
+    const writerRunUrl = `${progressWorkLinks(execution).repositoryUrl}/actions/runs/${pendingStatusCard.writerRunId}`;
+    core.setOutput('bugbot-status-card-head', evidence.headSha);
+    try {
+        await evidencePort.deferReview(evidence.headSha, execution.owner, execution.repo,
+            process.env.COPILOT_EVIDENCE_TOKEN?.trim() || execution.tokens.token, writerRunUrl);
+    } catch (error) {
+        throw toApplicationError(error, 'workflow.status-card-publication-failed',
+            'The pending Bugbot Review Check could not be updated after writer dispatch.');
+    }
+    core.setOutput('bugbot-status-card-handoff', encoded);
+}
+
+/** Content-free counts only; an enforced projection is not a shadow approval receipt. */
+export function emitBugbotShadowSummary(
+    results: readonly Result[], mode: BugbotVerificationAuthority['mode'] = 'shadow', dryRun = false,
+): string | undefined {
+    const enforced = mode === 'enforced' && !dryRun;
     const reports = results.flatMap(result => {
         const report = getResultPayload(result.payload)?.bugbotShadowVerification as
             import('../application/usecases/steps/commit/bugbot/observe_bugbot_shadow_verification').BugbotShadowVerificationReport | undefined;
@@ -134,8 +285,10 @@ export function emitBugbotShadowSummary(results: readonly Result[]): string | un
             detectorModelProvider: report.detectorModelProvider, detectorEffort: report.detectorEffort,
             verifier: report.verifier, head: report.review?.headSha, detectionUnavailable: report.detectionUnavailable === true,
             superseded: report.superseded === true, timing: report.timing,
-            simulatedVerification: report.publicationSimulation?.status,
-            ...(report.publicationSimulation ? { approvalReceipt: {
+            verificationMode: enforced ? 'enforced' : 'shadow',
+            verifiedProjection: enforced ? report.publicationSimulation?.status : undefined,
+            ...(!enforced ? { simulatedVerification: report.publicationSimulation?.status } : {}),
+            ...(!enforced && report.publicationSimulation ? { approvalReceipt: {
                 mode: 'shadow', publication: 'simulated', approvalEligible: false,
                 headSha: report.review?.headSha, baseSha: report.review?.baseSha, pullNumber: report.review?.pullRequest,
                 verification: report.publicationSimulation.status,
@@ -148,11 +301,19 @@ export function emitBugbotShadowSummary(results: readonly Result[]): string | un
         }];
     });
     if (!reports.length) return undefined;
-    core.setOutput('bugbot-shadow-summary', JSON.stringify(reports));
-    return ['### Bugbot shadow verification', '', ...reports.map(report => {
+    core.setOutput('bugbot-verification-summary', JSON.stringify(reports));
+    if (!enforced) core.setOutput('bugbot-shadow-summary', JSON.stringify(reports));
+    return [enforced ? '### Bugbot verification' : '### Bugbot shadow verification', '', ...reports.map(report => {
         if (report.detectionUnavailable) return '- Detection did not produce a complete review.';
         const prefix = report.superseded ? 'Superseded: ' : '';
-        return `- ${prefix}${report.candidates} candidate(s): ${report.confirmed} confirmed, ${report.refuted} refuted, ${report.inconclusive} inconclusive, ${report.technicalFailures} technical failure(s). This observation does not control publication or approval.`;
+        const counts = `${prefix}${report.candidates} candidate(s): ${report.confirmed} confirmed, ${report.refuted} refuted, ${report.inconclusive} inconclusive, ${report.technicalFailures} technical failure(s).`;
+        if (!enforced) return `- ${counts} This observation does not control publication or approval.`;
+        const consequence = report.verifiedProjection === 'complete'
+            ? 'The verified projection controls finding eligibility; final publication and approval still require their own checks.'
+            : report.verifiedProjection === 'incomplete'
+                ? 'Only confirmed findings may proceed; the review remains incomplete and cannot authorize approval.'
+                : 'Verification did not authorize finding publication or approval.';
+        return `- ${counts} ${consequence}`;
     }), ''].join('\n');
 }
 
@@ -297,15 +458,19 @@ async function publishCopilotEvidence(
     summary: string,
     evidencePort: CopilotEvidencePort | undefined,
     catalogResolver?: MessageCatalogResolutionPort,
+    stage?: (evidence: CopilotEvidence) => Promise<void>,
+    pendingStatusCard?: PendingBugbotStatusCard,
 ): Promise<OptionalEvidenceDiagnostic | undefined> {
-    if (!evidencePort) return;
+    if (!evidencePort && !stage) return;
     const headSha = execution.inputs?.pull_request?.head?.sha
         || (execution.isPush ? process.env.GITHUB_SHA : undefined);
     const pull = execution.inputs?.pull_request;
     const native = pull && {
         repositoryId: Number(execution.inputs?.repository?.id),
         pullNumber: Number(execution.pullRequest.number),
-        baseSha: String(pull.base?.sha ?? ''),
+        // The authenticated terminal handoff pins the comparison actually
+        // reviewed. A reopened event can retain an older base SHA.
+        baseSha: pendingStatusCard?.baseSha ?? String(pull.base?.sha ?? ''),
         runId: Number(process.env.GITHUB_RUN_ID),
         attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     };
@@ -340,10 +505,15 @@ async function publishCopilotEvidence(
         catalog,
     });
     if (!evidence) return;
+    if (stage) {
+        await stage(evidence);
+        logInfo('Bugbot Review Check awaits the exact status card writer acknowledgment.');
+        return;
+    }
     const dedicatedToken = process.env.COPILOT_EVIDENCE_TOKEN?.trim();
     const evidenceToken = dedicatedToken || execution.tokens.token;
     try {
-        await evidencePort.publish(evidence, execution.owner, execution.repo, evidenceToken);
+        await evidencePort!.publish(evidence, execution.owner, execution.repo, evidenceToken);
         logInfo(`Published ${evidence.name} Check Run for ${evidence.headSha}.`);
     } catch (error) {
         const diagnostic = optionalCheckDiagnostic(evidence, dedicatedToken ? 'dedicated-evidence-token' : 'action-token-fallback', error, catalog);

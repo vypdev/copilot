@@ -85,6 +85,8 @@ Review these decisions before continuing:
 | Branches | Select the actual production and development branches; do not accept `master`/`develop` if your repository uses other names |
 | Runner | Choose a supported hosted route or a known self-hosted route with actual access and capacity |
 | Agent | Select a supported runtime, allowed model and authentication available on that runner |
+| Bugbot verifier B | Setup starts with A's compatible provider, backend and model; choose B per project only after checking its allowlist and credential |
+| Debug and verification | Setup proposes `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false`; `shadow` is an explicit diagnostic choice |
 | Secrets and Variables | Repository scope is simplest for one repository; review shared impact when choosing organization scope |
 | Projects | Enable only if you need board updates and both operator and bot can access the selected Projects |
 | PR approval | New setup offers `recommend`, which assesses readiness without submitting `APPROVE`; use `off` to disable assessment |
@@ -121,6 +123,17 @@ Choose **Approve this plan** only after review. Approval authorizes the listed t
 Use the bot PAT link under the **bot account named by the assistant**. A private GitHub browser window can help avoid creating it under the operator account. Confirm the account, selected repository and grants on GitHub, then paste the token into the separate masked bot field. If the account is wrong, choose **Enter another bot PAT**; the session retains your answers and reviewed plan.
 
 Supply any requested provider credentials, then review the separate **Apply setup** confirmation. Apply prepares local installation files and selected remote resources. The result distinguishes completed, skipped, not-started and needs-inspection items. Inspect partial results before retrying; an interrupted request may already have changed GitHub.
+
+For a separate verifier B, set `ai.bugbotVerifierModel` in a setup configuration file or the wizard. Set `ai.bugbotVerifierProvider` and `ai.bugbotVerifierModelProvider` too when B uses another runtime or backend. Setup writes the corresponding `BUGBOT_VERIFIER_*` Variables, adds B to both model allowlists, and checks its provider credential when B is explicitly selected or `shadow` is chosen. `ai.bugbotVerifierEffort` may be left blank. Credential values stay in the separate masked flow; doctor reports names and status only. Choosing B does not activate verification. An `enforced` repository Variable alone cannot authorize verified publication.
+
+The default storage target is the repository; setup can preserve existing
+organization Variables or select organization scope. For a project-specific
+B, give an organization Variable access only to the intended repositories.
+A repository Variable with the same name takes precedence. The concrete B
+tuple captures A's values at setup time, so rerun setup or review B and its
+allowlists together if A changes. Setup leaves verifier effort unset unless
+you select it explicitly. Keep the installed mode `disabled` while preparing
+an isolated `shadow` and `BUGBOT_DRY_RUN=true` evaluation.
 
 **Expected result:** an itemized installation receipt. It describes what was prepared or changed; it does not establish that the installed Action has run successfully.
 

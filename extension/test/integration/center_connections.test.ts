@@ -32,7 +32,7 @@ it('connects from the actual Svelte form with permission as the first API call a
     expect(h.app.port.send.mock.calls.find(([message]) => message.method === 'center.connections.change')?.[0]).toMatchObject({ expectedRevision: 0 });
     expect(h.service.status().state).toBe('connected'); expect(h.namedPorts.connected).toHaveBeenCalledWith('7', expect.any(Function));
     expect(JSON.stringify((await h.center.repository.read()).settings)).not.toContain(CONNECTION_INPUT.secret);
-    expect((document.querySelector('#connection-name') as HTMLInputElement).value).toBe('');
+    await ready(() => (document.querySelector('#connection-name') as HTMLInputElement).value === '');
 });
 it('denied or failed browser permission clears the credential and never sends it to the background', async () => {
     const h = await mounted(); vi.mocked(h.app.browser.api.permissions.request).mockResolvedValueOnce(false); fill();

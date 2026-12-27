@@ -883,3 +883,186 @@ and [batch delivery owner](./organization-configuration-reuse-and-batch-setup.md
 own the additional 64-case contract and shared delivery changes. This coordination
 note does not complete this SDD's existing external or prospective gates. Actual
 #977 installation/native evidence and #981/#982 observations remain separate.
+
+## Proposed change: Provision Bugbot verifier and debug variables in setup
+
+- Status: Draft
+- Catalog capability: setup-and-doctor
+
+### 1. Executive summary
+
+This delta extends the retained setup and doctor contract in `specs/setup-configuration-credentials-and-doctor.md` for issue [#1026](https://github.com/vypdev/copilot/issues/1026). Setup must plan an explicit safe debug and Bugbot verification baseline and a complete effective verifier profile, then carry that profile consistently through configuration, provisioning, organization reuse, allowlists, credential checks, workflows, and doctor. Existing setup preview, validation, approval, and mutation boundaries remain in force.
+
+### 2. Problem, current behavior, and evidence
+
+#### 2.1 Problem
+
+Installed workflows consume `DEBUG`, `BUGBOT_VERIFICATION_MODE`, and the `BUGBOT_VERIFIER_*` values, but setup must represent these values as part of its validated configuration and generated variable plan. Without a verifier profile, setup cannot reliably include a selected verifier backend and model in its generated allowlists or account for its credentials. The result can be a mismatch between setup's effective plan and runtime expectations.
+
+#### 2.2 Selected-source evidence and delta
+
+In the selected source, `buildSetupRepositoryVariables` in `src/application/policies/setup_configuration_plan.ts` emits the ordinary agent role variables and constructs `AGENT_ALLOWED_MODEL_PROVIDERS` and `AGENT_ALLOWED_MODELS` from `SETUP_AGENT_TASKS`. The shown builder does not emit `DEBUG`, `BUGBOT_VERIFICATION_MODE`, or verifier variables. The installed pull request workflow reads `BUGBOT_VERIFICATION_MODE` in `setup/source-workflows/copilot_pull_request_approval.yml`; the Bugbot contract in `specs/bugbot-analysis-publication-and-autofix.md` documents the verification mode, verifier provider/backend/model/effort inputs, allowlist validation, and distinction between profile selection and activation. This delta specifies setup's coverage of that existing contract; it does not claim implementation or test results.
+
+The issue reports that the setup doctor and documentation do not cover the complete A/B variable set. Treat that as the reported defect to resolve, not as independently verified source evidence. The concrete acceptance controls are the eight new setup, doctor, and workflow cases defined by the host inventory.
+
+### 3. Actors, surfaces, and terminology
+
+The setup owner configures and reviews the plan; the operator may later inspect effective configuration with doctor; the workflow runner consumes the installed Actions variables. The setup configuration file and wizard, repository or organization variable storage, generated workflow inputs, and doctor are the affected surfaces.
+
+For this delta, A is the ordinary effective agent role used as the compatible inherited verifier profile. B is the Bugbot verifier profile, described by provider, model backend, model, and optional effort. “Effective” means the value setup resolves from defaults, configuration, wizard choices, organization reuse, and explicit overrides for the plan. “Repository variable only” refers to setting verification mode to `enforced` through a repository variable without the trusted authority required by the existing Bugbot contract.
+
+### 4. Goals, non-goals, and fixed invariants
+
+#### 4.1 Goals
+
+1. Default setup emits `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and explicit `BUGBOT_DRY_RUN=false`. Missing optional variables retain documented safe fallbacks.
+2. Setup resolves and emits a complete effective B provider/backend/model tuple. Its safe default is compatible with A; projects can select B explicitly. Effort remains unset unless configured.
+3. Setup validates the selected B provider, backend, model, and effort against installed runtime compatibility rules and includes B in generated model-provider and model allowlists. Invalid combinations fail before remote writes.
+4. Credential requirements account for B when shadow verification is selected or B is explicitly configured. Diagnostics and plans never print credential values.
+5. Setup configuration files, wizard, organization reuse, explicit overrides, installed workflow inputs, and doctor agree on variable names and effective values. Doctor reports missing variables, allowlist drift, or credential drift without exposing secrets.
+6. Optional-value fallback remains safe, and repository variables alone do not enable enforced verification or change production mode.
+
+#### 4.2 Non-goals
+
+This delta does not decide trusted admission for enforced verification, activate production verification, release software, install a publisher, change runner privileges, publish private cases, mutate evaluated pull requests, or write variables to the current repository. It does not redefine the retained setup contract or the Bugbot verification authority contract.
+
+#### 4.3 Fixed invariants
+
+Keep `disabled`, `shadow`, and `enforced` distinct. Profile selection does not authorize activation; a repository variable alone must continue to fail closed for `enforced`, and production remains unchanged. Preserve setup's validated-plan, preview, confirmation, and write boundaries. Reject invalid verifier combinations before writes. Keep secrets out of configuration, plans, logs, and doctor output. Maintain consistency between the effective setup values and workflow consumption, while retaining documented optional-variable fallbacks.
+
+| Requirement | Behavior |
+| --- | --- |
+| SV1026-G01 | Default setup emits DEBUG=false, BUGBOT_VERIFICATION_MODE=disabled, and BUGBOT_DRY_RUN=false. |
+| SV1026-G02 | Setup emits an effective Bugbot verifier provider/backend/model tuple with safe A-compatible defaults, supports project-specific verifier selection, and leaves effort unset unless configured. |
+| SV1026-G03 | The selected verifier backend and model appear in generated allowlists; invalid provider, backend, model, or effort combinations are rejected before writes. |
+| SV1026-G04 | Credential requirements include the verifier when shadow verification is selected or a verifier is explicitly configured, without printing credential values. |
+| SV1026-G05 | Installed workflow inputs, setup configuration and wizard, organization reuse, and doctor agree on variable names and effective values. |
+| SV1026-G06 | Missing optional variables retain documented safe fallbacks; repository variables alone do not enable enforced verification or change production mode. |
+
+### 5. Current versus proposed product journey
+
+The retained setup journey remains selection, configuration and remote inspection, credential/readiness validation, plan review, confirmation, and provisioning. This delta adds the Bugbot verifier profile to the same effective configuration used by setup and doctor. A default plan explicitly emits `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false`, and resolves verifier B to a profile compatible with the effective agent profile. Operators may select B independently. This represents configuration only: selecting a verifier does not enable shadow or enforced verification, authorize production behavior, or change the trusted-admission contract. The installed workflows already expose these inputs and use `disabled` and `false` fallbacks for verification mode and dry run; for example, see `setup/workflows/copilot_pull_request.yml` and `setup/workflows/copilot_pull_request_approval.yml`. The verifier variable contract and fail-closed enforcement boundary remain owned by `specs/bugbot-analysis-publication-and-autofix.md`.
+
+### 6. Functional behavior and state model
+
+Extend the retained configuration-to-plan flow so verifier values are resolved, validated, and included in the proposed GitHub Variable set before any remote write. With no verifier override, resolve provider, backend, and model from the shared A profile (`AGENT_*`, sourced from findings in setup). A PR review may use a different `REVIEWER_*` detector without changing this concrete B default or the configured A role. When the verifier stays on the same backend, an explicit model may use that backend; when it crosses backends, require a matching provider/model combination accepted by the existing compatibility rules. Preserve inherited effort when it is expressible, and leave the verifier effort unset unless configured. Add the effective verifier backend and model to the generated model and provider allowlists.
+
+Reject invalid provider, backend, model, and effort combinations during plan validation, before remote provisioning. Credential planning includes the verifier credential when shadow verification is selected or a verifier is explicitly configured, according to its provider; never put credential values in configuration, plans, doctor output, or logs. Setup and doctor compare the same effective names and values. Doctor reports missing variables, allowlist drift, or missing required credentials without revealing values and does not repair them. Missing optional inputs retain the documented safe fallbacks. A repository variable alone cannot enable enforced verification; that mode remains subject to the separate trusted-admission contract.
+
+The eight defined controls observe: the default emitted values; inherited profile compatibility across PR and Commit routes without changing the wrong agent role; same-backend selection and allowlist inclusion; cross-backend selection, allowlists, and credential requirements; rejection before writes; agreement among config-file, wizard, organization reuse, and explicit override; redacted doctor drift reporting; and workflow-name agreement with safe optional fallback and fail-closed variable-only enforcement. These controls refine the retained setup, doctor, and workflow journeys without replacing their existing cases.
+
+### 7. User-facing configuration
+
+Add verifier provider, model provider/backend, model, and optional effort to the existing bounded agent-role configuration and effective-value resolution. The generated repository Variables use the installed names `BUGBOT_VERIFIER_PROVIDER`, `BUGBOT_VERIFIER_MODEL_PROVIDER`, `BUGBOT_VERIFIER_MODEL`, and `BUGBOT_VERIFIER_EFFORT`; setup also explicitly provisions `DEBUG`, `BUGBOT_VERIFICATION_MODE`, and `BUGBOT_DRY_RUN` with the safe defaults `false`, `disabled`, and `false`. The workflow input names and defaults are visible in `setup/workflows/copilot_pull_request.yml`; the approval workflow consumes the verification-mode and dry-run inputs in `setup/workflows/copilot_pull_request_approval.yml`.
+
+The default verifier tuple follows the effective agent profile when compatible. Project configuration can select a distinct compatible verifier. Effort is omitted unless the operator configures a valid value. Include the selected verifier model and backend in the generated allowlists, and derive credential requirements from the resolved configuration and verification mode. Config-file values, interactive answers, organization reuse, and explicit overrides must resolve to the same tuple and names. Invalid combinations block plan approval and remote writes. Doctor identifies missing or inconsistent values and required credentials without displaying secret contents. Preserve the documented workflow fallbacks when optional variables are missing; absent verifier settings do not turn on verification, and repository variables by themselves do not admit enforced mode. No repository variables are written as part of this specification change.
+
+### 8. Clean Architecture design
+
+Keep the existing Clean Architecture boundaries and extend their setup configuration contract. Domain/configuration values represent the optional verifier selection and resolved effective tuple without secret values. Pure policies own defaults, inheritance, provider/backend/model/effort compatibility, allowlist construction, and credential-requirement calculation. The setup plan use case presents these validated values through the existing plan and remote-resource ports; the GitHub adapter remains responsible for provisioning Variables. Doctor uses the same resolved contract and reporting boundaries to detect missing values, allowlist mismatch, or credential drift without mutation or secret disclosure.
+
+Keep workflow variable names and safe fallbacks aligned with the installed workflow assets, including `setup/workflows/copilot_pull_request.yml` and `setup/workflows/copilot_pull_request_approval.yml`. Validation must demonstrate agreement across setup configuration, wizard, organization reuse, doctor, and workflow inputs; invalid verifier combinations must be rejected before writes. This is a setup configuration and diagnosis delta only. It does not change Bugbot enforcement admission, production mode, publisher installation, runner privileges, or workflow authorization.
+
+### 9. UI/UX and content contract
+
+For this delta to the immutable retained owner, setup’s configuration and plan must expose the effective Bugbot verifier profile alongside the existing agent role choices. The interactive wizard and file-based configuration must lead to the same effective provider, model backend, and model; effort remains inherited when unset. The preview names the proposed Variables and shows verification disabled, debug false, and dry run false by default. It must not imply that selecting a verifier enables shadow or enforced verification. Preserve the existing text-first, masked, value-free plan and confirmation presentation. The installed workflow input names and optional defaults are evidenced in `setup/workflows/copilot_pull_request_review_state.yml` and `.github/workflows/copilot_comment_runtime.yml`; the Bugbot verification contract documents the verifier variable semantics in `specs/bugbot-analysis-publication-and-autofix.md`.
+
+### 10. Failure, recovery, and cleanup
+
+Reject invalid provider, backend, model, or effort combinations during configuration validation, before any remote write. The error identifies the invalid setting and a bounded correction action without echoing credential values or raw provider messages. If a required verifier credential is missing or unverifiable when shadow verification is selected or a verifier is explicitly configured, block provisioning and report the credential name and status only. A partial write retains the existing setup recovery behavior: report completed resource names and statuses, then allow a preserve-existing retry. Doctor reports missing verifier Variables, allowlist drift, or credential drift as findings; it does not repair them. No destructive rollback is added.
+
+### 11. Security, permissions, and privacy
+
+Verifier credentials follow the existing separation between the setup PAT, workflow PAT, and provider credentials. Require the selected verifier’s provider credential when shadow verification is selected or a verifier is explicitly configured, and keep credential values out of configuration files, plans, errors, logs, and doctor output. Defaults must leave verification disabled and must not enable enforcement. A repository Variable by itself does not establish trusted authority for enforced verification or change production mode; the existing fail-closed runtime contract remains authoritative in `specs/bugbot-analysis-publication-and-autofix.md`. This delta does not change permissions, runner privileges, publisher installation, or evaluated-PR mutation.
+
+### 12. Observability and operational UX
+
+The setup plan and doctor must make the effective verifier tuple and its validation status inspectable without exposing secrets. Doctor identifies missing expected Variables, mismatch between the selected verifier and generated model allowlists, and missing or unverifiable required credentials using stable, actionable, value-free findings consistent with the retained report contract. Configuration file, wizard, organization reuse, and explicit override must resolve to the same effective tuple. Installed workflow inputs must consume the same Variable names and preserve safe fallbacks when optional values are absent; a repository Variable alone cannot activate enforced verification. The existing installed input mapping is visible in `setup/workflows/copilot_pull_request_review_state.yml` and `.github/workflows/copilot_comment_runtime.yml`.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This is an additive setup configuration and diagnosis delta. Existing installations with missing optional Variables retain the documented safe workflow fallbacks; applying setup may provision the explicit safe defaults and effective verifier profile through the existing preview, confirmation, preservation, and backup rules. Changed managed workflow files still require approval and backup. Setup must not write current repository Variables as part of this source change, activate shadow or enforced verification by default, or alter production mode. Rollback uses the retained setup backup and previous workflow revision; successful remote Variable writes remain reported for manual reversal.
+
+### 14. Testing strategy and numeric budget
+
+The deterministic validation budget is eight distinct controls, defined in section 16. The controls cover default variable emission; inherited verifier compatibility across PR and Commit routes; explicit same-backend and cross-backend selection; rejection before remote writes; configuration, wizard, and organization reuse; doctor drift reporting; and workflow fallback behavior. Existing controls count only when they demonstrate the stated observable behavior. Keep the frozen negative #975 result and the distinction between disabled, shadow, and enforced verification intact. Do not run private provider cases for this setup correction.
+
+For this update, validate the delta against the immutable retained owner at `specs/setup-configuration-credentials-and-doctor.md`, the Bugbot verification contract in `specs/bugbot-analysis-publication-and-autofix.md`, and the existing catalog evidence in `specs/catalog.json`. The available source context establishes the issue's required outcomes, but does not establish a concrete installed verification command or its execution prerequisites. The required validation outcomes are: the specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The concrete invocation and prerequisites for format, consistency, and catalog validation remain unverified. Confirm the eight controls and their requirement mappings structurally; this does not establish semantic completeness or executed acceptance. Require final-SHA CI checks before implementation acceptance; no CI result is established by this draft.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| setup | 6 | Observable scenarios in the case inventory. |
+| doctor | 1 | Observable scenarios in the case inventory. |
+| workflow | 1 | Observable scenarios in the case inventory. |
+| Total | 8 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| setup-verifier-variables-C01 | setup | SV1026-G01 | Default plan emits DEBUG=false, BUGBOT_VERIFICATION_MODE=disabled, and BUGBOT_DRY_RUN=false. |
+| setup-verifier-variables-C02 | setup | SV1026-G02 | Default B follows the shared A profile on PR and Commit routes while their configured detector A roles remain distinct. |
+| setup-verifier-variables-C03 | setup | SV1026-G02, SV1026-G03 | Explicit same-backend verifier model appears in emitted variables and allowed models. |
+| setup-verifier-variables-C04 | setup | SV1026-G02, SV1026-G04 | Explicit cross-backend verifier has matching provider/model variables, allowlists, and credential requirements. |
+| setup-verifier-variables-C05 | setup | SV1026-G03 | Invalid provider, backend, model, or effort blocks before remote writes. |
+| setup-verifier-variables-C06 | setup | SV1026-G05 | Config file, wizard, organization reuse, and explicit override yield the same effective verifier tuple. |
+| setup-verifier-variables-C07 | doctor | SV1026-G04, SV1026-G05 | Doctor reports missing variables, allowlist or credential drift without printing secret values. |
+| setup-verifier-variables-C08 | workflow | SV1026-G05, SV1026-G06 | Workflow inputs match setup names; optional fallback remains safe and variable-only enforced verification fails closed. |
+
+### 15. Documentation and discoverability
+
+Document that setup provisions `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false` by default, plus an effective verifier provider/backend/model tuple compatible with the selected A profile. Explain project-specific verifier selection, optional effort inheritance when unset, generated allowlists, and credential requirements when shadow verification is selected or a verifier is explicitly configured. State that credential values are never printed.
+
+Keep the setup configuration file, wizard, organization reuse, explicit override, installed workflow inputs, and doctor aligned on names and effective values. Explain safe fallbacks for missing optional variables and that a repository variable alone cannot enable enforced verification or change production mode. Preserve the separation from the trusted enforced-admission question in issue #1025. Do not write current repository variables as part of this source change or imply production activation, releases, publisher installation, runner privilege changes, private-case publication, or evaluated-PR mutation.
+
+| Path | Change |
+| --- | --- |
+| specs/setup-configuration-credentials-and-doctor.md | update |
+| specs/bugbot-analysis-publication-and-autofix.md | reference |
+| specs/catalog.json | update |
+
+[specs/setup-configuration-credentials-and-doctor.md](setup-configuration-credentials-and-doctor.md) · [specs/bugbot-analysis-publication-and-autofix.md](bugbot-analysis-publication-and-autofix.md) · [specs/catalog.json](catalog.json)
+
+### 16. Acceptance scenarios
+
+Define exactly these eight new cases in the inventory; preserve each identity and its concrete assertion. `setup-verifier-variables-C01` verifies that the default plan emits `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false` (SV1026-G01).
+
+`setup-verifier-variables-C02` verifies that default B follows the shared A profile on PR and Commit routes while their configured detector A roles remain distinct (SV1026-G02). `setup-verifier-variables-C03` verifies that an explicit same-backend verifier model appears in emitted variables and allowed models (SV1026-G02, SV1026-G03). `setup-verifier-variables-C04` verifies that an explicit cross-backend verifier has matching provider/model variables, allowlists, and credential requirements (SV1026-G02, SV1026-G04).
+
+`setup-verifier-variables-C05` verifies that an invalid provider, backend, model, or effort is rejected before remote writes (SV1026-G03). `setup-verifier-variables-C06` verifies that the configuration file, wizard, organization reuse, and explicit override yield the same effective verifier tuple (SV1026-G05). `setup-verifier-variables-C07` verifies that doctor reports missing variables, allowlist drift, or credential drift without printing secret values (SV1026-G04, SV1026-G05). `setup-verifier-variables-C08` verifies that workflow inputs match setup names, optional fallbacks remain safe, and variable-only enforced verification fails closed (SV1026-G05, SV1026-G06). These are deterministic setup, doctor, and workflow controls; they do not authorize trusted enforcement or production activation.
+
+### 17. Requirements traceability
+
+SV1026-G01 maps to `setup-verifier-variables-C01`. SV1026-G02 maps to `setup-verifier-variables-C02`, `setup-verifier-variables-C03`, and `setup-verifier-variables-C04`. SV1026-G03 maps to `setup-verifier-variables-C03` and `setup-verifier-variables-C05`. SV1026-G04 maps to `setup-verifier-variables-C04` and `setup-verifier-variables-C07`. SV1026-G05 maps to `setup-verifier-variables-C06`, `setup-verifier-variables-C07`, and `setup-verifier-variables-C08`. SV1026-G06 maps to `setup-verifier-variables-C08`. Each case lists only the requirements exercised by its observable assertion. Retain the existing owner’s cases unchanged; no additional case identities or aliases are introduced.
+
+| Requirement | Cases |
+|---|---|
+| SV1026-G01 | setup-verifier-variables-C01 |
+| SV1026-G02 | setup-verifier-variables-C02, setup-verifier-variables-C03, setup-verifier-variables-C04 |
+| SV1026-G03 | setup-verifier-variables-C03, setup-verifier-variables-C05 |
+| SV1026-G04 | setup-verifier-variables-C04, setup-verifier-variables-C07 |
+| SV1026-G05 | setup-verifier-variables-C06, setup-verifier-variables-C07, setup-verifier-variables-C08 |
+| SV1026-G06 | setup-verifier-variables-C08 |
+
+### 18. Implementation sequence
+
+Implement the delta within the setup owner retained at immutable revision `7231e291c6135acbcc640ecbfd9fbf4e84c53964`. Extend the typed setup configuration and pure planning/validation path so defaults emit `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false`, and every plan carries an effective verifier provider/backend/model tuple. Resolve inherited selection compatibly for PR and Commit routes without changing the configured A role; preserve an unset verifier effort unless explicitly configured. Reject invalid provider, backend, model, or effort combinations before any remote write. Include the selected verifier in generated model/provider allowlists and in credential requirements whenever shadow mode is selected or a verifier is explicitly configured, without placing credential values in plans or diagnostics.
+
+Carry the same effective tuple and variable names through the config file, wizard, organization reuse and overrides, installed workflow inputs, and doctor. Doctor must identify missing variables, allowlist drift, and missing credential bindings without revealing secret values. Keep optional-variable fallbacks safe, enforcement disabled by default, and repository variables insufficient to authorize enforced verification. Preserve the existing eight distinct setup, doctor, and workflow controls in the section 14 inventory; together they cover default values, route-compatible inheritance, same- and cross-backend selection, pre-write rejection, configuration precedence/reuse, redacted doctor drift reporting, and workflow fallback/fail-closed behavior.
+
+Update the setup and Bugbot contract documentation and the catalog evidence with the implemented paths. The current plan builder emits `BUGBOT_DRY_RUN` and ordinary role variables but does not emit verifier variables; the installed input mapping reads the verifier names and supplies disabled/false fallbacks for mode and dry run. These facts are evidenced by `src/application/policies/setup_configuration_plan.ts` and `src/infrastructure/copilot_comment_inputs.json`.
+
+### 19. Definition of Done
+
+- [ ] All six delta requirements are mapped to concrete acceptance behavior, and each of the eight distinct controls in the section 14 inventory exercises only the requirements it actually covers.
+- [ ] Default planning emits `DEBUG=false`, `BUGBOT_VERIFICATION_MODE=disabled`, and `BUGBOT_DRY_RUN=false`; verifier selection, route-compatible inheritance, model allowlists, credential requirements, and invalid-combination blocking meet the specified observable outcomes.
+- [ ] Setup configuration, wizard, organization reuse and override, installed workflow inputs, and doctor agree on effective names and values. Missing optional values remain safe; repository variables alone do not enable enforced verification or change production mode.
+- [ ] Doctor drift output identifies missing verifier variables, allowlist entries, or credentials while keeping credential values out of output.
+- [ ] Documentation and `specs/catalog.json` identify the updated ownership, paths, and evidence. The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view.
+- [ ] The declared `pnpm run validate:specifications` entrypoint and the focused product-validation invocation are assessed for their actual scope and run where applicable; declarations alone do not count as passing checks. The selected package declares `pnpm@10.12.4`, and its specification-validation script delegates to `scripts/validate-specification-catalog.cjs`; no focused invocation for these eight new controls is established here, so its concrete invocation and prerequisites remain unverified. Record results rather than implying execution.
+- [ ] No credential value is printed, and the change does not activate verification, alter production mode, install or release a publisher, change runner privileges, publish private cases, or mutate evaluated PRs.
+
+### 20. References and decisions
+
+- Primary source evidence: `src/application/policies/setup_configuration_plan.ts` currently builds repository variables, including `BUGBOT_DRY_RUN` and ordinary agent role bindings; `src/infrastructure/copilot_comment_inputs.json` maps workflow inputs from `vars.DEBUG` and the Bugbot verification variables, with disabled/false fallbacks for mode and dry run. The issue reports a deterministic setup-plan omission; these inspected files support the planned delta, not a claim that the proposed behavior is implemented.
+- Retained owner: `specs/setup-configuration-credentials-and-doctor.md` at immutable revision `7231e291c6135acbcc640ecbfd9fbf4e84c53964`. Companion contract: `specs/bugbot-analysis-publication-and-autofix.md`. Catalog ownership: `specs/catalog.json`.
+- Related issue: https://github.com/vypdev/copilot/issues/1026. The setup-variable correction is independent of #1025 trusted enforced-mode admission. Selecting verifier model B grants no authority to enable enforcement; preserve the frozen negative #975 result and keep disabled, shadow, and enforced distinct.
+- Decision: default B to a profile compatible with A while allowing explicit project selection; leave effort unset unless configured. Do not write repository variables as part of this source change. No unresolved decision is introduced by this bounded delta.

@@ -140,7 +140,8 @@ describe('GitHub conversation publication boundaries', () => {
 
     expect(lifecycle).not.toContain('core.setFailed');
     expect(completion.match(/core\.setFailed/gu)).toHaveLength(1);
-    expect(completion).toContain('core.setFailed(renderApplicationErrorText(completionError, summary.errorMessage))');
+    expect(completion).toContain('renderApplicationErrorText(completionError, summary.errorMessage)');
+    expect(completion).toContain('renderApplicationErrorText(presentationFailure, summary.errorMessage)');
     expect(localOutput).toContain('renderApplicationErrorText(error, catalog.render)');
     expect(presentation).not.toMatch(/error\.message/u);
   });

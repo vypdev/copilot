@@ -373,3 +373,27 @@ command, preserved whole-run failure and unchanged required error. Updating the
 troubleshooting page, error-reference link, this owner and any catalog evidence
 is the implementation. Reverting those documents is the rollback; no provider
 history, branch, job or check is migrated or removed.
+
+## 22. Bot-authored PR review parity — #1066 (2026-12-14)
+
+The bot-authored same-repository PR route can finish a successful review
+without a deferred status-card handoff. Its direct `Copilot / Review` Check is
+then an optional projection under this specification. A rejected or ambiguous
+Check write MUST produce the same sanitized diagnostic in the Job Summary,
+attempt to retire a matching live progress Check, and preserve the successful
+analysis result. A required failure remains failed. A dry-run, including one
+whose analysis fails and emits failed telemetry, MUST perform no Check write.
+The direct route reuses the closed diagnostic presenter and existing evidence
+port; the Action entrypoint appends the returned diagnostic to the existing
+summary. No new credential route, check type, permission, retry, or comment is
+introduced. The existing unknown-cause wording remains honest about a lost
+response that may have created a Check.
+
+Numeric incremental budget: at least three distinct tests for an unconfirmed
+optional write with successful analysis, its Job Summary appendix, and a
+failed dry-run with zero Check writes; retain the earlier 72-case contract and
+all unchanged coverage budgets. The operator guidance is in
+`docs/bugbot/failure-scenarios.mdx`. Acceptance requires the original result,
+one sanitized diagnostic without raw provider text, no duplicate provider
+write, and no Check write in dry-run. A follow-up final-SHA Review and CI gate
+is required; the earlier neutral finding remains historical evidence.

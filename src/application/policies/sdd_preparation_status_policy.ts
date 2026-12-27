@@ -14,6 +14,8 @@ export interface SddWorkflowRunFacts {
   readonly repository: string;
   readonly runId: string;
 }
+export type SddPreparationPhase = 'admission' | 'source' | 'analysis' | 'inventory' | 'draft' | 'validation' | 'freshness' | 'publication';
+const SDD_PREPARATION_PHASES: readonly SddPreparationPhase[] = ['admission', 'source', 'analysis', 'inventory', 'draft', 'validation', 'freshness', 'publication'];
 type Catalog = ReturnType<typeof resolveStaticSddPreparationCatalog>;
 
 /** Runtime-owned coordinates; rejected documents cannot supply destinations. */
@@ -38,6 +40,7 @@ export function renderSddPreparationFailure(options: Readonly<{
   catalogReason?: SddCatalogCompatibilityReason;
   missingCatalogSource?: string;
   attempts?: 1 | 2;
+  technicalPhase?: SddPreparationPhase;
   publicationPending?: boolean;
   run?: SddWorkflowRunFacts;
 }>, catalog: Catalog = resolveStaticSddPreparationCatalog(options.locale ?? 'en-US'), errorMessage?: ApplicationErrorMessageReader): string {
@@ -71,6 +74,7 @@ export function renderSddPreparationFailure(options: Readonly<{
   }
   if (diagnostic?.reason === 'response-minimum' && !minimum) throw new TypeError('SDD minimum response requires its semantic recovery.');
   if (options.attempts !== undefined && options.attempts !== 1 && options.attempts !== 2) throw new TypeError('Invalid SDD diagnostic attempt count.');
+  if (options.technicalPhase !== undefined && !SDD_PREPARATION_PHASES.includes(options.technicalPhase)) throw new TypeError('Invalid SDD preparation phase.');
   const message = (key: SddPreparationMessageId) => catalog.message(key);
   const sourceRecovery = recovery?.id === 'sdd-source-context-unavailable' && isSddSourceContextDiagnostic(recovery.variables);
   const source = { code: options.error.code, retryable: options.error.retryable, correlationId: options.error.correlationId,
@@ -128,7 +132,10 @@ export function renderSddPreparationFailure(options: Readonly<{
         lines.push(`  - ${message('sddPreparation.observed')}: ${message('sddPreparation.lengthUnavailable')}`);
       }
     }
-  } else lines.push('', message('sddPreparation.noEvidence'));
+  } else {
+    if (options.technicalPhase) lines.push(`**${message('sddPreparation.phase')}:** \`${options.technicalPhase}\``);
+    lines.push('', message('sddPreparation.noEvidence'));
+  }
   lines.push('', message('sddPreparation.privacy'), '', '</details>', '', sddAnalysisStatusMarker(options.issueNumber));
   const body = lines.join('\n');
   if (body.length > 16_000) {

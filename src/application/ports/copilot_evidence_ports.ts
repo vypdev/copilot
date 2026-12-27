@@ -20,6 +20,7 @@ export interface CopilotVerificationArtifactPort {
 /** Output port for optional native GitHub Check Runs. */
 export interface CopilotEvidencePort {
     publish(evidence: CopilotEvidence, owner: string, repository: string, token: string): Promise<void>;
+    deferReview?(headSha: string, owner: string, repository: string, token: string, writerRunUrl: string): Promise<void>;
     retireLiveReviews?(owner: string, repository: string, token: string, conclusion?: 'neutral' | 'failure'): Promise<void>;
 }
 

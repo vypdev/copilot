@@ -10,8 +10,9 @@ export function renderCandidatePreflightSummary(
   const messages = deploymentCopy(resolveStaticDeploymentCatalog(locale));
   const lines = [`## ${messages.jobSummary}`, ''];
   if (value.kind === 'blocked') {
+    const action = value.reason === 'history-limit' ? messages.replacementHistoryLimitAction : messages.replacementPreflightAction;
     lines.push(`> **${messages.replacementBlockedNotice}**`, '',
-      `**${messages.actionRequired}:** ${messages.replacementPreflightAction}`, '', '<details>',
+      `**${messages.actionRequired}:** ${action}`, '', '<details>',
       `<summary>${messages.technical}</summary>`, '',
       `- ${messages.reason}: ${inline(value.reason)}`, `- Error: ${inline(value.code)}`, '</details>');
     return lines.join('\n');
@@ -29,6 +30,11 @@ export function renderCandidatePreflightSummary(
     `- ${messages.sourceSha}: ${inline(outcome.candidateSha)}`,
     `- ${messages.productionSha}: ${inline(outcome.productionBaseSha)}`, '</details>');
   return lines.join('\n');
+}
+export function renderCandidatePreflightFailure(code: string, reason: string, locale: string): string {
+  const identity = `${code}: ${reason}`;
+  if (reason !== 'history-limit') return identity;
+  return `${identity}. ${deploymentCopy(resolveStaticDeploymentCatalog(locale)).replacementHistoryLimitAction}`;
 }
 function inline(value: string): string {
   return '`' + value.replace(/[\r\n]/g, ' ').replace(/`/g, "'").replace(/@/g, '@\u200b').replace(/<!--/g, '&lt;!--').replace(/-->/g, '--&gt;').slice(0, 256) + '`';

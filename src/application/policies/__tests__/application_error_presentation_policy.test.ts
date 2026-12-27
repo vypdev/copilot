@@ -82,6 +82,30 @@ const RECOVERY_CASES: readonly Readonly<{
         english: 'Existing persisted state and completed external effects were preserved; this attempt did not create a GitHub release.',
         spanish: 'Se conservaron el estado persistido y los efectos externos completados; este intento no creó una release de GitHub.',
     },
+    { recovery: { id: 'native-candidate-preparation-unverified', variables: {} },
+      english: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
+      spanish: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.' },
+    { recovery: { id: 'deploy-dispatch-admission-blocked', variables: {} },
+      english: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+      spanish: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.' },
+    { recovery: { id: 'deploy-dispatch-issue-not-started', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or start issue branch work.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.' },
+    { recovery: { id: 'deploy-dispatch-branch-preparation-blocked', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or publish the drafted SDD.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni publicó el borrador del SDD.' },
+    { recovery: { id: 'deploy-dispatch-sdd-gate-unready', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or create an SDD draft or branch.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni creó un borrador del SDD o una rama.' },
+    { recovery: { id: 'deploy-dispatch-sdd-unpublished', variables: {} },
+      english: 'This run did not dispatch a deployment workflow. The SDD draft and existing operation were retained.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue. Se conservaron el borrador del SDD y la operación existente.' },
+    { recovery: { id: 'deploy-dispatch-branch-unmanaged', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or create a branch link.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni creó un vínculo de rama.' },
+    { recovery: { id: 'deploy-dispatch-link-unverified', variables: {} },
+      english: 'This run did not dispatch a deployment workflow or fabricate a branch link.',
+      spanish: 'Esta ejecución no lanzó un workflow de despliegue ni inventó un vínculo de rama.' },
     {
         recovery: { id: 'progress-binary-evidence-unavailable', variables: { paths: '["lib/a.dll"]', pathCount: 1 } },
         english: 'Existing progress labels and assessments were preserved; no model assessment was made. Project verification remains a separate result.',
@@ -150,6 +174,13 @@ const RECOVERY_CASES: readonly Readonly<{
         recovery: { id: 'approval-evidence-read-failed', variables: { operation: 'jobs', reason: 'http-403', permission: 'actions-read' } },
         english: 'No approval is authorized by this failed read. Existing PRs, reviews and completed external effects were preserved.',
         spanish: 'Esta lectura fallida no autoriza ninguna aprobación. Se conservaron las PRs, revisiones y efectos externos completados.',
+    },
+    {
+        recovery: { id: 'issue-description-read-failed', variables: {
+            operation: 'issues.get', reason: 'http-503', permission: 'issues-read',
+        } },
+        english: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+        spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     },
     {
         recovery: { id: 'branch-sync-resolution-invalid', variables: { validationCode: 'sdd-catalog-invalid', command: '/copilot sync-branch' } },
@@ -263,6 +294,19 @@ describe('application error presentation policy', () => {
         expect(text).not.toContain(locale === 'es-ES' ? 'temporalmente' : 'temporarily');
     });
 
+    it.each([
+        { locale: 'en-US', sameHead: 'same PR head', newHead: 'retry the new head' },
+        { locale: 'es-ES', sameHead: 'mismo SHA', newHead: 'reintenta el nuevo SHA' },
+    ])('directs a native observation gap to a same-head recheck in $locale', ({ locale, sameHead, newHead }) => {
+        const error = new ApplicationError('workflow.status-card-observation-unavailable', 'Private run details.',
+            { correlationId: CORRELATION_ID });
+        const text = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog(locale).message);
+        expect(text).toContain('workflow.status-card-observation-unavailable');
+        expect(text).toContain(sameHead);
+        expect(text).not.toContain(newHead);
+        expect(text).not.toContain('Private run details.');
+    });
+
     it.each(Object.keys(APPLICATION_ERROR_METADATA) as ApplicationErrorCode[])(
         'renders the complete stable view for %s',
         (code) => {
@@ -324,6 +368,18 @@ describe('application error presentation policy', () => {
             ).retainedState).toBe(spanish);
         },
     );
+
+    it.each([
+        ['deploy-dispatch-issue-not-started', 'Add the in-progress label', 'Añade la etiqueta in-progress'],
+        ['deploy-dispatch-sdd-gate-unready', 'Resolve the gate diagnostic', 'Resuelve el diagnóstico del gate'],
+    ] as const)('gives a specific bilingual deploy action for %s', (id, english, spanish) => {
+        const error = new ApplicationError('workflow.failed', 'Deployment was not dispatched.', {
+            recovery: { id, variables: {} },
+        });
+        expect(buildApplicationErrorPresentation(error).action).toContain(english);
+        expect(buildApplicationErrorPresentation(error, resolveStaticApplicationErrorCatalog('es-ES').message).action)
+            .toContain(spanish);
+    });
 
     it('covers every closed recovery variant exactly once', () => {
         expect(RECOVERY_CASES.map(({ recovery }) => recovery.id).sort())

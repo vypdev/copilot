@@ -45,7 +45,7 @@ export class PullRequestUseCase implements ParamUseCase<Execution, Result[]> {
   }
 
   /** Used only after a narrowly admitted same-repository PAT-authored PR event. */
-  async reviewOnly(param: Execution): Promise<Result[]> {
+  async reviewOnly(param: Execution, options?: { readonly verificationOnly?: true }): Promise<Result[]> {
     if (param.eventName !== 'pull_request'
       || !['opened', 'reopened', 'synchronize'].includes(param.pullRequest.action)
       || !this.reviewPotentialProblemsUseCase) return [];
@@ -54,7 +54,9 @@ export class PullRequestUseCase implements ParamUseCase<Execution, Result[]> {
       const error = new ApplicationError('workflow.stale', 'Pending linkage requires the normal PR workflow before analysis-only review.');
       return [new Result({ id: this.taskId, success: false, executed: false, steps: [error.message], errors: [error] })];
     }
-    return this.reviewPotentialProblemsUseCase.invoke(projectBugbotReviewOperationContext(param));
+    const operation = projectBugbotReviewOperationContext(param);
+    return this.reviewPotentialProblemsUseCase.invoke(options?.verificationOnly
+      ? { ...operation, verificationOnly: true } : operation);
   }
 }
 

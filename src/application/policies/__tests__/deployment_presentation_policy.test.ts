@@ -75,7 +75,10 @@ describe("deployment presentation policy", () => {
 
   it("orders guided status before progress and technical detail", () => {
     const body = renderDeploymentDashboard(operation(), context);
-    expect(body.indexOf("Current status")).toBeLessThan(body.indexOf("### Progress"));
+    expect(body).toContain('Dashboard snapshot revision: 1');
+    expect(body).toContain('comment can lag behind durable state');
+    expect(body.indexOf('Dashboard snapshot revision')).toBeLessThan(body.indexOf('Status in this snapshot'));
+    expect(body.indexOf("Status in this snapshot")).toBeLessThan(body.indexOf("### Progress"));
     expect(body.indexOf("### Progress")).toBeLessThan(body.indexOf("Technical details"));
   });
 
@@ -111,6 +114,7 @@ describe("deployment presentation policy", () => {
   it("suppresses secondary sections in quiet mode but preserves state", () => {
     const body = renderDeploymentDashboard(operation("publishing", { presentationMode: "quiet" }), context);
     expect(body).toContain("publishing artifacts");
+    expect(body).toContain('Dashboard snapshot revision: 1');
     expect(body).not.toContain("### Progress");
     expect(body).toContain("Technical details");
   });
@@ -168,7 +172,7 @@ describe("deployment presentation policy", () => {
 
   it("renders primary Spanish status and instructions", () => {
     const body = renderDeploymentDashboard(operation(), { ...context, issueLocale: "es-ES" });
-    expect(body).toContain("Estado actual");
+    expect(body).toContain("Estado en esta instantánea");
     expect(body).toContain("Qué ocurrirá después");
     expect(body).toContain("No se requiere ninguna acción mientras GitHub gestiona la transición pendiente.");
     const completed = renderDeploymentDashboard(operation("completed", { publicationVerified: true }), { ...context, issueLocale: "es-ES" });
@@ -188,11 +192,11 @@ describe("deployment presentation policy", () => {
   });
 
   it("falls unsupported static locales back to English", () => {
-    expect(renderDeploymentDashboard(operation(), { ...context, issueLocale: "fr-FR" })).toContain("Current status");
+    expect(renderDeploymentDashboard(operation(), { ...context, issueLocale: "fr-FR" })).toContain("Status in this snapshot");
   });
 
   it("uses the bundled base-language catalog for regional Spanish locales", () => {
-    expect(renderDeploymentDashboard(operation(), { ...context, issueLocale: "es-MX" })).toContain("Estado actual");
+    expect(renderDeploymentDashboard(operation(), { ...context, issueLocale: "es-MX" })).toContain("Estado en esta instantánea");
   });
 
   it("renders a deterministic promotion PR with ownership marker", () => {

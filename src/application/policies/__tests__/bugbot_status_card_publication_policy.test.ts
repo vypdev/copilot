@@ -63,7 +63,8 @@ function setup(initial?: string) {
         },
     };
     return {
-        call: (override: Partial<typeof wake> = {}) => publishBugbotStatusCard({ ...wake, ...override }, lane),
+        call: (override: Partial<typeof wake> = {}, onSkip?: (reason: string) => void) =>
+            publishBugbotStatusCard({ ...wake, ...override }, lane, onSkip),
         set: (next: Partial<BugbotStatusCardSnapshot>) => { state = { ...state, ...next }; },
         onRead: (callback?: () => Promise<void>) => { onRead = callback; },
         journal, reads, canonical: () => canonical,
@@ -147,7 +148,7 @@ it('does not revive queued progress after the terminal write while allowing an e
     await expect(f.call()).resolves.toBe('updated');
     expect(f.canonical()?.body).not.toContain('copilot-bugbot-active');
     f.set({ review: review(3), verifiedBody: undefined });
-    await expect(f.call()).resolves.toBe('unchanged');
+    await expect(f.call()).resolves.toBe('obsolete');
     f.set({ review: review(1, { attempt: 2 }) });
     await expect(f.call({ attempt: 2 })).resolves.toBe('updated');
     expect(f.canonical()?.body).toContain('copilot-bugbot-active');
@@ -159,7 +160,7 @@ it('rejects superseded comparisons, old attempts, and a conflicting observation 
     f.set({ review: review(2, { completed: 5 }) });
     await expect(f.call()).resolves.toBe('skipped');
     f.set({ review: review(1) });
-    await expect(f.call()).resolves.toBe('skipped');
+    await expect(f.call()).resolves.toBe('obsolete');
     f.set({ review: review(3, { attempt: 2 }) });
     await expect(f.call()).resolves.toBe('skipped');
     await expect(f.call({ attempt: 2 })).resolves.toBe('updated');
@@ -188,4 +189,36 @@ it('skips write-blocked invocations before reading or acquiring the lane', async
     await expect(f.call({ dryRun: true })).resolves.toBe('dry-run');
     expect(f.journal).toHaveLength(0);
     expect(f.reads).toHaveLength(0);
+});
+
+it('rejects an invalid handoff before acquiring the writer lane', async () => {
+    const f = setup();
+    const reasons: string[] = [];
+    await expect(f.call({ runId: 0 }, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['invalid-wakeup']);
+    expect(f.reads).toHaveLength(0);
+    expect(f.journal).toHaveLength(0);
+});
+
+it('rejects an oversized verified card without writing or truncating its evidence', async () => {
+    const f = setup();
+    const reasons: string[] = [];
+    f.set({ review: { ...native, state: 'complete' }, verifiedBody: terminal(source.head) + 'x'.repeat(60_000) });
+    await expect(f.call({}, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['body-too-large']);
+    expect(f.journal).toHaveLength(0);
+});
+
+it('rechecks the source before acknowledging an unchanged terminal card', async () => {
+    const body = terminal(source.head);
+    const f = setup(body);
+    const reasons: string[] = [];
+    f.set({ review: { ...native, state: 'complete' }, verifiedBody: body });
+    f.onRead(async () => {
+        f.onRead();
+        f.set({ source: { ...source, head: 'e'.repeat(40) } });
+    });
+    await expect(f.call({}, reason => reasons.push(reason))).resolves.toBe('skipped');
+    expect(reasons).toEqual(['currentness-lost']);
+    expect(f.journal).toHaveLength(0);
 });

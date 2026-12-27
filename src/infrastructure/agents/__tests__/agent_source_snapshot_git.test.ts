@@ -43,6 +43,30 @@ it.each([['ETIMEDOUT', 'timeout'], ['ENOBUFS', 'metadata-limit'], ['EIO', 'objec
             expect(String(error)).not.toMatch(/PRIVATE_TOKEN|private\/path|stderr/);
         }
     });
+it('source-context-C38: a timed-out Git operation names only its fixed phase and elapsed time', () => {
+    const git = make();
+    jest.spyOn(childProcess, 'execFileSync').mockImplementation(() => {
+        throw Object.assign(new Error('PRIVATE_TOKEN /private/path secret stderr'), { code: 'ETIMEDOUT' });
+    });
+    expect(() => git.run(runtime, ['index-pack', '--stdin', '--private-argument'])).toThrow(
+        expect.objectContaining({ category: 'timeout', message: expect.stringMatching(/^The read-only source preparation exhausted its operation deadline during Git strict object import after \d+ ms\.$/u) }));
+});
+it('source-context-C38: an expired deadline names the pending Git phase without invoking Git', () => {
+    const start = performance.now(), git = make(start + 30_000);
+    const spy = jest.spyOn(childProcess, 'execFileSync');
+    jest.spyOn(performance, 'now').mockReturnValue(start + 30_001);
+    expect(() => git.run(runtime, ['index-pack', '--private-argument'])).toThrow(
+        expect.objectContaining({ category: 'timeout', message: expect.stringMatching(/before Git strict object import after \d+ ms of preparation\./u) }));
+    expect(spy).not.toHaveBeenCalled();
+});
+it('source-context-C38: an unknown Git operation cannot enter a timeout diagnostic', () => {
+    const git = make();
+    jest.spyOn(childProcess, 'execFileSync').mockImplementation(() => {
+        throw Object.assign(new Error('PRIVATE_TOKEN'), { code: 'ETIMEDOUT' });
+    });
+    expect(() => git.run(runtime, ['__proto__', '--private-argument'])).toThrow(
+        expect.objectContaining({ category: 'timeout', message: expect.stringMatching(/during Git operation after \d+ ms\./u) }));
+});
 it('source-context-C37: unsupported no-lazy-fetch Git fails before consumer object access', () => {
     const spy = jest.spyOn(childProcess, 'execFileSync').mockImplementation(() => { throw new Error('unknown option: --no-lazy-fetch PRIVATE'); });
     expect(() => make()).toThrow(expect.objectContaining({ reason: 'git-unavailable' })); expect(spy).toHaveBeenCalledTimes(1);

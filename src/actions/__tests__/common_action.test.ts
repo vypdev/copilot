@@ -882,6 +882,29 @@ describe('mainRun', () => {
     expect(mockIssueCommentInvoke).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['invalid', { status: 'invalid', kind: 'release', missingHeadings: ['Version'] }, undefined],
+    ['conflict', { status: 'conflict', kinds: ['release', 'hotfix'] }, undefined],
+    ['disabled durable', { status: 'disabled', kind: 'release' }, { deploymentOrchestration: { phase: 'blocked' } }],
+  ])('1268 review: %s deploy admission names the blocked dispatch at the runtime gate', async (_kind, admission, previous) => {
+    const execution = mockExecution({
+      eventName: 'issues', inputs: { action: 'labeled' }, isIssue: true,
+      issue: { number: 42, isIssue: true, isIssueComment: false, labeled: true, labelAdded: 'deploy' },
+      labels: { ...mockExecution().labels, deploy: 'deploy' },
+    });
+    mockSetupExecutionInvoke.mockImplementation(async context => configuredSetupResult(context, admission, previous));
+
+    const results = await productionMainRun(execution, projectBoardCommandPort,
+      latestTagQueryPort, 'github-workflow');
+
+    expect(execution.issueWorkflowRuntimeMode).toBe('block');
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      steps: [expect.stringContaining('not dispatched')],
+    })]));
+    expect(mockIssueInvoke).not.toHaveBeenCalled();
+  });
+
   it('allows a disabled managed pull request to continue without agent preparation', async () => {
     const execution = mockExecution({
       eventName: 'pull_request',

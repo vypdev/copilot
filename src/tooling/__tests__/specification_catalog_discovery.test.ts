@@ -26,13 +26,13 @@ describe('complete specification discovery', () => {
     fs.mkdirSync(dirname(join(root, relative)), { recursive: true });
     fs.symlinkSync(target, join(root, relative), process.platform === 'win32' ? 'junction' : 'dir');
   }
-  function cli(writeOutput: boolean, module = validatorFile, standalone = false) {
+  function cli(writeOutput: boolean, module = validatorFile, standalone = false, timeoutMs = 10_000) {
     const env: NodeJS.ProcessEnv = {};
     for (const key of ['SystemRoot', 'NODE_V8_COVERAGE']) if (process.env[key]) env[key] = process.env[key];
     const args = standalone ? [module, ...(writeOutput ? ['--write'] : [])] : ['-e',
       'require(process.argv[1]).main(process.argv[2] === "--write" ? ["--write"] : [], process.argv[3]);',
       module, writeOutput ? '--write' : '--check', root];
-    return spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', env, timeout: 10_000 });
+    return spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', env, timeout: timeoutMs });
   }
   function assertRejectedCli(writeOutput: boolean, module = validatorFile, standalone = false) {
     const before = fs.readFileSync(join(root, 'specs/CATALOG.md'));
@@ -125,8 +125,14 @@ describe('complete specification discovery', () => {
       fs.copyFileSync(source, join(root, relative));
       expect(fs.readFileSync(join(root, relative))).toEqual(fs.readFileSync(source));
     }
-    expect(cli(true, join(root, files[0]), true).status).toBe(0);
-    expect(cli(false, join(root, files[0]), true).status).toBe(0);
+    // The real copied SDK starts a separate Node process under full coverage.
+    // Give successful invocations a wider fixture budget without relaxing the
+    // rejection checks below, which still use the original 10-second bound.
+    for (const write of [true, false]) {
+      const result = cli(write, join(root, files[0]), true, 30_000);
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+    }
     directoryLink(outside, 'specs/disguised.txt');
     assertRejectedCli(writeOutput, join(root, files[0]), true);
   });

@@ -64,10 +64,12 @@ describe('safe SDD blocked/recovered presentation', () => {
   });
 
   it('uses an honest generic view when concrete table evidence is unavailable', () => {
-    const body = renderSddPreparationFailure({ issueNumber: 42, error: new ApplicationError('provider.unavailable', 'PRIVATE') });
+    const body = renderSddPreparationFailure({ issueNumber: 42, error: new ApplicationError('provider.unavailable', 'PRIVATE'), technicalPhase: 'draft' });
     expect(body).toContain('Specific table facts are unavailable');
     expect(body).toContain('Retry when the provider is available');
+    expect(body).toContain('Phase:** `draft`');
     expect(body).not.toContain('PRIVATE');
+    expect(() => renderSddPreparationFailure({ issueNumber: 42, error: failure(), technicalPhase: 'PRIVATE' as never })).toThrow('Invalid SDD preparation phase');
   });
 
   it('does not claim that a branch or pushed commit is absent after partial publication', () => {

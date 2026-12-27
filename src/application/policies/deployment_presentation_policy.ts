@@ -62,7 +62,8 @@ export function renderDeploymentDashboard(
     }),
     deploymentDashboardMarker(operation.operationId, context.issue), '',
     `## ${operation.phase === 'blocked' ? '❌' : operation.phase === 'completed' ? '✅' : '🚀'} ${title} ${inline(operation.version)}`, '',
-    `> **${messages.currentStatus}: ${messages.phase[operation.phase]}.**`,
+    `> **${messages.snapshotRevision}: ${operation.revision}.** ${messages.snapshotCaution}`,
+    `> **${messages.snapshotStatus}: ${messages.phase[operation.phase]}.**`,
   ];
   if (action.required) lines.push('', `### ${messages.actionRequired}`, '', action.message);
   else lines.push(`> ${action.message}`);

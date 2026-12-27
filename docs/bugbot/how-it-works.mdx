@@ -23,6 +23,26 @@ This page describes the **internal flow** of Bugbot: how detection runs, how the
 
 ## Detection flow (push or single action)
 
+### Two-model verification
+
+The configured findings model is **A**: it proposes candidate defects and
+historical resolutions. The separately configured verifier model is **B**: it
+receives each candidate's claim and pinned source location, then investigates
+the reviewed Git objects and allowed evidence for a refutation. B does not
+receive A's confidence, rationale, evidence summary, or proposed fix. The
+roles can use different supported provider, backend, model, and reasoning
+settings for each project; no model pair is built into Bugbot.
+
+When a trusted policy requires verification to govern publication, the
+application checks the entire B batch against the current source. Confirmed
+candidates may enter the verified publication plan, refuted candidates are
+dropped, and inconclusive candidates keep the review incomplete. A technical
+failure or stale source blocks the plan. With no candidates, no verifier
+session starts. The installed production mode is still `disabled`; `shadow`
+records these outcomes without changing ordinary publication. See
+[configuration](/bugbot/configuration#evidence-verification-in-shadow) and
+[verification operations](/bugbot/quality-observability#finding-lifecycle-in-a-shadow-diagnostic).
+
 1. **Guards:** The configured agent runtime must be available; the branch must be linked to an issue (`issueNumber !== -1`). Otherwise detection is skipped.
 
 2. **Select and load context:** A PR event candidate is fetched directly and

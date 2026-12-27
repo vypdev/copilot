@@ -37,7 +37,7 @@ export class SetupBatchWorkspaceAdapter implements SetupBatchRenderPort {
       }
       const sourceObserver = join(__dirname, '..', '..', 'setup', 'source-workflows', 'copilot_pull_request_approval.yml');
       const observerPath = '.github/workflows/copilot_pull_request_approval.yml';
-      const preserveSourceObserver = configuration.pullRequestApproval.mode !== 'off' && existsSync(sourceObserver)
+      const preserveSourceObserver = existsSync(sourceObserver)
         && existing.some(file => file.path === observerPath && file.content === readFileSync(sourceObserver, 'utf8'));
       const changedWorkflows = compareSetupWorkflows(root, effectiveIssueWorkflowFeatures(configuration), undefined, configuration)
         .filter(workflow => workflow.status === 'changed' && (!preserveSourceObserver || workflow.file !== 'copilot_pull_request_approval.yml')

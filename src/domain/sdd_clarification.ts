@@ -4,6 +4,7 @@ export type SddQuestionKind = typeof SDD_QUESTION_KINDS[number];
 export const SDD_CLARIFICATION_INSTRUCTIONS = [
   'Separate product decisions and external repository prerequisites from Action-owned publication and readiness.',
   'Ask about a missing prerequisite merge, selected base evidence, or an unresolved product, security, or ownership decision. Keep such questions separate.',
+  'A verified first SDD on this issue’s retained linked branch is not a missing prerequisite merge into the branch’s historical parent. Do not ask for that merge before revising the same linked branch.',
   'The current issue branch is created or verified by the Action after SDD drafting and validation. Source implementation waits for verified SDD publication and the exact linked branch.',
   'Never ask a maintainer to confirm that this issue’s managed branch, first SDD commit, or readiness already exists. Omit those Action-owned postconditions from questions.',
   'Classify each blocking question as product-decision or external-prerequisite. Use action-postcondition only to identify a workflow outcome if it must be represented. It cannot authorize any mutation.',

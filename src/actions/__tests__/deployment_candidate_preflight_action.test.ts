@@ -65,6 +65,13 @@ it('keeps a closed validation reason inspectable while normalizing an unrecogniz
   await runDeploymentCandidatePreflightAction(); expect(core.setFailed).toHaveBeenLastCalledWith('workflow.stale: native-proof-unavailable');
   expect(JSON.stringify((core.summary.addRaw as jest.Mock).mock.calls)).not.toContain('PRIVATE_ARBITRARY_REASON');
 });
+it('explains history exhaustion in the terminal failure without candidate outputs', async () => {
+  invoke.mockRejectedValueOnce(new DeploymentCandidatePreflightBlockedError('history-limit'));
+  await runDeploymentCandidatePreflightAction();
+  expect(core.setOutput).not.toHaveBeenCalled();
+  expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('fresh version and launcher'));
+  expect((core.summary.addRaw as jest.Mock).mock.calls[0][0]).toContain('eight superseded candidates');
+});
 it('rejects missing token before any native composition or output', async () => {
   (core.getInput as jest.Mock).mockImplementation((key: string) => key === 'token' ? '' : values[key] ?? '');
   await runDeploymentCandidatePreflightAction(); expect(createDeploymentCandidatePreflightPorts).not.toHaveBeenCalled();

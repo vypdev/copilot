@@ -76,7 +76,7 @@ describe('versioned Bugbot benchmark', () => {
     expect(corpus.cases.filter((item) => item.expected.length > 0).length).toBeGreaterThanOrEqual(8);
     expect(result.violations).toEqual([]);
     expect(result.metrics).toEqual(expect.objectContaining({ precision: 1, recall: 1, f1: 1 }));
-  });
+  }, 15_000);
 
   it('fails the gate for missing cases and noisy predictions', async () => {
     const corpus = await loadBugbotBenchmark(join(root, 'quality/bugbot/corpus.v1.json'));

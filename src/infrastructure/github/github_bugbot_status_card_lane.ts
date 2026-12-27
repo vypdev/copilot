@@ -2,6 +2,7 @@ import {
     isBugbotCanonicalStatusCard,
     publishBugbotStatusCard,
     type BugbotStatusCardEffect, type BugbotStatusCardSnapshot, type BugbotStatusCardSource, type BugbotStatusCardWakeup,
+    type BugbotStatusCardSkipReason,
 } from '../../application/policies/bugbot_status_card_publication_policy';
 import { isTrustedBugbotAuthor } from '../../application/policies/bugbot_review_ownership_policy';
 import { isBugbotStatusComment } from '../../application/policies/bugbot_review_presentation_policy';
@@ -33,18 +34,19 @@ interface AdmittedGithubStatusCardJob {
  */
 export function runAdmittedGithubBugbotStatusCardJob(
     wakeup: BugbotStatusCardWakeup, job: AdmittedGithubStatusCardJob,
+    onSkip?: (reason: BugbotStatusCardSkipReason) => void,
 ): Promise<BugbotStatusCardEffect> {
     async function read(): Promise<BugbotStatusCardSnapshot | undefined> {
         const source = await job.readSource();
-        if (!source) return undefined;
+        if (!source) { onSkip?.('source-unavailable'); return undefined; }
         const review = await job.readReview();
-        if (!review) return undefined;
+        if (!review) { onSkip?.('review-unavailable'); return undefined; }
         const comments = await job.readComments();
-        if (!comments) return undefined;
+        if (!comments) { onSkip?.('comments-unavailable'); return undefined; }
         const candidates = comments.filter(comment => isTrustedBugbotAuthor(comment.user?.login ?? undefined, job.trustedAuthorLogin)
             && typeof comment.body === 'string'
             && (isBugbotStatusComment(comment.body) || isBugbotCanonicalStatusCard(comment.body, job.pullNumber)));
-        if (candidates.length > 1) return undefined;
+        if (candidates.length > 1) { onSkip?.('ambiguous-card'); return undefined; }
         const [canonical] = candidates;
         return {
             source, review, locale: job.locale, repositoryUrl: job.repositoryUrl,
@@ -54,7 +56,10 @@ export function runAdmittedGithubBugbotStatusCardJob(
     }
 
     return publishBugbotStatusCard(wakeup, { async exclusive(repositoryId, pullNumber, operation) {
-        if (job.repositoryId !== repositoryId || job.pullNumber !== pullNumber || !job.trustedAuthorLogin.trim()) return 'skipped';
+        if (job.repositoryId !== repositoryId || job.pullNumber !== pullNumber || !job.trustedAuthorLogin.trim()) {
+            onSkip?.('lane-mismatch');
+            return 'skipped';
+        }
         return operation({
             read,
             async isCurrent(snapshot) {
@@ -65,5 +70,5 @@ export function runAdmittedGithubBugbotStatusCardJob(
                 return id === undefined ? job.createComment(body) : job.updateComment(id, body);
             },
         });
-    } });
+    } }, onSkip);
 }

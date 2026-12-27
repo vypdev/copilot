@@ -362,3 +362,8 @@ and [batch delivery owner](./organization-configuration-reuse-and-batch-setup.md
 own the additional 64-case contract and shared delivery changes. This coordination
 note does not complete this SDD's existing external or prospective gates. Actual
 #977 installation/native evidence and #981/#982 observations remain separate.
+
+
+### Ordinary issue-comment serialization — #1156 (2026-12-16)
+
+The seventh neutral [#1146 Review](https://github.com/vypdev/copilot/pull/1146) found that callbacks for ordinary `issue_comment` events used `github.run_id` as their concurrency identity. Distinct comments on one issue could therefore run concurrently while changing its managed branch. The installed and setup callbacks MUST use `github.event.issue.number` before the run ID fallback; PR comments retain their PR identity. Keep `queue: max` and `cancel-in-progress: false`, the bot/fork admission gates, the reusable runtime, and all permissions unchanged. Two generated-workflow controls cover the installed and setup copies. The corrected group expression failed its exact-contract test before regeneration and passed afterward; final-SHA workflow validation and CI remain required.

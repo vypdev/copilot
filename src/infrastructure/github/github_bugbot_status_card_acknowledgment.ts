@@ -16,7 +16,8 @@ export function createGithubBugbotStatusCardAcknowledgment(binding: {
     const workflow = { ...scope, workflow_id: bugbotStatusCardWorkflow };
     const unresolved = statusCardUnacknowledged;
     const acknowledgments = new Map<string, { issued: boolean; id?: number; pending?: Promise<number> }>();
-    return async (inputs: { pull_number: string; work: string }, sequence?: number): Promise<{ id: number; title: string }> => {
+    return async (inputs: { pull_number: string; work: string }, sequence?: number,
+        publicationUntil?: number): Promise<{ id: number; title: string }> => {
         const operation = githubBugbotStatusCardOperation(inputs.work, sequence);
         const title = 'Bugbot status · PR ' + inputs.pull_number + ' · ' + operation;
         let acknowledgment = acknowledgments.get(operation);
@@ -37,7 +38,10 @@ export function createGithubBugbotStatusCardAcknowledgment(binding: {
                 const direct = parsePositiveSafeInteger((data as { workflow_run_id?: number } | undefined)?.workflow_run_id);
                 if (direct) return state.id = direct;
             }
-            for (let lookup = 0; lookup < 6; lookup += 1) {
+            // A successful dispatch can precede its appearance in the workflow inventory.
+            // Keep the accepted operation live while GitHub indexes that exact run.
+            const lookupUntil = publicationUntil ?? Date.now() + 30_000;
+            for (;;) {
                 try {
                     const expected = await read.rest.actions.getWorkflow(workflow);
                     const origin = await read.rest.actions.getWorkflowRun({ ...scope, run_id: runId });
@@ -76,11 +80,11 @@ export function createGithubBugbotStatusCardAcknowledgment(binding: {
                     if (matches.size === 1) return state.id = [...matches][0];
                 } catch (error) {
                     if ([401, 403].includes(Number(statusCardGithubErrorStatus(error))) || error instanceof StatusCardAcknowledgmentError) throw unresolved();
-                    if (lookup === 5) throw unresolved();
+                    if (Date.now() >= lookupUntil) throw unresolved();
                 }
-                if (lookup < 5) await new Promise(resolve => setTimeout(resolve, 500));
+                if (Date.now() >= lookupUntil) throw unresolved();
+                await new Promise(resolve => setTimeout(resolve, 500));
             }
-            throw unresolved();
         })().catch(() => { throw unresolved(); });
         try { return { id: await state.pending, title }; }
         catch { throw unresolved(); }

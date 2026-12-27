@@ -96,6 +96,39 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(mockGetAllMembers).not.toHaveBeenCalled();
   });
 
+  it.each(['replace', 'append'] as const)('retains a managed deployment PR body for automatic %s', async mode => {
+    const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ mode }));
+    expect(results[0]).toMatchObject({ success: false, executed: false });
+    expect(results[0].steps[0]).toContain('managed deployment');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it.each(['replace', 'append', 'preserve'] as const)('rejects explicit %s generation for a managed deployment PR', async mode => {
+    const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ mode }, 'authorized-command'));
+    expect(results[0]).toMatchObject({ success: false, executed: true });
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it.each(['automatic', 'authorized-command'] as const)('fails closed on duplicate deployment markers for %s', async trigger => {
+    const marker = '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body: `${marker}\n${marker}`, headBranch: 'feature/42-x', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({}, trigger));
+    expect(results[0]).toMatchObject({ success: false, executed: true });
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
   it('retains pending original-parent metadata when replacing prose after the base was restored', async () => {
     const marker = '<!-- copilot:pr-issue-link:v1;pr=10;issue=42;base=develop;state=pending -->';
     const body = `Original\n\nResolves #42\n\n${marker}`;

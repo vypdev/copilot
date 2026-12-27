@@ -28,7 +28,7 @@ import {
 } from './application_error_message_catalog';
 
 const SIMPLE_MESSAGE_KEYS = Object.freeze([
-  'release', 'hotfix', 'currentStatus', 'noAction', 'completionNotice', 'actionRequired', 'progress',
+  'release', 'hotfix', 'currentStatus', 'snapshotStatus', 'snapshotRevision', 'snapshotCaution', 'noAction', 'completionNotice', 'actionRequired', 'progress',
   'currentTransition', 'whatNext', 'links', 'technical', 'alreadyPublished',
   'notPublished', 'productionUpdated', 'developmentSynchronized', 'yes', 'no',
   'from', 'to', 'state', 'compare', 'controlCenter', 'purpose', 'afterMerge',
@@ -46,7 +46,7 @@ const SIMPLE_MESSAGE_KEYS = Object.freeze([
   'issueLocaleLabel', 'pullRequestLocaleLabel', 'catalogResolution',
   'descriptors', 'reason', 'candidateReplaced', 'replacementNotice', 'replacementAction',
   'candidateHistory', 'previousCandidate', 'currentCandidate', 'replacementPrepareNotice', 'replacementRecoverNotice',
-  'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction',
+  'replacementRecordedNotice', 'replacementBlockedNotice', 'replacementPreflightAction', 'replacementHistoryLimitAction',
 ] as const);
 
 const DIAGRAM_KEYS = Object.freeze([
@@ -110,6 +110,9 @@ export const DEPLOYMENT_MESSAGE_IDS: readonly DeploymentMessageId[] = Object.fre
 
 const ENGLISH_SIMPLE: Readonly<Record<SimpleMessageKey, string>> = Object.freeze({
   release: 'Release', hotfix: 'Hotfix', currentStatus: 'Current status',
+  snapshotStatus: 'Status in this snapshot',
+  snapshotRevision: 'Dashboard snapshot revision',
+  snapshotCaution: 'This comment can lag behind durable state. Read the current operation and revision from the launcher issue configuration before dispatching a command.',
   noAction: 'No action is required while GitHub owns the pending transition.', actionRequired: 'Action required',
   completionNotice: 'Deployment is complete. No further action is required.',
   progress: 'Progress', currentTransition: 'Current transition', whatNext: 'What happens next', links: 'Links',
@@ -148,11 +151,15 @@ const ENGLISH_SIMPLE: Readonly<Record<SimpleMessageKey, string>> = Object.freeze
   replacementRecoverNotice: 'The validated successor is already recorded. Recover its promotion without changing source or reusing old candidate evidence.',
   replacementRecordedNotice: 'This replacement was already recorded and its current operation is beyond preparation. No preparation or publication will be repeated.',
   replacementBlockedNotice: 'Candidate replacement preflight is blocked. This inspection did not change a branch or deployment state.',
-  replacementPreflightAction: 'Review the launcher, close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current operation, revision and reviewed source.',
+  replacementPreflightAction: 'Read the current operation and revision from the launcher issue configuration, not the dashboard comment. Close the previous promotion unmerged, confirm the exact version is unpublished in every project registry, and use the current reviewed source.',
+  replacementHistoryLimitAction: 'This operation has reached eight superseded candidates. Preserve its issue, PRs and history; start a fresh version and launcher. Do not retry this operation or truncate its audit.',
 });
 
 const SPANISH_SIMPLE: Readonly<Record<SimpleMessageKey, string>> = Object.freeze({
   release: 'Release', hotfix: 'Hotfix', currentStatus: 'Estado actual',
+  snapshotStatus: 'Estado en esta instantánea',
+  snapshotRevision: 'Revisión de la instantánea del panel',
+  snapshotCaution: 'Este comentario puede ir por detrás del estado duradero. Lee la operación y revisión actuales en la configuración de la issue de inicio antes de lanzar un comando.',
   noAction: 'No se requiere ninguna acción mientras GitHub gestiona la transición pendiente.', actionRequired: 'Acción necesaria',
   completionNotice: 'El despliegue ha terminado. No se requiere ninguna acción adicional.',
   progress: 'Progreso', currentTransition: 'Transición actual', whatNext: 'Qué ocurrirá después', links: 'Enlaces',
@@ -191,7 +198,8 @@ const SPANISH_SIMPLE: Readonly<Record<SimpleMessageKey, string>> = Object.freeze
   replacementRecoverNotice: 'El sucesor validado ya está guardado. Recupera su promoción sin cambiar la fuente ni reutilizar evidencias del candidato anterior.',
   replacementRecordedNotice: 'Esta sustitución ya está guardada y su operación actual ha superado la preparación. No se repetirá la preparación ni la publicación.',
   replacementBlockedNotice: 'La comprobación previa de la sustitución está bloqueada. Esta inspección no ha cambiado ninguna rama ni estado de despliegue.',
-  replacementPreflightAction: 'Revisa la issue de inicio, cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la operación, revisión y fuente revisada actuales.',
+  replacementPreflightAction: 'Lee la operación y revisión actuales en la configuración de la issue de inicio, no en el comentario del panel. Cierra la promoción anterior sin merge, confirma que la versión exacta no está publicada en ningún registro del proyecto y usa la fuente revisada actual.',
+  replacementHistoryLimitAction: 'Esta operación ha alcanzado ocho candidatos sustituidos. Conserva su issue, PRs e historial; inicia una versión y una issue de inicio nuevas. No reintentes esta operación ni recortes su auditoría.',
 });
 
 const ENGLISH_PHASES: Readonly<Record<DeploymentPhase, string>> = Object.freeze({

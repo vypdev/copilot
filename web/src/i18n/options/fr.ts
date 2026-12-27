@@ -1,7 +1,7 @@
 import type { optionLabelsEs } from './es';
 
 export const optionLabelsFr: Record<keyof typeof optionLabelsEs, string> = {
-  All: 'Tous', prompt: 'Demander avant de créer le renvoi', 'create-if-missing': 'Créer le renvoi s’il manque', disabled: 'Désactivé',
+  All: 'Tous', prompt: 'Demander avant de créer le renvoi', 'create-if-missing': 'Créer le renvoi s’il manque', disabled: 'Désactivé', shadow: 'Diagnostic sans appliquer les verdicts',
   replace: 'Remplacer', append: 'Ajouter', preserve: 'Conserver',
   info: 'Information', low: 'Faible', medium: 'Moyenne', high: 'Élevée',
   smart: 'Adaptatif', default: 'Par défaut', auto: 'Automatique', always: 'Toujours réinstaller',

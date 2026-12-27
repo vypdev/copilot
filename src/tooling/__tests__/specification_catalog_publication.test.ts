@@ -40,10 +40,27 @@ describe('catalog publication through real filesystem boundaries', () => {
   function cli(write = true, module = validatorFile) {
     const env: NodeJS.ProcessEnv = {};
     for (const key of ['SystemRoot', 'NODE_V8_COVERAGE']) if (process.env[key]) env[key] = process.env[key];
-    return spawnSync(process.execPath, ['-e',
-      'require(process.argv[1]).main(process.argv[2] === "--write" ? ["--write"] : [], process.argv[3]);',
+    const phasePrefix = 'COPILOT_CATALOG_TEST_PHASE=';
+    const command = [
+      `process.stderr.write("${phasePrefix}started\\n");`,
+      'const catalog = require(process.argv[1]);',
+      `process.stderr.write("${phasePrefix}loaded\\n");`,
+      'catalog.main(process.argv[2] === "--write" ? ["--write"] : [], process.argv[3]);',
+      `process.stderr.write("${phasePrefix}returned\\n");`,
+    ].join('');
+    const started = Date.now();
+    const result = spawnSync(process.execPath, ['-e', command,
       module, write ? '--write' : '--check', root,
     ], { encoding: 'utf8', env, timeout: 30_000 });
+    if (result.error || result.signal) {
+      const phases = [...(result.stderr ?? '').matchAll(/^COPILOT_CATALOG_TEST_PHASE=(started|loaded|returned)\r?$/gmu)];
+      const phase = phases.at(-1)?.[1] ?? 'before-start';
+      const code = (result.error as NodeJS.ErrnoException | undefined)?.code ?? 'none';
+      throw new Error(`Catalog CLI subprocess failed in ${write ? 'write' : 'check'} mode: `
+        + `error=${code}, signal=${result.signal ?? 'none'}, status=${result.status ?? 'none'}, `
+        + `lastPhase=${phase}, elapsedMs=${Date.now() - started}.`);
+    }
+    return result;
   }
   function invoke(write = true) {
     const logs: string[] = [];

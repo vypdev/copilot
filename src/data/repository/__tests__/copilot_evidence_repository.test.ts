@@ -118,6 +118,54 @@ describe('CopilotEvidenceRepository', () => {
         expect(readBugbotProgressCheckObservation(completion.output.text, externalId)).toEqual(terminal);
     });
 
+    it('marks an exact live Review Check as publication pending while preserving its progress marker', async () => {
+        const create = jest.fn().mockResolvedValue({ data: { id: 91 } });
+        const update = jest.fn().mockResolvedValue({});
+        const repository = new CopilotEvidenceRepository({ getClient: () => ({ rest: { checks: { create, update } } }) });
+        const baseSha = 'a'.repeat(40);
+        const headSha = 'b'.repeat(40);
+        const externalId = `bugbot:951:${baseSha}:${headSha}:default:7:2`;
+        const observation: BugbotReviewProgressObservation = { stage: 'finished', outcome: 'no-findings',
+            baseSha, headSha, pullNumber: 951, elapsedMs: 1, observedAt: '2026-12-13T00:00:00.000Z', sequence: 1 };
+        const progress = buildBugbotProgressCheckMarker(observation, externalId)!;
+        await repository.observeReview({ headSha, externalId, title: 'Review complete', summary: progress,
+            runUrl: 'https://github.com/owner/repo/actions/runs/7/attempts/2' }, 'owner', 'repo', 'token');
+        await repository.deferReview(headSha, 'owner', 'repo', 'token', 'https://github.com/owner/repo/actions/runs/12');
+        expect(update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 91,
+            output: expect.objectContaining({ title: 'Bugbot status publication pending', text: progress }) }));
+        expect(update.mock.calls[0][0].status).toBeUndefined();
+        expect(readBugbotProgressCheckObservation(update.mock.calls[0][0].output.text, externalId)).toEqual(observation);
+    });
+
+    it('rejects a pending declaration when no exact live progress marker exists', async () => {
+        const create = jest.fn().mockResolvedValue({ data: { id: 91 } });
+        const update = jest.fn().mockResolvedValue({});
+        const repository = new CopilotEvidenceRepository({ getClient: () => ({ rest: { checks: { create, update } } }) });
+        await repository.observeReview({ headSha: 'head', externalId: 'attempt', title: 'Preparing', summary: 'No marker',
+            runUrl: 'https://github.com/owner/repo/actions/runs/7' }, 'owner', 'repo', 'token');
+        await expect(repository.deferReview('head', 'owner', 'repo', 'token',
+            'https://github.com/owner/repo/actions/runs/12')).rejects.toMatchObject({ code: 'provider.contract-invalid' });
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it('fails closed if the provider loses Check update capability after progress began', async () => {
+        const checks: { create: jest.Mock; update?: jest.Mock } = {
+            create: jest.fn().mockResolvedValue({ data: { id: 91 } }), update: jest.fn().mockResolvedValue({}),
+        };
+        const repository = new CopilotEvidenceRepository({ getClient: () => ({ rest: { checks } }) });
+        const baseSha = 'a'.repeat(40);
+        const headSha = 'b'.repeat(40);
+        const externalId = `bugbot:951:${baseSha}:${headSha}:default:7:2`;
+        const observation: BugbotReviewProgressObservation = { stage: 'finished', outcome: 'no-findings',
+            baseSha, headSha, pullNumber: 951, elapsedMs: 1, observedAt: '2026-12-13T00:00:00.000Z', sequence: 1 };
+        await repository.observeReview({ headSha, externalId, title: 'Review complete',
+            summary: buildBugbotProgressCheckMarker(observation, externalId)!,
+            runUrl: 'https://github.com/owner/repo/actions/runs/7/attempts/2' }, 'owner', 'repo', 'token');
+        delete checks.update;
+        await expect(repository.deferReview(headSha, 'owner', 'repo', 'token',
+            'https://github.com/owner/repo/actions/runs/12')).rejects.toMatchObject({ code: 'provider.contract-invalid' });
+    });
+
     it('keeps terminal publication available when the client cannot update a check', async () => {
         const create = jest.fn().mockResolvedValue({ data: { id: 91 } });
         const repository = new CopilotEvidenceRepository({ getClient: () => ({ rest: { checks: { create } } }) });

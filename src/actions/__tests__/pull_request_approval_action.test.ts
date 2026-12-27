@@ -101,6 +101,22 @@ describe('trusted PR approval Action route', () => {
     await expect(runPullRequestApprovalAction('pat')).rejects.toThrow('PR(s) 42');
     expect(core.summary.write).toHaveBeenCalledTimes(1);
   });
+  it.each(['compensation-policy-changed', 'compensation-policy-unavailable',
+    'compensation-evidence-unavailable', 'compensation-superseded'])(
+    'fails the observer run without publishing an assessment when %s', async code => {
+      mockExecute.mockResolvedValue({
+        decision: { status: 'pending', code, detail: 'An earlier approval may remain active.' },
+        evidence: { headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), checks: [] },
+        mode: 'guarded', publication: 'not-applicable',
+      });
+      await expect(runPullRequestApprovalAction('pat')).rejects.toThrow('PR(s) 42');
+      const summary = (core.summary.addRaw as jest.Mock).mock.calls.map(call => call[0]).join('');
+      const plainSummary = summary.split('\\').join('');
+      expect(plainSummary).toContain(code);
+      expect(summary).toContain('native reviews');
+      expect(plainSummary).toContain('not-applicable');
+      expect(core.summary.write).toHaveBeenCalledTimes(1);
+    });
   it.each(['policy-unavailable', 'invalid-policy'])('fails with actionable safe recovery for %s before evidence exists', async code => {
     mockExecute.mockResolvedValue({
       decision: { status: 'blocked', code, detail: 'private provider diagnostic' },
@@ -161,6 +177,8 @@ describe('trusted PR approval Action route', () => {
 
   it('skips an ambiguous or foreign workflow_run association', async () => {
     context().eventName = 'workflow_run';
+    (getGithubActionInput as jest.Mock).mockImplementation((name: string) =>
+      name === 'bugbot-verification-mode' ? 'enforced' : '');
     context().payload = { repository: { id: 17 }, action: 'completed', workflow_run: {
       head_repository: { id: 17 }, pull_requests: [{ number: 42 }, { number: 43 }], head_sha: 'a'.repeat(40),
     } };
@@ -184,6 +202,45 @@ describe('trusted PR approval Action route', () => {
     }) }, rest: { pulls: { list: jest.fn() } } });
     await runPullRequestApprovalAction('pat');
     expect(mockExecute).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
+  });
+
+  it('resolves a branch-qualified trusted producer wakeup by its PR source SHA', async () => {
+    const sourceSha = 'a'.repeat(40);
+    context().eventName = 'workflow_run';
+    context().payload = { repository: { id: 17, default_branch: 'master' }, action: 'completed', workflow_run: {
+      path: '.github/workflows/copilot_bugbot_verification_producer.yml@refs/heads/master',
+      display_title: `Copilot verification · ${sourceSha}`,
+      head_repository: { id: 17 }, pull_requests: [], head_sha: 'd'.repeat(40),
+    } };
+    (github.getOctokit as jest.Mock).mockReturnValue({ paginate: { iterator: jest.fn(async function* () {
+      yield { data: [{ number: 42, head: { sha: sourceSha, repo: { id: 17 } } }] };
+    }) }, rest: { pulls: { list: jest.fn() } } });
+    await runPullRequestApprovalAction('pat');
+    expect(mockExecute).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
+  });
+
+  it('rejects a producer wakeup without a valid source revision even if GitHub associates one PR', async () => {
+    context().eventName = 'workflow_run';
+    context().payload = { repository: { id: 17, default_branch: 'master' }, action: 'completed', workflow_run: {
+      path: '.github/workflows/copilot_bugbot_verification_producer.yml',
+      display_title: 'Copilot verification · invalid',
+      head_repository: { id: 17 }, pull_requests: [{ number: 42 }], head_sha: 'd'.repeat(40),
+    } };
+    await runPullRequestApprovalAction('pat');
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('stops an unassociated wakeup after the bounded open-PR scan', async () => {
+    context().eventName = 'workflow_run';
+    context().payload = { repository: { id: 17 }, action: 'completed', workflow_run: {
+      head_repository: { id: 17 }, pull_requests: [], head_sha: 'a'.repeat(40),
+    } };
+    (github.getOctokit as jest.Mock).mockReturnValue({ paginate: { iterator: jest.fn(async function* () {
+      yield { data: Array.from({ length: 3001 }, (_, index) => ({ number: index + 100,
+        head: { sha: 'b'.repeat(40), repo: { id: 17 } } })) };
+    }) }, rest: { pulls: { list: jest.fn() } } });
+    await runPullRequestApprovalAction('pat');
+    expect(mockExecute).not.toHaveBeenCalled();
   });
 });
 

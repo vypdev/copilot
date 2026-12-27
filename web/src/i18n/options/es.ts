@@ -1,5 +1,5 @@
 export const optionLabelsEs = {
-  All: 'Todos', prompt: 'Preguntar antes de crear el enlace', 'create-if-missing': 'Crear el enlace si falta', disabled: 'Desactivado',
+  All: 'Todos', prompt: 'Preguntar antes de crear el enlace', 'create-if-missing': 'Crear el enlace si falta', disabled: 'Desactivado', shadow: 'Diagnóstico sin aplicar veredictos',
   replace: 'Sustituir', append: 'Añadir', preserve: 'Conservar',
   info: 'Informativa', low: 'Baja', medium: 'Media', high: 'Alta',
   smart: 'Adaptativa', default: 'Predeterminado', auto: 'Automático', always: 'Reinstalar siempre',

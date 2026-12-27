@@ -8,7 +8,7 @@ import {
   type DeploymentCandidatePreflightInput,
 } from '../application/usecases/execution/deployment_candidate_preflight_workflow';
 import { createDeploymentCandidatePreflightPorts } from '../infrastructure/composition/deployment_candidate_replacement_composition_root';
-import { renderCandidatePreflightSummary } from '../application/policies/deployment_candidate_preflight_presentation';
+import { renderCandidatePreflightFailure, renderCandidatePreflightSummary } from '../application/policies/deployment_candidate_preflight_presentation';
 
 /** Dedicated readonly bundle: never imports main_run, agent setup or completion persistence. */
 export async function runDeploymentCandidatePreflightAction(): Promise<void> {
@@ -45,6 +45,6 @@ export async function runDeploymentCandidatePreflightAction(): Promise<void> {
     const summary = renderCandidatePreflightSummary({ kind: 'blocked', code, reason }, locale, repositoryFullName);
     await core.summary.addRaw(summary).write().catch(() => undefined);
     // Do not emit SDK/custom semantic error prose or private payloads.
-    core.setFailed(`${code}: ${reason}`);
+    core.setFailed(renderCandidatePreflightFailure(code, reason, locale));
   }
 }

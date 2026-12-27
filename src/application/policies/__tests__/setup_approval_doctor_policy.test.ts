@@ -18,7 +18,8 @@ const guarded = JSON.stringify({ ...configuration.pullRequestApproval, mode: 'gu
 });
 const facts = {
   defaultBranchWorkflow: 'matching' as const,
-  rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true, approvalCheckCycle: false }],
+  rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true,
+    approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true }],
   missingWorkflowNames: [],
 };
 
@@ -57,6 +58,21 @@ describe('approval doctor result policy', () => {
     expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
     expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.rules');
   });
+  it('requires a branch-protected Review only when native guarded approval is enabled', () => {
+    const missingReview = { ...facts, rules: [{ ...facts.rules[0], reviewCheckRequired: false }] };
+    const guardedChecks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: missingReview });
+    expect(guardedChecks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
+    expect(guardedChecks.find(check => check.id === 'approval.rules')?.action).toContain('require Copilot / Review');
+    const recommend = JSON.stringify({ ...JSON.parse(guarded), mode: 'recommend' });
+    const recommendChecks = buildApprovalDoctorChecks({ configuration, remote: remote(recommend), facts: missingReview });
+    expect(recommendChecks.find(check => check.id === 'approval.rules')?.status).toBe('pass');
+  });
+  it('fails guarded readiness when the required Review has no pinned Actions source', () => {
+    const unpinned = { ...facts, rules: [{ ...facts.rules[0], reviewCheckPinnedToActions: false }] };
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts: unpinned });
+    expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
+    expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('GitHub Actions');
+  });
   it('never treats a missing runtime PAT or producer as ready', () => {
     const checks = buildApprovalDoctorChecks({ configuration,
       remote: { ...remote(guarded), repositorySecrets: [] },
@@ -74,10 +90,12 @@ describe('approval doctor result policy', () => {
     expect(checks.find(check => check.id === 'approval.overall')?.status).not.toBe('pass');
   });
   it('renders approval diagnosis and actions in the selected Spanish catalog', () => {
-    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded), facts,
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),
+      facts: { ...facts, rules: [{ ...facts.rules[0], reviewCheckRequired: false }] },
       catalog: resolveStaticSetupDoctorCatalog('es-ES'),
     });
     expect(checks.find(check => check.id === 'approval.producers')?.summary).toContain('Los workflows productores');
     expect(checks.find(check => check.id === 'approval.bot')?.action).toContain('Comprueba que el PAT');
+    expect(checks.find(check => check.id === 'approval.rules')?.action).toContain('Copilot / Review');
   });
 });

@@ -184,12 +184,22 @@ describe('setup presenters and prompt-specific adapters', () => {
     expect(rendered).toContain('Setup Plan');
     expect(rendered).toContain('Capabilities');
     expect(rendered).toContain('Strictly required Secrets');
+    expect(rendered).toContain('Verification: disabled; debug false; verifier B codex/openai/gpt-6-luna');
     expect(rendered).toContain('Merge queue readiness');
     expect(rendered).not.toContain('workflow-token-value');
     const log = jest.spyOn(console, 'log').mockImplementation();
     new ConsoleSetupPlanPresenter().present(plan);
     expect(log).toHaveBeenCalledWith(rendered);
     log.mockRestore();
+  });
+
+  it('states that blank verifier effort is inherited only for a matching backend', () => {
+    const configuration = createDefaultSetupConfiguration();
+    Object.assign(configuration.ai, { bugbotVerifierProvider: 'opencode',
+      bugbotVerifierModelProvider: 'anthropic', bugbotVerifierModel: 'claude-3-7-sonnet' });
+    const rendered = renderSetupPlan(buildSetupPlan(configuration));
+    expect(rendered).toContain('Verifier effort: (not set; inherits only for matching backend)');
+    expect(rendered).not.toContain('Verifier effort: (inherited)');
   });
 
   it('does not promise an initial tag when versioned issue workflows are disabled', () => {

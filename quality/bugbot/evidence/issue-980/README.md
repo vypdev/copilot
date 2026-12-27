@@ -99,3 +99,9 @@ is not a new positive scenario or a model qualification measurement. Fake write
 attempts remain counted; real GitHub/evaluated-PR writes and model calls stay zero.
 
 All 141 shadow controls pass with the publication assertions. The earlier sandbox run passed 140 and could not bind loopback for the packaged wrapper (EPERM); its exact raw output is retained, followed by the permitted localhost-only full pass.
+
+2026-12-14 integration with #1078: the current packaged fixture now supplies the Review Check identity, authenticated source run, installed workflow, exact PR association and terminal acknowledgment expected by the guarded observer. Its foreign-app case stops at the earlier Review-source gate. The fourteen historical producer-trust controls and their retained ledgers/hashes above are unchanged; the first #1089 static check failure remains visible.
+
+2026-12-14 integration with #1097: the first Static check on PR #1099 failed because this loopback fixture had no route for the observer's new base/head workflow-content reads. The fixture now serves the same published-Action workflow bytes at both revisions. The fourteen scenario inputs, expected decisions and historical ledgers are unchanged. The packaged wrapper passed locally against the rebuilt Action bundle; the failed CI check remains part of the PR history until a new SHA is verified.
+
+2026-12-14 follow-up: committed `46c99a361` passed the full hook, but the complete historical gate failed one of 669 controls because this synthetic disabled-mode authority had a signed digest while its Review Check still said `default`. The new consumer blocked that mismatch as intended. The fixture now names the authority digest; its focused packaged wrapper passes. The failing complete run is retained separately and is not recast as a qualification result.

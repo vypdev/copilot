@@ -21,7 +21,12 @@ const configuration = {
 
 function client() {
   return {
-    request: jest.fn().mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } }] }),
+    request: jest.fn().mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [
+        { context: 'Copilot / Review', integration_id: 15368 },
+      ] } },
+    ] }),
     rest: {
       repos: {
         getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
@@ -56,7 +61,8 @@ describe('GitHub approval readiness inspection', () => {
     expect(facts).toEqual({
       defaultBranchWorkflow: 'missing',
       rules: [{ role: 'development', branch: configuration.repository.developmentBranch,
-        readable: true, dismissesStaleReviews: true, approvalCheckCycle: false }],
+        readable: true, dismissesStaleReviews: true, approvalCheckCycle: false,
+        reviewCheckRequired: true, reviewCheckPinnedToActions: true }],
       missingWorkflowNames: [],
     });
     expect(octokit.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
@@ -75,7 +81,43 @@ describe('GitHub approval readiness inspection', () => {
     (github.getOctokit as jest.Mock).mockReturnValue(octokit);
     const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
     expect(facts.rules[0].approvalCheckCycle).toBe(true);
+    expect(facts.rules[0].reviewCheckRequired).toBe(false);
     expect(facts.missingWorkflowNames).toEqual(['CI Check']);
+  });
+
+  it('reports the missing Review requirement independently of stale dismissal', async () => {
+    const octokit = client();
+    octokit.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+    ] });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
+    expect(facts.rules[0]).toMatchObject({ readable: true, dismissesStaleReviews: true,
+      approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false });
+  });
+
+  it('recognizes a classic protected Review Check without a ruleset check', async () => {
+    const octokit = client();
+    octokit.request.mockResolvedValue({ data: [] });
+    octokit.rest.repos.getBranchProtection.mockResolvedValue({ data: {
+      required_pull_request_reviews: { dismiss_stale_reviews: true },
+      required_status_checks: { checks: [{ context: 'Copilot / Review', app_id: 15368 }] },
+    } });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
+    expect(facts.rules[0]).toMatchObject({ readable: true, dismissesStaleReviews: true,
+      approvalCheckCycle: false, reviewCheckRequired: true, reviewCheckPinnedToActions: true });
+  });
+
+  it('reports an unpinned Review requirement as unsafe for native approval', async () => {
+    const octokit = client();
+    octokit.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+      { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'Copilot / Review' }] } },
+    ] });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', configuration);
+    expect(facts.rules[0]).toMatchObject({ reviewCheckRequired: true, reviewCheckPinnedToActions: false });
   });
 
   it('treats denied rule inspection as unreadable instead of assuming a safe branch', async () => {
@@ -96,6 +138,9 @@ describe('GitHub approval readiness inspection', () => {
 
   it('inspects the main target and detects a classic self-required approval check', async () => {
     const octokit = client();
+    octokit.request.mockResolvedValue({ data: [
+      { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true } },
+    ] });
     octokit.rest.repos.getBranchProtection.mockResolvedValue({ data: {
       required_pull_request_reviews: { dismiss_stale_reviews: true },
       required_status_checks: { checks: [{ context: 'Copilot / Approval' }] },
@@ -105,7 +150,8 @@ describe('GitHub approval readiness inspection', () => {
       ...configuration, pullRequestApproval: { ...configuration.pullRequestApproval, targetRoles: ['main'] },
     });
     expect(facts.rules).toEqual([{ role: 'main', branch: configuration.repository.mainBranch,
-      readable: true, dismissesStaleReviews: true, approvalCheckCycle: true }]);
+      readable: true, dismissesStaleReviews: true, approvalCheckCycle: true,
+      reviewCheckRequired: false, reviewCheckPinnedToActions: false }]);
   });
 
   it('retains independent branch evidence when workflow inspection is unavailable', async () => {

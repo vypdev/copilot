@@ -30,6 +30,10 @@ export const BUGBOT_MESSAGE_IDS = Object.freeze([
   'bugbot.status.actionLabel',
   'bugbot.status.coverageSummary',
   'bugbot.status.recoverySummary',
+  'bugbot.status.verificationHeading',
+  'bugbot.status.verificationMode',
+  'bugbot.status.verificationPair',
+  'bugbot.status.verificationNext',
   'bugbot.status.nav.pullRequest',
   'bugbot.status.nav.verifiedCommit',
   'bugbot.status.nav.reviewChecks',
@@ -100,6 +104,8 @@ export const BUGBOT_MESSAGE_IDS = Object.freeze([
   'bugbot.diagnostic.publishedFindingUnobservable',
   'bugbot.diagnostic.reviewUpdateFailed',
   'bugbot.diagnostic.reviewUpdatesPending',
+  'bugbot.diagnostic.statusCardWriterQueued',
+  'bugbot.diagnostic.statusCardSourceUnverified',
   'bugbot.diagnostic.statusCardUpdateFailed',
 ] as const);
 
@@ -124,6 +130,10 @@ const ENGLISH_MESSAGES: Readonly<Record<BugbotMessageId, CatalogMessage>> = Obje
   'bugbot.status.actionLabel': 'Action',
   'bugbot.status.coverageSummary': 'Incomplete coverage',
   'bugbot.status.recoverySummary': 'Recovery details',
+  'bugbot.status.verificationHeading': 'Two-model verification',
+  'bugbot.status.verificationMode': 'Mode: enforced; policy generation {generation}.',
+  'bugbot.status.verificationPair': 'A: {detector}; B: {verifier}.',
+  'bugbot.status.verificationNext': 'Inspect the Copilot / Review check and trusted run before approval.',
   'bugbot.status.nav.pullRequest': 'Pull request',
   'bugbot.status.nav.verifiedCommit': 'Verified commit',
   'bugbot.status.nav.reviewChecks': 'Current review checks',
@@ -194,6 +204,8 @@ const ENGLISH_MESSAGES: Readonly<Record<BugbotMessageId, CatalogMessage>> = Obje
   'bugbot.diagnostic.publishedFindingUnobservable': 'Published finding {findingId} is not yet observable from GitHub.',
   'bugbot.diagnostic.reviewUpdateFailed': 'Unable to update Bugbot review {reviewIdentity}.',
   'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: '{count} Bugbot review status block remains pending; run {command}.', other: '{count} Bugbot review status blocks remain pending; run {command}.' }),
+  'bugbot.diagnostic.statusCardWriterQueued': 'The trusted Bugbot status card writer is still queued. The review remains incomplete; inspect the writer run and retry this PR head after runner capacity returns.',
+  'bugbot.diagnostic.statusCardSourceUnverified': 'The Bugbot status card source could not be verified against the current PR head and target branch. Synchronize the branch and retry the new PR head.',
   'bugbot.diagnostic.statusCardUpdateFailed': 'Unable to create or update the canonical Bugbot PR status card.',
 });
 
@@ -218,6 +230,10 @@ const SPANISH_MESSAGES: Readonly<Record<BugbotMessageId, CatalogMessage>> = Obje
   'bugbot.status.actionLabel': 'Acción',
   'bugbot.status.coverageSummary': 'Cobertura incompleta',
   'bugbot.status.recoverySummary': 'Detalles de recuperación',
+  'bugbot.status.verificationHeading': 'Verificación con dos modelos',
+  'bugbot.status.verificationMode': 'Modo: enforced; generación de política {generation}.',
+  'bugbot.status.verificationPair': 'A: {detector}; B: {verifier}.',
+  'bugbot.status.verificationNext': 'Inspecciona el check Copilot / Review y la ejecución de confianza antes de aprobar.',
   'bugbot.status.nav.pullRequest': 'Pull request',
   'bugbot.status.nav.verifiedCommit': 'Commit verificado',
   'bugbot.status.nav.reviewChecks': 'Checks de la revisión actual',
@@ -288,6 +304,8 @@ const SPANISH_MESSAGES: Readonly<Record<BugbotMessageId, CatalogMessage>> = Obje
   'bugbot.diagnostic.publishedFindingUnobservable': 'El hallazgo publicado {findingId} todavía no se puede observar en GitHub.',
   'bugbot.diagnostic.reviewUpdateFailed': 'No se pudo actualizar la revisión de Bugbot {reviewIdentity}.',
   'bugbot.diagnostic.reviewUpdatesPending': Object.freeze({ one: 'Queda {count} bloque de estado de revisión de Bugbot pendiente; ejecuta {command}.', many: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.', other: 'Quedan {count} bloques de estado de revisión de Bugbot pendientes; ejecuta {command}.' }),
+  'bugbot.diagnostic.statusCardWriterQueued': 'El publicador de la tarjeta de Bugbot sigue en cola. La revisión está incompleta; consulta esa ejecución y reintenta este SHA cuando vuelva a haber capacidad.',
+  'bugbot.diagnostic.statusCardSourceUnverified': 'No se pudo verificar la fuente de la tarjeta de Bugbot frente al head y la rama destino actuales. Sincroniza la rama y reintenta el nuevo SHA de la PR.',
   'bugbot.diagnostic.statusCardUpdateFailed': 'No se pudo crear o actualizar la tarjeta canónica de estado de Bugbot en el PR.',
 });
 
@@ -359,6 +377,8 @@ export function renderBugbotDiagnostic(
         count: diagnostic.count,
         command: '/copilot recheck',
       }, diagnostic.count);
+    case 'status-card-writer-queued': return catalog.message('bugbot.diagnostic.statusCardWriterQueued');
+    case 'status-card-source-unverified': return catalog.message('bugbot.diagnostic.statusCardSourceUnverified');
     case 'status-card-update-failed': return catalog.message('bugbot.diagnostic.statusCardUpdateFailed');
   }
 }

@@ -102,6 +102,9 @@ else if (args[0] === 'install' || args[0] === 'add') {
 }
 
 describe('active CLI upgrade', () => {
+    // These controls launch several real fixture processes; under concurrent Linux
+    // coverage they can exceed Jest's default five-second budget.
+    jest.setTimeout(30_000);
     it('updates and verifies npm when both npm and pnpm are installed and npm is first on PATH', async () => {
         const f = fixture();
         const result = await new ActiveCliUpgradeAdapter(f).upgrade();

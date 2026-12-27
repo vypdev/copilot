@@ -32,11 +32,15 @@ export async function requireNativeCandidatePreparation(
   const compiled = `Build and validate prepared ${kind}`;
   const producers = jobs.filter(job => job.name === prepared || job.name === compiled);
   if (producers.length !== 1) return invalid();
-  const steps = ['Verify reviewed replacement source', 'Complete fresh replacement verification', 'Confirm prepared replacement identity'];
-  successful(jobs, producers[0].name as string, steps);
-  if (producers[0].name === compiled) {
-    successful(jobs, `Prepare files for ${kind}`, [steps[0], steps[2]]);
+  if (producers[0].name === prepared) {
+    successful(jobs, prepared, ['Verify reviewed replacement source',
+      'Complete fresh replacement verification', 'Confirm prepared replacement identity']);
+    return;
   }
+  // Installed workflows commit version files before the separate compiled job.
+  // Both jobs must be complete on this same authenticated run and attempt.
+  successful(jobs, `Prepare files for ${kind}`, ['Verify reviewed replacement source', 'Commit version files']);
+  successful(jobs, compiled, ['Complete fresh replacement verification', 'Commit compiled action']);
 }
 
 async function readJobs(client: GithubCandidateReplacementProviderClient, parameters: { readonly owner: string; readonly repo: string },
@@ -78,5 +82,6 @@ function native(value: unknown): Native {
   return value as Native;
 }
 function invalid(): never {
-  throw new ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.');
+  throw new ApplicationError('workflow.stale', 'Native fresh candidate preparation was not confirmed for this workflow attempt. Existing deployment state was retained.',
+    { recovery: { id: 'native-candidate-preparation-unverified', variables: {} } });
 }

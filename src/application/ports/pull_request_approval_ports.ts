@@ -19,5 +19,6 @@ export interface PullRequestApprovalPort {
     readPolicy(target: ApprovalObservationTarget): Promise<string | undefined>;
     loadEvidence(target: ApprovalObservationTarget): Promise<ApprovalEvidence>;
     submitApproval(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview>;
+    requestChanges(target: ApprovalObservationTarget, headSha: string, body: string): Promise<ApprovalPostedReview>;
     publishAssessment(target: ApprovalObservationTarget, evidence: ApprovalEvidence, decision: ApprovalDecision, reviewId?: number): Promise<void>;
 }

@@ -8,6 +8,10 @@ import { BranchSyncWorkspaceAdapter } from '../branch_sync_workspace_adapter';
 import * as budgetRefresh from '../branch_sync_communication_budget';
 import * as logging from '../../application/ports/logging_ports';
 
+// Git may briefly leave directory entries behind after a completed fixture command.
+// Node retries ENOTEMPTY/EBUSY in recursive mode and still throws on exhaustion.
+const fixtureRemovalOptions = { recursive: true, force: true, maxRetries: 4, retryDelay: 50 } as const;
+
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), 'copilot-sync-budget-'));
     const global = join(root, 'empty-config'); writeFileSync(global, '');
@@ -64,7 +68,7 @@ describe('trusted communication-budget totals during branch synchronization',()=
                 expect(report.mock.calls[0][0]).toMatch(/^Branch synchronization communication budget rejected \([a-z-]+\)\.$/u);
                 expect(JSON.stringify(report.mock.calls)).not.toContain('fixture-secret');expect(JSON.stringify(report.mock.calls)).not.toContain(f.root);
             }
-        } finally {report.mockRestore();rmSync(f.root,{recursive:true,force:true});if(outside)rmSync(outside,{recursive:true,force:true});}
+        } finally {report.mockRestore();rmSync(f.root,fixtureRemovalOptions);if(outside)rmSync(outside,fixtureRemovalOptions);}
     });
 });
 
@@ -135,7 +139,7 @@ describe('communication-budget normalization in real managed merge validation', 
             }
         } finally {
             refresh.mockRestore(); report.mockRestore();
-            rmSync(f.root, {recursive: true, force: true}); rmSync(remote, {recursive: true, force: true});
+            rmSync(f.root, fixtureRemovalOptions); rmSync(remote, fixtureRemovalOptions);
         }
     });
 });

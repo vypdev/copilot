@@ -36,6 +36,8 @@ interface BugbotShadowOrderEvidence {
 
 export interface BugbotShadowInvestigationMetrics {
     readonly operation: string;
+    /** A provider turn reached its invocation boundary, even if it later failed. */
+    readonly providerInvoked: boolean;
     readonly turnDurationsMs: readonly number[];
     readonly closureRepairs: number;
     readonly contextRestarts: number;
