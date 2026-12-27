@@ -497,6 +497,7 @@ describe('PullRequestApprovalRepository', () => {
 
   it('rejects a candidate-edited Review workflow even when both versions name the published Action', async () => {
     const f = evidenceFixture();
+    f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);
     const original = f.pat.rest.repos.getContent.getMockImplementation()!;
     f.pat.rest.repos.getContent.mockImplementation(async (params: { ref: string }) => params.ref === head
       ? { data: { type: 'file', encoding: 'base64',
@@ -504,6 +505,8 @@ describe('PullRequestApprovalRepository', () => {
       } } : original(params));
     const evidence = await f.repository.loadEvidence(target);
     expect(evidence.reviewCheck?.executableVerified).toBe(false);
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence).code)
+      .toBe('review-executable-untrusted');
     expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: base }));
     expect(f.pat.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: head }));
   });
