@@ -9,10 +9,24 @@ export interface ApprovalPresentationInput {
     readonly locale: string;
 }
 
+function scopeRepair(code: string, spanish: boolean): string | undefined {
+    if (code === 'target-role') return spanish
+        ? 'Cambia la PR a un destino configurado en la política de aprobación y reejecuta el observador'
+        : 'Target a configured target branch in the approval policy, then rerun the observer';
+    if (code === 'branch-kind') return spanish
+        ? 'Usa una rama gestionada de un tipo permitido por la política y reejecuta el observador'
+        : 'Use a managed branch of a kind allowed by the policy, then rerun the observer';
+    if (code === 'linked-issue') return spanish
+        ? 'Añade a la descripción una referencia de cierre independiente como `Closes #123` para la issue de la rama y reejecuta el observador'
+        : 'Add a standalone closing reference such as `Closes #123` to the PR body for its branch issue, then rerun the observer';
+    return undefined;
+}
+
 /** One bounded, text-first card. No PR prose or provider response is rendered. */
 export function renderApprovalAssessment(input: ApprovalPresentationInput): string {
     const spanish = input.locale.toLowerCase().startsWith('es');
     const { evidence, decision, target } = input;
+    const scopedAction = scopeRepair(decision.code, spanish);
     const url = `https://github.com/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repository)}/pull/${target.pullNumber}`;
     const approved = decision.code === 'approved' || decision.status === 'already-approved';
     const partial = decision.code === 'publication-unknown';
@@ -50,6 +64,7 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
                 : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
                     ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
                         : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
+                : scopedAction ? `${scopedAction}.`
                 : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
                     : 'Ask a human reviewer to decide.')
                     : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
@@ -100,7 +115,9 @@ export function renderApprovalAssessment(input: ApprovalPresentationInput): stri
 const SPANISH_DECISION_REASONS: Readonly<Record<string, string>> = Object.freeze({
     disabled: 'La aprobación automática está desactivada.',
     'unsupported-pr': 'Solo se evalúan PRs abiertas, no borrador, completas y del mismo repositorio.',
-    scope: 'La PR queda fuera del ámbito de aprobación configurado.',
+    'target-role': 'La rama de destino no pertenece a un rol de destino configurado.',
+    'branch-kind': 'El tipo de rama gestionada no está permitido por la política de aprobación.',
+    'linked-issue': 'Falta una referencia de cierre explícita para la issue de la rama gestionada.',
     'bot-author': 'Una persona debe revisar las PRs abiertas por bots.',
     'protected-path': 'Ha cambiado un archivo protegido de workflow, política o seguridad.',
     'bugbot-ignored-path': 'Bugbot omitió un archivo modificado; su resultado no permite aprobar.',
@@ -193,7 +210,7 @@ export function renderApprovalRunSummary(input: ApprovalPresentationInput & {
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),
-        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${compensationRecovery ?? (spanish
+        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${compensationRecovery ?? scopeRepair(input.decision.code, spanish) ?? (spanish
             ? 'corrige el bloqueo y reejecuta Copilot - Pull Request Approval con el número de PR'
             : 'fix the blocker and rerun Copilot - Pull Request Approval with the PR number')}.`,
     ].join('\n');

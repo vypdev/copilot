@@ -163,7 +163,7 @@ describe('guarded PR approval policy', () => {
     [{ filesComplete: false }, 'unsupported-pr'],
     [{ authorIsBot: true }, 'bot-author'],
     [{ authorId: 20 }, 'bot-author'],
-    [{ linkedIssue: false }, 'scope'],
+    [{ linkedIssue: false }, 'linked-issue'],
     [{ changedPaths: ['.github/workflows/ci.yml'] }, 'protected-path'],
     [{ changedPaths: ['build/github_action/index.js'] }, 'protected-path'],
     [{ ignoredChangedPaths: ['src/feature.ts'] }, 'bugbot-ignored-path'],
@@ -179,6 +179,24 @@ describe('guarded PR approval policy', () => {
     [{ reviewHistoryComplete: false }, 'reviews-unavailable'],
   ])('does not approve when a fixed prerequisite fails', (change, code) => {
     expect(decidePullRequestApproval(policy, { ...evidence(), ...change }).code).toBe(code);
+  });
+  it.each([
+    [{ targetRole: undefined }, 'target-role'],
+    [{ targetRole: 'main' }, 'target-role'],
+    [{ branchKind: undefined }, 'branch-kind'],
+    [{ branchKind: 'chore' }, 'branch-kind'],
+    [{ linkedIssue: false }, 'linked-issue'],
+  ] as const)('distinguishes an unsupported scope fact as %s', (change, code) => {
+    expect(decidePullRequestApproval(policy, { ...evidence(), ...change })).toMatchObject({ status: 'recommend', code });
+  });
+  it('reports the first scoped prerequisite without weakening eligibility', () => {
+    const current = evidence();
+    expect(decidePullRequestApproval(policy, { ...current, targetRole: undefined,
+      branchKind: undefined, linkedIssue: false }).code).toBe('target-role');
+    expect(decidePullRequestApproval(policy, { ...current, branchKind: undefined,
+      linkedIssue: false }).code).toBe('branch-kind');
+    expect(decidePullRequestApproval({ ...policy, requireLinkedIssue: false },
+      { ...current, linkedIssue: false }).status).toBe('eligible');
   });
   it.each(['failure', 'neutral', 'skipped', 'cancelled'])('blocks a non-success CI conclusion: %s', conclusion => {
     const current = evidence();

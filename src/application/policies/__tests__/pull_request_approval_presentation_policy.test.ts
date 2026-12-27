@@ -38,6 +38,26 @@ describe('approval assessment presentation', () => {
     expect(spanish).not.toContain('A human must review');
     expect(card('recommend', 'bot-author', 'fr-FR')).toContain('Human review needed');
   });
+  it.each([
+    ['target-role', 'target role', 'rama de destino', 'configured target', 'destino configurado'],
+    ['branch-kind', 'branch kind', 'tipo de rama', 'managed branch', 'rama gestionada'],
+    ['linked-issue', 'closing reference', 'referencia de cierre', 'Closes #123', 'Closes #123'],
+  ])('names the %s scope repair in the card and Job Summary in both locales',
+    (code, englishReason, spanishReason, englishAction, spanishAction) => {
+      const english = card('recommend', code, 'en-US', `Missing ${englishReason}.`);
+      const spanish = card('recommend', code, 'es-ES', `Missing ${englishReason}.`);
+      expect(english).toContain(englishReason);
+      expect(english).toContain(englishAction);
+      expect(spanish).toContain(spanishReason);
+      expect(spanish).toContain(spanishAction);
+      expect(spanish).not.toContain(`Missing ${englishReason}.`);
+      for (const [locale, action] of [['en-US', englishAction], ['es-ES', spanishAction]]) {
+        const summary = renderApprovalRunSummary({ target, evidence,
+          decision: { status: 'recommend', code, detail: `Missing ${englishReason}.` },
+          mode: 'guarded', publication: 'published', wakeup: 'workflow_run', locale });
+        expect(summary).toContain(action);
+      }
+    });
 
   it('names a missing Spanish Review and unverified Bugbot without implying approval', () => {
     const body = renderApprovalAssessment({ target,

@@ -107,10 +107,14 @@ export function decidePullRequestApproval(
     if (!evidence.open || evidence.draft || !evidence.sameRepository || !evidence.filesComplete) {
         return stop('recommend', 'unsupported-pr', 'Only open, non-draft, complete same-repository pull requests are eligible.');
     }
-    if (!evidence.targetRole || !policy.targetRoles.includes(evidence.targetRole)
-        || !evidence.branchKind || !policy.branchKinds.includes(evidence.branchKind)
-        || (policy.requireLinkedIssue && !evidence.linkedIssue)) {
-        return stop('recommend', 'scope', 'This pull request is outside the configured approval scope.');
+    if (!evidence.targetRole || !policy.targetRoles.includes(evidence.targetRole)) {
+        return stop('recommend', 'target-role', 'The pull request target role is outside the configured approval scope.');
+    }
+    if (!evidence.branchKind || !policy.branchKinds.includes(evidence.branchKind)) {
+        return stop('recommend', 'branch-kind', 'The managed branch kind is outside the configured approval scope.');
+    }
+    if (policy.requireLinkedIssue && !evidence.linkedIssue) {
+        return stop('recommend', 'linked-issue', 'The pull request needs an explicit closing reference to its managed branch issue.');
     }
     if (evidence.authorIsBot || evidence.authorId === evidence.botUserId || evidence.botUserId <= 0) {
         return stop('recommend', 'bot-author', 'A human must review pull requests opened by the approval bot or another bot.');

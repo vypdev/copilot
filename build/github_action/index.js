@@ -113904,10 +113904,26 @@ function areOrderedUniquePositiveIntegers(values) {
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.renderApprovalAssessment = renderApprovalAssessment;
 exports.renderApprovalRunSummary = renderApprovalRunSummary;
+function scopeRepair(code, spanish) {
+    if (code === 'target-role')
+        return spanish
+            ? 'Cambia la PR a un destino configurado en la política de aprobación y reejecuta el observador'
+            : 'Target a configured target branch in the approval policy, then rerun the observer';
+    if (code === 'branch-kind')
+        return spanish
+            ? 'Usa una rama gestionada de un tipo permitido por la política y reejecuta el observador'
+            : 'Use a managed branch of a kind allowed by the policy, then rerun the observer';
+    if (code === 'linked-issue')
+        return spanish
+            ? 'Añade a la descripción una referencia de cierre independiente como `Closes #123` para la issue de la rama y reejecuta el observador'
+            : 'Add a standalone closing reference such as `Closes #123` to the PR body for its branch issue, then rerun the observer';
+    return undefined;
+}
 /** One bounded, text-first card. No PR prose or provider response is rendered. */
 function renderApprovalAssessment(input) {
     const spanish = input.locale.toLowerCase().startsWith('es');
     const { evidence, decision, target } = input;
+    const scopedAction = scopeRepair(decision.code, spanish);
     const url = `https://github.com/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repository)}/pull/${target.pullNumber}`;
     const approved = decision.code === 'approved' || decision.status === 'already-approved';
     const partial = decision.code === 'publication-unknown';
@@ -113945,10 +113961,11 @@ function renderApprovalAssessment(input) {
                                         : decision.code === 'review-check-not-required' || decision.code === 'review-check-source-not-required'
                                             ? (spanish ? 'Exige Copilot / Review desde la App GitHub Actions en la rama de destino y reejecuta el observador.'
                                                 : 'Require Copilot / Review from the GitHub Actions App on the target branch, then rerun the observer.')
-                                            : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
-                                                : 'Ask a human reviewer to decide.')
-                                                : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
-                                                    : 'Fix the named prerequisite and rerun the observer.');
+                                            : scopedAction ? `${scopedAction}.`
+                                                : decision.status === 'recommend' ? (spanish ? 'Pide una decisión a una persona revisora.'
+                                                    : 'Ask a human reviewer to decide.')
+                                                    : (spanish ? 'Corrige el requisito indicado y reejecuta el observador.'
+                                                        : 'Fix the named prerequisite and rerun the observer.');
     const completed = evidence.checks.filter(check => check.status === 'completed' && check.conclusion === 'success').length;
     const selected = evidence.checks.length;
     const bugbot = evidence.bugbot?.headSha === evidence.headSha && evidence.bugbot.outcome === 'complete'
@@ -113994,7 +114011,9 @@ function renderApprovalAssessment(input) {
 const SPANISH_DECISION_REASONS = Object.freeze({
     disabled: 'La aprobación automática está desactivada.',
     'unsupported-pr': 'Solo se evalúan PRs abiertas, no borrador, completas y del mismo repositorio.',
-    scope: 'La PR queda fuera del ámbito de aprobación configurado.',
+    'target-role': 'La rama de destino no pertenece a un rol de destino configurado.',
+    'branch-kind': 'El tipo de rama gestionada no está permitido por la política de aprobación.',
+    'linked-issue': 'Falta una referencia de cierre explícita para la issue de la rama gestionada.',
     'bot-author': 'Una persona debe revisar las PRs abiertas por bots.',
     'protected-path': 'Ha cambiado un archivo protegido de workflow, política o seguridad.',
     'bugbot-ignored-path': 'Bugbot omitió un archivo modificado; su resultado no permite aprobar.',
@@ -114080,7 +114099,7 @@ function renderApprovalRunSummary(input) {
         `- ${spanish ? 'Revisión nativa' : 'Native review'}: ${input.reviewId ?? (spanish ? 'ninguna confirmada' : 'none confirmed')}`,
         `- ${spanish ? 'Tarjeta/Check' : 'Card/Check'}: ${escapeMarkdown(input.publication)}`,
         ...(checks.length > 0 ? [spanish ? 'Productores observados:' : 'Observed producers:', ...checks] : []),
-        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${compensationRecovery ?? (spanish
+        `- ${spanish ? 'Recuperación' : 'Recovery'}: ${compensationRecovery ?? scopeRepair(input.decision.code, spanish) ?? (spanish
             ? 'corrige el bloqueo y reejecuta Copilot - Pull Request Approval con el número de PR'
             : 'fix the blocker and rerun Copilot - Pull Request Approval with the PR number')}.`,
     ].join('\n');
@@ -151054,6 +151073,7 @@ function isBoundApprovalReviewProducer(input) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.readApprovalWorkflowFile = readApprovalWorkflowFile;
+exports.classifyPullRequestReviewExecutable = classifyPullRequestReviewExecutable;
 exports.hasTrustedPullRequestReviewExecutable = hasTrustedPullRequestReviewExecutable;
 const js_yaml_1 = __nccwpck_require__(783);
 const MAX_WORKFLOW_BYTES = 256 * 1024;
@@ -151070,30 +151090,37 @@ function readApprovalWorkflowFile(value) {
     const bytes = Buffer.from(encoded, 'base64');
     return bytes.length <= MAX_WORKFLOW_BYTES && bytes.toString('base64') === encoded ? bytes : undefined;
 }
-/** A PR may supply review data, but its base and head cannot establish executable trust. */
-function hasTrustedPullRequestReviewExecutable(base, head, authoritative) {
-    if (!base.equals(head) || !base.equals(authoritative))
-        return false;
+/** A candidate workflow is observable, but only identical trusted-default bytes authorize its native producer. */
+function classifyPullRequestReviewExecutable(base, head, authoritative) {
+    if (!base.equals(authoritative))
+        return 'base-differs-from-default';
+    if (!head.equals(authoritative))
+        return 'head-changes-workflow';
     try {
         const workflow = (0, js_yaml_1.load)(base.toString('utf8'), { schema: js_yaml_1.JSON_SCHEMA });
         if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow))
-            return false;
+            return 'published-action-unverified';
         const jobs = workflow.jobs;
         if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs))
-            return false;
+            return 'published-action-unverified';
         const producer = jobs['copilot-pull-requests'];
         if (!producer || typeof producer !== 'object' || Array.isArray(producer))
-            return false;
+            return 'published-action-unverified';
         const steps = producer.steps;
         if (!Array.isArray(steps))
-            return false;
+            return 'published-action-unverified';
         const actionSteps = steps.filter(step => step && typeof step === 'object' && !Array.isArray(step)
             && step.id === 'copilot');
-        return actionSteps.length === 1 && TRUSTED_ACTION.test(actionSteps[0].uses);
+        return actionSteps.length === 1 && TRUSTED_ACTION.test(actionSteps[0].uses)
+            ? 'trusted' : 'published-action-unverified';
     }
     catch {
-        return false;
+        return 'published-action-unverified';
     }
+}
+/** A PR may supply review data, but its base and head cannot establish executable trust. */
+function hasTrustedPullRequestReviewExecutable(base, head, authoritative) {
+    return classifyPullRequestReviewExecutable(base, head, authoritative) === 'trusted';
 }
 
 
@@ -160002,10 +160029,14 @@ function decidePullRequestApproval(policy, evidence) {
     if (!evidence.open || evidence.draft || !evidence.sameRepository || !evidence.filesComplete) {
         return stop('recommend', 'unsupported-pr', 'Only open, non-draft, complete same-repository pull requests are eligible.');
     }
-    if (!evidence.targetRole || !policy.targetRoles.includes(evidence.targetRole)
-        || !evidence.branchKind || !policy.branchKinds.includes(evidence.branchKind)
-        || (policy.requireLinkedIssue && !evidence.linkedIssue)) {
-        return stop('recommend', 'scope', 'This pull request is outside the configured approval scope.');
+    if (!evidence.targetRole || !policy.targetRoles.includes(evidence.targetRole)) {
+        return stop('recommend', 'target-role', 'The pull request target role is outside the configured approval scope.');
+    }
+    if (!evidence.branchKind || !policy.branchKinds.includes(evidence.branchKind)) {
+        return stop('recommend', 'branch-kind', 'The managed branch kind is outside the configured approval scope.');
+    }
+    if (policy.requireLinkedIssue && !evidence.linkedIssue) {
+        return stop('recommend', 'linked-issue', 'The pull request needs an explicit closing reference to its managed branch issue.');
     }
     if (evidence.authorIsBot || evidence.authorId === evidence.botUserId || evidence.botUserId <= 0) {
         return stop('recommend', 'bot-author', 'A human must review pull requests opened by the approval bot or another bot.');
@@ -170185,10 +170216,18 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 return { reason: 'The native PR workflow content is unavailable for executable verification.',
                     retryable: true };
             }
-            if (!baseWorkflow || !headWorkflow || !authoritativeWorkflow
-                || !(0, approval_review_executable_provenance_1.hasTrustedPullRequestReviewExecutable)(baseWorkflow, headWorkflow, authoritativeWorkflow)) {
-                return { reason: 'The native PR workflow differs from the trusted default workflow or lacks the published Action.',
+            if (!baseWorkflow || !headWorkflow || !authoritativeWorkflow) {
+                return { reason: 'The native PR workflow content is incomplete or invalid; its Review cannot be trusted.',
                     retryable: false };
+            }
+            const provenance = (0, approval_review_executable_provenance_1.classifyPullRequestReviewExecutable)(baseWorkflow, headWorkflow, authoritativeWorkflow);
+            if (provenance !== 'trusted') {
+                const reason = provenance === 'head-changes-workflow'
+                    ? 'This PR changes the protected Review workflow. Its native run cannot attest itself; use the trusted-default workflow migration procedure for this exact head.'
+                    : provenance === 'base-differs-from-default'
+                        ? 'The target branch Review workflow differs from the trusted default. Align the protected source branches before requesting a new Review.'
+                        : 'The protected Review workflow does not select exactly one published Copilot Action step.';
+                return { reason, retryable: false };
             }
         }
         const readChecks = () => (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {

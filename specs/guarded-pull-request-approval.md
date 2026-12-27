@@ -1196,3 +1196,58 @@ flowchart LR
 Job Summary examples: `roster-snapshot-missing`, `roster-snapshot-invalid`, `roster-snapshot-mismatch` and `roster-snapshot-unavailable` distinguish the protected file states; `roster-base-rule-missing` names the absent strict rule; `approval-policy-unverified` names an absent or malformed policy Variable. The terminal job continues to verify an exact Review and writer acknowledgment in explicit `off` and `recommend` modes, but MUST NOT require guarded human IDs in those modes. A skipped Review cannot pass merely because guarded mode is off. A missing or malformed policy fails with its own reason rather than silently downgrading guarded mode. The gate remains read-only with existing token permissions. The snapshot is project-owned data, not a way for PR-controlled head contents to authorize themselves.
 
 **Incremental test budget: at least 12 distinct cases** across snapshot syntax and membership, exact-base read, missing/mismatch, strict-rule absence, fork and bot author paths, off/recommend, missing policy and Doctor guidance. Update the setup SDD, catalog, workflow templates, generated bundles, tests and user docs together. Acceptance requires the complete local hook, specification/documentation validators, complete public diff coverage, Review and protected gate on one final SHA, followed by a live revocation canary after the trusted Action reaches the installed source. The failed Review and gate at `3aa3bf563` remain negative evidence; this amendment does not qualify the rollout by itself.
+
+### Diagnose approval scope without changing eligibility — #1305 (2026-12-27)
+
+The neutral `scope` result hid three different repairs on #1284: an unsupported
+target role, an unsupported managed branch kind, and the missing formal issue
+link required by the effective policy. The initial result remains historical
+evidence. The pure decision keeps the same eligibility predicates and order,
+but publishes a stable code for the first failed condition:
+
+| Condition, in decision order | Code | Card and Job Summary repair |
+|---|---|---|
+| PR target role is absent or not selected | `target-role` | Target a configured destination branch. |
+| Managed branch kind is absent or not selected | `branch-kind` | Use a managed branch of an allowed kind. |
+| `requireLinkedIssue` is true and the explicit closing link is absent | `linked-issue` | Add a standalone closing reference such as `Closes #123` for the distinct managed branch issue. |
+
+```mermaid
+flowchart LR
+  A[Open same-repository PR] --> B{Target role allowed?}
+  B -- No --> C[Recommend: target-role]
+  B -- Yes --> D{Branch kind allowed?}
+  D -- No --> E[Recommend: branch-kind]
+  D -- Yes --> F{Required closing link present?}
+  F -- No --> G[Recommend: linked-issue]
+  F -- Yes --> H[Continue existing safety and evidence gates]
+```
+
+The card example `Status: The pull request needs an explicit closing reference`
+and `Action required: Add a standalone closing reference such as Closes #123`
+corresponds to `linked-issue`; the Spanish card uses `Falta una referencia de
+cierre explícita` and `Añade ... Closes #123`. A plain issue mention never
+becomes linkage. The Job Summary carries the same code and recovery action.
+All three results remain `recommend` and submit no native review. `off`,
+unsupported PR shape, bot ownership, protected paths, Review evidence and every
+later gate retain their existing priority. When `requireLinkedIssue` is false,
+the link is not required. No Variable, permission, artifact or workflow changes.
+
+The incremental budget is **12 distinct cases**: five domain facts covering
+missing and disallowed role/kind plus absent linkage, one decision-order and
+optional-link case, three application no-write cases, and three bilingual
+card/Job Summary cases. Existing provider tests for a missing body and an
+incidental issue mention retain their negative linkage evidence. The base
+197-case floor and its historical results remain unchanged. Documentation
+updates the [guarded approval guide](../docs/pull-requests/guarded-approval.mdx)
+and [workflow setup](../docs/pull-requests/workflow-setup.mdx); the catalog
+records this contract and the generated index is refreshed. Run targeted tests,
+full hook, specification and documentation validators, coverage, final-SHA CI,
+Codecov and Bugbot Review. Acceptance: each failure yields its distinct bounded
+code and the correct en/es action; the explicit link repair advances to the
+next existing gate; no failed scope fact can issue an approval.
+
+### Protected workflow migration cannot authorize native approval — #1301 (2026-12-26)
+
+PR #1284 changed the protected native workflow and its terminal writer rejected the attempted publication as source-unverified. The producer's successful analysis is insufficient: until base, head and trusted default workflow bytes agree, the Approval adapter MUST keep `executableVerified=false` and MUST NOT submit a native `APPROVE`, even if the candidate file still names `vypdev/copilot@v3`. A same-head comment Review run from the trusted default source can independently document the candidate during a pre-rule migration, but it does not turn the failed native attempt, its guarded gate, or the approval assessment green. When a guarded required rule is active, comment rechecks rerun that rule and cannot substitute an ordinary Review. Existing branch rules and a separately documented maintainer decision govern any migration merge; no automated approval exception is introduced.
+
+The shared provenance classifier now distinguishes a changed PR head from target/default drift and an untrusted published Action while retaining the same strict boolean consumed by Approval. An existing repository-adapter regression is strengthened to assert `review-executable-untrusted` for a candidate-edited workflow with otherwise plausible Review evidence; pure-policy and writer cases M01–M07 live in the [Bugbot review-state SDD](bugbot-review-state-reconciliation.md#protected-workflow-migration-remains-source-bound--1301-2026-12-26). The operator [recovery guide](../docs/bugbot/failure-scenarios.mdx) defines the staged review, promotion, source alignment and fresh guarded canary. No variable, permission, runner, model, threshold, historical oracle or approval mutation is changed. Full local validation and exact-head public checks are required for code merge; controlled C14–C17 canaries still gate guarded activation. The failed #1284 Review and gate remain negative evidence.
