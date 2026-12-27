@@ -1,9 +1,10 @@
-import { isAtomicNumericAnswerQuestion } from '../../policies/sdd_numeric_answer_policy';
+import { isAtomicBudgetQuestion, isAtomicNumericAnswerQuestion } from '../../policies/sdd_numeric_answer_policy';
 import { readSddSelectionAnswer } from '../../policies/sdd_selection_policy';
 import { blockingSddQuestions } from '../../../domain/sdd_clarification';
 import { createHash } from 'node:crypto';
 import { decideIssueStart } from '../../../domain/issue_start_policy';
 import { parseSddAnswer, parseSddPlan, type SddGateRecord } from '../../../domain/pre_branch_sdd';
+import { assessSddCaseMinimum } from '../../../domain/sdd_issue_contract';
 import { bindSddEvidenceReadPorts, type SddEvidenceQueryContext, type SddEvidenceReadPorts, type VerifiedSddEvidence, type SddEvidenceSnapshot } from '../../ports/sdd_evidence_read_ports';
 import type { SddCatalogSnapshot } from '../../ports/pre_branch_sdd_ports';
 import { buildSddIssueDigest } from '../../policies/sdd_issue_identity_policy';
@@ -88,13 +89,14 @@ export class SddEvidenceQueryUseCase {
         }
         if (stale) return { state: 'stale', ...(verified ? { verified } : {}) };
         if (record.phase === 'published') return { state: 'published', path, cardId, verified };
-        const pendingQuestionIds = await this.pendingQuestions(context, facts.comments, record, cardId, authorizations);
+        const pendingQuestionIds = await this.pendingQuestions(context, facts.comments, record, cardId, authorizations,
+            `${facts.title}\n${facts.body}`);
         return { state: pendingQuestionIds.length ? 'awaiting-answers' : 'publication-pending', path, cardId,
             pendingQuestionIds: Object.freeze(pendingQuestionIds), ...(verified ? { verified } : {}) };
     }
 
     private async pendingQuestions(context: SddEvidenceQueryContext, comments: readonly SddQueryComment[], record: SddGateRecord, cardId: number,
-        authorizations: Map<string, Promise<boolean>>): Promise<string[]> {
+        authorizations: Map<string, Promise<boolean>>, issueText: string): Promise<string[]> {
         const pending: string[] = [];
         const reviewCommentId = record.selection?.kind === 'seed' ? record.selection.reviewCommentId ?? 0 : 0;
         const cutoff = Math.max(cardId, reviewCommentId, ...(record.answers ?? []).map(answer => answer.commentId));
@@ -105,7 +107,8 @@ export class SddEvidenceQueryUseCase {
                     && answer.questionId === question.id && provenance.questionText === question.text;
             });
             let answered = false;
-            for (const answer of retained) if (await this.authorized(context, question.owner, answer.author, authorizations)) { answered = true; break; }
+            for (const answer of retained) if (this.answerResolvesBudget(question.text, answer.text, issueText)
+                && await this.authorized(context, question.owner, answer.author, authorizations)) { answered = true; break; }
             if (!answered) {
                 for (const comment of [...comments].sort((a, b) => b.id - a.id)) {
                     if (!Number.isSafeInteger(comment.id) || comment.id <= cutoff || !comment.user?.login
@@ -113,13 +116,20 @@ export class SddEvidenceQueryUseCase {
                         || !comment.body) continue;
                     const answer = record.selection ? readSddSelectionAnswer(comment.body, record.selection)
                         : parseSddAnswer(comment.body, question.id, isAtomicNumericAnswerQuestion(question.text));
-                    if (!answer) continue;
+                    if (!answer || !this.answerResolvesBudget(question.text, answer, issueText)) continue;
                     if (await this.authorized(context, question.owner, comment.user.login, authorizations)) { answered = true; break; }
                 }
             }
             if (!answered) pending.push(question.id);
         }
         return pending;
+    }
+
+    private answerResolvesBudget(question: string, answer: string, issueText: string): boolean {
+        if (!isAtomicBudgetQuestion(question)) return true;
+        const decision = assessSddCaseMinimum(issueText, [answer]);
+        return decision.status === 'minimum' || decision.status === 'none'
+            && /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer);
     }
 
     private async authorized(context: SddEvidenceQueryContext, owner: 'issue-author' | 'maintainer', author: string,

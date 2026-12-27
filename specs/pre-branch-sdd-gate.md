@@ -998,7 +998,7 @@ Eligibility is derived from existing issue classification and pre-branch gate po
 The companion's section 14 is the single authoritative distribution for the
 current **194 distinct status-extension cases**. The initial 30-case proposal
 (28 baseline and two revision cases) is a historical subset, not an alternative
-acceptance threshold. The owning gate retains its separate current 287-case
+acceptance threshold. The owning gate retains its separate current 298-case
 budget. Neither suite recounts the other's existing cases.
 
 Retain repository-wide thresholds and existing gate coverage requirements.
@@ -4215,3 +4215,23 @@ That Review on `c0d412f138af033f95c65de3caba7a9a5f06d4d2` subsequently failed wi
 The seventh Review on `8a8d666150cd3c5708bd9ecb7743535979ca8e30` failed with four new inline findings after exact-head CI and complete public Codecov diff coverage passed. That failure remains negative evidence. C288 keeps a collective per-area allocation out of the one global minimum; C289 prevents a trusted accepted floor from disappearing during a later unrelated clarification and asks for a fresh current-round decision; C290 rejects a copied scenario coupled to an explicit real-risk denial. The three Review-driven regressions failed before correction and passed afterward. C291 additionally preserves that accepted floor on a pending publication retry without asking for it again. The section-14 inventory now contains **291 distinct cases: 257 case-budget, 31 ownership, one integration and two presentation**. Its 607 inventory-to-requirement links are mirrored in section 17. The new SHA requires full local validation, complete public Codecov diff coverage and a terminal passing Review before merge.
 
 The eighth Review on `0482ca19f6be662480f5de3e934152fc88b3ab5e` failed with nine new inline findings after exact-head CI and complete public Codecov diff coverage passed. That result remains negative. C292–C298 address seven reproducible boundaries: overlapping floor grammar, per-area answer scope, two binding denials, contracted scenario polarity, comma-separated numeric response classes and a meaningful-risk disclaimer. Each focused control failed before correction and passed afterward. The reported historical C48 assertion was checked against the existing publication-artifact regression: it supplies three validated IDs, observes three against a minimum of twelve and blocks publication, so that historical result remains intact. A stale current-budget sentence in the status extension was corrected from 287 to 298 without changing its separate 194-case minimum. Section 14 now has **298 distinct cases: 264 case-budget, 31 ownership, one integration and two presentation**. Its 625 inventory-to-requirement links are mirrored in section 17. The new SHA requires full local validation, complete public Codecov diff coverage and terminal passing Review before merge.
+
+
+### 2026-12-27 Review corrections on the 298-case gate
+
+The Bugbot Review of `df3a9a4d2` failed with six findings. The regression
+controls refine existing C213, C242, C277 and C294–C296 without altering the
+298 distinct-case acceptance inventory or its 625 requirement links. A floor
+qualified as not currently or not yet binding cannot be accepted, and a parsed
+floor cannot hide an additive count that has no absolute total. Perfect-tense
+negative contractions retain scenario polarity. A minimum port number remains
+a port decision when a test case is context. The read-only status query applies
+the gate's case-minimum assessment before declaring an authorized budget reply
+answered; zero, numbers above 8191 and replies conflicting with an issue floor
+remain pending. The separate 194-case status-extension budget is unchanged.
+
+Focused regression tests cover both rejection and valid controls. The stale
+status-extension reference to the owning gate's old 287-case budget is updated
+to 298. Documentation explains the corrected numeric-answer and readiness
+behavior. Full local validation, complete public diff coverage and terminal
+passing Review on the final SHA remain required before merge.

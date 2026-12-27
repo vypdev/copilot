@@ -16,6 +16,7 @@ export function isCaseBudgetQuestion(text?: string): boolean {
   // A test case can be context for a different numeric field. The question's
   // requested field, rather than a nearby "minimum" or "case", owns the answer.
   if (/^\s*¿?\s*(?:(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?(?:HTTP\s+)?status(?:\s+code)?\b|cu[aá]l\s+(?:es\s+)?(?:el\s+)?(?:c[oó]digo\s+de\s+)?estado\s+HTTP\b)/iu.test(text)) return false;
+  if (/^\s*¿?\s*(?:(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?(?:(?:TCP|UDP)\s+)?port(?:\s+number)?\b|cu[aá]l\s+(?:es\s+)?(?:el\s+)?(?:n[uú]mero\s+de\s+)?puerto\b)/iu.test(text)) return false;
   if (/^\s*¿?\s*(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?timeout(?:\s+(?:duration|value))?\b/iu.test(text)) return false;
   if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text)) return false;
   if (/\b(?:minimum|m[ií]nimo|budget|presupuesto)\b/iu.test(text)) return true;

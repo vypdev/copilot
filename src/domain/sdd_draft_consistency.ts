@@ -114,10 +114,11 @@ function normalizedScenario(scenario: string): string {
     '',
   );
   const auxiliaries: Record<string, string> = { isn: 'is', aren: 'are', wasn: 'was', weren: 'were',
+    hasn: 'has', haven: 'have', hadn: 'had',
     doesn: 'does', don: 'do', didn: 'did', shouldn: 'should', mustn: 'must',
     couldn: 'could', wouldn: 'would', can: 'can', won: 'will' };
   const expanded = withoutOrdinalLabels.replace(
-    /\b(?:isn|aren|wasn|weren|doesn|don|didn|shouldn|mustn|couldn|wouldn|can|won)['’]t\b/giu,
+    /\b(?:isn|aren|wasn|weren|hasn|haven|hadn|doesn|don|didn|shouldn|mustn|couldn|wouldn|can|won)['’]t\b/giu,
     contraction => `${auxiliaries[contraction.slice(0, -2).toLowerCase()]} not`,
   );
   const words = expanded.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')

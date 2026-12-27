@@ -219,6 +219,8 @@ A generated draft with additional requirement rows is checked again. A larger or
 malformed stated minimum requires clarification and cannot silently become "no minimum".
 If the stated minimum exceeds the supported envelope, a lower numeric-only reply
 does not replace it; the maintainer must explicitly replace the issue minimum.
+The readiness query keeps a case-budget question pending when an answer is outside
+the supported 1–8191 range or fails to resolve the issue's existing minimum.
 This includes an explicitly stated minimum of zero. A numeric-only reply such
 as `SDD Q1: 12`, `SDD Q1: 174`, or `SDD Q1: 8191` is accepted when Q1 asks
 for the current case minimum; it does not replace a different unambiguous issue
@@ -239,6 +241,7 @@ one authorized number. A question asking for both status code and port still
 needs separate decisions.
 A question about what happens at a port needs a behavioral answer; a numeric-only
 reply is reserved for a question asking which port to use or for its port number.
+That remains true when the port question mentions a test case and a minimum port value.
 This includes the Spanish question “¿Cuál es el puerto?”.
 An atomic timeout question also accepts a numeric reply when it asks how many
 seconds or minutes the timeout should be, including the equivalent Spanish

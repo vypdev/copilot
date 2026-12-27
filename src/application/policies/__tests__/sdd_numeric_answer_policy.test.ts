@@ -392,6 +392,16 @@ it('1253 C277: a minimum HTTP status for a test case is a status decision, not a
   expect(isCaseBudgetQuestion(question)).toBe(false);
   expect(isReplaceableBudgetQuestion(question)).toBe(false);
   expect(isAtomicNumericAnswerQuestion(question)).toBe(true);
+  expect(isCaseBudgetQuestion('¿Cuál es el número de puerto mínimo para este caso?')).toBe(false);
+  expect(isAtomicNumericAnswerQuestion('¿Cuál es el número de puerto mínimo para este caso?')).toBe(true);
+  expect(isCaseBudgetQuestion('What is the minimum number of test cases?')).toBe(true);
+});
+
+it('1253 review: a minimum port for a test case is a port decision', () => {
+  const question = 'What is the minimum port number for this test case?';
+  expect(isCaseBudgetQuestion(question)).toBe(false);
+  expect(isReplaceableBudgetQuestion(question)).toBe(false);
+  expect(isAtomicNumericAnswerQuestion(question)).toBe(true);
   expect(isCaseBudgetQuestion('What is the minimum number of test cases?')).toBe(true);
 });
 

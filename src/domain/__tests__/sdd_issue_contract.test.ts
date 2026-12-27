@@ -1485,6 +1485,26 @@ describe('SDD issue contract (#1253)', () => {
       .toEqual({ status: 'minimum', value: 12 });
   });
 
+  it('1253 review: an adverb between negation and binding does not preserve a floor', () => {
+    expect(assessSddCaseMinimum('Minimum of 12 distinct cases is not currently binding.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required. That minimum is not yet binding.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('Minimum of 12 distinct cases is currently binding.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required, but logging is not currently binding.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required and logging is not currently binding.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
+  it('1253 review: a recognized floor cannot hide an additive unparsed requirement', () => {
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required, plus 6 additional cases.', []))
+      .toEqual({ status: 'ambiguous' });
+    expect(assessSddCaseMinimum('At least 12 distinct cases are required.', []))
+      .toEqual({ status: 'minimum', value: 12 });
+  });
+
   it('1253 C275: historical observations cannot settle a denied written minimum', () => {
     expect(assessSddCaseMinimum('The minimum is not five cases. The previous run tested five cases.', []))
       .toEqual({ status: 'ambiguous' });

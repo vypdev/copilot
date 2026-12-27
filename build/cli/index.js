@@ -68567,6 +68567,8 @@ function isCaseBudgetQuestion(text) {
     // requested field, rather than a nearby "minimum" or "case", owns the answer.
     if (/^\s*¿?\s*(?:(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?(?:HTTP\s+)?status(?:\s+code)?\b|cu[aá]l\s+(?:es\s+)?(?:el\s+)?(?:c[oó]digo\s+de\s+)?estado\s+HTTP\b)/iu.test(text))
         return false;
+    if (/^\s*¿?\s*(?:(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?(?:(?:TCP|UDP)\s+)?port(?:\s+number)?\b|cu[aá]l\s+(?:es\s+)?(?:el\s+)?(?:n[uú]mero\s+de\s+)?puerto\b)/iu.test(text))
+        return false;
     if (/^\s*¿?\s*(?:what|which)\s+(?:(?:is|should|must)\s+)?(?:(?:the|a)\s+)?(?:minimum\s+)?timeout(?:\s+(?:duration|value))?\b/iu.test(text))
         return false;
     if (/\b(?:previously|previous|earlier|prior|historical|old|last run|anterior(?:es)?|hist[oó]ric[oa]s?)\b/iu.test(text))
@@ -87630,6 +87632,7 @@ const sdd_clarification_1 = __nccwpck_require__(93055);
 const node_crypto_1 = __nccwpck_require__(6005);
 const issue_start_policy_1 = __nccwpck_require__(90332);
 const pre_branch_sdd_1 = __nccwpck_require__(34730);
+const sdd_issue_contract_1 = __nccwpck_require__(20993);
 const sdd_evidence_read_ports_1 = __nccwpck_require__(94752);
 const sdd_issue_identity_policy_1 = __nccwpck_require__(99167);
 const sdd_query_card_policy_1 = __nccwpck_require__(56285);
@@ -87722,11 +87725,11 @@ class SddEvidenceQueryUseCase {
             return { state: 'stale', ...(verified ? { verified } : {}) };
         if (record.phase === 'published')
             return { state: 'published', path, cardId, verified };
-        const pendingQuestionIds = await this.pendingQuestions(context, facts.comments, record, cardId, authorizations);
+        const pendingQuestionIds = await this.pendingQuestions(context, facts.comments, record, cardId, authorizations, `${facts.title}\n${facts.body}`);
         return { state: pendingQuestionIds.length ? 'awaiting-answers' : 'publication-pending', path, cardId,
             pendingQuestionIds: Object.freeze(pendingQuestionIds), ...(verified ? { verified } : {}) };
     }
-    async pendingQuestions(context, comments, record, cardId, authorizations) {
+    async pendingQuestions(context, comments, record, cardId, authorizations, issueText) {
         const pending = [];
         const reviewCommentId = record.selection?.kind === 'seed' ? record.selection.reviewCommentId ?? 0 : 0;
         const cutoff = Math.max(cardId, reviewCommentId, ...(record.answers ?? []).map(answer => answer.commentId));
@@ -87738,7 +87741,8 @@ class SddEvidenceQueryUseCase {
             });
             let answered = false;
             for (const answer of retained)
-                if (await this.authorized(context, question.owner, answer.author, authorizations)) {
+                if (this.answerResolvesBudget(question.text, answer.text, issueText)
+                    && await this.authorized(context, question.owner, answer.author, authorizations)) {
                     answered = true;
                     break;
                 }
@@ -87750,7 +87754,7 @@ class SddEvidenceQueryUseCase {
                         continue;
                     const answer = record.selection ? (0, sdd_selection_policy_1.readSddSelectionAnswer)(comment.body, record.selection)
                         : (0, pre_branch_sdd_1.parseSddAnswer)(comment.body, question.id, (0, sdd_numeric_answer_policy_1.isAtomicNumericAnswerQuestion)(question.text));
-                    if (!answer)
+                    if (!answer || !this.answerResolvesBudget(question.text, answer, issueText))
                         continue;
                     if (await this.authorized(context, question.owner, comment.user.login, authorizations)) {
                         answered = true;
@@ -87762,6 +87766,13 @@ class SddEvidenceQueryUseCase {
                 pending.push(question.id);
         }
         return pending;
+    }
+    answerResolvesBudget(question, answer, issueText) {
+        if (!(0, sdd_numeric_answer_policy_1.isAtomicBudgetQuestion)(question))
+            return true;
+        const decision = (0, sdd_issue_contract_1.assessSddCaseMinimum)(issueText, [answer]);
+        return decision.status === 'minimum' || decision.status === 'none'
+            && /\b(?:no minimum|without a minimum|sin m[ií]nimo|sin un m[ií]nimo)\b/iu.test(answer);
     }
     async authorized(context, owner, author, authorizations) {
         if (owner === 'issue-author')
@@ -127137,9 +127148,10 @@ function normalizedScenario(scenario) {
     // Retain meaningful numbers such as HTTP status codes and retry counts.
     const withoutOrdinalLabels = scenario.replace(/\b(?:scenario|case|example|variant|sample|escenario|caso|ejemplo|variante|muestra)\s*(?:#|no\.?|n[uú]m(?:ero)?\.?)?\s*\d+\b/giu, '');
     const auxiliaries = { isn: 'is', aren: 'are', wasn: 'was', weren: 'were',
+        hasn: 'has', haven: 'have', hadn: 'had',
         doesn: 'does', don: 'do', didn: 'did', shouldn: 'should', mustn: 'must',
         couldn: 'could', wouldn: 'would', can: 'can', won: 'will' };
-    const expanded = withoutOrdinalLabels.replace(/\b(?:isn|aren|wasn|weren|doesn|don|didn|shouldn|mustn|couldn|wouldn|can|won)['’]t\b/giu, contraction => `${auxiliaries[contraction.slice(0, -2).toLowerCase()]} not`);
+    const expanded = withoutOrdinalLabels.replace(/\b(?:isn|aren|wasn|weren|hasn|haven|hadn|doesn|don|didn|shouldn|mustn|couldn|wouldn|can|won)['’]t\b/giu, contraction => `${auxiliaries[contraction.slice(0, -2).toLowerCase()]} not`);
     const words = expanded.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/gu, '')
         .split(/[^a-z0-9]+/u).filter(Boolean);
     const ordered = [];
@@ -128284,8 +128296,10 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const modalDenial = /\b(?:(?:should|must|may|might|could|would)\s+not|(?:shouldn|mustn|couldn|wouldn)['’]t)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory)\b|\bno\s+(?:(?:se\s+)?deber[ií]a(?:n)?\s+)?(?:requerirse|requerir|necesitarse|ser\s+obligatori[oa]s?)\b|\bneeds?\s+not\s+(?:meet|have|require|include|satisfy)\b|\bneed(?:\s+not|n['’]t)\s+be\s+(?:included|added|covered|implemented)\b/iu;
         const nonBindingDirective = /\b(?:(?:do|does)\s+not|(?:don|doesn)['’]t|(?:should|must)\s+not|(?:shouldn|mustn)['’]t)\s+(?:treat|count|regard|consider|interpret|read)\s+(?:(?:that|this|it|these cases|those cases|these tests|those tests|(?:the|this|that)\s+(?:count|number|minimum|case floor))\s+)?(?:as|like)\s+(?:an?\s+)?(?:binding|hard|strict|required|mandatory|obligatory|minimum|floor|requirement)\b/iu;
         const tentative = /\b(?:may|might|could|possibly|perhaps)\s+(?:be\s+)?(?:require|need|required|needed|necessary|mandatory|obligatory|include|included|add|added|provide|provided|cover|covered|implement|implemented|have|enough|sufficient)\b|\b(?:should|would)\s+(?:be\s+(?:enough|sufficient)|suffice)\b|\b(?:puede|podr[ií]a(?:n|mos)?)\s+(?:ser\s+)?(?:necesari[oa]s?|requerid[oa]s?|requerirse|necesitarse|incluir|incluid[oa]s?|agregar|a[nñ]adir|cubrir)\b/iu;
+        const adverbialNonbinding = /\b(?:not|(?:is|are|was|were)n['’]t)\s+(?:currently|yet|strictly|necessarily|actually)\s+(?:binding|required|needed|necessary|mandatory|obligatory)\b/iu;
         const negated = active.some(clause => matches(clause).length > 0
-            && (/\b(?:never required|never needed|never mandatory|never obligatory|not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
+            && (adverbialNonbinding.test(clause)
+                || /\b(?:never required|never needed|never mandatory|never obligatory|not required|aren't required|isn't required|no longer required|not necessary|not needed|not a requirement|not an obligation|(?:is|are) not (?:needed|necessary)|(?:isn't|aren't) (?:needed|necessary)|do not need|does not need|did not need|don't need|doesn't need|no need for|no need to (?:have|meet)|no requirement to have|no se requiere|no se necesitan?|no hacen? falta|no son necesarios|no es necesario)\b/iu.test(clause)
                 || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:is|are|es|son)\s+(?:not|no)\s+binding\b/iu.test(clause)
                 || /\bit\s+(?:is\s+not|isn['’]t)\s+the\s+case\s+that\s+(?:(?:the|current)\s+){0,2}(?:at\s+least|minimum|no\s+fewer\s+than|no\s+less\s+than|[0-9])/iu.test(clause)
                 || /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\s+(?:(?:do|does)\s+not|(?:don['’]t|doesn['’]t))\s+have\s+to\s+be\s+(?:added|included|provided|covered|implemented)\b/iu.test(clause)
@@ -128303,23 +128317,26 @@ function assessSddCaseMinimum(issueText, authorizedAnswers, issueLocale = 'en-US
         const adjacentDenial = activeIndices.some(index => {
             const clause = clauses[index];
             return /^\s*(?:(?:this|that|it|they|these cases|those cases|these tests|those tests|the minimum|that minimum|(?:the|this|that) case floor|esto|eso|estos casos|esas pruebas|este m[ií]nimo|ese m[ií]nimo)\b|(?:the|these|those)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|test)\s+){0,3}(?:cases?|tests?|controls?)\b|(?:is|are|was|were|do|does|should|must)\s+not\b|(?:isn|aren|wasn|weren|don|doesn|shouldn|mustn)['’]t\b)/iu.test(clause)
-                && (/\b(?:not (?:(?:considered|regarded|treated)\s+(?:as\s+)?)?binding|not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:binding|required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
+                && (adverbialNonbinding.test(clause)
+                    || /\b(?:not (?:(?:considered|regarded|treated)\s+(?:as\s+)?)?binding|not required|not necessary|not needed|not mandatory|not a requirement|not an? obligation|unnecessary|innecesari[oa]s?|(?:isn|aren|wasn|weren)['’]t\s+(?:an?\s+)?(?:binding|required|needed|necessary|mandatory|obligatory|requirement|obligation|minimum)|no (?:es|son) obligatori[oa]s?|no se requiere|no es necesario)\b/iu.test(clause)
                     || nonBindingDirective.test(clause)
                     || /^\s*(?:(?:this|that|the)\s+(?:minimum|lower bound|case floor|test budget)|(?:this|that|it)\s+is)\b[^.!?;]*\b(?:optional|non[- ]?mandatory|voluntary|opcional|voluntario)\b/iu.test(clause))
                 && [index - 1, index + 1].some(neighbor => activeIndexSet.has(neighbor) && hasMinimum(clauses[neighbor]));
         });
         const rangeAmbiguous = active.some(clause => numericCaseRange.test(clause));
-        const unparsedMinimum = active.some(clause => matches(clause).length === 0
-            && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
-                || deniedWrittenFloor.test(clause)
-                || /\b(?:need|needs|require|requires)\s+[0-9][\d,._]*\s+(?:more|additional|extra)\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,4}(?:cases?|tests?|controls?)\b/iu.test(clause)
-                || /\b(?:must|shall|should|may|might|could|needs? to|has to|have to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
-                || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
-                || (/\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu.test(clause)
-                    && /[0-9][\d,._]*/u.test(clause)
-                    && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
-                || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
-                || unparsedCopularCaseNoun.test(clause)));
+        const additiveUnparsed = /\b(?:and|plus|with|y|m[aá]s)\s+[0-9][\d,._]*\s+(?:(?:distinct|new|strengthened|independent|different)\s+){0,2}(?:additional|extra|more|adicionales?|extras?)\s+(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu;
+        const unparsedMinimum = active.some(clause => additiveUnparsed.test(clause)
+            || (matches(clause).length === 0
+                && (wordNumberFloor.test(clause) || wordNumberFirstRequired.test(clause)
+                    || deniedWrittenFloor.test(clause)
+                    || /\b(?:need|needs|require|requires)\s+[0-9][\d,._]*\s+(?:more|additional|extra)\s+(?:(?:distinct|unique|independent|different|new|strengthened|test)\s+){0,4}(?:cases?|tests?|controls?)\b/iu.test(clause)
+                    || /\b(?:must|shall|should|may|might|could|needs? to|has to|have to)\s+(?:not\s+)?(?:include|add|provide|contain|cover|implement|have)\s+(?:at least\s+)?[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different)\s+)?(?:(?:new\s+or\s+strengthened|strengthened|new)\s+)?(?:(?:distinct|unique|independent|different)\s+)?(?:test\s+cases?|cases|tests|controls)\b/iu.test(clause)
+                    || /\b(?:more than|over|greater than|m[aá]s de|superior a)\s+[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?|distintos?|distintas?)\s+){0,5}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause)
+                    || (/\b(?:minimum|m[ií]nimo|case\s+floor)\b/iu.test(clause)
+                        && /[0-9][\d,._]*/u.test(clause)
+                        && /\b(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b/iu.test(clause))
+                    || /\b[0-9][\d,._]*\s+(?:(?:distinct|unique|independent|different|new|strengthened|test|de|prueba|nuevos?|nuevas?)\s+){0,4}(?:cases?|tests?|controls?|casos?|pruebas?|controles?)\b[^.!?;]*\b(?:must|should|needs?|required|mandatory|obligatory|debe(?:n)?|obligatori[oa]s?)\b/iu.test(clause)
+                    || unparsedCopularCaseNoun.test(clause))));
         const interrogativeMinimum = active.some(clause => hasMinimum(clause)
             && (/[?¿]/u.test(clause)
                 || /\b(?:asks?|asked|question(?:s|ed)?|unclear|uncertain|unsure|unresolved)\s+(?:us\s+)?whether\b/iu.test(clause)

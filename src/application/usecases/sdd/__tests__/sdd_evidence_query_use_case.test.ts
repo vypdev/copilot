@@ -262,6 +262,28 @@ describe('read-only SDD authority and publication query', () => {
         f.comments.mockResolvedValue(current);
         expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
     });
+    it.each(['0', '8192'])('1253 review: leaves an out-of-range case minimum %s pending', async reply => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text: 'What is the current minimum number of distinct cases?', owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment(`SDD Q1: ${reply}`, 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+    });
+    it.each(['1', '8191'])('1253 review: recognizes an in-range case minimum %s', async reply => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text: 'What is the current minimum number of distinct cases?', owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment(`SDD Q1: ${reply}`, 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'publication-pending', pendingQuestionIds: [] });
+    });
+    it('1253 review: applies the same range check to the canonical budget question', async () => {
+        const f = fixture(); Object.assign(f.record, { phase: 'awaiting-answer', plan: { ...f.record.plan,
+            questions: [{ id: 'Q1', text: resolveStaticSddPreparationCatalog('en-US')
+                .message('sddPreparation.caseMinimumQuestion'), owner: 'maintainer' }] } });
+        const current = await f.comments(); current.value.push(f.comment('SDD Q1: 0', 9, 'maintainer'));
+        f.comments.mockResolvedValue(current);
+        expect(await f.query.read(f.context)).toMatchObject({ state: 'awaiting-answers', pendingQuestionIds: ['Q1'] });
+    });
     it('1253 C216: leaves the Spanish budget question open for a locale-ambiguous bare grouping', async () => {
         const f = fixture();
         const text = resolveStaticSddPreparationCatalog('es-ES').message('sddPreparation.caseMinimumQuestion');

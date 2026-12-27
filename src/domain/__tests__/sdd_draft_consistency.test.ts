@@ -110,6 +110,15 @@ describe('generated SDD consistency', () => {
     expect(readSddCaseInventoryIds(markdown.replace("The token isn't valid and returns 401.",
       'The token is valid and returns 401.'))).toHaveLength(3);
   });
+  it('1253 review: perfect-tense negative contractions retain scenario identity', () => {
+    const markdown = sddConsistencyFixture()
+      .replace('Missing credentials return 401.', 'The credential has not expired and returns 200.')
+      .replace('Valid credentials produce an accepted principal.', "The credential hasn't expired and returns 200.");
+    expect(() => readSddCaseInventoryIds(markdown)).toThrow(expect.objectContaining({ reason: 'case-identity',
+      diagnostic: expect.objectContaining({ facts: [expect.objectContaining({ detail: 'duplicate-scenario', section: 14 })] }) }));
+    expect(readSddCaseInventoryIds(markdown.replace("The credential hasn't expired and returns 200.",
+      'The credential has expired and returns 200.'))).toHaveLength(3);
+  });
   it('1253 C236: paraphrasing the same precondition and outcome does not create another case', () => {
     const markdown = sddConsistencyFixture().replace(
       'Valid credentials produce an accepted principal.',
