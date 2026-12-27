@@ -121,6 +121,19 @@ describe('approval doctor result policy', () => {
     expect(checks.find(check => check.id === 'approval.rules')).toMatchObject({ status: 'fail' });
     expect(checks.find(check => check.id === 'approval.rules')?.summary).toContain('up to date');
   });
+  it('reports a known loose rule even when another target cannot be inspected', () => {
+    const policy = JSON.stringify({ ...JSON.parse(guarded), targetRoles: ['development', 'main'] });
+    const loose = { ...facts.rules[0], strictUpToDate: false };
+    const unreadable = { ...facts.rules[0], role: 'main' as const, branch: 'master', readable: false };
+    for (const rules of [[loose], [loose, unreadable]]) {
+      const checks = buildApprovalDoctorChecks({ configuration, remote: remote(policy),
+        facts: { ...facts, rules } });
+      expect(checks.find(check => check.id === 'approval.rules')).toMatchObject({
+        status: 'fail', summary: expect.stringContaining('up to date'),
+        action: expect.stringContaining('strict up-to-date'),
+      });
+    }
+  });
   it.each(['missing', 'invalid', 'mismatch', 'unavailable'] as const)(
     'reports a %s protected human roster snapshot', state => {
       const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),

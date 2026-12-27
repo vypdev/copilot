@@ -69862,16 +69862,18 @@ function buildApprovalDoctorChecks(input) {
             : 'doctor.approval.humanIdsAction', humanVariable)));
     }
     const rules = input.facts?.rules ?? [];
-    const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
-        : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle
-            || policy.mode === 'guarded' && (rule.reviewCheckRequired
-                || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource
-                || !rule.strictUpToDate)) ? 'fail' : 'pass';
+    const unsafeRule = rules.some(rule => rule.readable && (!rule.dismissesStaleReviews || rule.approvalCheckCycle
+        || policy.mode === 'guarded' && (rule.reviewCheckRequired
+            || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource
+            || !rule.strictUpToDate)));
+    const rulesStatus = unsafeRule ? 'fail'
+        : rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped' : 'pass';
     const looseBranch = policy.mode === 'guarded' ? rules.find(rule => rule.readable && !rule.strictUpToDate) : undefined;
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
-        : looseBranch ? message('doctor.approval.rulesNotStrict', { branch: looseBranch.branch })
-            : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
+        : rulesStatus === 'skipped' ? message('doctor.approval.rulesUnsafe')
+            : looseBranch ? message('doctor.approval.rulesNotStrict', { branch: looseBranch.branch })
+                : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
         ? 'doctor.approval.rulesUnavailableAction'
         : looseBranch ? 'doctor.approval.rulesStrictAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
