@@ -19,6 +19,7 @@ import type { LatestTagQueryPort } from '../../application/ports/branch_tag_port
 import type { Execution } from '../../data/model/execution';
 import type { SynchronizeAgentActivityUseCase } from '../../application/usecases/actions/synchronize_agent_activity_use_case';
 import { Result } from '../../data/model/result';
+import { ApplicationError } from '../../application/errors/application_error';
 import { logInfo } from '../../utils/logger';
 import { readFileSync } from 'node:fs';
 import { buildPreviousWorkflowRunsQuery } from '../main_run_lifecycle';
@@ -309,6 +310,32 @@ describe('mainRun', () => {
     expect(Object.isFrozen(context.branches)).toBe(true);
     expect(logger.clearAccumulatedLogs).toHaveBeenCalledTimes(1);
     expect(createMainRunRouteCompositionRoot).toHaveBeenCalledWith(projectBoardCommandPort, 'github-workflow', undefined);
+  });
+
+  it('classifies an unrecognized setup failure before a PR recheck as nonretryable and leaves Review untouched', async () => {
+    const execution = mockExecution({ eventName: 'issue_comment', isPullRequest: true });
+    mockSetupExecutionInvoke.mockRejectedValueOnce(new Error('PRIVATE-PROVIDER-RESPONSE'));
+
+    const failure = await runMain(execution).catch((cause: unknown) => cause);
+
+    expect(failure).toMatchObject({
+      code: 'unexpected',
+      retryable: false,
+      message: 'Execution setup failed before the requested action could run. The cause was not classified.',
+      recovery: { id: 'execution-setup-unclassified', variables: {} },
+    });
+    expect(JSON.stringify(failure)).not.toContain('PRIVATE-PROVIDER-RESPONSE');
+    expect(mockIssueCommentInvoke).not.toHaveBeenCalled();
+    expect(mockPullRequestInvoke).not.toHaveBeenCalled();
+    expect(logger.clearAccumulatedLogs).not.toHaveBeenCalled();
+  });
+
+  it('preserves a classified setup failure and its recovery decision', async () => {
+    const failure = new ApplicationError('provider.rate-limited', 'GitHub limited the setup read.');
+    mockSetupExecutionInvoke.mockRejectedValueOnce(failure);
+
+    await expect(runMain(mockExecution())).rejects.toBe(failure);
+    expect(mockIssueInvoke).not.toHaveBeenCalled();
   });
 
   it('rejects an execution without repository context before calling use cases', async () => {
@@ -1102,9 +1129,12 @@ describe('mainRun', () => {
     mockWaitForPreviousWorkflowRunsInvoke.mockRejectedValue(providerError);
     const execution = mockExecution({ welcome: undefined });
 
-    await expect(runMain(execution)).rejects.toThrow(
-      'Workflow queue check failed; sequential execution was not bypassed.',
-    );
+    const failure = await runMain(execution).catch((cause: unknown) => cause);
+    expect(failure).toMatchObject({
+      code: 'workflow.failed',
+      retryable: true,
+      message: 'Workflow queue check failed; sequential execution was not bypassed.',
+    });
 
     const logCalls = logger.logError.mock.calls.flat().map(String).join('\n');
     expect(logCalls).toContain('Workflow queue check failed; sequential execution was not bypassed.');

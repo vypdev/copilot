@@ -95962,7 +95962,14 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         repository: repository.repo,
         token: execution.tokens.token,
     });
-    (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
+    try {
+        (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
+    }
+    catch (cause) {
+        throw (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.', {
+            recovery: { id: 'execution-setup-unclassified', variables: {} },
+        });
+    }
     (0, logger_1.clearAccumulatedLogs)();
     (0, logger_1.logDebugInfo)(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);
     if (!execution.isSingleAction && execution.isIssue && execution.eventName === 'issues'
@@ -96727,14 +96734,15 @@ async function runGitHubActionEntry(run = runGitHubAction) {
             await run();
         }
         catch (cause) {
-            const semanticError = (0, application_error_1.toApplicationError)(cause, 'workflow.failed', 'GitHub Action execution failed.');
+            const semanticError = (0, application_error_1.toApplicationError)(cause, 'unexpected', 'GitHub Action failed before a classified result was available.');
             (0, logger_1.logError)(semanticError);
             const message = earlyGithubActionErrorMessage();
             const writerGuard = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1'
                 && semanticError instanceof github_bugbot_status_card_workflow_1.BugbotStatusCardWriterError
                 ? `\nStatus card guard: ${semanticError.publicReason}` : '';
             core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(semanticError, message) + writerGuard);
-            if (semanticError.recovery?.id.startsWith('stored-configuration-')
+            if (semanticError.code === 'unexpected'
+                || semanticError.recovery?.id.startsWith('stored-configuration-')
                 || semanticError.recovery?.id === 'issue-description-read-failed') {
                 try {
                     await (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)().publish((0, application_error_presentation_policy_1.renderApplicationErrorMarkdown)(semanticError, message));
@@ -98668,10 +98676,9 @@ exports.WORKFLOW_QUEUE_FAILURE_MESSAGE = 'Workflow queue check failed; sequentia
  * Keeps provider diagnostics out of the action's externally visible failure
  * channel while preserving fail-closed queue behavior.
  */
-class WorkflowQueueFailureError extends Error {
+class WorkflowQueueFailureError extends application_error_1.ApplicationError {
     constructor() {
-        super(exports.WORKFLOW_QUEUE_FAILURE_MESSAGE);
-        this.name = 'WorkflowQueueFailureError';
+        super('workflow.failed', exports.WORKFLOW_QUEUE_FAILURE_MESSAGE);
     }
 }
 exports.WorkflowQueueFailureError = WorkflowQueueFailureError;
@@ -102225,6 +102232,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
         retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
     }),
+    'execution-setup-unclassified': Object.freeze({
+        impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
+        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.',
+        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+    }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
         action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
@@ -102520,6 +102532,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
         action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
         retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    }),
+    'execution-setup-unclassified': Object.freeze({
+        impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
+        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de reintentar; una nueva revisión de PR no ha acreditado un Review.',
+        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
@@ -140834,6 +140851,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
     'issue-assignment-count-invalid',
@@ -141133,6 +141151,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
     'deploy-dispatch-issue-not-started': Object.freeze([]),

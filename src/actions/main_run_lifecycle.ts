@@ -10,7 +10,7 @@ import type { RepositoryCoordinates } from './repository_context';
 import { resolveWorkflowIdentifier } from './workflow_context';
 import { createWaitForPreviousWorkflowRunsUseCase } from '../infrastructure/composition/workflow_queue_composition_root';
 import type { PreviousWorkflowRunsQuery } from '../application/ports/workflow_run_ports';
-import { toApplicationError } from '../application/errors/application_error';
+import { ApplicationError, toApplicationError } from '../application/errors/application_error';
 
 export const WORKFLOW_QUEUE_FAILURE_MESSAGE =
     'Workflow queue check failed; sequential execution was not bypassed.';
@@ -19,10 +19,9 @@ export const WORKFLOW_QUEUE_FAILURE_MESSAGE =
  * Keeps provider diagnostics out of the action's externally visible failure
  * channel while preserving fail-closed queue behavior.
  */
-export class WorkflowQueueFailureError extends Error {
+export class WorkflowQueueFailureError extends ApplicationError {
     constructor() {
-        super(WORKFLOW_QUEUE_FAILURE_MESSAGE);
-        this.name = 'WorkflowQueueFailureError';
+        super('workflow.failed', WORKFLOW_QUEUE_FAILURE_MESSAGE);
     }
 }
 
