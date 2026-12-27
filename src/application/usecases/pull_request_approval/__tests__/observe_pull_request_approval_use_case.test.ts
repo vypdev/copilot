@@ -96,6 +96,18 @@ describe('ObservePullRequestApprovalUseCase', () => {
     expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
       expect.objectContaining({ code: 'review-check-not-required' }), undefined);
   });
+  it.each([
+    [{ targetRole: undefined }, 'target-role'],
+    [{ branchKind: undefined }, 'branch-kind'],
+    [{ linkedIssue: false }, 'linked-issue'],
+  ] as const)('publishes the distinct %s scope reason without submitting an approval', async (change, code) => {
+    const gateway = port({ loadEvidence: jest.fn().mockResolvedValue({ ...evidence(), ...change }) });
+    const result = await new ObservePullRequestApprovalUseCase(gateway).execute(target);
+    expect(result.decision).toMatchObject({ status: 'recommend', code });
+    expect(gateway.publishAssessment).toHaveBeenCalledWith(target, expect.anything(),
+      expect.objectContaining({ code }), undefined);
+    expect(gateway.submitApproval).not.toHaveBeenCalled();
+  });
   it('cancels the approval POST if the Review branch requirement disappears during the pre-submit reread', async () => {
     const gateway = port({ loadEvidence: jest.fn().mockResolvedValueOnce(evidence())
       .mockResolvedValueOnce({ ...evidence(), requiredChecks: ['CI Check'] }) });
