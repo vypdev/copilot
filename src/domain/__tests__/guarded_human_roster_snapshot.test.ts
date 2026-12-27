@@ -44,7 +44,7 @@ describe('strict base updates for roster revocation', () => {
     it('accepts a strict required status rule', () => {
         expect(hasGuardedStrictUpToDateRule([rule])).toBe(true);
     });
-    it.each([[], [{ ...rule, parameters: { ...rule.parameters, strict_required_status_checks_policy: false } }],
+    it.each([undefined, [], [{ ...rule, parameters: { ...rule.parameters, strict_required_status_checks_policy: false } }],
         [{ ...rule, parameters: { ...rule.parameters, required_status_checks: [] } }], [null]].map(rules => [rules]))(
         'rejects absent or loose merge protection: %j', rules => {
             expect(hasGuardedStrictUpToDateRule(rules)).toBe(false);
