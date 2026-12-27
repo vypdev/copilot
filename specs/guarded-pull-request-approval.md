@@ -909,3 +909,157 @@ next existing gate; no failed scope fact can issue an approval.
 PR #1284 changed the protected native workflow and its terminal writer rejected the attempted publication as source-unverified. The producer's successful analysis is insufficient: until base, head and trusted default workflow bytes agree, the Approval adapter MUST keep `executableVerified=false` and MUST NOT submit a native `APPROVE`, even if the candidate file still names `vypdev/copilot@v3`. A same-head comment Review run from the trusted default source can independently document the candidate during a pre-rule migration, but it does not turn the failed native attempt, its guarded gate, or the approval assessment green. When a guarded required rule is active, comment rechecks rerun that rule and cannot substitute an ordinary Review. Existing branch rules and a separately documented maintainer decision govern any migration merge; no automated approval exception is introduced.
 
 The shared provenance classifier now distinguishes a changed PR head from target/default drift and an untrusted published Action while retaining the same strict boolean consumed by Approval. An existing repository-adapter regression is strengthened to assert `review-executable-untrusted` for a candidate-edited workflow with otherwise plausible Review evidence; pure-policy and writer cases M01–M07 live in the [Bugbot review-state SDD](bugbot-review-state-reconciliation.md#protected-workflow-migration-remains-source-bound--1301-2026-12-26). The operator [recovery guide](../docs/bugbot/failure-scenarios.mdx) defines the staged review, promotion, source alignment and fresh guarded canary. No variable, permission, runner, model, threshold, historical oracle or approval mutation is changed. Full local validation and exact-head public checks are required for code merge; controlled C14–C17 canaries still gate guarded activation. The failed #1284 Review and gate remain negative evidence.
+
+## Proposed change: Approval check remains neutral after accepted PR recheck
+
+- Status: Draft
+- Catalog capability: guarded-pull-request-approval
+
+### 1. Executive summary
+
+This delta updates the retained approval observer contract in `specs/guarded-pull-request-approval.md`. It defines the bounded automatic wakeup after an accepted recheck produces a successful Review for the exact current PR head. Existing approval authorization, idempotency, exact-head evidence, native approval, and bot-event loop protections remain in force. The earlier neutral Approval result remains available as historical evidence.
+
+### 2. Problem, current behavior, and evidence
+
+In the reported PR #1314 sequence, the Approval observer recorded a neutral result because Review was missing. The accepted `/copilot recheck` later completed Review successfully for the same head, but Approval received no further observation. A subsequent manual Approval workflow run succeeded and recorded native approval for that head. This evidence points to a missing automatic refresh after successful recheck completion; it does not establish a failure of the approval policy. See the report’s recheck comment at https://github.com/vypdev/copilot/pull/1314#issuecomment-8130614794 and observer run at https://github.com/vypdev/copilot/actions/runs/52173041439.
+
+The delta requires one bounded Approval observation after successful current-head Review completion. That observation must verify exact PR and head identity and recheck producer evidence. A mismatched PR or head, invalid producer evidence, or missing, unsuccessful, or otherwise invalid Review must not result in native approval. The existing bot-actor loop guard must remain effective, and approval must not precede valid Review. The prior neutral result must remain available as historical evidence.
+
+### 3. Actors, surfaces, and terminology
+
+The **PR analysis workflow** is the existing bot-authored analysis path subject to the bot-event loop guard. The **accepted recheck** is a user-requested PR recheck whose producer completes Review for the current PR head. The **Approval observer** is the existing observer governed by this document; this delta specifies when it wakes and what producer evidence it validates, while retaining its established authorization, idempotency, exact-head evidence, and native approval behavior. The **neutral result** is the earlier Approval observation indicating that Review was missing; it remains historical evidence after a later observation.
+
+### 4. Goals, non-goals, and fixed invariants
+
+**Goals.** On successful completion of an accepted recheck for the same PR and head, trigger exactly one bounded Approval observation after Review is available. Verify the PR, head, and recheck producer evidence. Preserve authorization and idempotency checks, the bot-event loop guard, and the ordering that requires valid Review before native approval. Keep the Review producer contract linked to this Approval behavior without restating Approval policy.
+
+**Non-goals.** This delta does not relax approval gates or trust boundaries, change branch protection, or redefine Review production or approval policy. It addresses the automatic refresh after a valid recheck completes.
+
+**Fixed invariants.** Recheck completion alone does not authorize approval: PR and head identity, producer evidence, and successful current-head Review must be valid. Invalid or mismatched evidence causes no authorizing Approval observation, and invalid Review cannot issue native approval. The existing bot-event loop guard remains in effect. The earlier neutral Approval result remains available as historical evidence. The approval observer remains owned by `specs/guarded-pull-request-approval.md`; `specs/bugbot-review-state-reconciliation.md` links to its behavior without duplicating policy.
+
+| Requirement | Behavior |
+| --- | --- |
+| SDD-I1317-U1-R1 | Completion of an accepted current-head PR recheck MUST trigger one bounded Approval observation after the successful Review is available. The observation MUST verify exact PR and head identity plus the recheck producer evidence. |
+| SDD-I1317-U1-R2 | The observer MUST preserve the existing bot-event loop guard, MUST NOT issue approval before Review is valid, and MUST retain the earlier neutral Approval result as historical evidence. |
+| SDD-I1317-U2-R1 | After a successful current-head recheck, the Approval observer wakes and performs the existing authorization, idempotency, exact-head evidence, and native approval checks. |
+| SDD-I1317-U2-R2 | The Review producer contract links to the Approval observer behavior without duplicating Approval policy. |
+
+### 5. Current versus proposed product journey
+
+Issue #1317 adds a wakeup to the retained approval journey in `specs/guarded-pull-request-approval.md`. Today, an accepted `/copilot recheck` can finish a successful Review for the current PR head after the Approval observer has already recorded a neutral “review missing” result; the Approval observation does not follow automatically. Proposed: after an accepted recheck completes Review, trigger one bounded Approval observation. The observer rereads and verifies the exact PR and head plus producer evidence, then follows the retained authorization and approval flow. A mismatched PR/head or invalid producer evidence must not authorize an observation. The bot-authored analysis event loop guard remains in force. A prior neutral Approval result remains historical evidence; it is not rewritten as though it assessed the later Review.
+
+### 6. Functional behavior and state model
+
+Keep the existing decision order, guarded prerequisites, state model, authorization, idempotency, exact-head evidence, and native approval policy in the immutable owner `specs/guarded-pull-request-approval.md`. The delta is the recheck-completion wakeup: once a successful Review for the current PR head is available, make exactly one bounded Approval observation. Bind it to the same PR and head and verify the recheck producer evidence. The observer then performs the existing checks and may submit native approval only when all retained policy gates pass. Missing, unsuccessful, or otherwise invalid current-head Review evidence must never result in native approval; retain the earlier neutral Approval outcome as historical evidence. No bot-authored analysis event is repeated. The Review producer contract in `specs/bugbot-review-state-reconciliation.md` links to this Approval behavior without duplicating Approval policy.
+
+### 7. User-facing configuration
+
+This delta adds no user-facing configuration and changes no policy defaults or trust boundaries. The existing Approval observer consumes the same policy and applies the same authorization and evidence gates after the recheck wakeup. A recheck does not itself grant approval or bypass any existing setup choice.
+
+### 8. Clean Architecture design
+
+Keep the existing Clean Architecture boundaries and port ownership in `specs/guarded-pull-request-approval.md`. Route the trusted successful current-head recheck completion to the Approval application use case as a wakeup; the use case fetches and verifies PR/head identity and producer evidence through semantic ports, then invokes the retained pure policy and approval flow. Provider adapters remain responsible for translating and validating provider facts; they do not decide eligibility. The Review producer contract at `specs/bugbot-review-state-reconciliation.md` links to the Approval observer contract and does not duplicate its policy. Preserve the existing bot-event loop guard and idempotent, bounded observation behavior.
+
+### 9. UI/UX and content contract
+
+The existing marker-bounded Copilot approval assessment card, supplemental `Copilot / Approval` Check, native review, and Job Summary remain the user-facing contract. After an accepted `/copilot recheck` produces a successful Review for the current PR head, the approval observer performs one bounded observation and refreshes the existing card and Check in place. The card states that the current-head Review completed, whether approval was submitted or remains pending/blocked, and the next action; it links to the relevant checks. Preserve the existing text-first status hierarchy, sanitization, localization, size, and notification limits. Do not create a success comment for each run. The earlier neutral `review missing` result remains historical evidence and must not be presented as the current assessment. The Review producer contract in `specs/bugbot-review-state-reconciliation.md` links to this Approval behavior without duplicating approval policy.
+
+### 10. Failure, recovery, and cleanup
+
+A missing, unsuccessful, or otherwise invalid current-head Review leaves native approval unissued; retain the earlier neutral Approval result as history and show a pending or blocked current assessment with a recovery action. A completion for another PR or head, or with invalid producer evidence, causes no authorizing observation. If a valid current-head recheck succeeds, perform one bounded observation; verify exact PR and head identity and producer evidence, then apply the existing authorization, idempotency, exact-head evidence, and native approval checks. Never issue approval before Review is valid. A retry or duplicate completion must read current provider state and converge without a duplicate approval or repeated bot-authored analysis event. Existing error, partial-success, and read-first recovery rules continue to apply.
+
+### 11. Security, permissions, and privacy
+
+The recheck wakeup does not weaken existing approval gates or trust boundaries. Treat the completion as a wakeup hint, not authority: verify the exact PR and head and the recheck producer evidence against current provider state before any authorizing action. Preserve the bot-event loop guard, and keep the observer's established authorization, idempotency, executable provenance, and least-privilege boundaries. Invalid, foreign, stale, or mismatched completion evidence cannot authorize an Approval observation that may submit a native review. No PR-controlled text, artifacts, or execution becomes trusted through this event.
+
+### 12. Observability and operational UX
+
+Record the recheck-triggered wakeup and its bounded outcome in the existing observer operational surfaces, including the verified PR/head, producer-evidence result, Review validity, and approval decision or recovery reason. Make it possible to distinguish a valid current-head Review followed by an Approval observation from a rejected mismatched or invalid completion. Keep the existing privacy limits: do not expose secrets, raw provider errors, or untrusted PR content. The successful observation must be attributable to the recheck producer evidence and must not be confused with the retained earlier neutral result.
+
+### 13. Compatibility, migration, rollout, and rollback
+
+This is an additive wakeup for the existing approval observer after a successful accepted current-head recheck. Existing authorization, idempotency, exact-head checks, bot-event loop guard, and neutral historical evidence remain in force. Recheck completion with a different PR/head or invalid producer evidence must not authorize an observation. No new approval policy or user-facing configuration is introduced by this delta. The immutable owner remains `specs/guarded-pull-request-approval.md`; the Review producer contract at `specs/bugbot-review-state-reconciliation.md` should link to the observer behavior without restating its policy. Rollout and rollback retain the owner's existing gates and controls; this delta does not authorize bypassing them.
+
+### 14. Testing strategy and numeric budget
+
+This update adds a minimum of five distinct cases; the retained owner’s existing budget and controls remain in force. Three cases cover the observer event, exact PR/head and producer evidence, Review validity, loop prevention, and historical neutral evidence. Two cover the producer-contract cross-reference and avoidance of duplicated Approval policy. Count each case once; the five-case floor does not replace coverage of the assertions below.
+
+The global coverage thresholds and changed-module expectations remain those in the immutable approval owner. Use deterministic event and provider evidence, with assertions on observable native approval and check outcomes; do not rely on sleeps or live services for these cases. No implementation-specific verification invocation is established by this delta. Acceptance requires the specified behavior and the repository’s applicable validation outcomes to be checked; the concrete invocation and prerequisites for those outcomes remain unverified here.
+
+| Area | Minimum distinct cases | Behaviors/risks covered |
+|---|---:|---|
+| application/state | 2 | Observable scenarios in the case inventory. |
+| adapters/provider contracts | 1 | Observable scenarios in the case inventory. |
+| Approval observer | 1 | Observable scenarios in the case inventory. |
+| Review producer contract | 1 | Observable scenarios in the case inventory. |
+| Total | 5 | Distinct inventory cases; repeated executions do not add cases. |
+
+| Case ID | Area | Requirements | Scenario |
+| --- | --- | --- | --- |
+| inventory1-C01 | application/state | SDD-I1317-U1-R1, SDD-I1317-U1-R2 | A successful accepted recheck for the same PR and head completes Review; exactly one bounded Approval observation follows, verifies the PR/head and producer evidence, and does not repeat the bot-authored analysis event. |
+| inventory1-C02 | adapters/provider contracts | SDD-I1317-U1-R1 | A recheck completion with a different PR, different head, or invalid producer evidence causes no authorizing Approval observation. |
+| inventory1-C03 | application/state | SDD-I1317-U1-R2 | When the current-head Review is missing, unsuccessful, or otherwise invalid, the observation does not issue native approval and the earlier neutral Approval result remains available as historical evidence. |
+| inventory2-C01 | Approval observer | SDD-I1317-U2-R1 | Given a successful current-head recheck, the Approval observer wakes; its authorization, idempotency, exact-head evidence, and native approval behavior is observed. |
+| inventory2-C02 | Review producer contract | SDD-I1317-U2-R2 | Given the Review producer contract, it links to the Approval behavior and does not restate its policy. |
+
+### 15. Documentation and discoverability
+
+Update the contributor-facing Approval contract in `specs/guarded-pull-request-approval.md` to explain that a successful accepted current-head recheck wakes one bounded Approval observation after Review is available. State that the observer verifies PR/head identity and recheck producer evidence, then follows the retained authorization, idempotency, exact-head evidence, and native approval contract. Explain that an invalid or unsuccessful Review cannot authorize approval and that the earlier neutral result remains historical evidence. Preserve the existing bot-event loop guard.
+
+Add a reciprocal reference from the Review producer contract in `specs/bugbot-review-state-reconciliation.md` to the Approval observer behavior, without restating Approval policy. Keep the references and relevant catalog ownership consistent with the generated catalog view. The SDK declares pnpm 10.12.4 and specification validation scripts, but no consumer-specific invocation or execution prerequisite is established by this delta; the required validation outcome remains that format, internal and cross-document consistency, and reciprocal catalog ownership, paths, and evidence agree with the generated view.
+
+| Path | Change |
+| --- | --- |
+| specs/guarded-pull-request-approval.md | update |
+| specs/bugbot-review-state-reconciliation.md | reference |
+
+[specs/guarded-pull-request-approval.md](guarded-pull-request-approval.md) · [specs/bugbot-review-state-reconciliation.md](bugbot-review-state-reconciliation.md)
+
+### 16. Acceptance scenarios
+
+- `inventory1-C01`: Given an accepted recheck for the same PR and head, when its Review completes successfully, then exactly one bounded Approval observation follows, verifies PR/head identity and producer evidence, and does not repeat the bot-authored analysis event.
+- `inventory1-C02`: Given a recheck completion with a different PR, a different head, or invalid producer evidence, then no authorizing Approval observation occurs.
+- `inventory1-C03`: Given a missing, unsuccessful, or otherwise invalid current-head Review, then the observation does not issue native approval and the earlier neutral Approval result remains available as historical evidence.
+- `inventory2-C01`: Given a successful current-head recheck, when the Approval observer wakes, then its existing authorization, idempotency, exact-head evidence, and native approval behavior is observed.
+- `inventory2-C02`: Given the Review producer contract, then it links to the Approval observer behavior without restating Approval policy.
+
+### 17. Requirements traceability
+
+- `SDD-I1317-U1-R1` maps to the accepted current-head recheck completion and exact PR/head plus producer-evidence guard: `inventory1-C01` and `inventory1-C02`.
+- `SDD-I1317-U1-R2` maps to the bot-event loop guard, Review-before-approval ordering, and preservation of the earlier neutral result: `inventory1-C01` and `inventory1-C03`.
+- `SDD-I1317-U2-R1` maps to the existing observer authorization, idempotency, exact-head evidence, and native approval behavior: `inventory2-C01`.
+- `SDD-I1317-U2-R2` maps to the producer-contract link without duplicated Approval policy: `inventory2-C02`.
+
+These mappings define the supplied concrete cases; the counts are structural and do not establish semantic completeness or executed acceptance.
+
+| Requirement | Cases |
+|---|---|
+| SDD-I1317-U1-R1 | inventory1-C01, inventory1-C02 |
+| SDD-I1317-U1-R2 | inventory1-C01, inventory1-C03 |
+| SDD-I1317-U2-R1 | inventory2-C01 |
+| SDD-I1317-U2-R2 | inventory2-C02 |
+
+### 18. Implementation sequence
+
+1. Define the accepted recheck completion as a bounded wakeup for the existing Approval observer. Bind the wakeup to the exact PR, head, and recheck producer evidence; it carries no approval decision.
+2. After the successful current-head Review is available, have the observer perform one bounded observation and verify the PR/head identity and producer evidence before continuing through its existing authorization, idempotency, exact-head evidence, and native approval checks.
+3. Preserve the bot-event loop guard: the recheck wakeup must not repeat bot-authored analysis, and no native approval may be issued while Review is missing, unsuccessful, or invalid. Keep an earlier neutral Approval result as historical evidence.
+4. Add the Review producer contract link to the Approval observer behavior in `specs/bugbot-review-state-reconciliation.md`; keep Approval policy owned by this SDD and do not duplicate it in the producer contract.
+5. Verify the distinct positive, mismatched/invalid-evidence, and invalid-Review outcomes in the assigned cases. Retain the existing owner and cases; this delta adds no new case identity or change to approval policy.
+
+### 19. Definition of Done
+
+- [ ] A successful accepted recheck for the same PR and head leads to exactly one bounded Approval observation after successful Review is available; PR/head identity and producer evidence are checked.
+- [ ] Different PR or head identity, or invalid producer evidence, cannot authorize an Approval observation. Missing, unsuccessful, or otherwise invalid current-head Review cannot issue native approval.
+- [ ] The existing bot-event loop guard remains effective, and the earlier neutral Approval result remains available as historical evidence.
+- [ ] The Approval observer retains its existing authorization, idempotency, exact-head evidence, and native approval behavior. No approval-policy duplication is introduced in the Review producer contract.
+- [ ] The specification satisfies the required format; internal and cross-document consistency is checked; reciprocal catalog ownership, paths, and evidence agree with the generated view. The catalog entry registers this owner path alongside the two companion Approval specifications in `specs/catalog.json`.
+- [ ] Validation outcomes above are established against the selected project. The concrete project invocation and prerequisite for specification/catalog validation remain unverified; SDK maintenance command names in `specs/README.md` do not establish an installed consumer invocation. Command declaration alone is not execution or acceptance.
+
+### 20. References and decisions
+
+- Primary issue: [#1317 — Approval check remains neutral after accepted PR recheck](https://github.com/vypdev/copilot/issues/1317). The reported #1314 sequence and manual observer run are issue-provided evidence; this draft does not independently verify those external events.
+- Owning contract: `specs/guarded-pull-request-approval.md` at immutable base `a374ccbb3f1e60525a9ae9250c9cad61e48567b1`. This update assigns the automatic post-recheck observer wakeup to that existing contract and retains its approval policy and cases.
+- Review producer contract: `specs/bugbot-review-state-reconciliation.md` links to the Approval observer behavior without restating Approval policy.
+- Ownership evidence: `specs/catalog.json` at the selected base registers `specs/guarded-pull-request-approval.md`, `specs/guarded-pull-request-approval-setup-and-doctor.md`, and `specs/guarded-pull-request-approval-status.md` for `guarded-pull-request-approval`; observed catalog blob: `7f29bf14508f3d3839973ca46faf90a84e4fb561`.
+- Decision: treat accepted recheck completion as a bounded wakeup only. Require successful current-head Review and exact PR/head plus producer evidence before the existing observer can proceed. Preserve existing authorization, idempotency, loop protection, native approval gates, and historical neutral evidence. No relaxation of approval gates or additional workflow authority is proposed.
