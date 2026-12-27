@@ -13,7 +13,7 @@ import { nativeBugbotAnalysisPath, readNativeBugbotCompletedFindingCheckId,
     type NativeGithubRun, type NativeGithubCheck } from './github_bugbot_status_card_observation';
 import { bugbotStatusCardPath } from './github_bugbot_status_card_installation';
 import { publishGithubBugbotStatusCardReviewReceipt } from './github_bugbot_status_card_review_receipt';
-import { hasTrustedPullRequestReviewExecutable, readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
+import { classifyPullRequestReviewExecutable, readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
 
 const sourceEvents = new Map([
     [nativeBugbotAnalysisPath, 'pull_request'],
@@ -207,10 +207,18 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 return { reason: 'The native PR workflow content is unavailable for executable verification.',
                     retryable: true };
             }
-            if (!baseWorkflow || !headWorkflow || !authoritativeWorkflow
-                || !hasTrustedPullRequestReviewExecutable(baseWorkflow, headWorkflow, authoritativeWorkflow)) {
-                return { reason: 'The native PR workflow differs from the trusted default workflow or lacks the published Action.',
+            if (!baseWorkflow || !headWorkflow || !authoritativeWorkflow) {
+                return { reason: 'The native PR workflow content is incomplete or invalid; its Review cannot be trusted.',
                     retryable: false };
+            }
+            const provenance = classifyPullRequestReviewExecutable(baseWorkflow, headWorkflow, authoritativeWorkflow);
+            if (provenance !== 'trusted') {
+                const reason = provenance === 'head-changes-workflow'
+                    ? 'This PR changes the protected Review workflow. Its native run cannot attest itself; use the trusted-default workflow migration procedure for this exact head.'
+                    : provenance === 'base-differs-from-default'
+                        ? 'The target branch Review workflow differs from the trusted default. Align the protected source branches before requesting a new Review.'
+                        : 'The protected Review workflow does not select exactly one published Copilot Action step.';
+                return { reason, retryable: false };
             }
         }
         const readChecks = () => readCompleteNativeList<NativeGithubCheck>(async page => {
