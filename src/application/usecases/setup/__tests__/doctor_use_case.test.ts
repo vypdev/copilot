@@ -45,6 +45,23 @@ function dependencies(configuration: SetupConfiguration, overrides: Record<strin
 }
 
 describe('SetupDoctorUseCase', () => {
+  it('passes the effective human IDs to protected roster inspection without exposing them in the report', async () => {
+    const configuration = createDefaultSetupConfiguration();
+    configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode: 'guarded',
+      producerAttested: true, testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+      coverage: { mode: 'check', checkName: 'CI Check' } };
+    const installed = completeRemote(configuration);
+    const remote = { ...installed, repositoryVariables: [...installed.repositoryVariables,
+      { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }] };
+    const approvalReadiness = { inspect: jest.fn().mockResolvedValue({ defaultBranchWorkflow: 'missing',
+      rules: [], missingWorkflowNames: [] }) };
+    const deps = dependencies(configuration, { approvalReadiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } });
+    const { report } = await new SetupDoctorUseCase(deps).execute(request(configuration));
+    expect(approvalReadiness.inspect).toHaveBeenCalledWith('owner', 'repo', 'token',
+      expect.objectContaining({ pullRequestApproval: expect.objectContaining({ mode: 'guarded' }) }), new Set([24, 31]));
+    expect(JSON.stringify(report)).not.toContain('24,31');
+  });
   it.each(['valid', 'invalid'] as const)('reports an invalid B profile without crashing when PAT is %s', async patStatus => {
     const installed = createDefaultSetupConfiguration();
     const configuration = createDefaultSetupConfiguration();

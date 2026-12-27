@@ -1960,6 +1960,14 @@ describe('workflow contract validator', () => {
   );
 
   it.each(['.github/workflows', 'setup/workflows'])(
+    'forwards the effective approval mode to the read-only terminal gate in %s', directory => {
+      const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
+      delete workflow.jobs['guarded-review-merge-gate'].steps[1].env.PR_APPROVAL_POLICY;
+      expect(() => validateWorkflow(file, workflow)).toThrow('open-PR, source-pinned guarded Review gate');
+    },
+  );
+
+  it.each(['.github/workflows', 'setup/workflows'])(
     'rejects a PR-level acknowledgment override and extra executable callbacks in %s', directory => {
       const { file, workflow } = loadMutationWorkflow(directory, 'copilot_pull_request.yml');
       workflow.env = { COPILOT_BUGBOT_STATUS_CARD_ACK: 'deferred-v1' };

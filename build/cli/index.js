@@ -57034,9 +57034,14 @@ exports.APPROVAL_DOCTOR_MESSAGE_IDS = Object.freeze([
     'doctor.approval.botLoginUnavailableAction',
     'doctor.approval.humanIdsReady', 'doctor.approval.humanIdsMissing',
     'doctor.approval.humanIdsInvalid', 'doctor.approval.humanIdsUnavailable',
-    'doctor.approval.humanIdsAction',
+    'doctor.approval.humanIdsAction', 'doctor.approval.humanIdsUnavailableAction',
     'doctor.approval.rulesReady', 'doctor.approval.rulesUnsafe', 'doctor.approval.rulesAction',
+    'doctor.approval.rulesNotStrict', 'doctor.approval.rulesStrictAction',
     'doctor.approval.rulesUnavailableAction',
+    'doctor.approval.rosterSnapshotReady', 'doctor.approval.rosterSnapshotMissing',
+    'doctor.approval.rosterSnapshotInvalid', 'doctor.approval.rosterSnapshotMismatch',
+    'doctor.approval.rosterSnapshotUnavailable', 'doctor.approval.rosterSnapshotAction',
+    'doctor.approval.rosterSnapshotUnavailableAction',
     'doctor.approval.staleApprovalRuleReady', 'doctor.approval.staleApprovalRuleMissing',
     'doctor.approval.staleApprovalRuleUnavailable', 'doctor.approval.staleApprovalRuleAction',
     'doctor.approval.staleApprovalRuleUnavailableAction',
@@ -57080,10 +57085,20 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.humanIdsInvalid': '{name} is malformed; the protected gate will block guarded approval.',
     'doctor.approval.humanIdsUnavailable': '{name} could not be inspected; guarded approval readiness is unknown.',
     'doctor.approval.humanIdsAction': 'Set {name} to comma-separated GitHub account IDs operated by people, exclude automation accounts, and rerun doctor.',
+    'doctor.approval.humanIdsUnavailableAction': 'Restore read access to GitHub Actions Variables, then rerun doctor before changing {name}.',
     'doctor.approval.rulesReady': 'Selected branch rules satisfy this approval mode: they are readable, dismiss stale approvals, and have no approval-check cycle.',
     'doctor.approval.rulesUnsafe': 'Selected branch rules are unsafe or could not be verified; native approval is blocked.',
     'doctor.approval.rulesAction': 'Enable stale-review dismissal, require the pinned guarded Review workflow, remove the separate Copilot / Review and Copilot / Approval required statuses, or grant rules read access.',
+    'doctor.approval.rulesNotStrict': '{branch} does not require PR heads to be up to date after roster changes.',
+    'doctor.approval.rulesStrictAction': 'Require strict up-to-date status checks in the target branch ruleset, then rerun doctor.',
     'doctor.approval.rulesUnavailableAction': 'Restore read access to the effective branch rules, then rerun doctor before changing protection.',
+    'doctor.approval.rosterSnapshotReady': 'Protected human roster snapshots match the effective Actions Variable on every target branch.',
+    'doctor.approval.rosterSnapshotMissing': '{branch} has no protected .copilot/guarded-human-roster.json snapshot.',
+    'doctor.approval.rosterSnapshotInvalid': '{branch} has an invalid protected human roster snapshot.',
+    'doctor.approval.rosterSnapshotMismatch': '{branch} has a human roster snapshot that does not match the effective Actions Variable.',
+    'doctor.approval.rosterSnapshotUnavailable': 'The protected human roster snapshot could not be verified.',
+    'doctor.approval.rosterSnapshotAction': 'Commit the intended roster snapshot to the protected target branch, synchronize open PRs, and rerun doctor.',
+    'doctor.approval.rosterSnapshotUnavailableAction': 'Restore repository contents read access, then rerun doctor before changing the roster.',
     'doctor.approval.staleApprovalRuleReady': 'An effective branch ruleset requires at least one approval and dismisses stale reviews. This does not prove a human approval; the trusted gate verifies that separately for fork and bot-authored PRs.',
     'doctor.approval.staleApprovalRuleMissing': 'No effective branch ruleset keeps a dismissed approval blocking merge.',
     'doctor.approval.staleApprovalRuleUnavailable': 'The stale-approval rule could not be verified.',
@@ -57137,10 +57152,20 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.humanIdsInvalid': '{name} tiene un formato inválido; el gate protegido bloqueará la aprobación guarded.',
     'doctor.approval.humanIdsUnavailable': 'No se pudo inspeccionar {name}; la preparación de la aprobación guarded es desconocida.',
     'doctor.approval.humanIdsAction': 'Define {name} con IDs de cuentas GitHub operadas por personas, separados por comas, excluye cuentas de automatización y vuelve a ejecutar doctor.',
+    'doctor.approval.humanIdsUnavailableAction': 'Restablece el acceso de lectura a GitHub Actions Variables y vuelve a ejecutar doctor antes de cambiar {name}.',
     'doctor.approval.rulesReady': 'Las reglas de rama cumplen este modo de aprobación: se pueden leer, descartan aprobaciones antiguas y no contienen ciclos con el check de aprobación.',
     'doctor.approval.rulesUnsafe': 'Las reglas de rama no son seguras o no se pudieron verificar; la aprobación nativa está bloqueada.',
     'doctor.approval.rulesAction': 'Activa el descarte de revisiones antiguas, exige el workflow guarded fijado a una revisión confiable, quita Copilot / Review y Copilot / Approval de los checks obligatorios o concede acceso de lectura a las reglas.',
+    'doctor.approval.rulesNotStrict': '{branch} no exige que las PR estén actualizadas después de cambiar la lista de personas confiables.',
+    'doctor.approval.rulesStrictAction': 'Exige checks estrictos y una PR actualizada en las reglas de la rama destino; después vuelve a ejecutar doctor.',
     'doctor.approval.rulesUnavailableAction': 'Restablece el acceso de lectura a las reglas de rama efectivas y vuelve a ejecutar doctor antes de cambiar la protección.',
+    'doctor.approval.rosterSnapshotReady': 'Las listas protegidas de personas confiables coinciden con la Variable efectiva en todas las ramas destino.',
+    'doctor.approval.rosterSnapshotMissing': 'Falta .copilot/guarded-human-roster.json en la rama protegida {branch}.',
+    'doctor.approval.rosterSnapshotInvalid': 'La lista protegida de personas confiables de {branch} es inválida.',
+    'doctor.approval.rosterSnapshotMismatch': 'La lista protegida de personas confiables de {branch} no coincide con la Variable efectiva.',
+    'doctor.approval.rosterSnapshotUnavailable': 'No se pudo verificar la lista protegida de personas confiables.',
+    'doctor.approval.rosterSnapshotAction': 'Confirma la lista en la rama destino protegida, sincroniza las PR abiertas y vuelve a ejecutar doctor.',
+    'doctor.approval.rosterSnapshotUnavailableAction': 'Restablece el acceso de lectura al contenido del repositorio y vuelve a ejecutar doctor antes de cambiar la lista.',
     'doctor.approval.staleApprovalRuleReady': 'Una regla de rama efectiva exige al menos una aprobación y descarta las revisiones antiguas. Esto no demuestra una aprobación humana; el gate de confianza la verifica por separado en PR de fork y de bot.',
     'doctor.approval.staleApprovalRuleMissing': 'Ninguna regla de rama efectiva impide el merge tras descartar una aprobación.',
     'doctor.approval.staleApprovalRuleUnavailable': 'No se pudo verificar la regla de descarte de aprobaciones antiguas.',
@@ -63645,13 +63670,14 @@ function hasNativeGuardedMergeGate(jobs) {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 6
+        && environment !== undefined && Object.keys(environment).length === 7
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
         && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
         && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}'
-        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}';
+        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}'
+        && environment?.PR_APPROVAL_POLICY === '${{ vars.PR_APPROVAL_POLICY }}';
 }
 function keysWithoutDisabledContinuation(value) {
     if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
@@ -69802,7 +69828,7 @@ function buildApprovalDoctorChecks(input) {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.roster-snapshot', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -69832,18 +69858,32 @@ function buildApprovalDoctorChecks(input) {
         const humanVariable = { name: 'COPILOT_TRUSTED_HUMAN_IDS' };
         checks.push(check('approval.human-ids', humans === 'ready' ? 'warn' : humans === 'unavailable' ? 'skipped' : 'fail', message(humans === 'ready' ? 'doctor.approval.humanIdsReady'
             : humans === 'missing' ? 'doctor.approval.humanIdsMissing'
-                : humans === 'invalid' ? 'doctor.approval.humanIdsInvalid' : 'doctor.approval.humanIdsUnavailable', humanVariable), message('doctor.approval.humanIdsAction', humanVariable)));
+                : humans === 'invalid' ? 'doctor.approval.humanIdsInvalid' : 'doctor.approval.humanIdsUnavailable', humanVariable), message(humans === 'unavailable' ? 'doctor.approval.humanIdsUnavailableAction'
+            : 'doctor.approval.humanIdsAction', humanVariable)));
     }
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
         : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle
             || policy.mode === 'guarded' && (rule.reviewCheckRequired
-                || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource)) ? 'fail' : 'pass';
+                || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource
+                || !rule.strictUpToDate)) ? 'fail' : 'pass';
+    const looseBranch = policy.mode === 'guarded' ? rules.find(rule => rule.readable && !rule.strictUpToDate) : undefined;
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
-        : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
-        ? 'doctor.approval.rulesUnavailableAction' : 'doctor.approval.rulesAction')));
+        : looseBranch ? message('doctor.approval.rulesNotStrict', { branch: looseBranch.branch })
+            : message('doctor.approval.rulesUnsafe'), rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
+        ? 'doctor.approval.rulesUnavailableAction'
+        : looseBranch ? 'doctor.approval.rulesStrictAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
+        const snapshot = rules.find(rule => rule.rosterSnapshot !== 'matching');
+        const snapshotStatus = rules.length !== policy.targetRoles.length ? 'skipped'
+            : !snapshot ? 'pass' : snapshot.rosterSnapshot === 'unavailable' ? 'skipped' : 'fail';
+        checks.push(check('approval.roster-snapshot', snapshotStatus, message(snapshotStatus === 'pass' ? 'doctor.approval.rosterSnapshotReady'
+            : snapshotStatus === 'skipped' ? 'doctor.approval.rosterSnapshotUnavailable'
+                : snapshot?.rosterSnapshot === 'missing' ? 'doctor.approval.rosterSnapshotMissing'
+                    : snapshot?.rosterSnapshot === 'invalid' ? 'doctor.approval.rosterSnapshotInvalid'
+                        : 'doctor.approval.rosterSnapshotMismatch', { branch: snapshot?.branch ?? 'target branch' }), snapshotStatus === 'pass' ? undefined : message(snapshotStatus === 'skipped'
+            ? 'doctor.approval.rosterSnapshotUnavailableAction' : 'doctor.approval.rosterSnapshotAction')));
         // An approval-count rule does not identify a human reviewer. The guarded gate
         // verifies a human decision separately for forks and bot-authored PRs.
         const staleApprovalRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)
@@ -71994,6 +72034,7 @@ function inspectGuardedBotLogin(remote) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.inspectGuardedHumanIds = inspectGuardedHumanIds;
+exports.effectiveGuardedHumanIds = effectiveGuardedHumanIds;
 const guarded_human_identity_policy_1 = __nccwpck_require__(90033);
 /** A repository Variable overrides the organization Variable; unreadable inventory never falls back. */
 function inspectGuardedHumanIds(remote) {
@@ -72012,6 +72053,18 @@ function inspectGuardedHumanIds(remote) {
             return (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(organizationValue) ? 'ready' : 'invalid';
     }
     return 'missing';
+}
+/** Use only after inspectGuardedHumanIds returns ready; never fall back past an unreadable repository. */
+function effectiveGuardedHumanIds(remote) {
+    if (!remote || remote.repositoryVariablesAccess !== 'available')
+        return undefined;
+    const repositoryValue = remote.repositoryVariables.find(variable => variable.name === 'COPILOT_TRUSTED_HUMAN_IDS')?.value;
+    if (repositoryValue !== undefined)
+        return (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(repositoryValue);
+    if (remote.ownerType !== 'Organization' || remote.organizationVariablesAccess !== 'available')
+        return undefined;
+    const organizationValue = remote.organizationVariables.find(variable => variable.name === 'COPILOT_TRUSTED_HUMAN_IDS')?.value;
+    return (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(organizationValue);
 }
 
 
@@ -88387,6 +88440,7 @@ const setup_doctor_report_policy_1 = __nccwpck_require__(67615);
 const bounded_concurrency_policy_1 = __nccwpck_require__(35596);
 const setup_doctor_message_catalog_1 = __nccwpck_require__(80226);
 const setup_approval_doctor_policy_1 = __nccwpck_require__(53296);
+const setup_guarded_human_ids_policy_1 = __nccwpck_require__(85064);
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
 class SetupDoctorUseCase {
     constructor(dependencies) {
@@ -88505,7 +88559,7 @@ class SetupDoctorUseCase {
         if (this.dependencies.approvalReadiness && remoteConfiguration.repositoryVariables.concat(remoteConfiguration.organizationVariables)
             .some(variable => variable.name === 'PR_APPROVAL_POLICY')) {
             try {
-                approvalFacts = await this.dependencies.approvalReadiness.inspect(request.owner, request.repository, request.setupToken, approvalConfiguration);
+                approvalFacts = await this.dependencies.approvalReadiness.inspect(request.owner, request.repository, request.setupToken, approvalConfiguration, (0, setup_guarded_human_ids_policy_1.effectiveGuardedHumanIds)(remoteConfiguration));
             }
             catch {
                 approvalFacts = undefined;
@@ -90833,7 +90887,7 @@ class SetupWizardUseCase {
                 }
             }
             else {
-                const facts = await this.dependencies.approvalReadiness.inspect(request.remoteTarget.owner, request.remoteTarget.repository, request.remoteTarget.token, configuration);
+                const facts = await this.dependencies.approvalReadiness.inspect(request.remoteTarget.owner, request.remoteTarget.repository, request.remoteTarget.token, configuration, (0, setup_guarded_human_ids_policy_1.effectiveGuardedHumanIds)(remoteConfiguration));
                 for (const rule of facts.rules) {
                     const failure = !rule.readable
                         ? { summary: `${rule.branch}: branch rules could not be read.`,
@@ -90856,7 +90910,16 @@ class SetupWizardUseCase {
                                             : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
                                                 ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
                                                     action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
-                                                : undefined;
+                                                : configuration.pullRequestApproval.mode === 'guarded' && !rule.strictUpToDate
+                                                    ? { summary: `${rule.branch}: required status checks do not enforce an up-to-date PR head for roster revocation.`,
+                                                        action: 'Require strict up-to-date status checks in the target branch ruleset or choose recommend/off.' }
+                                                    : configuration.pullRequestApproval.mode === 'guarded' && rule.rosterSnapshot !== 'matching'
+                                                        ? { summary: `${rule.branch}: ${rule.rosterSnapshot === 'missing' ? 'protected human roster snapshot is missing.'
+                                                                : rule.rosterSnapshot === 'invalid' ? 'protected human roster snapshot is invalid.'
+                                                                    : rule.rosterSnapshot === 'mismatch' ? 'protected human roster snapshot does not match the effective Variable.'
+                                                                        : 'protected human roster snapshot could not be verified.'}`,
+                                                            action: 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup; restore repository contents read access if unavailable.' }
+                                                        : undefined;
                     approvalReadiness.push({
                         id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',
                         summary: failure?.summary ?? `${rule.branch}: stale approvals are dismissed.`,
@@ -123463,6 +123526,54 @@ function parseGuardedHumanIds(value) {
 
 /***/ }),
 
+/***/ 95848:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GUARDED_HUMAN_ROSTER_PATH = void 0;
+exports.parseGuardedHumanRosterSnapshot = parseGuardedHumanRosterSnapshot;
+exports.matchesGuardedHumanRosterSnapshot = matchesGuardedHumanRosterSnapshot;
+const positive_integer_policy_1 = __nccwpck_require__(19879);
+/** Protected target-branch policy. The Actions Variable is effective only when it matches this versioned snapshot. */
+exports.GUARDED_HUMAN_ROSTER_PATH = '.copilot/guarded-human-roster.json';
+function parseGuardedHumanRosterSnapshot(raw) {
+    if (raw.length > 4096)
+        return undefined;
+    let value;
+    try {
+        value = JSON.parse(raw);
+    }
+    catch {
+        return undefined;
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return undefined;
+    const record = value;
+    if (Object.keys(record).sort().join(',') !== 'humanActorIds,kind,schemaVersion'
+        || record.kind !== 'guarded-human-roster' || record.schemaVersion !== 1
+        || !Array.isArray(record.humanActorIds) || record.humanActorIds.length === 0
+        || record.humanActorIds.length > 100)
+        return undefined;
+    const ids = new Set();
+    for (const candidate of record.humanActorIds) {
+        if (typeof candidate !== 'number')
+            return undefined;
+        const id = (0, positive_integer_policy_1.parsePositiveSafeInteger)(candidate);
+        if (!id || ids.has(id))
+            return undefined;
+        ids.add(id);
+    }
+    return ids;
+}
+function matchesGuardedHumanRosterSnapshot(snapshot, runtime) {
+    return snapshot.size === runtime.size && [...snapshot].every(id => runtime.has(id));
+}
+
+
+/***/ }),
+
 /***/ 7024:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -123522,6 +123633,7 @@ function inspectGuardedRequiredWorkflow(rules) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.hasGuardedStaleApprovalRule = hasGuardedStaleApprovalRule;
+exports.hasGuardedStrictUpToDateRule = hasGuardedStrictUpToDateRule;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
@@ -123538,6 +123650,19 @@ function hasGuardedStaleApprovalRule(effectiveRules) {
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
             && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+    });
+}
+/** A base-branch roster change must make existing PR heads stale before merge. */
+function hasGuardedStrictUpToDateRule(effectiveRules) {
+    if (!Array.isArray(effectiveRules))
+        return false;
+    return effectiveRules.some(rule => {
+        const item = record(rule);
+        const parameters = record(item?.parameters);
+        return item?.type === 'required_status_checks'
+            && parameters?.strict_required_status_checks_policy === true
+            && Array.isArray(parameters.required_status_checks)
+            && parameters.required_status_checks.length > 0;
     });
 }
 
@@ -136891,9 +137016,10 @@ const node_path_1 = __nccwpck_require__(49411);
 const setup_approval_workflow_1 = __nccwpck_require__(9512);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
+const guarded_human_roster_snapshot_1 = __nccwpck_require__(95848);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
 class GithubSetupApprovalReadinessAdapter {
-    async inspect(owner, repository, setupToken, configuration) {
+    async inspect(owner, repository, setupToken, configuration, expectedHumanIds) {
         const octokit = github.getOctokit(setupToken);
         const policy = configuration.pullRequestApproval;
         const branches = policy.targetRoles.map(role => ({
@@ -136910,6 +137036,9 @@ class GithubSetupApprovalReadinessAdapter {
                     throw new Error('GitHub returned an invalid effective rules inventory.');
                 }
                 const items = effective.data;
+                const rosterSnapshot = policy.mode === 'guarded'
+                    ? await readProtectedRoster(octokit, owner, repository, branch, expectedHumanIds)
+                    : 'not-applicable';
                 const guardedWorkflow = (0, guarded_required_workflow_1.inspectGuardedRequiredWorkflow)(items);
                 const trustedWorkflow = guardedWorkflow.sourceSha !== undefined && await (0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowSource)(guardedWorkflow.sourceSha, async (sha) => (await octokit.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
                     base: sha, head: 'master' })).data, async (sha) => (await octokit.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
@@ -136952,13 +137081,14 @@ class GithubSetupApprovalReadinessAdapter {
                     reviewCheckPinnedToActions: reviewSources.length > 0 && reviewSources.every(id => id === 15368),
                     guardedWorkflowRequired: guardedWorkflow.required,
                     guardedWorkflowPinnedToTrustedSource: trustedWorkflow,
-                    staleApprovalRulePresent: (0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(items) };
+                    staleApprovalRulePresent: (0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(items),
+                    strictUpToDate: (0, guarded_stale_approval_rule_1.hasGuardedStrictUpToDateRule)(items), rosterSnapshot };
             }
             catch {
                 return { role, branch, readable: false, dismissesStaleReviews: false,
                     approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
                     guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-                    staleApprovalRulePresent: false };
+                    staleApprovalRulePresent: false, strictUpToDate: false, rosterSnapshot: 'unavailable' };
             }
         }));
         const defaultBranchWorkflow = await this.compareDefaultBranchWorkflow(octokit, owner, repository, configuration);
@@ -136999,6 +137129,24 @@ class GithubSetupApprovalReadinessAdapter {
     }
 }
 exports.GithubSetupApprovalReadinessAdapter = GithubSetupApprovalReadinessAdapter;
+async function readProtectedRoster(octokit, owner, repo, branch, expectedHumanIds) {
+    try {
+        const { data: file } = await octokit.rest.repos.getContent({ owner, repo,
+            path: guarded_human_roster_snapshot_1.GUARDED_HUMAN_ROSTER_PATH, ref: branch });
+        if (Array.isArray(file) || file.type !== 'file' || file.encoding !== 'base64'
+            || !('content' in file) || typeof file.content !== 'string' || file.content.length > 8192)
+            return 'invalid';
+        const snapshot = (0, guarded_human_roster_snapshot_1.parseGuardedHumanRosterSnapshot)(Buffer.from(file.content, 'base64').toString('utf8'));
+        if (!snapshot)
+            return 'invalid';
+        if (!expectedHumanIds)
+            return 'unavailable';
+        return (0, guarded_human_roster_snapshot_1.matchesGuardedHumanRosterSnapshot)(snapshot, expectedHumanIds) ? 'matching' : 'mismatch';
+    }
+    catch (error) {
+        return statusOf(error) === 404 ? 'missing' : 'unavailable';
+    }
+}
 function statusOf(error) {
     return error && typeof error === 'object' && 'status' in error ? Number(error.status) : undefined;
 }

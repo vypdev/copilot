@@ -38,7 +38,7 @@ import { cloneSetupConfiguration } from '../../policies/setup_configuration_clon
 import { resolveStaticSetupDoctorCatalog } from '../../policies/setup_doctor_message_catalog';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../../domain/pull_request_approval_policy';
 import { inspectGuardedBotLogin } from '../../policies/setup_guarded_bot_login_policy';
-import { inspectGuardedHumanIds } from '../../policies/setup_guarded_human_ids_policy';
+import { effectiveGuardedHumanIds, inspectGuardedHumanIds } from '../../policies/setup_guarded_human_ids_policy';
 import type { SetupApprovalReadinessPort } from '../../ports/setup_approval_readiness_port';
 import type { SetupApprovalCheckDiscoveryPort } from '../../ports/setup_approval_check_discovery_port';
 import type { SetupProjectDiscoveryPort } from '../../ports/setup_project_discovery_port';
@@ -398,6 +398,7 @@ export class SetupWizardUseCase {
       } else {
         const facts = await this.dependencies.approvalReadiness.inspect(
           request.remoteTarget.owner, request.remoteTarget.repository, request.remoteTarget.token, configuration,
+          effectiveGuardedHumanIds(remoteConfiguration),
         );
         for (const rule of facts.rules) {
           const failure = !rule.readable
@@ -421,6 +422,15 @@ export class SetupWizardUseCase {
                       : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
                         ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
                           action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.strictUpToDate
+                        ? { summary: `${rule.branch}: required status checks do not enforce an up-to-date PR head for roster revocation.`,
+                          action: 'Require strict up-to-date status checks in the target branch ruleset or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && rule.rosterSnapshot !== 'matching'
+                        ? { summary: `${rule.branch}: ${rule.rosterSnapshot === 'missing' ? 'protected human roster snapshot is missing.'
+                          : rule.rosterSnapshot === 'invalid' ? 'protected human roster snapshot is invalid.'
+                            : rule.rosterSnapshot === 'mismatch' ? 'protected human roster snapshot does not match the effective Variable.'
+                              : 'protected human roster snapshot could not be verified.'}`,
+                          action: 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup; restore repository contents read access if unavailable.' }
                     : undefined;
           approvalReadiness.push({
             id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',

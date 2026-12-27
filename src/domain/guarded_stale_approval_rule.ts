@@ -15,3 +15,16 @@ export function hasGuardedStaleApprovalRule(effectiveRules: unknown): boolean {
             && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
     });
 }
+
+/** A base-branch roster change must make existing PR heads stale before merge. */
+export function hasGuardedStrictUpToDateRule(effectiveRules: unknown): boolean {
+    if (!Array.isArray(effectiveRules)) return false;
+    return effectiveRules.some(rule => {
+        const item = record(rule);
+        const parameters = record(item?.parameters);
+        return item?.type === 'required_status_checks'
+            && parameters?.strict_required_status_checks_policy === true
+            && Array.isArray(parameters.required_status_checks)
+            && parameters.required_status_checks.length > 0;
+    });
+}

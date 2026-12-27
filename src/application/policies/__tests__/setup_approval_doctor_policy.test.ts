@@ -22,7 +22,7 @@ const facts = {
   rules: [{ role: 'development' as const, branch: 'develop', readable: true, dismissesStaleReviews: true,
     approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
     guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
-    staleApprovalRulePresent: true }],
+    staleApprovalRulePresent: true, strictUpToDate: true, rosterSnapshot: 'matching' as const }],
   missingWorkflowNames: [],
 };
 
@@ -36,6 +36,10 @@ describe('approval doctor result policy', () => {
     const checks = buildApprovalDoctorChecks({ configuration });
     expect(checks.find(check => check.id === 'approval.policy')?.status).toBe('skipped');
   });
+  it('does not claim a protected roster is installed when branch inspection is unavailable', () => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded) });
+    expect(checks.find(check => check.id === 'approval.roster-snapshot')).toMatchObject({ status: 'skipped' });
+  });
   it('fails closed on malformed policy', () => {
     const checks = buildApprovalDoctorChecks({ configuration, remote: remote('{') });
     expect(checks.map(check => check.id)).toEqual(['approval.policy', 'approval.overall']);
@@ -47,7 +51,7 @@ describe('approval doctor result policy', () => {
       botCredential: { id: 'credential.PAT', status: 'pass', summary: 'healthy', evidence: {}, blockedBy: [] },
     });
     expect(checks.map(check => check.id)).toEqual([
-      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.stale-approval-rule',
+      'approval.policy', 'approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.roster-snapshot', 'approval.stale-approval-rule',
       'approval.producers', 'approval.bugbot', 'approval.overall',
     ]);
     expect(checks.find(check => check.id === 'approval.bot')?.status).toBe('warn');
@@ -111,6 +115,21 @@ describe('approval doctor result policy', () => {
       expect(checks.find(check => check.id === 'approval.rules')?.status).toBe('fail');
     }
   });
+  it('names an unenforced up-to-date rule before guarded roster revocation', () => {
+    const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),
+      facts: { ...facts, rules: [{ ...facts.rules[0], strictUpToDate: false }] } });
+    expect(checks.find(check => check.id === 'approval.rules')).toMatchObject({ status: 'fail' });
+    expect(checks.find(check => check.id === 'approval.rules')?.summary).toContain('up to date');
+  });
+  it.each(['missing', 'invalid', 'mismatch', 'unavailable'] as const)(
+    'reports a %s protected human roster snapshot', state => {
+      const checks = buildApprovalDoctorChecks({ configuration, remote: remote(guarded),
+        facts: { ...facts, rules: [{ ...facts.rules[0], rosterSnapshot: state }] } });
+      expect(checks.find(check => check.id === 'approval.roster-snapshot')?.status)
+        .toBe(state === 'unavailable' ? 'skipped' : 'fail');
+      expect(checks.find(check => check.id === 'approval.overall')?.blockedBy)
+        .toContain('approval.roster-snapshot');
+    });
   it('never treats a missing runtime PAT or producer as ready', () => {
     const checks = buildApprovalDoctorChecks({ configuration,
       remote: { ...remote(guarded), repositorySecrets: [] },
@@ -137,6 +156,8 @@ describe('approval doctor result policy', () => {
         .concat(state === 'invalid' ? [{ name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,24' }] : []) };
     const checks = buildApprovalDoctorChecks({ configuration, remote: candidate, facts });
     expect(checks.find(check => check.id === 'approval.human-ids')?.status).toBe(state === 'unavailable' ? 'skipped' : 'fail');
+    if (state === 'unavailable') expect(checks.find(check => check.id === 'approval.human-ids')?.action)
+      .toContain('read access to GitHub Actions Variables');
     expect(checks.find(check => check.id === 'approval.overall')?.blockedBy).toContain('approval.human-ids');
   });
   it('keeps numeric reporter readiness unverified until a current PR artifact exists', () => {

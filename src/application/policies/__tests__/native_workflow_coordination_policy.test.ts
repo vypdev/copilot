@@ -39,6 +39,10 @@ describe('native workflow coordination policy', () => {
         steps: { env?: Record<string, string> }[] }> };
       delete missingHumanRoster.jobs['guarded-review-merge-gate'].steps[1].env?.COPILOT_TRUSTED_HUMAN_IDS;
       expect(hasNativeWorkflowCoordination(missingHumanRoster, 'copilot-pull-requests', group)).toBe(false);
+      const missingApprovalMode = JSON.parse(JSON.stringify(source)) as { jobs: Record<string, {
+        steps: { env?: Record<string, string> }[] }> };
+      delete missingApprovalMode.jobs['guarded-review-merge-gate'].steps[1].env?.PR_APPROVAL_POLICY;
+      expect(hasNativeWorkflowCoordination(missingApprovalMode, 'copilot-pull-requests', group)).toBe(false);
       const openRunSkipped = { ...source, jobs: { ...source.jobs, 'guarded-review-merge-gate': {
         ...source.jobs['guarded-review-merge-gate'] as Record<string, unknown>,
         if: "${{ always() && github.event.action != 'synchronize' }}",

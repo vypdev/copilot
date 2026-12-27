@@ -1,4 +1,4 @@
-import { inspectGuardedHumanIds } from '../setup_guarded_human_ids_policy';
+import { effectiveGuardedHumanIds, inspectGuardedHumanIds } from '../setup_guarded_human_ids_policy';
 import type { SetupRemoteConfiguration } from '../../../domain/setup';
 
 const remote = (changes: Partial<SetupRemoteConfiguration> = {}): SetupRemoteConfiguration => ({
@@ -17,6 +17,19 @@ describe('guarded human account ID setup prerequisite', () => {
       organizationVariables: [{ name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }] }))).toBe('invalid');
     expect(inspectGuardedHumanIds(remote({ repositoryVariables: [{ name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }],
       organizationVariables: [{ name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,24' }] }))).toBe('ready');
+  });
+  it('passes only the effective readable membership to protected snapshot inspection', () => {
+    expect(effectiveGuardedHumanIds(undefined)).toBeUndefined();
+    expect(effectiveGuardedHumanIds(remote({ repositoryVariables: [
+      { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '31,24' }], organizationVariables: [
+      { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '99' }] }))).toEqual(new Set([31, 24]));
+    expect(effectiveGuardedHumanIds(remote({ repositoryVariablesAccess: 'unavailable', organizationVariables: [
+      { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '99' }] }))).toBeUndefined();
+    expect(effectiveGuardedHumanIds(remote({ organizationVariables: [
+      { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }] }))).toEqual(new Set([24, 31]));
+    expect(effectiveGuardedHumanIds(remote({ ownerType: 'User', organizationVariables: [
+      { name: 'COPILOT_TRUSTED_HUMAN_IDS', value: '24,31' }] }))).toBeUndefined();
+    expect(effectiveGuardedHumanIds(remote({ organizationVariablesAccess: 'unavailable' }))).toBeUndefined();
   });
   it('accepts a valid organization fallback when repository inventory is readable', () => {
     expect(inspectGuardedHumanIds(remote({ organizationVariables: [

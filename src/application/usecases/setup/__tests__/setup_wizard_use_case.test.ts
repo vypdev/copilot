@@ -204,6 +204,11 @@ describe('SetupWizardUseCase', () => {
     ['no stale approval rule', { staleApprovalRulePresent: false }, 'develop: no effective rule requires an approval with stale-review dismissal.'],
     ['missing guarded workflow', { guardedWorkflowRequired: false }, 'develop: the guarded Review workflow is not required by branch rules.'],
     ['untrusted guarded workflow', { guardedWorkflowPinnedToTrustedSource: false }, 'develop: the guarded Review workflow is not pinned to the trusted source.'],
+    ['loose base updates', { strictUpToDate: false }, 'develop: required status checks do not enforce an up-to-date PR head for roster revocation.'],
+    ['missing protected roster', { rosterSnapshot: 'missing' }, 'develop: protected human roster snapshot is missing.'],
+    ['mismatched protected roster', { rosterSnapshot: 'mismatch' }, 'develop: protected human roster snapshot does not match the effective Variable.'],
+    ['invalid protected roster', { rosterSnapshot: 'invalid' }, 'develop: protected human roster snapshot is invalid.'],
+    ['unavailable protected roster', { rosterSnapshot: 'unavailable' }, 'develop: protected human roster snapshot could not be verified.'],
   ])('names the specific unsafe branch rule when guarded setup is %s',
     async (_label, ruleOverride, expected) => {
     const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
@@ -211,7 +216,7 @@ describe('SetupWizardUseCase', () => {
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
-        staleApprovalRulePresent: true,
+        staleApprovalRulePresent: true, strictUpToDate: true, rosterSnapshot: 'matching',
         ...ruleOverride,
       }],
     }) };
@@ -235,7 +240,7 @@ describe('SetupWizardUseCase', () => {
         role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
         approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
         guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
-        staleApprovalRulePresent: true,
+        staleApprovalRulePresent: true, strictUpToDate: true, rosterSnapshot: 'matching',
       }],
     }) };
     const deps = dependencies({ approvalReadiness,

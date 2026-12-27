@@ -4,6 +4,7 @@ import { encodeBugbotDeferredStatusCardHandoff, type BugbotDeferredStatusCardHan
 import { runGuardedReviewWorkflowGate } from '../guarded_review_workflow_gate_action';
 import { renderApplicationErrorText } from '../../application/policies/application_error_presentation_policy';
 import { resolveStaticApplicationErrorCatalog } from '../../application/policies/application_error_message_catalog';
+import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../domain/pull_request_approval_policy';
 
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
@@ -27,18 +28,32 @@ const humanApproval = { id: 72, state: 'APPROVED', commit_id: head,
 const humanRule = { type: 'pull_request', parameters: {
   required_approving_review_count: 1, dismiss_stale_reviews_on_push: true,
 } };
+const strictRule = { type: 'required_status_checks', parameters: {
+  strict_required_status_checks_policy: true,
+  required_status_checks: [{ context: 'CI Check' }],
+} };
+const approvalPolicy = (mode: 'off' | 'recommend' | 'guarded') => JSON.stringify({
+  ...DEFAULT_PULL_REQUEST_APPROVAL_POLICY, mode,
+  testChecks: [{ name: 'CI Check', sourceAppId: 123, workflowName: 'CI' }],
+  producerAttested: true, coverage: { mode: 'check', checkName: 'CI Check' },
+});
 
 function client(conclusion: string = 'success') {
   const check = { id: 70, name: 'Copilot / Review', head_sha: head,
     external_id: `bugbot:42:${base}:${head}:${policy}:50:1`, app: { slug: 'github-actions' },
     details_url: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/1',
     status: 'completed', conclusion };
-  return { request: jest.fn().mockResolvedValue({ data: [humanRule] }), rest: {
+  return { request: jest.fn().mockResolvedValue({ data: [humanRule, strictRule] }), rest: {
     pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42, draft: false,
       user: { id: 31, login: 'alice', type: 'User' }, base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
     } }), listReviews: jest.fn().mockResolvedValue({ data: [] }) },
     users: { getByUsername: jest.fn().mockResolvedValue({ data: { id: 23, login: 'vypbot' } }) },
-    repos: { getCollaboratorPermissionLevel: jest.fn().mockResolvedValue({ data: { permission: 'write' } }) },
+    repos: { getCollaboratorPermissionLevel: jest.fn().mockResolvedValue({ data: { permission: 'write' } }),
+      getContent: jest.fn().mockImplementation(async () => ({ data: { type: 'file', encoding: 'base64',
+        content: Buffer.from(JSON.stringify({ kind: 'guarded-human-roster', schemaVersion: 1,
+          humanActorIds: (process.env.COPILOT_TRUSTED_HUMAN_IDS ?? '').split(',').map(Number) })).toString('base64'),
+      } })),
+    },
     actions: { getWorkflowRun: jest.fn().mockResolvedValue({ data: { id: 50, repository: { id: 17 },
       event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
       run_attempt: 1, status: 'in_progress',
@@ -57,6 +72,7 @@ describe('guarded Review terminal job', () => {
     process.env.COPILOT_GUARDED_HANDOFF = encodeBugbotDeferredStatusCardHandoff(handoff());
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
     process.env.COPILOT_TRUSTED_HUMAN_IDS = '24,25,31';
+    process.env.PR_APPROVAL_POLICY = approvalPolicy('guarded');
   });
   afterAll(() => { process.env = old; });
 
@@ -68,6 +84,101 @@ describe('guarded Review terminal job', () => {
     expect(core.summary.write).toHaveBeenCalled();
     expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
     expect(api.rest.users.getByUsername).toHaveBeenCalledWith({ username: 'vypbot' });
+  });
+
+  it.each(['off', 'recommend'] as const)('verifies Review in %s without requiring guarded identities', async mode => {
+    process.env.PR_APPROVAL_POLICY = approvalPolicy(mode);
+    delete process.env.COPILOT_BOT_LOGIN;
+    delete process.env.COPILOT_TRUSTED_HUMAN_IDS;
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await runGuardedReviewWorkflowGate('job-token');
+    expect(api.rest.checks.listForRef).toHaveBeenCalled();
+    expect(api.rest.users.getByUsername).not.toHaveBeenCalled();
+    expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
+    expect(api.rest.repos.getContent).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '{invalid'])('blocks a missing or invalid approval policy with a specific configuration reason', async raw => {
+    process.env.PR_APPROVAL_POLICY = raw;
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.approval-policy-unverified');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
+  it('C1304: binds guarded author trust to the current protected base revision', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await runGuardedReviewWorkflowGate('job-token');
+    expect(api.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
+      path: '.copilot/guarded-human-roster.json', ref: base });
+  });
+
+  it('C1304: blocks a Variable that does not match the protected roster snapshot', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.repos.getContent.mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+      content: Buffer.from(JSON.stringify({ kind: 'guarded-human-roster', schemaVersion: 1,
+        humanActorIds: [24] })).toString('base64') } });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.roster-snapshot-mismatch');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it('C1304: blocks a missing snapshot without silently trusting the Variable', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.repos.getContent.mockRejectedValue({ status: 404 });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.roster-snapshot-missing');
+  });
+
+  it('C1304: names an invalid protected roster snapshot', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.repos.getContent.mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+      content: Buffer.from('{invalid').toString('base64') } });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.roster-snapshot-invalid');
+  });
+
+  it.each([[], { type: 'dir' }, { type: 'file', encoding: 'utf8' },
+    { type: 'file', encoding: 'base64' },
+    { type: 'file', encoding: 'base64', content: 24 },
+    { type: 'file', encoding: 'base64', content: 'a'.repeat(8193) }].map(file => [file]))(
+    'C1304: rejects an invalid GitHub Contents response shape: %j', async file => {
+      const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+      api.rest.repos.getContent.mockResolvedValue({ data: file });
+      await expect(runGuardedReviewWorkflowGate('job-token'))
+        .rejects.toThrow('guarded-review-gate.roster-snapshot-invalid');
+    });
+
+  it('C1304: names unavailable Contents read access', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.rest.repos.getContent.mockRejectedValue({ status: 403 });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.roster-snapshot-unavailable');
+  });
+
+  it('C1304: blocks guarded approval when base updates do not make old checks stale', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.request.mockResolvedValue({ data: [humanRule] });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.roster-base-rule-missing');
+    expect(api.rest.repos.getContent).not.toHaveBeenCalled();
+  });
+
+  it('C1304: names unavailable rule inventory before trusting a protected roster', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.request.mockRejectedValue({ status: 403 });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.roster-base-rule-unverified');
+    expect(api.rest.repos.getContent).not.toHaveBeenCalled();
+  });
+
+  it('blocks a skipped non-guarded Review without requiring the human roster', async () => {
+    process.env.PR_APPROVAL_POLICY = approvalPolicy('off');
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    delete process.env.COPILOT_TRUSTED_HUMAN_IDS;
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.review-inconclusive');
+    expect(github.getOctokit).not.toHaveBeenCalled();
   });
 
   it('C1302: treats an unlisted PAT-backed User as automation requiring a trusted human decision', async () => {

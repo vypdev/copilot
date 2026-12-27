@@ -3,10 +3,13 @@ import * as github from '@actions/github';
 import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
-import { hasGuardedStaleApprovalRule } from '../domain/guarded_stale_approval_rule';
+import { hasGuardedStaleApprovalRule, hasGuardedStrictUpToDateRule } from '../domain/guarded_stale_approval_rule';
 import { githubUsersMatch, isValidGithubLogin } from '../domain/github_user_policy';
 import { parseGuardedHumanIds } from '../domain/guarded_human_identity_policy';
+import { GUARDED_HUMAN_ROSTER_PATH, matchesGuardedHumanRosterSnapshot,
+    parseGuardedHumanRosterSnapshot } from '../domain/guarded_human_roster_snapshot';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
+import { parsePullRequestApprovalPolicy } from '../domain/pull_request_approval_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
 import { ApplicationError } from '../application/errors/application_error';
 
@@ -31,6 +34,20 @@ function stop(reason: string): never {
                             ? 'The gate could not verify COPILOT_BOT_LOGIN as the runtime bot identity. Set it to the PAT owner and rerun the required workflow.'
                         : reason === 'human-roster-unverified'
                             ? 'The gate could not verify COPILOT_TRUSTED_HUMAN_IDS. Set a nonempty comma-separated list of operator-attested human GitHub account IDs, exclude automation accounts, then rerun the required workflow.'
+                        : reason === 'approval-policy-unverified'
+                            ? 'The gate could not read a valid PR_APPROVAL_POLICY. Repair the effective Actions Variable and rerun the required workflow.'
+                        : reason === 'roster-snapshot-missing'
+                            ? 'The target branch has no .copilot/guarded-human-roster.json snapshot. Commit it through branch protection and rerun the required workflow.'
+                        : reason === 'roster-snapshot-invalid'
+                            ? 'The target branch human roster snapshot is malformed. Correct its version and numeric account IDs before rerunning.'
+                        : reason === 'roster-snapshot-mismatch'
+                            ? 'The effective COPILOT_TRUSTED_HUMAN_IDS Variable differs from the protected target-branch snapshot. Align the Variable with the committed policy, synchronize the PR and rerun.'
+                        : reason === 'roster-snapshot-unavailable'
+                            ? 'The gate could not read the target branch human roster snapshot. Restore Contents read access and retry.'
+                        : reason === 'roster-base-rule-unverified'
+                            ? 'The gate could not inspect the target branch up-to-date rule. Restore rules read access before rerunning.'
+                        : reason === 'roster-base-rule-missing'
+                            ? 'The target branch does not require PR heads to be up to date with its protected roster snapshot. Require strict status checks before guarded approval.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
         `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
@@ -51,6 +68,32 @@ async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, br
         }));
     } catch { stop('human-approval-rule-unverified'); }
     if (!hasGuardedStaleApprovalRule(rules)) stop('human-approval-rule-missing');
+}
+
+/** GitHub cannot invalidate a Check when an Actions Variable changes; the protected base snapshot is authoritative. */
+async function requireVersionedHumanRoster(api: GateApi, scope: RepositoryScope, branch: string,
+    baseSha: string, runtimeIds: ReadonlySet<number>): Promise<void> {
+    let rules: unknown;
+    try {
+        ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+            ...scope, branch,
+        }));
+    } catch { stop('roster-base-rule-unverified'); }
+    if (!hasGuardedStrictUpToDateRule(rules)) stop('roster-base-rule-missing');
+    let file: Awaited<ReturnType<typeof api.rest.repos.getContent>>['data'];
+    try {
+        ({ data: file } = await api.rest.repos.getContent({ ...scope,
+            path: GUARDED_HUMAN_ROSTER_PATH, ref: baseSha }));
+    } catch (error) {
+        if (error && typeof error === 'object' && 'status' in error
+            && Number((error as { status: unknown }).status) === 404) stop('roster-snapshot-missing');
+        stop('roster-snapshot-unavailable');
+    }
+    if (Array.isArray(file) || file.type !== 'file' || file.encoding !== 'base64'
+        || !('content' in file) || typeof file.content !== 'string' || file.content.length > 8192) stop('roster-snapshot-invalid');
+    const snapshot = parseGuardedHumanRosterSnapshot(Buffer.from(file.content, 'base64').toString('utf8'));
+    if (!snapshot) stop('roster-snapshot-invalid');
+    if (!matchesGuardedHumanRosterSnapshot(snapshot, runtimeIds)) stop('roster-snapshot-mismatch');
 }
 
 async function resolveConfiguredBotIdentity(api: GateApi): Promise<{ id: number; login: string }> {
@@ -175,6 +218,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
         forkVerified: true, currentSourceValid: true, botIdentityValid: true,
         reviewHistoryComplete, activeBotApproval, eligibleHumanApproval });
     if (decision.state !== 'human') stop(decision.reason);
+    await requireVersionedHumanRoster(api, scope, pull.base.ref, eventBase, trustedHumanIds);
     await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow verified a current-head approval from a human with repository write permission and no active approval by the configured bot. No automatic approval was issued.`).write();
 }
 
@@ -184,7 +228,13 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     if (github.context.payload.action === 'ready_for_review') stop('unsupported-activity');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
+    const rawApprovalPolicy = process.env.PR_APPROVAL_POLICY;
+    if (!rawApprovalPolicy?.trim()) stop('approval-policy-unverified');
+    let approvalMode: 'off' | 'recommend' | 'guarded';
+    try { approvalMode = parsePullRequestApprovalPolicy(rawApprovalPolicy).mode; }
+    catch { stop('approval-policy-unverified'); }
     if (analysisJob === 'skipped' && acknowledgmentJob === 'skipped') {
+        if (approvalMode !== 'guarded') stop('review-inconclusive');
         await runGuardedForkWorkflowGate(token);
         return;
     }
@@ -235,25 +285,28 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     if (ref.ref !== `refs/heads/${baseRef}` || ref.object.type !== 'commit'
         || canonicalGitObjectId(ref.object.sha) !== handoff.baseRefSha) stop('source-stale');
 
-    const authorId = parsePositiveSafeInteger(pull.user?.id);
-    const authorLogin = pull.user?.login;
-    const authorType = pull.user?.type;
-    if (!authorId || typeof authorLogin !== 'string' || !authorLogin
-        || (authorType !== 'User' && authorType !== 'Bot')) stop('author-unverified');
-    // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
-    // before deciding that any same-repository author is exempt from human review.
-    const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
-    const trustedHumanIds = parseGuardedHumanIds(process.env.COPILOT_TRUSTED_HUMAN_IDS);
-    if (!trustedHumanIds || trustedHumanIds.has(botId)) stop('human-roster-unverified');
-    const configuredBotAuthor = githubUsersMatch(authorLogin, configuredBotLogin);
-    if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
-    if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
-        await requireStaleApprovalRule(api, scope, baseRef);
-        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
-        if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
-        if (human.activeBotApproval) stop('prior-bot-approval');
-        if (!human.reviewHistoryComplete) stop('review-history-incomplete');
-        if (!human.eligibleHumanApproval) stop('human-review-required');
+    if (approvalMode === 'guarded') {
+        const authorId = parsePositiveSafeInteger(pull.user?.id);
+        const authorLogin = pull.user?.login;
+        const authorType = pull.user?.type;
+        if (!authorId || typeof authorLogin !== 'string' || !authorLogin
+            || (authorType !== 'User' && authorType !== 'Bot')) stop('author-unverified');
+        // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
+        // before deciding that any same-repository author is exempt from human review.
+        const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
+        const trustedHumanIds = parseGuardedHumanIds(process.env.COPILOT_TRUSTED_HUMAN_IDS);
+        if (!trustedHumanIds || trustedHumanIds.has(botId)) stop('human-roster-unverified');
+        const configuredBotAuthor = githubUsersMatch(authorLogin, configuredBotLogin);
+        if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
+        if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
+            await requireStaleApprovalRule(api, scope, baseRef);
+            const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
+            if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
+            if (human.activeBotApproval) stop('prior-bot-approval');
+            if (!human.reviewHistoryComplete) stop('review-history-incomplete');
+            if (!human.eligibleHumanApproval) stop('human-review-required');
+        }
+        await requireVersionedHumanRoster(api, scope, baseRef, eventBase, trustedHumanIds);
     }
 
     const externalId = ['bugbot', pullNumber, handoff.baseSha, handoff.headSha,

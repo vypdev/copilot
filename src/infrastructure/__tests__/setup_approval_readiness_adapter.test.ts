@@ -66,10 +66,55 @@ describe('GitHub approval readiness inspection', () => {
         readable: true, dismissesStaleReviews: true, approvalCheckCycle: false,
         reviewCheckRequired: true, reviewCheckPinnedToActions: true,
         guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-        staleApprovalRulePresent: true }],
+        staleApprovalRulePresent: true, strictUpToDate: false, rosterSnapshot: 'missing' }],
       missingWorkflowNames: [],
     });
     expect(octokit.rest.repos.getContent).toHaveBeenCalledWith(expect.objectContaining({ ref: 'main' }));
+  });
+
+  it('C1304: compares the protected target-branch roster with the effective Variable', async () => {
+    const octokit = client();
+    octokit.request.mockResolvedValue({ data: [{ type: 'required_status_checks', parameters: {
+      strict_required_status_checks_policy: true,
+      required_status_checks: [{ context: 'CI Check' }],
+    } }] });
+    octokit.rest.repos.getContent.mockImplementation(async ({ path, ref }: { path: string; ref: string }) => {
+      if (path !== '.copilot/guarded-human-roster.json') throw { status: 404 };
+      expect(ref).toBe(configuration.repository.developmentBranch);
+      return { data: { type: 'file', encoding: 'base64', content: Buffer.from(JSON.stringify({
+        kind: 'guarded-human-roster', schemaVersion: 1, humanActorIds: [24, 31],
+      })).toString('base64') } };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const adapter = new GithubSetupApprovalReadinessAdapter();
+    expect((await adapter.inspect('owner', 'repo', 'setup-pat', configuration, new Set([31, 24]))).rules[0])
+      .toMatchObject({ strictUpToDate: true, rosterSnapshot: 'matching' });
+    expect((await adapter.inspect('owner', 'repo', 'setup-pat', configuration, new Set([24]))).rules[0])
+      .toMatchObject({ strictUpToDate: true, rosterSnapshot: 'mismatch' });
+    expect((await adapter.inspect('owner', 'repo', 'setup-pat', configuration)).rules[0])
+      .toMatchObject({ strictUpToDate: true, rosterSnapshot: 'unavailable' });
+  });
+
+  it('C1304: distinguishes missing from invalid protected roster content', async () => {
+    const octokit = client(); (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const adapter = new GithubSetupApprovalReadinessAdapter();
+    expect((await adapter.inspect('owner', 'repo', 'setup-pat', configuration, new Set([24]))).rules[0].rosterSnapshot)
+      .toBe('missing');
+    octokit.rest.repos.getContent.mockResolvedValue({ data: { type: 'file', encoding: 'base64',
+      content: Buffer.from('{invalid').toString('base64') } });
+    expect((await adapter.inspect('owner', 'repo', 'setup-pat', configuration, new Set([24]))).rules[0].rosterSnapshot)
+      .toBe('invalid');
+  });
+
+  it('does not request the protected human roster outside guarded mode', async () => {
+    const octokit = client(); (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', {
+      ...configuration, pullRequestApproval: { ...configuration.pullRequestApproval, mode: 'off' },
+    });
+    expect(facts.rules[0].rosterSnapshot).toBe('not-applicable');
+    expect(octokit.rest.repos.getContent).not.toHaveBeenCalledWith(expect.objectContaining({
+      path: '.copilot/guarded-human-roster.json',
+    }));
   });
 
   it('recognizes the exact organization-required guarded workflow source', async () => {
@@ -180,7 +225,7 @@ describe('GitHub approval readiness inspection', () => {
       readable: true, dismissesStaleReviews: true, approvalCheckCycle: true,
       reviewCheckRequired: false, reviewCheckPinnedToActions: false,
       guardedWorkflowRequired: false, guardedWorkflowPinnedToTrustedSource: false,
-      staleApprovalRulePresent: false }]);
+      staleApprovalRulePresent: false, strictUpToDate: false, rosterSnapshot: 'missing' }]);
   });
 
   it('does not present classic-only approval as proven to the protected gate', async () => {

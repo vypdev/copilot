@@ -34,7 +34,7 @@ export function buildApprovalDoctorChecks(input: {
         checks.push(check('approval.policy', 'pass', message('doctor.approval.policyInstalled', { mode: policy.mode })));
     }
     if (!observed || policy.mode === 'off') {
-        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
+        for (const id of ['approval.workflow', 'approval.bot', 'approval.bot-login', 'approval.human-ids', 'approval.roster-snapshot', 'approval.rules', 'approval.stale-approval-rule', 'approval.producers', 'approval.bugbot']) {
             checks.push(check(id, 'skipped', message('doctor.approval.dependencySkipped'), message('doctor.approval.dependencySkippedAction'), ['approval.policy']));
         }
         checks.push(check('approval.overall', 'warn', message('doctor.approval.overallOff'), message('doctor.approval.overallOffAction')));
@@ -71,19 +71,35 @@ export function buildApprovalDoctorChecks(input: {
             message(humans === 'ready' ? 'doctor.approval.humanIdsReady'
                 : humans === 'missing' ? 'doctor.approval.humanIdsMissing'
                     : humans === 'invalid' ? 'doctor.approval.humanIdsInvalid' : 'doctor.approval.humanIdsUnavailable', humanVariable),
-            message('doctor.approval.humanIdsAction', humanVariable)));
+            message(humans === 'unavailable' ? 'doctor.approval.humanIdsUnavailableAction'
+                : 'doctor.approval.humanIdsAction', humanVariable)));
     }
     const rules = input.facts?.rules ?? [];
     const rulesStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable) ? 'skipped'
         : rules.some(rule => !rule.dismissesStaleReviews || rule.approvalCheckCycle
             || policy.mode === 'guarded' && (rule.reviewCheckRequired
-                || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource)) ? 'fail' : 'pass';
+                || !rule.guardedWorkflowRequired || !rule.guardedWorkflowPinnedToTrustedSource
+                || !rule.strictUpToDate)) ? 'fail' : 'pass';
+    const looseBranch = policy.mode === 'guarded' ? rules.find(rule => rule.readable && !rule.strictUpToDate) : undefined;
     checks.push(check('approval.rules', rulesStatus, rulesStatus === 'pass'
         ? message('doctor.approval.rulesReady')
-        : message('doctor.approval.rulesUnsafe'),
+        : looseBranch ? message('doctor.approval.rulesNotStrict', { branch: looseBranch.branch })
+            : message('doctor.approval.rulesUnsafe'),
     rulesStatus === 'pass' ? undefined : message(rulesStatus === 'skipped'
-        ? 'doctor.approval.rulesUnavailableAction' : 'doctor.approval.rulesAction')));
+        ? 'doctor.approval.rulesUnavailableAction'
+        : looseBranch ? 'doctor.approval.rulesStrictAction' : 'doctor.approval.rulesAction')));
     if (policy.mode === 'guarded') {
+        const snapshot = rules.find(rule => rule.rosterSnapshot !== 'matching');
+        const snapshotStatus = rules.length !== policy.targetRoles.length ? 'skipped'
+            : !snapshot ? 'pass' : snapshot.rosterSnapshot === 'unavailable' ? 'skipped' : 'fail';
+        checks.push(check('approval.roster-snapshot', snapshotStatus,
+            message(snapshotStatus === 'pass' ? 'doctor.approval.rosterSnapshotReady'
+                : snapshotStatus === 'skipped' ? 'doctor.approval.rosterSnapshotUnavailable'
+                    : snapshot?.rosterSnapshot === 'missing' ? 'doctor.approval.rosterSnapshotMissing'
+                        : snapshot?.rosterSnapshot === 'invalid' ? 'doctor.approval.rosterSnapshotInvalid'
+                            : 'doctor.approval.rosterSnapshotMismatch', { branch: snapshot?.branch ?? 'target branch' }),
+            snapshotStatus === 'pass' ? undefined : message(snapshotStatus === 'skipped'
+                ? 'doctor.approval.rosterSnapshotUnavailableAction' : 'doctor.approval.rosterSnapshotAction')));
         // An approval-count rule does not identify a human reviewer. The guarded gate
         // verifies a human decision separately for forks and bot-authored PRs.
         const staleApprovalRuleStatus = rules.length !== policy.targetRoles.length || rules.some(rule => !rule.readable)

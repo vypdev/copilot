@@ -97869,7 +97869,9 @@ const git_object_id_1 = __nccwpck_require__(88623);
 const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 const github_user_policy_1 = __nccwpck_require__(84403);
 const guarded_human_identity_policy_1 = __nccwpck_require__(90033);
+const guarded_human_roster_snapshot_1 = __nccwpck_require__(95848);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
+const pull_request_approval_policy_1 = __nccwpck_require__(98820);
 const native_list_pagination_1 = __nccwpck_require__(60666);
 const application_error_1 = __nccwpck_require__(75999);
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
@@ -97892,7 +97894,21 @@ function stop(reason) {
                                     ? 'The gate could not verify COPILOT_BOT_LOGIN as the runtime bot identity. Set it to the PAT owner and rerun the required workflow.'
                                     : reason === 'human-roster-unverified'
                                         ? 'The gate could not verify COPILOT_TRUSTED_HUMAN_IDS. Set a nonempty comma-separated list of operator-attested human GitHub account IDs, exclude automation accounts, then rerun the required workflow.'
-                                        : 'The required Review workflow cannot authorize this revision.';
+                                        : reason === 'approval-policy-unverified'
+                                            ? 'The gate could not read a valid PR_APPROVAL_POLICY. Repair the effective Actions Variable and rerun the required workflow.'
+                                            : reason === 'roster-snapshot-missing'
+                                                ? 'The target branch has no .copilot/guarded-human-roster.json snapshot. Commit it through branch protection and rerun the required workflow.'
+                                                : reason === 'roster-snapshot-invalid'
+                                                    ? 'The target branch human roster snapshot is malformed. Correct its version and numeric account IDs before rerunning.'
+                                                    : reason === 'roster-snapshot-mismatch'
+                                                        ? 'The effective COPILOT_TRUSTED_HUMAN_IDS Variable differs from the protected target-branch snapshot. Align the Variable with the committed policy, synchronize the PR and rerun.'
+                                                        : reason === 'roster-snapshot-unavailable'
+                                                            ? 'The gate could not read the target branch human roster snapshot. Restore Contents read access and retry.'
+                                                            : reason === 'roster-base-rule-unverified'
+                                                                ? 'The gate could not inspect the target branch up-to-date rule. Restore rules read access before rerunning.'
+                                                                : reason === 'roster-base-rule-missing'
+                                                                    ? 'The target branch does not require PR heads to be up to date with its protected roster snapshot. Require strict status checks before guarded approval.'
+                                                                    : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 /** Enforce branch approval preservation; the separate human decision check proves reviewer identity. */
@@ -97911,6 +97927,39 @@ async function requireStaleApprovalRule(api, scope, branch) {
     }
     if (!(0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules))
         stop('human-approval-rule-missing');
+}
+/** GitHub cannot invalidate a Check when an Actions Variable changes; the protected base snapshot is authoritative. */
+async function requireVersionedHumanRoster(api, scope, branch, baseSha, runtimeIds) {
+    let rules;
+    try {
+        ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+            ...scope, branch,
+        }));
+    }
+    catch {
+        stop('roster-base-rule-unverified');
+    }
+    if (!(0, guarded_stale_approval_rule_1.hasGuardedStrictUpToDateRule)(rules))
+        stop('roster-base-rule-missing');
+    let file;
+    try {
+        ({ data: file } = await api.rest.repos.getContent({ ...scope,
+            path: guarded_human_roster_snapshot_1.GUARDED_HUMAN_ROSTER_PATH, ref: baseSha }));
+    }
+    catch (error) {
+        if (error && typeof error === 'object' && 'status' in error
+            && Number(error.status) === 404)
+            stop('roster-snapshot-missing');
+        stop('roster-snapshot-unavailable');
+    }
+    if (Array.isArray(file) || file.type !== 'file' || file.encoding !== 'base64'
+        || !('content' in file) || typeof file.content !== 'string' || file.content.length > 8192)
+        stop('roster-snapshot-invalid');
+    const snapshot = (0, guarded_human_roster_snapshot_1.parseGuardedHumanRosterSnapshot)(Buffer.from(file.content, 'base64').toString('utf8'));
+    if (!snapshot)
+        stop('roster-snapshot-invalid');
+    if (!(0, guarded_human_roster_snapshot_1.matchesGuardedHumanRosterSnapshot)(snapshot, runtimeIds))
+        stop('roster-snapshot-mismatch');
 }
 async function resolveConfiguredBotIdentity(api) {
     const botLogin = process.env.COPILOT_BOT_LOGIN;
@@ -98055,6 +98104,7 @@ async function runGuardedForkWorkflowGate(token) {
         reviewHistoryComplete, activeBotApproval, eligibleHumanApproval });
     if (decision.state !== 'human')
         stop(decision.reason);
+    await requireVersionedHumanRoster(api, scope, pull.base.ref, eventBase, trustedHumanIds);
     await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow verified a current-head approval from a human with repository write permission and no active approval by the configured bot. No automatic approval was issued.`).write();
 }
 /** Read-only terminal job of the organization-required PR workflow. */
@@ -98065,7 +98115,19 @@ async function runGuardedReviewWorkflowGate(token) {
         stop('unsupported-activity');
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
+    const rawApprovalPolicy = process.env.PR_APPROVAL_POLICY;
+    if (!rawApprovalPolicy?.trim())
+        stop('approval-policy-unverified');
+    let approvalMode;
+    try {
+        approvalMode = (0, pull_request_approval_policy_1.parsePullRequestApprovalPolicy)(rawApprovalPolicy).mode;
+    }
+    catch {
+        stop('approval-policy-unverified');
+    }
     if (analysisJob === 'skipped' && acknowledgmentJob === 'skipped') {
+        if (approvalMode !== 'guarded')
+            stop('review-inconclusive');
         await runGuardedForkWorkflowGate(token);
         return;
     }
@@ -98123,32 +98185,35 @@ async function runGuardedReviewWorkflowGate(token) {
     if (ref.ref !== `refs/heads/${baseRef}` || ref.object.type !== 'commit'
         || (0, git_object_id_1.canonicalGitObjectId)(ref.object.sha) !== handoff.baseRefSha)
         stop('source-stale');
-    const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
-    const authorLogin = pull.user?.login;
-    const authorType = pull.user?.type;
-    if (!authorId || typeof authorLogin !== 'string' || !authorLogin
-        || (authorType !== 'User' && authorType !== 'Bot'))
-        stop('author-unverified');
-    // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
-    // before deciding that any same-repository author is exempt from human review.
-    const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
-    const trustedHumanIds = (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(process.env.COPILOT_TRUSTED_HUMAN_IDS);
-    if (!trustedHumanIds || trustedHumanIds.has(botId))
-        stop('human-roster-unverified');
-    const configuredBotAuthor = (0, github_user_policy_1.githubUsersMatch)(authorLogin, configuredBotLogin);
-    if (configuredBotAuthor && authorId !== botId)
-        stop('bot-identity-unverified');
-    if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
-        await requireStaleApprovalRule(api, scope, baseRef);
-        const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
-        if (human.permissionUnverified && !human.eligibleHumanApproval)
-            stop('human-permission-unverified');
-        if (human.activeBotApproval)
-            stop('prior-bot-approval');
-        if (!human.reviewHistoryComplete)
-            stop('review-history-incomplete');
-        if (!human.eligibleHumanApproval)
-            stop('human-review-required');
+    if (approvalMode === 'guarded') {
+        const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
+        const authorLogin = pull.user?.login;
+        const authorType = pull.user?.type;
+        if (!authorId || typeof authorLogin !== 'string' || !authorLogin
+            || (authorType !== 'User' && authorType !== 'Bot'))
+            stop('author-unverified');
+        // GitHub reports a PAT-backed bot account as a User. Resolve its trusted ID
+        // before deciding that any same-repository author is exempt from human review.
+        const { id: botId, login: configuredBotLogin } = await resolveConfiguredBotIdentity(api);
+        const trustedHumanIds = (0, guarded_human_identity_policy_1.parseGuardedHumanIds)(process.env.COPILOT_TRUSTED_HUMAN_IDS);
+        if (!trustedHumanIds || trustedHumanIds.has(botId))
+            stop('human-roster-unverified');
+        const configuredBotAuthor = (0, github_user_policy_1.githubUsersMatch)(authorLogin, configuredBotLogin);
+        if (configuredBotAuthor && authorId !== botId)
+            stop('bot-identity-unverified');
+        if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
+            await requireStaleApprovalRule(api, scope, baseRef);
+            const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
+            if (human.permissionUnverified && !human.eligibleHumanApproval)
+                stop('human-permission-unverified');
+            if (human.activeBotApproval)
+                stop('prior-bot-approval');
+            if (!human.reviewHistoryComplete)
+                stop('review-history-incomplete');
+            if (!human.eligibleHumanApproval)
+                stop('human-review-required');
+        }
+        await requireVersionedHumanRoster(api, scope, baseRef, eventBase, trustedHumanIds);
     }
     const externalId = ['bugbot', pullNumber, handoff.baseSha, handoff.headSha,
         handoff.policyDigest, runId, attempt].join(':');
@@ -110317,13 +110382,14 @@ function hasNativeGuardedMergeGate(jobs) {
         && source?.path === '.copilot-trusted-gate'
         && verifier?.uses === './.copilot-trusted-gate' && input?.token === '${{ github.token }}'
         && input !== undefined && Object.keys(input).length === 1
-        && environment !== undefined && Object.keys(environment).length === 6
+        && environment !== undefined && Object.keys(environment).length === 7
         && environment?.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1'
         && environment?.COPILOT_GUARDED_ANALYSIS_JOB === '${{ needs.copilot-pull-requests.result }}'
         && environment?.COPILOT_GUARDED_ACK_JOB === '${{ needs.acknowledge-bugbot-status-card.result }}'
         && environment?.COPILOT_GUARDED_HANDOFF === '${{ needs.copilot-pull-requests.outputs.bugbot-status-card-handoff }}'
         && environment?.COPILOT_BOT_LOGIN === '${{ vars.COPILOT_BOT_LOGIN }}'
-        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}';
+        && environment?.COPILOT_TRUSTED_HUMAN_IDS === '${{ vars.COPILOT_TRUSTED_HUMAN_IDS }}'
+        && environment?.PR_APPROVAL_POLICY === '${{ vars.PR_APPROVAL_POLICY }}';
 }
 function keysWithoutDisabledContinuation(value) {
     if (!value || value['continue-on-error'] !== undefined && value['continue-on-error'] !== false)
@@ -157154,6 +157220,54 @@ function parseGuardedHumanIds(value) {
 
 /***/ }),
 
+/***/ 95848:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GUARDED_HUMAN_ROSTER_PATH = void 0;
+exports.parseGuardedHumanRosterSnapshot = parseGuardedHumanRosterSnapshot;
+exports.matchesGuardedHumanRosterSnapshot = matchesGuardedHumanRosterSnapshot;
+const positive_integer_policy_1 = __nccwpck_require__(19879);
+/** Protected target-branch policy. The Actions Variable is effective only when it matches this versioned snapshot. */
+exports.GUARDED_HUMAN_ROSTER_PATH = '.copilot/guarded-human-roster.json';
+function parseGuardedHumanRosterSnapshot(raw) {
+    if (raw.length > 4096)
+        return undefined;
+    let value;
+    try {
+        value = JSON.parse(raw);
+    }
+    catch {
+        return undefined;
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return undefined;
+    const record = value;
+    if (Object.keys(record).sort().join(',') !== 'humanActorIds,kind,schemaVersion'
+        || record.kind !== 'guarded-human-roster' || record.schemaVersion !== 1
+        || !Array.isArray(record.humanActorIds) || record.humanActorIds.length === 0
+        || record.humanActorIds.length > 100)
+        return undefined;
+    const ids = new Set();
+    for (const candidate of record.humanActorIds) {
+        if (typeof candidate !== 'number')
+            return undefined;
+        const id = (0, positive_integer_policy_1.parsePositiveSafeInteger)(candidate);
+        if (!id || ids.has(id))
+            return undefined;
+        ids.add(id);
+    }
+    return ids;
+}
+function matchesGuardedHumanRosterSnapshot(snapshot, runtime) {
+    return snapshot.size === runtime.size && [...snapshot].every(id => runtime.has(id));
+}
+
+
+/***/ }),
+
 /***/ 7024:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -157262,6 +157376,7 @@ function decideGuardedReviewWorkflowGate(facts) {
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.hasGuardedStaleApprovalRule = hasGuardedStaleApprovalRule;
+exports.hasGuardedStrictUpToDateRule = hasGuardedStrictUpToDateRule;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
@@ -157278,6 +157393,19 @@ function hasGuardedStaleApprovalRule(effectiveRules) {
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
             && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
+    });
+}
+/** A base-branch roster change must make existing PR heads stale before merge. */
+function hasGuardedStrictUpToDateRule(effectiveRules) {
+    if (!Array.isArray(effectiveRules))
+        return false;
+    return effectiveRules.some(rule => {
+        const item = record(rule);
+        const parameters = record(item?.parameters);
+        return item?.type === 'required_status_checks'
+            && parameters?.strict_required_status_checks_policy === true
+            && Array.isArray(parameters.required_status_checks)
+            && parameters.required_status_checks.length > 0;
     });
 }
 
