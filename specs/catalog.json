@@ -863,7 +863,8 @@
         "specs/execution-error-and-context-hardening.md",
         "specs/execution-boundary-closure-audit.md",
         "specs/push-and-single-action-context-hardening.md",
-        "specs/early-issue-event-admission.md"
+        "specs/early-issue-event-admission.md",
+        "specs/ci-coverage-terminal-receipt.md"
       ],
       "workflows": [
         ".github/workflows/copilot_issue.yml",
