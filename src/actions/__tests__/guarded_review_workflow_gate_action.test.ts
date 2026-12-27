@@ -214,6 +214,18 @@ describe('guarded Review terminal job', () => {
       .rejects.toThrow('guarded-review-gate.human-review-required');
   });
 
+  it('C1302: a second PAT-backed User outside the protected human roster needs a human decision', async () => {
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull,
+      user: { id: 99, login: 'other-automation', type: 'User' } } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.human-review-required');
+    expect(api.rest.pulls.listReviews).toHaveBeenCalled();
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
   it.each(['missing', 'invalid', 'unavailable'] as const)(
     'C116: blocks a same-repository PR when the bot identity is %s', async condition => {
       const api = client();
