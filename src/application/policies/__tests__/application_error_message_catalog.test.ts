@@ -21,6 +21,16 @@ function translatedMessages(): Record<string, CatalogMessage> {
 }
 
 describe('application error message catalog', () => {
+  it('explains guarded gate blockers in Spanish without assuming Review itself failed', () => {
+    const catalog = resolveStaticApplicationErrorCatalog('es-ES');
+    expect(catalog.message('error.workflow.guarded-review-gate-blocked.impact')).toContain('bloqueó el merge');
+    const action = catalog.message('error.workflow.guarded-review-gate-blocked.action');
+    expect(action).toContain('guarded-review-gate');
+    expect(action).toContain('permisos o configuración');
+    expect(action).toContain('aprobación humana');
+    expect(action).toContain('workflow completo');
+  });
+
   it.each(['impact', 'action', 'retainedState'] as const)('falls back atomically if catalog compatibility %s is untranslated', async field => {
     const messages = translatedMessages(); delete messages['error.recovery.branch-sync-catalog-incompatible.' + field];
     const resolver = new ResolveMessageCatalogUseCase({ query: jest.fn().mockResolvedValue({ targetLocale: 'fr-FR', messages }) });

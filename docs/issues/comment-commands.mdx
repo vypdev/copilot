@@ -69,6 +69,13 @@ On a PR governed by guarded approval, `/copilot analyze`, `/copilot review`,
 `/copilot findings`, `/copilot recheck`, and natural-language review requests
 rerun the trusted required protected PR workflow. The author needs repository
 write permission; comment-level review overrides are unavailable on this route.
+Explicit commands are recognized before model intent classification. A
+natural-language request is classified first; the resulting intent only selects
+the review route and cannot approve the PR. The guarded policy, branch rule and
+author permission are checked before dispatch. Use `/copilot recheck` for a
+deterministic request. Posting a comment does not itself revoke a successful
+gate on the unchanged head; mark the PR draft if it needs an immediate merge
+hold while the new attempt is queued.
 Its receipt confirms dispatch and says whether the gate is still pending or
 already passed on that exact attempt; a fast terminal success is reported as
 complete. A blocked terminal gate remains a specific failure. Fork

@@ -815,7 +815,7 @@ describe('guarded Review terminal job', () => {
     expect(renderApplicationErrorText(failure, resolveStaticApplicationErrorCatalog('en-US').message))
       .toContain('The required Bugbot Review gate rejected');
     expect(renderApplicationErrorText(failure, resolveStaticApplicationErrorCatalog('es-ES').message))
-      .toContain('El gate obligatorio de Bugbot Review rechazó');
+      .toContain('El gate obligatorio de Bugbot bloqueó el merge');
     expect(failure.message).toContain('guarded-review-gate.handoff-missing');
     expect(failure.message).toContain('emitted no Review handoff');
   });
