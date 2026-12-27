@@ -1372,8 +1372,8 @@ describe('description publication and actual approval evidence agree', () => {
       const decision = decidePullRequestApproval(policy, evidence);
       if (scenario.protected) expect(decision.code).toBe('protected-path');
       else if (scenario.foreign) expect(decision.code).toBe('unsupported-pr');
-      else if (!scenario.linked) expect(decision.code).toBe('scope');
-      else expect(decision.code).not.toBe('scope');
+      else if (!scenario.linked) expect(decision.code).toBe('linked-issue');
+      else expect(decision.code).not.toBe('linked-issue');
       expect(await readNative()).toEqual(nativeBefore);
       if (attempt === 0) firstPublished = body;
       else expect(body).toBe(firstPublished);
@@ -1392,7 +1392,7 @@ describe('description publication and actual approval evidence agree', () => {
     const repository = new PullRequestApprovalRepository('fixture-no-authority', settings);
     const evidence = await repository.loadEvidence(target);
     expect(evidence.linkedIssue).toBe(false);
-    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await repository.readPolicy(target)), evidence).code).toBe('scope');
+    expect(decidePullRequestApproval(parsePullRequestApprovalPolicy(await repository.readPolicy(target)), evidence).code).toBe('linked-issue');
     expect(client.rest.pulls.createReview).not.toHaveBeenCalled();
   });
 
