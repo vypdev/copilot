@@ -259,8 +259,8 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
     },
     'provider.not-found': {
         kind: 'provider', retryable: false,
-        impact: 'A required provider resource was not found.',
-        action: 'Verify the target resource and retry the operation.',
+        impact: 'A required provider resource was not found or was not visible to this credential.',
+        action: 'Verify the target resource and credential access before retrying.',
         retainedState: PRESERVED_STATE,
     },
     'provider.conflict': {

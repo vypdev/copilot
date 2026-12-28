@@ -32443,8 +32443,8 @@ const SPANISH_CONTENT = Object.freeze({
         retainedState: UNCHANGED_STATE_ES,
     }),
     'provider.not-found': Object.freeze({
-        impact: 'No se encontró un recurso necesario del proveedor.',
-        action: 'Verifica el recurso de destino y reintenta la operación.',
+        impact: 'No se encontró un recurso necesario del proveedor o esta credencial no podía verlo.',
+        action: 'Verifica el recurso de destino y el acceso de la credencial antes de reintentar.',
         retainedState: PRESERVED_STATE_ES,
     }),
     'provider.conflict': Object.freeze({
@@ -34398,8 +34398,8 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.not-found': {
         kind: 'provider', retryable: false,
-        impact: 'A required provider resource was not found.',
-        action: 'Verify the target resource and retry the operation.',
+        impact: 'A required provider resource was not found or was not visible to this credential.',
+        action: 'Verify the target resource and credential access before retrying.',
         retainedState: PRESERVED_STATE,
     },
     'provider.conflict': {

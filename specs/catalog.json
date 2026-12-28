@@ -502,7 +502,7 @@
       "id": "release-orchestration",
       "title": "Configurable production-first release orchestration",
       "status": "implemented",
-      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit; typed sync-conflict diagnostics and ancestry-verified completion of an already merged reviewed sync PR with a later head pinned as its cleanup SHA; retain a failed sync preparation branch and require ordered resume to record the managed PR before review and merge; string-typed issue-side dispatch and safe status classification before retry",
+      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit; typed sync-conflict diagnostics and ancestry-verified completion of an already merged reviewed sync PR with a later head pinned as its cleanup SHA; retain a failed sync preparation branch and require ordered resume to record the managed PR before review and merge; string-typed issue-side dispatch, honest 404 recovery, and separate dispatch and project board outcomes",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-28",
       "specs": [
@@ -869,7 +869,7 @@
       "id": "execution-lifecycle",
       "title": "Execution admission, queueing, routing, and result publication",
       "status": "implemented",
-      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify unrecognized early setup failures without a false retry recommendation",
+      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify unrecognized early setup failures without a false retry recommendation; describe provider 404 as absent or hidden without guessing credential scope",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-28",
       "specs": [
@@ -3142,9 +3142,9 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-20",
+      "lastVerified": "2026-12-28",
       "specs": [
         "specs/pull-request-lifecycle-and-enrichment.md"
       ],

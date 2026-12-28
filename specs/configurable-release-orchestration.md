@@ -2548,12 +2548,20 @@ the operator MUST inspect the workflow run list for the same issue/ref to avoid
 duplicate preparation. Existing issue labels, branch and completed external
 effects MUST be retained.
 
+The launcher MUST request the workflow before moving the issue on the project
+board. A rejected or ambiguous dispatch MUST leave that board move unattempted.
+Once dispatch is accepted, a board update failure MUST be reported as a
+separate result while the successful dispatch remains visible. A board error
+MUST NOT be classified as a dispatch error or imply that accepted preparation
+was canceled. A 404 recovery MUST acknowledge both a missing target and
+restricted credential visibility; the status alone cannot distinguish them.
+
 HTTP 401 MUST report invalid credentials; 403 without rate-limit evidence MUST
 report denied authority; 403 with a depleted rate limit and 429 MUST report a
 rate limit; 404 MUST report that the target was not exposed to the credential
 without asserting whether a ref or permission is missing; 409 MUST report a
-conflict; 422 MUST report a dispatch contract error; 408 and 5xx or recognized
-transport failures MUST report provider unavailability. Unknown failures MUST
+conflict; 400 and 422 MUST report a dispatch contract error; 408 and 5xx or recognized
+transport failures MUST report provider unavailability. Other 4xx responses and unknown failures MUST
 remain unclassified and require correlation-based investigation. No raw provider
 body, headers, token, issue text, or stack trace may enter the public error.
 The provider cause remains private. Existing `deploy-label` and
@@ -2579,13 +2587,18 @@ than adding a routine comment or notification. A 204 dispatch response is an
 accepted request, not completion evidence. A failed or canceled run remains
 failed even if a later authorized run succeeds.
 
-The risk-derived minimum is **19 distinct controls**: two release/hotfix input
-type cases, nine distinct HTTP status classifications (401, 403, 404, 408,
+The risk-derived minimum is **25 distinct controls**: two release/hotfix input
+type cases, ten distinct HTTP status classifications (400, 401, 403, 404, 408,
 409, 422, 429, 503 and other 4xx), three 403 rate-limit versus permission cases
 (depleted primary limit, retry-after and Headers-like provider response),
 one recognized transport failure, one unknown-status case, one private-body
 sanitization case, one adapter request-contract case, and one issue-result
 recovery/retained-state case. Parameter rows count only for distinct behaviors.
+Four additional controls cover ambiguous 404 recovery, dispatch-before-board
+ordering, a board exception after accepted dispatch, and a board failure result
+after accepted dispatch. One localized-content control covers the same hidden
+resource guidance in English and Spanish. The extra HTTP control distinguishes
+a contract-rejected 400 from an unclassified other 4xx response.
 Use deterministic provider fakes, no live dispatch. All added pure branches
 require 100% branch coverage; changed use case and adapter lines require the
 repository coverage gate, full hook, specification and documentation validation,
@@ -2596,6 +2609,7 @@ Acceptance: a hotfix and release issue both dispatch a string issue ID; each
 listed HTTP/transport class produces the corresponding safe code and action;
 private provider text is absent from JSON, issue and Job Summary; an ambiguous
 failure preserves state and directs run inspection; no launch result is
-presented as a completed promotion. Update the hotfix guide and error reference
+presented as a completed promotion; a board failure never erases a confirmed
+dispatch. Update the hotfix guide and error reference
 with this recovery path. Rollback restores the previous launcher only after
 verifying that no active hotfix requires the corrected input contract.

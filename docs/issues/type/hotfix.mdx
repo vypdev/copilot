@@ -72,6 +72,10 @@ Issue job reports failure. The [error reference](/security-operations/operations
 explains the safe HTTP category and the next action. Do not retry blindly or
 interpret the dispatch result as a published tag or package.
 
+The project board move follows a confirmed dispatch. A failed board move is
+reported separately and does not change a successful dispatch into a failed
+one. Inspect the run and the issue's project state before retrying either step.
+
 <Card title="Who creates the tag?" icon="rocket">
   The workflow creates or verifies it after production accepts the hotfix. The
   immutable tag is never created from an unmerged hotfix head.

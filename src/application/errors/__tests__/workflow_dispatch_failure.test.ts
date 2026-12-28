@@ -10,7 +10,8 @@ describe('workflowDispatchFailure', () => {
         [422, 'provider.contract-invalid'],
         [429, 'provider.rate-limited'],
         [503, 'provider.unavailable'],
-        [400, 'validation.invalid-input'],
+        [400, 'provider.contract-invalid'],
+        [418, 'unexpected'],
     ] as const)('classifies HTTP %s without provider response content', (status, code) => {
         const error = workflowDispatchFailure({ status, response: { data: { message: 'PRIVATE_TOKEN_RESPONSE' } } });
         expect(error.code).toBe(code);
@@ -21,6 +22,13 @@ describe('workflowDispatchFailure', () => {
     it('recognizes a 403 rate limit with a plain header object', () => {
         expect(workflowDispatchFailure({ response: { status: 403, headers: { 'X-RateLimit-Remaining': '0' } } }).code)
             .toBe('provider.rate-limited');
+    });
+
+    it('does not claim that HTTP 404 proves a missing workflow rather than restricted visibility', () => {
+        const error = workflowDispatchFailure({ status: 404 });
+        expect(error.code).toBe('provider.not-found');
+        expect(error.impact).toContain('not visible to this credential');
+        expect(error.action).toContain('credential access');
     });
 
     it('recognizes a 403 rate limit with a Headers-like provider object', () => {

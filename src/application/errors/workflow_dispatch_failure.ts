@@ -13,9 +13,9 @@ export function workflowDispatchFailure(cause: unknown): ApplicationError {
         : status === 403 ? 'authorization.denied'
         : status === 404 ? 'provider.not-found'
         : status === 409 ? 'provider.conflict'
-        : status === 422 ? 'provider.contract-invalid'
+        : status === 400 || status === 422 ? 'provider.contract-invalid'
         : status === 408 || (status !== undefined && status >= 500) ? 'provider.unavailable'
-        : status !== undefined && status >= 400 ? 'validation.invalid-input'
+        : status !== undefined && status >= 400 ? 'unexpected'
         : TRANSIENT_NETWORK_CODES.has(networkCode(cause) ?? '') ? 'provider.unavailable'
         : 'unexpected';
     const message = status === undefined

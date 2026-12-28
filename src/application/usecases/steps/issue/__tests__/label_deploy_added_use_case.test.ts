@@ -1,4 +1,6 @@
 import { DeployAddedUseCase } from '../label_deploy_added_use_case';
+import { ApplicationError } from '../../../../errors/application_error';
+import { Result } from '../../../../../data/model/result';
 
 jest.mock('../../../../../utils/logger', () => ({
   logInfo: jest.fn(),
@@ -33,6 +35,8 @@ describe('DeployAddedUseCase (label_deploy_added)', () => {
   let useCase: DeployAddedUseCase;
 
   beforeEach(() => {
+    mockMoveIssueInvoke.mockReset();
+    mockExecuteWorkflow.mockReset();
     useCase = new DeployAddedUseCase(
       { executeWorkflow: mockExecuteWorkflow },
       { taskId: 'MoveIssueToInProgressUseCase', invoke: mockMoveIssueInvoke },
@@ -90,6 +94,37 @@ describe('DeployAddedUseCase (label_deploy_added)', () => {
       errors: [expect.objectContaining({ code: 'provider.contract-invalid', message: 'Deployment workflow dispatch failed (HTTP 422).' })],
     })]));
     expect(JSON.stringify(results)).not.toContain('PRIVATE_PROVIDER_MESSAGE');
+    expect(mockMoveIssueInvoke).not.toHaveBeenCalled();
+  });
+
+  it('moves the issue only after a confirmed dispatch', async () => {
+    const calls: string[] = [];
+    mockExecuteWorkflow.mockImplementation(async () => { calls.push('dispatch'); });
+    mockMoveIssueInvoke.mockImplementation(async () => { calls.push('board'); return []; });
+    const results = await useCase.invoke(baseParam());
+    expect(calls).toEqual(['dispatch', 'board']);
+    expect(results.find(result => result.id === 'DeployAddedUseCase')?.success).toBe(true);
+  });
+
+  it('keeps a board failure separate from a confirmed dispatch', async () => {
+    mockMoveIssueInvoke.mockRejectedValue({ status: 400, response: { data: { message: 'PRIVATE_BOARD_RESPONSE' } } });
+    const results = await useCase.invoke(baseParam());
+    expect(results.map(result => [result.id, result.success])).toEqual([
+      ['DeployAddedUseCase', true], ['MoveIssueToInProgressUseCase', false],
+    ]);
+    expect(results[1].errors[0].code).toBe('workflow.failed');
+    expect(results[1].errors[0].retainedState).toContain('completed external effects');
+    expect(JSON.stringify(results)).not.toContain('PRIVATE_BOARD_RESPONSE');
+  });
+
+  it('retains a classified board failure alongside the successful dispatch', async () => {
+    const boardFailure = new ApplicationError('authorization.denied', 'Board access denied.');
+    mockMoveIssueInvoke.mockResolvedValue([new Result({
+      id: 'MoveIssueToInProgressUseCase', success: false, executed: true, errors: [boardFailure],
+    })]);
+    const results = await useCase.invoke(baseParam());
+    expect(results[0]).toEqual(expect.objectContaining({ id: 'DeployAddedUseCase', success: true }));
+    expect(results[1].errors[0]).toBe(boardFailure);
   });
 
   it('keeps an ambiguous dispatch unconfirmed and directs run inspection', async () => {

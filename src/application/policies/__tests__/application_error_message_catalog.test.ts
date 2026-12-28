@@ -68,6 +68,13 @@ describe('application error message catalog', () => {
       .toContain('petición o respuesta');
   });
 
+  it('keeps hidden-resource recovery explicit in English and Spanish', () => {
+    expect(resolveStaticApplicationErrorCatalog('en-US').message('error.provider.not-found.action'))
+      .toContain('credential access');
+    expect(resolveStaticApplicationErrorCatalog('es-ES').message('error.provider.not-found.action'))
+      .toContain('acceso de la credencial');
+  });
+
   it.each(APPLICATION_ERROR_CODES)('derives exact English semantic content for %s', (code) => {
     expect(ENGLISH_APPLICATION_ERROR_DEFINITION.messages[`error.${code}.impact`])
       .toBe(APPLICATION_ERROR_METADATA[code].impact);

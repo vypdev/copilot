@@ -128,8 +128,8 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     retainedState: UNCHANGED_STATE_ES,
   }),
   'provider.not-found': Object.freeze({
-    impact: 'No se encontró un recurso necesario del proveedor.',
-    action: 'Verifica el recurso de destino y reintenta la operación.',
+    impact: 'No se encontró un recurso necesario del proveedor o esta credencial no podía verlo.',
+    action: 'Verifica el recurso de destino y el acceso de la credencial antes de reintentar.',
     retainedState: PRESERVED_STATE_ES,
   }),
   'provider.conflict': Object.freeze({
