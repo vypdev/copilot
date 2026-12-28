@@ -61,8 +61,12 @@ describe('durable pending PR link policy', () => {
       expect(read(legacyBody.replace('base=develop', `base=${encodeURIComponent(base)}`)).kind).toBe('blocked');
     }
   });
-  it('bounds input bodies even when no marker occurs', () => {
-    expect(read('x'.repeat(MAX_PENDING_LINK_BODY + 1))).toMatchObject({ kind: 'blocked', reason: 'oversized' });
+  it('does not classify long marker-free prose as a broken pending link', () => {
+    const prose = 'x'.repeat(MAX_PENDING_LINK_BODY + 1);
+    expect(read(prose)).toEqual({ kind: 'none' });
+    expect(parent(prose, 10, 42)).toBeUndefined();
+    expect(read(`${prose}${ref}${legacy}`)).toMatchObject({ kind: 'blocked', reason: 'oversized' });
+    expect(read(`${prose}<!-- copilot:pr-issue-link:invalid`)).toMatchObject({ kind: 'blocked', reason: 'oversized' });
     expect(() => attach('x'.repeat(MAX_PENDING_LINK_BODY), marker())).toThrow();
   });
   it('bounds encoded marker size', () => {
