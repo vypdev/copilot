@@ -2248,6 +2248,16 @@ describe('workflow contract validator', () => {
     }
   });
 
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'keeps the post-recheck Approval wakeup Check token read-only in %s', directory => {
+      const file = path.join(process.cwd(), directory, 'copilot_issue_comment.yml');
+      const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).not.toThrow();
+      workflow.jobs['refresh-approval-after-recheck'].permissions.checks = 'write';
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must grant GITHUB_TOKEN exactly');
+    },
+  );
+
   it.each(['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'])(
     'requires exact-head Check permissions and a step-scoped evidence token for %s', (name) => {
       for (const directory of ['.github/workflows', 'setup/workflows']) {

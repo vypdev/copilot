@@ -32,3 +32,40 @@ jobs:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       CURSOR_API_KEY: ${{ (vars.AGENT_PROVIDER == 'cursor' || vars.FINDINGS_PROVIDER == 'cursor' || vars.FIXER_PROVIDER == 'cursor' || vars.PLANNER_PROVIDER == 'cursor' || vars.REVIEWER_PROVIDER == 'cursor' || vars.TESTER_PROVIDER == 'cursor' || ((vars.BUGBOT_VERIFICATION_MODE == 'shadow' || vars.BUGBOT_VERIFICATION_MODE == 'enforced') && vars.BUGBOT_VERIFIER_PROVIDER == 'cursor')) && secrets.CURSOR_API_KEY || '' }}
       CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+  refresh-approval-after-recheck:
+    name: Refresh Approval after current-head recheck
+    needs: copilot-issues
+    if: ${{ needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Wake trusted Approval observer only for this successful Review
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ secrets.PAT }}
+          script: |-
+            if (!/^\s*\/copilot\s+recheck(?:\s|$)/iu.test(context.payload.comment?.body ?? '')) return;
+            const pullNumber = context.payload.issue?.number;
+            const repositoryId = context.payload.repository?.id;
+            if (!Number.isSafeInteger(pullNumber) || !Number.isSafeInteger(repositoryId) || !context.payload.issue?.pull_request) return;
+            const { data: pull } = await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pullNumber });
+            if (pull.state !== 'open' || pull.head.repo?.id !== repositoryId || pull.base.repo?.id !== repositoryId) return;
+            const checks = await github.paginate(github.rest.checks.listForRef, { owner: context.repo.owner, repo: context.repo.repo, ref: pull.head.sha, check_name: 'Copilot / Review', filter: 'all', per_page: 100 });
+            const matches = checks.filter(check => {
+              const parts = (check.external_id ?? '').split(':');
+              return check.name === 'Copilot / Review' && check.app?.slug === 'github-actions'
+                && check.head_sha === pull.head.sha && check.status === 'completed' && check.conclusion === 'success'
+                && parts.length === 7 && parts[0] === 'bugbot' && parts[1] === String(pullNumber)
+                && parts[2] === pull.base.sha && parts[3] === pull.head.sha
+                && /^(?:default|[a-f0-9]{64})$/u.test(parts[4])
+                && parts[5] === String(context.runId) && parts[6] === process.env.GITHUB_RUN_ATTEMPT;
+            });
+            if (matches.length !== 1) { core.info('Approval wakeup withheld: no unique successful Review Check from this exact recheck and current PR revision.'); return; }
+            try { await github.rest.actions.createWorkflowDispatch({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: 'copilot_pull_request_approval.yml', ref: context.payload.repository.default_branch, inputs: { pr: String(pullNumber) } }); }
+            catch { throw new Error('approval-recheck-observer-dispatch-unavailable: Review remains valid; check the default-branch Approval workflow and PAT Actions access.'); }
+            core.info('A current-head Review from this recheck woke the Approval observer.');
