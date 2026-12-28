@@ -390,10 +390,15 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
     retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
   }),
+  'execution-setup-pending-link-invalid': Object.freeze({
+    impact: 'Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.',
+    action: 'Inspect the pending PR link and the admitted managed branch and parent. Restore one verified, consistent link before rerunning the affected workflow.',
+    retainedState: 'The invalid or conflicting link was not changed by this setup. No new Review or Approval was established.',
+  }),
   'execution-setup-unclassified': Object.freeze({
     impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
-    action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.',
-    retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+    action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before rerunning the affected workflow.',
+    retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a new action result, Review or Approval.',
   }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
@@ -658,10 +663,15 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
     retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
   }),
+  'execution-setup-pending-link-invalid': Object.freeze({
+    impact: 'La preparación de la ejecución se detuvo porque el vínculo pendiente de la PR no es válido o no concuerda con el estado admitido de la issue o la rama.',
+    action: 'Inspecciona el vínculo pendiente de la PR y la rama y base gestionadas admitidas. Restaura un único vínculo verificado y coherente antes de repetir el workflow afectado.',
+    retainedState: 'Esta preparación no modificó el vínculo inválido o en conflicto. No se acreditó un Review ni un Approval nuevos.',
+  }),
   'execution-setup-unclassified': Object.freeze({
     impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
-    action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de reintentar; una nueva revisión de PR no ha acreditado un Review.',
-    retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
+    action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de repetir el workflow afectado.',
+    retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un resultado nuevo de la acción, Review ni Approval.',
   }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',

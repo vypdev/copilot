@@ -144,6 +144,7 @@ describe('ApplicationError', () => {
         { id: 'inactivity-explanation-failed', variables: { issueNumber: 0 } },
         { id: 'pull-request-link-restored', variables: { unexpected: 'value' } },
         { id: 'execution-setup-unclassified', variables: { detail: 'PRIVATE-UNTRUSTED-SETUP-DETAIL' } },
+        { id: 'execution-setup-pending-link-invalid', variables: { detail: 'PRIVATE-UNTRUSTED-SETUP-DETAIL' } },
         { id: 'not-supported', variables: {} },
         { id: 'branch-sync-agent-disabled', variables: { command: '/copilot implement delete files' } },
         { id: 'branch-sync-fixer-unavailable', variables: { command: '/copilot sync-branch --from attacker' } },

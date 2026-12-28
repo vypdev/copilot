@@ -48,7 +48,10 @@ replace a Review for the current PR head.
 
 The setup stage comes from a reviewed, localized recovery descriptor with no
 free-text variables. The Action never renders a raw exception message as that
-stage.
+stage. If a pending PR linkage marker is invalid or disagrees with the admitted
+managed parent, setup reports `configuration.invalid` and asks a maintainer to
+verify the link and branch state before rerunning. The setup does not overwrite
+either side of the conflict. Other recognized errors retain their own code.
 
 An already classified provider or configuration error keeps its code and
 recovery action. An unclassified setup or Action-entry error uses `unexpected`,
@@ -56,6 +59,10 @@ is **not retryable by default**, and includes a correlation ID. Report that ID
 and the run link when investigating; do not copy private findings, provider
 responses, credentials, or raw logs into an issue. A failed Job Summary write
 does not turn the original failed run into success.
+
+Setup recovery text applies to issue, PR, and other installed Action events.
+An unsuccessful setup establishes no new result for the affected action. In
+particular, a PR recheck has no new Review and cannot authorize Approval.
 
 Retryability is determined by the code. A specific operation can make a
 normally retryable failure terminal, but presentation never turns a terminal

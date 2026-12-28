@@ -53044,6 +53044,7 @@ const push_single_action_contexts_1 = __nccwpck_require__(47841);
 const main_run_lifecycle_1 = __nccwpck_require__(916);
 const issue_workflow_runtime_policy_1 = __nccwpck_require__(77734);
 const application_error_1 = __nccwpck_require__(75999);
+const setup_execution_failure_1 = __nccwpck_require__(18362);
 const issue_start_policy_1 = __nccwpck_require__(90332);
 async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, compositionSurface, lifecycleStateUseCase, agentActivityUseCase, prepareRuntime, setupProgress, verificationAuthority, reviewProgress, statusCard) {
     (0, logging_ports_1.configureApplicationLogger)((0, logger_adapter_1.createLoggerAdapter)());
@@ -53072,9 +53073,7 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
     }
     catch (cause) {
-        throw (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.', {
-            recovery: { id: 'execution-setup-unclassified', variables: {} },
-        });
+        throw (0, setup_execution_failure_1.classifySetupExecutionFailure)(cause);
     }
     (0, logger_1.clearAccumulatedLogs)();
     (0, logger_1.logDebugInfo)(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);
@@ -54914,6 +54913,31 @@ exports.SddDraftPreparationFailure = SddDraftPreparationFailure;
 
 /***/ }),
 
+/***/ 18362:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.classifySetupExecutionFailure = classifySetupExecutionFailure;
+const pull_request_issue_link_state_1 = __nccwpck_require__(96074);
+const application_error_1 = __nccwpck_require__(75999);
+/** Preserve known setup failures and classify the closed pending-link conflict. */
+function classifySetupExecutionFailure(cause) {
+    if (cause instanceof pull_request_issue_link_state_1.PendingPullRequestLinkError) {
+        return new application_error_1.ApplicationError('configuration.invalid', 'Pending pull-request linkage is inconsistent with the admitted execution state.', {
+            cause,
+            recovery: { id: 'execution-setup-pending-link-invalid', variables: {} },
+        });
+    }
+    return (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.', {
+        recovery: { id: 'execution-setup-unclassified', variables: {} },
+    });
+}
+
+
+/***/ }),
+
 /***/ 38313:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -56372,10 +56396,15 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
         retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
     }),
+    'execution-setup-pending-link-invalid': Object.freeze({
+        impact: 'Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.',
+        action: 'Inspect the pending PR link and the admitted managed branch and parent. Restore one verified, consistent link before rerunning the affected workflow.',
+        retainedState: 'The invalid or conflicting link was not changed by this setup. No new Review or Approval was established.',
+    }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
-        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.',
-        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before rerunning the affected workflow.',
+        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a new action result, Review or Approval.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
@@ -56638,10 +56667,15 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
         retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     }),
+    'execution-setup-pending-link-invalid': Object.freeze({
+        impact: 'La preparación de la ejecución se detuvo porque el vínculo pendiente de la PR no es válido o no concuerda con el estado admitido de la issue o la rama.',
+        action: 'Inspecciona el vínculo pendiente de la PR y la rama y base gestionadas admitidas. Restaura un único vínculo verificado y coherente antes de repetir el workflow afectado.',
+        retainedState: 'Esta preparación no modificó el vínculo inválido o en conflicto. No se acreditó un Review ni un Approval nuevos.',
+    }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
-        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de reintentar; una nueva revisión de PR no ha acreditado un Review.',
-        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
+        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de repetir el workflow afectado.',
+        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un resultado nuevo de la acción, Review ni Approval.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
@@ -106880,6 +106914,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'execution-setup-pending-link-invalid',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -107174,6 +107209,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'execution-setup-pending-link-invalid': Object.freeze([]),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'change-size-reconciliation-failed': Object.freeze(['operation', 'issueNumber', 'targetNumber', 'projectIndex', 'verifiedOperations', 'pendingProjectSizes', 'providerStatus', 'providerReference']),

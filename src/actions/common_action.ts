@@ -36,7 +36,8 @@ import {
     waitForPreviousWorkflowRuns,
 } from './main_run_lifecycle';
 import { decideIssueWorkflowRuntime } from '../domain/issue_workflow_runtime_policy';
-import { ApplicationError, toApplicationError } from '../application/errors/application_error';
+import { ApplicationError } from '../application/errors/application_error';
+import { classifySetupExecutionFailure } from '../application/errors/setup_execution_failure';
 import { ISSUE_START_LABEL } from '../domain/issue_start_policy';
 
 export type PrepareExecutionRuntime = (execution: Execution) => Promise<void> | void;
@@ -82,10 +83,7 @@ export async function mainRun(
     try {
         applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
     } catch (cause: unknown) {
-        throw toApplicationError(cause, 'unexpected',
-            'Execution setup failed before the requested action could run. The cause was not classified.', {
-                recovery: { id: 'execution-setup-unclassified', variables: {} },
-            });
+        throw classifySetupExecutionFailure(cause);
     }
     clearAccumulatedLogs();
 
