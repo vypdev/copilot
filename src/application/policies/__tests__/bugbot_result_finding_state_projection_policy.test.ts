@@ -1,5 +1,6 @@
 import { Result } from '../../../data/model/result';
-import { projectBugbotResultFindingStates } from '../bugbot_result_finding_state_projection_policy';
+import { hasContradictoryBugbotNoFindingsOutcome, projectBugbotResultFindingStates } from '../bugbot_result_finding_state_projection_policy';
+import { projectBugbotResultTelemetry } from '../bugbot_telemetry_projection_policy';
 
 const counts = (overrides: Record<string, unknown> = {}) => ({
     open: 0,
@@ -16,6 +17,18 @@ const telemetry = (outcome: string) => ({
 });
 
 describe('Bugbot result finding-state projection policy', () => {
+    it('rejects a no-findings outcome paired with actionable counts', () => {
+        const contradictory = [new Result({ id: 'review', success: true, executed: true,
+            payload: { ...telemetry('no-findings'), findingStates: counts({ open: 1 }) } })];
+        expect(hasContradictoryBugbotNoFindingsOutcome(
+            projectBugbotResultTelemetry(contradictory), projectBugbotResultFindingStates(contradictory),
+        )).toBe(true);
+        const complete = [new Result({ id: 'review', success: true, executed: true,
+            payload: { ...telemetry('completed'), findingStates: counts({ open: 1 }) } })];
+        expect(hasContradictoryBugbotNoFindingsOutcome(
+            projectBugbotResultTelemetry(complete), projectBugbotResultFindingStates(complete),
+        )).toBe(false);
+    });
     it('distinguishes result sets without owned finding-state evidence', () => {
         expect(projectBugbotResultFindingStates([
             new Result({ id: 'metadata', success: true, executed: true, payload: { other: true } }),

@@ -1,10 +1,11 @@
 import { getResultPayload } from '../../data/model/result';
 import {
     BUGBOT_FINDING_STATES,
+    countActionableBugbotFindings,
     countBugbotFindingStates,
     type BugbotFindingStateCounts,
 } from '../../domain/bugbot/review_state';
-import { projectBugbotResultTelemetry } from './bugbot_telemetry_projection_policy';
+import { projectBugbotResultTelemetry, type BugbotResultTelemetryProjection } from './bugbot_telemetry_projection_policy';
 
 const BUGBOT_FINDING_STATE_SET = new Set<string>(BUGBOT_FINDING_STATES);
 const OUTCOMES_REQUIRING_FINDING_STATES = new Set([
@@ -18,6 +19,15 @@ export type BugbotResultFindingStateProjection =
     | { readonly status: 'absent' }
     | { readonly status: 'invalid' }
     | { readonly status: 'valid'; readonly counts: Readonly<BugbotFindingStateCounts> };
+
+/** A clean telemetry label cannot authorize a Check or receipt over actionable counts. */
+export function hasContradictoryBugbotNoFindingsOutcome(
+    telemetry: BugbotResultTelemetryProjection,
+    findings: BugbotResultFindingStateProjection,
+): boolean {
+    return telemetry.status === 'valid' && telemetry.telemetry.outcome === 'no-findings'
+        && findings.status === 'valid' && countActionableBugbotFindings(findings.counts) > 0;
+}
 
 interface ResultPayloadSource {
     readonly payload?: unknown;

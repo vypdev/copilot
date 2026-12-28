@@ -28,7 +28,8 @@ import { ApplicationError, toApplicationError } from '../application/errors/appl
 import { shouldPersistConfiguration } from '../application/policies/configuration_persistence_policy';
 import { renderDeploymentJobSummary } from '../application/policies/deployment_presentation_policy';
 import { deploymentCopy, resolveDeploymentCatalog } from '../application/policies/deployment_message_catalog';
-import { projectBugbotResultFindingStates } from '../application/policies/bugbot_result_finding_state_projection_policy';
+import { hasContradictoryBugbotNoFindingsOutcome, projectBugbotResultFindingStates } from '../application/policies/bugbot_result_finding_state_projection_policy';
+import { projectBugbotResultTelemetry } from '../application/policies/bugbot_telemetry_projection_policy';
 import { countActionableBugbotFindings } from '../domain/bugbot/review_state';
 import type { MessageCatalogResolutionPort } from '../application/ports/message_catalog_ports';
 import type { ApplicationErrorMessageReader } from '../application/policies/application_error_message_catalog';
@@ -529,18 +530,26 @@ function bugbotCompletionError(
 ): ApplicationError | undefined {
     if (dryRun) return undefined;
     const projection = projectBugbotResultFindingStates(results);
-    if (projection.status === 'invalid') {
+    const telemetry = projectBugbotResultTelemetry(results);
+    if (projection.status === 'invalid' || telemetry.status === 'invalid') {
         return new ApplicationError('provider.contract-invalid', 'Bugbot finding-state evidence is malformed.');
     }
     if (projection.status === 'absent') return undefined;
     if (projection.counts.unknown > 0) {
         return new ApplicationError('provider.contract-invalid', 'Bugbot finding-state evidence could not be verified.');
     }
+    const actionable = countActionableBugbotFindings(projection.counts);
+    if (hasContradictoryBugbotNoFindingsOutcome(telemetry, projection)) {
+        return new ApplicationError('provider.contract-invalid', 'Bugbot outcome conflicts with actionable finding-state evidence.');
+    }
     if (
         execution.ai.getBugbotReviewConfiguration().failOnUnresolved
-        && countActionableBugbotFindings(projection.counts) > 0
+        && actionable > 0
     ) {
-        return new ApplicationError('workflow.failed', 'Bugbot found unresolved actionable findings.');
+        if (telemetry.status !== 'valid' || telemetry.telemetry.outcome !== 'completed') {
+            return new ApplicationError('workflow.review-incomplete', 'Bugbot actionable findings do not establish a complete review.');
+        }
+        return new ApplicationError('workflow.actionable-findings', 'Bugbot completed the review with unresolved actionable findings.');
     }
     return undefined;
 }

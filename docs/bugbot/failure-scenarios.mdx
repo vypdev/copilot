@@ -588,6 +588,17 @@ or approve the PR.
 A native producer may intentionally fail after publishing a complete
 `Copilot / Review` Check with actionable findings when
 `BUGBOT_FAIL_ON_UNRESOLVED=true`. That failed Check and producer remain red.
+Its terminal diagnostic is `workflow.actionable-findings`: the review completed,
+and the findings require correction or resolution before one new current-head
+recheck. This outcome is nonretryable with identical evidence. An actual
+execution failure keeps its own semantic code, including `workflow.failed`
+when no narrower cause is known. Do not treat either result as approval.
+A partial, failed, superseded or unverified outcome with actionable findings
+instead reports `workflow.review-incomplete` when no earlier execution error
+provides a narrower cause. Inspect coverage and outcome before a new recheck;
+do not describe that attempt as a completed review. A `no-findings` outcome
+paired with actionable finding counts is contract-invalid: Review fails and no
+verification receipt is issued, even under a nonblocking findings policy.
 The protected writer may still publish one terminal card and attempt-bound
 receipt if it verifies the exact failed Review, trusted workflow executable,
 current PR revision and active dependent acknowledgment job. The card reports
