@@ -1191,6 +1191,29 @@ describe('runGitHubActionEntry', () => {
   });
 
   it.each([
+    ['en-US', 'Inspect the pending PR link'],
+    ['es-ES', 'Inspecciona el vínculo pendiente'],
+  ])('publishes the known pending-link setup failure in both early surfaces for %s', async (locale, action) => {
+    (core.getInput as jest.Mock).mockImplementation((key: string) =>
+      key === INPUT_KEYS.REPOSITORY_LOCALE ? locale : '');
+    const failure = new ApplicationError('configuration.invalid', 'PRIVATE-PENDING-LINK-CAUSE', {
+      recovery: { id: 'execution-setup-pending-link-invalid', variables: {} },
+    });
+
+    await runGitHubActionEntry(async () => { throw failure; });
+
+    const annotation = (core.setFailed as jest.Mock).mock.calls[0][0] as string;
+    const summary = (core.summary.addRaw as jest.Mock).mock.calls[0][0] as string;
+    for (const surface of [annotation, summary]) {
+      expect(surface).toContain('configuration.invalid');
+      expect(surface).toContain(failure.correlationId);
+      expect(surface).toContain(action);
+      expect(surface).not.toContain('PRIVATE-PENDING-LINK-CAUSE');
+    }
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
     ['en-US', '{"branchType":"feature"}', 'has no schema version', 'Retryable: No'],
     ['es-MX', '{"schemaVersion":2}', 'versión de esquema almacenada 2', 'Reintentable: No'],
     ['fr-FR', '{"schemaVersion":99}', 'stored schema version 99', 'Retryable: No'],
