@@ -57,6 +57,7 @@ export type ApplicationErrorCode =
     | 'workflow.cancelled'
     | 'workflow.failed'
     | 'workflow.actionable-findings'
+    | 'workflow.review-incomplete'
     | 'workflow.deployment-presentation-failed'
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
@@ -353,6 +354,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         kind: 'workflow', retryable: false,
         impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
         action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
         retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
     'workflow.deployment-presentation-failed': {

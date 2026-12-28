@@ -32527,6 +32527,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
         retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
     }),
+    'workflow.review-incomplete': Object.freeze({
+        impact: 'No se pudo confirmar una revisión completa de Bugbot mientras quedan hallazgos accionables. Este intento queda bloqueado.',
+        action: 'Inspecciona la cobertura y el resultado de la revisión, corrige la evidencia incompleta o los hallazgos y vuelve a revisar el commit actual.',
+        retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+    }),
     'workflow.deployment-presentation-failed': Object.freeze({
         impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
         action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
@@ -34479,6 +34484,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: false,
         impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
         action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
         retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
     'workflow.deployment-presentation-failed': {

@@ -449,6 +449,22 @@ describe('finishGithubAction', () => {
         expect(core.setFailed).not.toHaveBeenCalled();
     });
 
+    it('keeps a bot-authored partial review blocked without claiming completion', async () => {
+        const head = 'd'.repeat(40);
+        const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
+            ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
+            pullRequest: { number: 9, action: 'opened' },
+            inputs: { repository: { id: 7 }, pull_request: { head: { sha: head } } } });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'partial', elapsedMs: 1,
+                configuredEffort: 'smart', headSha: head }, findingStates: completeFindingStates({ open: 1 }) } });
+        await expect(finishBotAuthoredPullRequestReview(action, [result], { publish: mockEvidencePublish }))
+            .rejects.toMatchObject({ code: 'workflow.review-incomplete' });
+        expect(mockEvidencePublish).toHaveBeenCalledWith(expect.objectContaining({
+            name: 'Copilot / Review', conclusion: 'failure', headSha: head,
+        }), 'test-owner', 'test-repo', 'product-pat');
+    });
+
     it('retires a live Review Check when failed bot-authored analysis has no terminal projection', async () => {
         const head = 'd'.repeat(40);
         const action = Object.assign(execution(), { eventName: 'pull_request', isIssue: false, isPullRequest: true,
@@ -1347,7 +1363,8 @@ describe('finishGithubAction', () => {
             id: 'DetectPotentialProblemsUseCase',
             success: true,
             executed: true,
-            payload: { findingStates: completeFindingStates({ open: 2, reopened: 1 }) },
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'completed', elapsedMs: 1, configuredEffort: 'smart' },
+                findingStates: completeFindingStates({ open: 2, reopened: 1 }) },
         });
         const nonBlocking = Object.assign(execution(), {
             ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: false }),
@@ -1372,6 +1389,36 @@ describe('finishGithubAction', () => {
         await finishGithubAction(blocking, [failed], {} as never, {} as never);
         expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.failed'));
         expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('workflow.actionable-findings'));
+    });
+
+    it.each(['partial', 'superseded', 'failed'])('does not claim completion for a %s review with actionable findings', async (outcome) => {
+        const blocking = Object.assign(execution(), {
+            ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
+        });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome, elapsedMs: 1, configuredEffort: 'smart' },
+                findingStates: completeFindingStates({ open: 1 }) } });
+        await finishGithubAction(blocking, [result], {} as never, {} as never);
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.review-incomplete'));
+        expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('workflow.actionable-findings'));
+    });
+
+    it('does not infer a completed review from finding counts without outcome telemetry', async () => {
+        const blocking = Object.assign(execution(), {
+            ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
+        });
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { findingStates: completeFindingStates({ open: 1 }) } });
+        await finishGithubAction(blocking, [result], {} as never, {} as never);
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.review-incomplete'));
+    });
+
+    it('rejects no-findings telemetry that conflicts with actionable finding counts', async () => {
+        const result = new Result({ id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'no-findings', elapsedMs: 1, configuredEffort: 'smart' },
+                findingStates: completeFindingStates({ open: 1 }) } });
+        await finishGithubAction(execution(), [result], {} as never, {} as never);
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: provider.contract-invalid'));
     });
 
 
@@ -1480,7 +1527,9 @@ describe('finishGithubAction', () => {
 
     it('always fails unknown finding state and applies the configured policy to verification-required', async () => {
         const resultWith = (findingStates: Record<string, number>) => new Result({
-            id: 'DetectPotentialProblemsUseCase', success: true, executed: true, payload: { findingStates },
+            id: 'DetectPotentialProblemsUseCase', success: true, executed: true,
+            payload: { bugbotTelemetry: { schemaVersion: 1, outcome: 'completed', elapsedMs: 1, configuredEffort: 'smart' },
+                findingStates },
         });
         await finishGithubAction(execution(), [resultWith(completeFindingStates({ unknown: 1 }))], {} as never, {} as never);
         expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: provider.contract-invalid'));

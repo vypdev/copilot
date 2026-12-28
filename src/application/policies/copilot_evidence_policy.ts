@@ -4,7 +4,7 @@ import { BUGBOT_ACTIONABLE_REVIEW_MARKER, buildBugbotActionableReviewMarker } fr
 import { getResultPayload, type Result } from '../../data/model/result';
 import type { CopilotEvidence } from '../ports/copilot_evidence_ports';
 import { projectBugbotResultTelemetry, type BugbotTelemetryProjection } from './bugbot_telemetry_projection_policy';
-import { projectBugbotResultFindingStates } from './bugbot_result_finding_state_projection_policy';
+import { hasContradictoryBugbotNoFindingsOutcome, projectBugbotResultFindingStates } from './bugbot_result_finding_state_projection_policy';
 import { countActionableBugbotFindings } from '../../domain/bugbot/review_state';
 import { canonicalGitObjectId } from '../../domain/git_object_id';
 import { sanitizeAgentMarkdown } from './github_comment_publication_policy';
@@ -42,7 +42,8 @@ export function buildCopilotEvidence(context: CopilotEvidenceContext): CopilotEv
     const findingStateProjection = projectBugbotResultFindingStates(context.results);
     const findingStates = findingStateProjection.status === 'valid' ? findingStateProjection.counts : undefined;
     const hasActionableFindings = findingStates ? countActionableBugbotFindings(findingStates) > 0 : false;
-    const hasUnknownFindings = findingStateProjection.status === 'invalid' || (findingStates?.unknown ?? 0) > 0;
+    const hasUnknownFindings = findingStateProjection.status === 'invalid' || (findingStates?.unknown ?? 0) > 0
+        || hasContradictoryBugbotNoFindingsOutcome(telemetryProjection, findingStateProjection);
     const conclusion = resolveEvidenceConclusion({
         failureCount: failures,
         hasUnknownFindings,
@@ -57,7 +58,7 @@ export function buildCopilotEvidence(context: CopilotEvidenceContext): CopilotEv
         return publication ? [publication] : [];
     });
     const verifiedOutcome = bugbotTelemetry?.outcome === 'completed' || bugbotTelemetry?.outcome === 'no-findings';
-    const receipt = isReviewEvent && verifiedOutcome && failures === 0 && receipts.length === 1
+    const receipt = isReviewEvent && verifiedOutcome && !hasUnknownFindings && failures === 0 && receipts.length === 1
         ? renderBugbotApprovalReceipt(receipts[0], context.bugbotNativeAttempt, headSha) : undefined;
     const actionableMarker = isReviewEvent && conclusion === 'failure' && failures === 0 && !hasUnknownFindings
         && hasActionableFindings && context.failOnUnresolvedFindings === true && bugbotTelemetry?.outcome === 'completed'
@@ -74,6 +75,7 @@ export function buildCopilotEvidence(context: CopilotEvidenceContext): CopilotEv
             conclusion,
             failures,
             hasActionableFindings,
+            hasUnknownFindings,
             bugbotTelemetry,
             catalog,
         )),
@@ -132,10 +134,11 @@ function resolveEvidenceTitle(
     conclusion: CopilotEvidence['conclusion'],
     failureCount: number,
     hasActionableFindings: boolean,
+    hasUnknownFindings: boolean,
     telemetry: BugbotTelemetryProjection | undefined,
     catalog: ActionSummaryMessageCatalog,
 ): string {
-    if (hasActionableFindings && failureCount === 0) return catalog.message('summary.evidenceActionableFindings');
+    if (hasActionableFindings && !hasUnknownFindings && failureCount === 0) return catalog.message('summary.evidenceActionableFindings');
     if (conclusion === 'failure') return catalog.message('summary.evidenceActionableFailures');
     const incompleteTitle = incompleteReviewTitle(telemetry, catalog);
     if (incompleteTitle) return incompleteTitle;

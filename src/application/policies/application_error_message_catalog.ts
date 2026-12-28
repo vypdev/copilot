@@ -212,6 +212,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
     retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
   }),
+  'workflow.review-incomplete': Object.freeze({
+    impact: 'No se pudo confirmar una revisión completa de Bugbot mientras quedan hallazgos accionables. Este intento queda bloqueado.',
+    action: 'Inspecciona la cobertura y el resultado de la revisión, corrige la evidencia incompleta o los hallazgos y vuelve a revisar el commit actual.',
+    retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+  }),
   'workflow.deployment-presentation-failed': Object.freeze({
     impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
     action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',

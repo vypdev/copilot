@@ -53,6 +53,14 @@ describe('application error message catalog', () => {
     expect(spanish.message('error.workflow.actionable-findings.action')).not.toContain('reintenta el paso fallido');
   });
 
+  it('distinguishes incomplete review evidence from a completed review in both locales', () => {
+    const english = resolveStaticApplicationErrorCatalog('en-US');
+    const spanish = resolveStaticApplicationErrorCatalog('es-ES');
+    expect(english.message('error.workflow.review-incomplete.impact')).toContain('could not be established');
+    expect(spanish.message('error.workflow.review-incomplete.impact')).toContain('No se pudo confirmar');
+    expect(spanish.message('error.workflow.review-incomplete.action')).toContain('cobertura');
+  });
+
   it.each(APPLICATION_ERROR_CODES)('derives exact English semantic content for %s', (code) => {
     expect(ENGLISH_APPLICATION_ERROR_DEFINITION.messages[`error.${code}.impact`])
       .toBe(APPLICATION_ERROR_METADATA[code].impact);

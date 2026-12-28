@@ -149,7 +149,7 @@ semantic contract.
 
 The closed `ApplicationErrorCode` union is defined by
 `src/data/model/application_error.ts`. This table records the baseline semantic
-codes and the actionable-finding distinction added by #1319; later catalogued
+codes and the completed/incomplete actionable-finding distinction added by #1319; later catalogued
 capabilities may add other codes without changing this baseline contract.
 
 | Code | Kind | Retryable default | Meaning |
@@ -173,6 +173,7 @@ capabilities may add other codes without changing this baseline contract.
 | `workflow.cancelled` | workflow | no | user or platform canceled before completion |
 | `workflow.failed` | workflow | yes | orchestration failed without a narrower code |
 | `workflow.actionable-findings` | workflow | no | a completed Bugbot review is blocked by unresolved actionable findings; correct them before a new review |
+| `workflow.review-incomplete` | workflow | no | actionable findings exist, but a complete Bugbot outcome was not established; inspect coverage and outcome before a new review |
 | `timeout` | workflow | yes | a bounded operation exceeded its deadline |
 | `unexpected` | unknown | no | no reviewed semantic mapping exists |
 

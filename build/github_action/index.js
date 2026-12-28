@@ -96878,6 +96878,7 @@ const configuration_persistence_policy_1 = __nccwpck_require__(65388);
 const deployment_presentation_policy_1 = __nccwpck_require__(83221);
 const deployment_message_catalog_1 = __nccwpck_require__(79364);
 const bugbot_result_finding_state_projection_policy_1 = __nccwpck_require__(98117);
+const bugbot_telemetry_projection_policy_1 = __nccwpck_require__(43244);
 const review_state_1 = __nccwpck_require__(79200);
 const deployment_operation_1 = __nccwpck_require__(92730);
 const bugbot_deferred_status_card_handoff_policy_1 = __nccwpck_require__(20169);
@@ -97311,7 +97312,8 @@ function bugbotCompletionError(execution, results, dryRun) {
     if (dryRun)
         return undefined;
     const projection = (0, bugbot_result_finding_state_projection_policy_1.projectBugbotResultFindingStates)(results);
-    if (projection.status === 'invalid') {
+    const telemetry = (0, bugbot_telemetry_projection_policy_1.projectBugbotResultTelemetry)(results);
+    if (projection.status === 'invalid' || telemetry.status === 'invalid') {
         return new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot finding-state evidence is malformed.');
     }
     if (projection.status === 'absent')
@@ -97319,8 +97321,15 @@ function bugbotCompletionError(execution, results, dryRun) {
     if (projection.counts.unknown > 0) {
         return new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot finding-state evidence could not be verified.');
     }
+    const actionable = (0, review_state_1.countActionableBugbotFindings)(projection.counts);
+    if ((0, bugbot_result_finding_state_projection_policy_1.hasContradictoryBugbotNoFindingsOutcome)(telemetry, projection)) {
+        return new application_error_1.ApplicationError('provider.contract-invalid', 'Bugbot outcome conflicts with actionable finding-state evidence.');
+    }
     if (execution.ai.getBugbotReviewConfiguration().failOnUnresolved
-        && (0, review_state_1.countActionableBugbotFindings)(projection.counts) > 0) {
+        && actionable > 0) {
+        if (telemetry.status !== 'valid' || telemetry.telemetry.outcome !== 'completed') {
+            return new application_error_1.ApplicationError('workflow.review-incomplete', 'Bugbot actionable findings do not establish a complete review.');
+        }
         return new application_error_1.ApplicationError('workflow.actionable-findings', 'Bugbot completed the review with unresolved actionable findings.');
     }
     return undefined;
@@ -101563,6 +101572,11 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
         retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
     }),
+    'workflow.review-incomplete': Object.freeze({
+        impact: 'No se pudo confirmar una revisión completa de Bugbot mientras quedan hallazgos accionables. Este intento queda bloqueado.',
+        action: 'Inspecciona la cobertura y el resultado de la revisión, corrige la evidencia incompleta o los hallazgos y vuelve a revisar el commit actual.',
+        retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+    }),
     'workflow.deployment-presentation-failed': Object.freeze({
         impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
         action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
@@ -105423,6 +105437,7 @@ function hasProtectedBugbotDismissal(finding) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.hasContradictoryBugbotNoFindingsOutcome = hasContradictoryBugbotNoFindingsOutcome;
 exports.projectBugbotResultFindingStates = projectBugbotResultFindingStates;
 const result_1 = __nccwpck_require__(73817);
 const review_state_1 = __nccwpck_require__(79200);
@@ -105434,6 +105449,11 @@ const OUTCOMES_REQUIRING_FINDING_STATES = new Set([
     'partial',
     'dry-run',
 ]);
+/** A clean telemetry label cannot authorize a Check or receipt over actionable counts. */
+function hasContradictoryBugbotNoFindingsOutcome(telemetry, findings) {
+    return telemetry.status === 'valid' && telemetry.telemetry.outcome === 'no-findings'
+        && findings.status === 'valid' && (0, review_state_1.countActionableBugbotFindings)(findings.counts) > 0;
+}
 /** Validates and aggregates the one canonical finding-state payload shape used by result presentation. */
 function projectBugbotResultFindingStates(results) {
     const aggregate = (0, review_state_1.countBugbotFindingStates)([]);
@@ -106875,7 +106895,8 @@ function buildCopilotEvidence(context) {
     const findingStateProjection = (0, bugbot_result_finding_state_projection_policy_1.projectBugbotResultFindingStates)(context.results);
     const findingStates = findingStateProjection.status === 'valid' ? findingStateProjection.counts : undefined;
     const hasActionableFindings = findingStates ? (0, review_state_1.countActionableBugbotFindings)(findingStates) > 0 : false;
-    const hasUnknownFindings = findingStateProjection.status === 'invalid' || (findingStates?.unknown ?? 0) > 0;
+    const hasUnknownFindings = findingStateProjection.status === 'invalid' || (findingStates?.unknown ?? 0) > 0
+        || (0, bugbot_result_finding_state_projection_policy_1.hasContradictoryBugbotNoFindingsOutcome)(telemetryProjection, findingStateProjection);
     const conclusion = resolveEvidenceConclusion({
         failureCount: failures,
         hasUnknownFindings,
@@ -106890,7 +106911,7 @@ function buildCopilotEvidence(context) {
         return publication ? [publication] : [];
     });
     const verifiedOutcome = bugbotTelemetry?.outcome === 'completed' || bugbotTelemetry?.outcome === 'no-findings';
-    const receipt = isReviewEvent && verifiedOutcome && failures === 0 && receipts.length === 1
+    const receipt = isReviewEvent && verifiedOutcome && !hasUnknownFindings && failures === 0 && receipts.length === 1
         ? (0, bugbot_verification_receipt_policy_1.renderBugbotApprovalReceipt)(receipts[0], context.bugbotNativeAttempt, headSha) : undefined;
     const actionableMarker = isReviewEvent && conclusion === 'failure' && failures === 0 && !hasUnknownFindings
         && hasActionableFindings && context.failOnUnresolvedFindings === true && bugbotTelemetry?.outcome === 'completed'
@@ -106902,7 +106923,7 @@ function buildCopilotEvidence(context) {
         name: resolveEvidenceName(context.eventName, isReviewEvent),
         headSha,
         conclusion,
-        title: safeEvidenceTitle(resolveEvidenceTitle(conclusion, failures, hasActionableFindings, bugbotTelemetry, catalog)),
+        title: safeEvidenceTitle(resolveEvidenceTitle(conclusion, failures, hasActionableFindings, hasUnknownFindings, bugbotTelemetry, catalog)),
         summary: safeSummary.slice(0, 20000) + (receipt ? '\n\n' + receipt : '')
             + (actionableMarker ? '\n\n' + actionableMarker : ''),
         ...(receipt && context.bugbotNativeAttempt ? { verification: {
@@ -106948,8 +106969,8 @@ function resolveEvidenceName(eventName, isReviewEvent) {
         return 'Copilot / Plan';
     return 'Copilot / Verification';
 }
-function resolveEvidenceTitle(conclusion, failureCount, hasActionableFindings, telemetry, catalog) {
-    if (hasActionableFindings && failureCount === 0)
+function resolveEvidenceTitle(conclusion, failureCount, hasActionableFindings, hasUnknownFindings, telemetry, catalog) {
+    if (hasActionableFindings && !hasUnknownFindings && failureCount === 0)
         return catalog.message('summary.evidenceActionableFindings');
     if (conclusion === 'failure')
         return catalog.message('summary.evidenceActionableFailures');
@@ -140390,6 +140411,12 @@ exports.APPLICATION_ERROR_METADATA = {
         kind: 'workflow', retryable: false,
         impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
         action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
         retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
     'workflow.deployment-presentation-failed': {

@@ -8914,6 +8914,12 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
         retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
         impact: 'The deployment status could not be published; the dashboard may show an older revision.',
