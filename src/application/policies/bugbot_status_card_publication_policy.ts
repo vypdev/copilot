@@ -9,6 +9,7 @@ const progressStart = '<!-- copilot-bugbot-active schema="1" ';
 const progressEnd = '\n<!-- /copilot-bugbot-active -->\n\n';
 const progressMarker = /^<!-- copilot-bugbot-active schema="1" pr="([1-9]\d{0,15})" source="([a-f0-9]{64})" sequence="([1-9]\d{0,15})" digest="([a-f0-9]{64})" -->$/u;
 const terminalMarker = /\n\n<!-- copilot-bugbot-card-terminal schema="1" source="([a-f0-9]{64})" -->$/u;
+const orderedTerminalMarker = /\n\n<!-- copilot-bugbot-card-terminal schema="2" source="([a-f0-9]{64})" created="([1-9]\d{0,15})" run="([1-9]\d{0,15})" attempt="([1-9]\d{0,15})" -->$/u;
 const legacyStatusMarker = /^<!-- copilot-bugbot-status schema="1" pr="([1-9]\d{0,15})" verified_head="([a-f0-9]{40}|[a-f0-9]{64})" digest="[a-f0-9]{8}" -->$/u;
 const maxCommentBytes = 60_000;
 
@@ -35,10 +36,12 @@ export interface BugbotStatusCardSnapshot {
     readonly source: BugbotStatusCardSource;
     /** Only the authenticated native check for this comparison and attempt. */
     readonly review: NativeAttempt & ({
+        /** Creation time of the authenticated source workflow run, when available. */
+        readonly createdAt?: string;
         readonly state: 'active' | 'interrupted';
         readonly checkDetails: string;
         readonly runUrl: string;
-    } | { readonly state: 'complete'; readonly closeAttempt?: true });
+    } | { readonly state: 'complete'; readonly closeAttempt?: true; readonly createdAt?: string });
     /** The repository adapter attests ownership and pagination completeness. */
     readonly canonical?: { readonly id: number; readonly body: string };
     /** When present, a terminal or recheck projection validated before handoff. */
@@ -126,6 +129,22 @@ function isObsoleteProgress(snapshot: BugbotStatusCardSnapshot): boolean {
     return observation !== undefined && observation.sequence < stored.progress.sequence;
 }
 
+/** An authenticated later terminal result supersedes older same-head work. */
+function isSupersededByOrderedTerminal(snapshot: BugbotStatusCardSnapshot): boolean {
+    const stored = readCard(snapshot.canonical?.body, snapshot.source.pullNumber);
+    const marker = stored && orderedTerminalMarker.exec(stored.previous);
+    if (!stored || !marker || readStoredStatusHead(stored.previous, snapshot.source.pullNumber) !== snapshot.source.head) return false;
+    const created = Date.parse(snapshot.review.createdAt ?? '');
+    if (!Number.isSafeInteger(created)) return true;
+    const previousCreated = Number(marker[2]);
+    const previousRun = Number(marker[3]);
+    const previousAttempt = Number(marker[4]);
+    return created < previousCreated
+        || created === previousCreated && (snapshot.review.runId < previousRun
+            || snapshot.review.runId === previousRun && (snapshot.review.attempt < previousAttempt
+                || snapshot.review.attempt === previousAttempt && snapshot.review.state !== 'complete'));
+}
+
 /** A candidate comment still requires repository, conversation and author authentication. */
 export function isBugbotCanonicalStatusCard(body: string, pullNumber: number): boolean {
     return readCard(body, pullNumber) !== undefined;
@@ -174,11 +193,16 @@ export function renderBugbotStatusCardUpdate(snapshot: BugbotStatusCardSnapshot)
     if (!stored || (verifiedBody !== undefined && readBugbotStatusCardHead(verifiedBody, source.pullNumber) !== source.head)) return undefined;
     const sourceKey = createHash('sha256').update([source.repositoryId, source.pullNumber, source.base, source.baseRef,
         source.head, source.policy, review.runId, review.attempt].join(':')).digest('hex');
-    const terminal = terminalMarker.exec(stored.previous);
+    const orderedTerminal = orderedTerminalMarker.exec(stored.previous);
+    const terminal = orderedTerminal ?? terminalMarker.exec(stored.previous);
     if (review.state === 'complete') {
         if (verifiedBody === undefined) return undefined;
+        const created = Date.parse(review.createdAt ?? '');
         return review.closeAttempt
-            ? verifiedBody + '\n\n<!-- copilot-bugbot-card-terminal schema="1" source="' + sourceKey + '" -->'
+            ? verifiedBody + (Number.isSafeInteger(created) && created > 0
+                ? '\n\n<!-- copilot-bugbot-card-terminal schema="2" source="' + sourceKey + '" created="' + created
+                    + '" run="' + review.runId + '" attempt="' + review.attempt + '" -->'
+                : '\n\n<!-- copilot-bugbot-card-terminal schema="1" source="' + sourceKey + '" -->')
             : verifiedBody + (terminal?.[0] ?? '');
     }
     if (terminal?.[1] === sourceKey) return verifiedBody === undefined ? stored.previous : verifiedBody + terminal[0];
@@ -224,7 +248,7 @@ export async function publishBugbotStatusCard(
         if (!sameSource(source, snapshot.source)
             || snapshot.review.runId !== runId || snapshot.review.attempt !== attempt
             || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id))) return skipped('snapshot-mismatch');
-        if (isObsoleteProgress(snapshot)) return 'obsolete';
+        if (isSupersededByOrderedTerminal(snapshot) || isObsoleteProgress(snapshot)) return 'obsolete';
         const body = renderBugbotStatusCardUpdate(snapshot);
         if (body === undefined) return skipped('projection-invalid');
         if (Buffer.byteLength(body, 'utf8') > maxCommentBytes) return skipped('body-too-large');

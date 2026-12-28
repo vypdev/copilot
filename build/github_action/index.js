@@ -95937,6 +95937,7 @@ const push_single_action_contexts_1 = __nccwpck_require__(47841);
 const main_run_lifecycle_1 = __nccwpck_require__(916);
 const issue_workflow_runtime_policy_1 = __nccwpck_require__(77734);
 const application_error_1 = __nccwpck_require__(75999);
+const setup_execution_failure_1 = __nccwpck_require__(18362);
 const issue_start_policy_1 = __nccwpck_require__(90332);
 const issue_workflow_1 = __nccwpck_require__(661);
 async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, compositionSurface, lifecycleStateUseCase, agentActivityUseCase, prepareRuntime, setupProgress, verificationAuthority, reviewProgress, statusCard) {
@@ -95966,9 +95967,7 @@ async function mainRun(execution, projectBoardCommandPort, latestTagQueryPort, c
         (0, setup_execution_boundary_1.applySetupExecutionResult)(execution, await setupExecution.invoke((0, setup_execution_boundary_1.projectSetupExecutionContext)(execution)));
     }
     catch (cause) {
-        throw (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.', {
-            recovery: { id: 'execution-setup-unclassified', variables: {} },
-        });
+        throw (0, setup_execution_failure_1.classifySetupExecutionFailure)(cause);
     }
     (0, logger_1.clearAccumulatedLogs)();
     (0, logger_1.logDebugInfo)(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);
@@ -96708,7 +96707,8 @@ async function runGitHubActionEntry(run = runGitHubAction) {
             core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(semanticError, message) + writerGuard);
             if (semanticError.code === 'unexpected'
                 || semanticError.recovery?.id.startsWith('stored-configuration-')
-                || semanticError.recovery?.id === 'issue-description-read-failed') {
+                || semanticError.recovery?.id === 'issue-description-read-failed'
+                || semanticError.recovery?.id === 'execution-setup-pending-link-invalid') {
                 try {
                     await (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)().publish((0, application_error_presentation_policy_1.renderApplicationErrorMarkdown)(semanticError, message));
                 }
@@ -99613,6 +99613,31 @@ exports.SddDraftPreparationFailure = SddDraftPreparationFailure;
 
 /***/ }),
 
+/***/ 18362:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.classifySetupExecutionFailure = classifySetupExecutionFailure;
+const pull_request_issue_link_state_1 = __nccwpck_require__(96074);
+const application_error_1 = __nccwpck_require__(75999);
+/** Preserve known setup failures and classify the closed pending-link conflict. */
+function classifySetupExecutionFailure(cause) {
+    if (cause instanceof pull_request_issue_link_state_1.PendingPullRequestLinkError) {
+        return new application_error_1.ApplicationError('configuration.invalid', 'Pending pull-request linkage is inconsistent with the admitted execution state.', {
+            cause,
+            recovery: { id: 'execution-setup-pending-link-invalid', variables: {} },
+        });
+    }
+    return (0, application_error_1.toApplicationError)(cause, 'unexpected', 'Execution setup failed before the requested action could run. The cause was not classified.', {
+        recovery: { id: 'execution-setup-unclassified', variables: {} },
+    });
+}
+
+
+/***/ }),
+
 /***/ 69321:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -101859,10 +101884,15 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
         retainedState: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
     }),
+    'execution-setup-pending-link-invalid': Object.freeze({
+        impact: 'Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.',
+        action: 'Inspect the pending PR link and the admitted managed branch and parent. Restore one verified, consistent link before rerunning the affected workflow.',
+        retainedState: 'The invalid or conflicting link was not changed by this setup. No new Review or Approval was established.',
+    }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
-        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.',
-        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before rerunning the affected workflow.',
+        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a new action result, Review or Approval.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
@@ -102165,10 +102195,15 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Revisa el motivo y la referencia de correlación. Comprueba ambas referencias si falta un recurso y la credencial del workflow si se denegó el acceso. {codeAction}',
         retainedState: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
     }),
+    'execution-setup-pending-link-invalid': Object.freeze({
+        impact: 'La preparación de la ejecución se detuvo porque el vínculo pendiente de la PR no es válido o no concuerda con el estado admitido de la issue o la rama.',
+        action: 'Inspecciona el vínculo pendiente de la PR y la rama y base gestionadas admitidas. Restaura un único vínculo verificado y coherente antes de repetir el workflow afectado.',
+        retainedState: 'Esta preparación no modificó el vínculo inválido o en conflicto. No se acreditó un Review ni un Approval nuevos.',
+    }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
-        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de reintentar; una nueva revisión de PR no ha acreditado un Review.',
-        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
+        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de repetir el workflow afectado.',
+        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un resultado nuevo de la acción, Review ni Approval.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
@@ -106052,6 +106087,7 @@ const progressStart = '<!-- copilot-bugbot-active schema="1" ';
 const progressEnd = '\n<!-- /copilot-bugbot-active -->\n\n';
 const progressMarker = /^<!-- copilot-bugbot-active schema="1" pr="([1-9]\d{0,15})" source="([a-f0-9]{64})" sequence="([1-9]\d{0,15})" digest="([a-f0-9]{64})" -->$/u;
 const terminalMarker = /\n\n<!-- copilot-bugbot-card-terminal schema="1" source="([a-f0-9]{64})" -->$/u;
+const orderedTerminalMarker = /\n\n<!-- copilot-bugbot-card-terminal schema="2" source="([a-f0-9]{64})" created="([1-9]\d{0,15})" run="([1-9]\d{0,15})" attempt="([1-9]\d{0,15})" -->$/u;
 const legacyStatusMarker = /^<!-- copilot-bugbot-status schema="1" pr="([1-9]\d{0,15})" verified_head="([a-f0-9]{40}|[a-f0-9]{64})" digest="[a-f0-9]{8}" -->$/u;
 const maxCommentBytes = 60000;
 const positive = (id) => Number.isSafeInteger(id) && id > 0;
@@ -106118,6 +106154,23 @@ function isObsoleteProgress(snapshot) {
     const observation = (0, bugbot_progress_check_observation_policy_1.readBugbotProgressCheckObservation)(review.checkDetails, externalId);
     return observation !== undefined && observation.sequence < stored.progress.sequence;
 }
+/** An authenticated later terminal result supersedes older same-head work. */
+function isSupersededByOrderedTerminal(snapshot) {
+    const stored = readCard(snapshot.canonical?.body, snapshot.source.pullNumber);
+    const marker = stored && orderedTerminalMarker.exec(stored.previous);
+    if (!stored || !marker || readStoredStatusHead(stored.previous, snapshot.source.pullNumber) !== snapshot.source.head)
+        return false;
+    const created = Date.parse(snapshot.review.createdAt ?? '');
+    if (!Number.isSafeInteger(created))
+        return true;
+    const previousCreated = Number(marker[2]);
+    const previousRun = Number(marker[3]);
+    const previousAttempt = Number(marker[4]);
+    return created < previousCreated
+        || created === previousCreated && (snapshot.review.runId < previousRun
+            || snapshot.review.runId === previousRun && (snapshot.review.attempt < previousAttempt
+                || snapshot.review.attempt === previousAttempt && snapshot.review.state !== 'complete'));
+}
 /** A candidate comment still requires repository, conversation and author authentication. */
 function isBugbotCanonicalStatusCard(body, pullNumber) {
     return readCard(body, pullNumber) !== undefined;
@@ -106165,12 +106218,17 @@ function renderBugbotStatusCardUpdate(snapshot) {
         return undefined;
     const sourceKey = (0, node_crypto_1.createHash)('sha256').update([source.repositoryId, source.pullNumber, source.base, source.baseRef,
         source.head, source.policy, review.runId, review.attempt].join(':')).digest('hex');
-    const terminal = terminalMarker.exec(stored.previous);
+    const orderedTerminal = orderedTerminalMarker.exec(stored.previous);
+    const terminal = orderedTerminal ?? terminalMarker.exec(stored.previous);
     if (review.state === 'complete') {
         if (verifiedBody === undefined)
             return undefined;
+        const created = Date.parse(review.createdAt ?? '');
         return review.closeAttempt
-            ? verifiedBody + '\n\n<!-- copilot-bugbot-card-terminal schema="1" source="' + sourceKey + '" -->'
+            ? verifiedBody + (Number.isSafeInteger(created) && created > 0
+                ? '\n\n<!-- copilot-bugbot-card-terminal schema="2" source="' + sourceKey + '" created="' + created
+                    + '" run="' + review.runId + '" attempt="' + review.attempt + '" -->'
+                : '\n\n<!-- copilot-bugbot-card-terminal schema="1" source="' + sourceKey + '" -->')
             : verifiedBody + (terminal?.[0] ?? '');
     }
     if (terminal?.[1] === sourceKey)
@@ -106217,7 +106275,7 @@ async function publishBugbotStatusCard(wakeup, lane, onSkip) {
             || snapshot.review.runId !== runId || snapshot.review.attempt !== attempt
             || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id)))
             return skipped('snapshot-mismatch');
-        if (isObsoleteProgress(snapshot))
+        if (isSupersededByOrderedTerminal(snapshot) || isObsoleteProgress(snapshot))
             return 'obsolete';
         const body = renderBugbotStatusCardUpdate(snapshot);
         if (body === undefined)
@@ -140345,6 +140403,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'approval-evidence-read-failed',
     'issue-description-read-failed',
     'branch-comparison-read-failed',
+    'execution-setup-pending-link-invalid',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -140652,6 +140711,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'execution-setup-pending-link-invalid': Object.freeze([]),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
@@ -169228,7 +169288,8 @@ function readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks) {
 }
 /** A completed failed Check is eligible only with the trusted producer's exact finding marker. */
 function readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, run, checks) {
-    if (run.path !== exports.nativeBugbotAnalysisPath)
+    if (run.path !== exports.nativeBugbotAnalysisPath
+        && run.path !== '.github/workflows/copilot_issue_comment.yml')
         return undefined;
     const check = readExactNativeCheck(wakeup, repositoryUrl, run, checks);
     if (!check || check.status !== 'completed' || check.conclusion !== 'failure'
@@ -169551,9 +169612,11 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             });
             return { total: data.total_count, items: data.check_runs };
         });
-        const findingChecks = kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+        const actionableSource = kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+            || kind === 'state-refresh' && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        const findingChecks = actionableSource
             ? await readChecks() : undefined;
-        if (kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath && !findingChecks) {
+        if (actionableSource && !findingChecks) {
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         }
         const findingCheckRunId = findingChecks ? (0, github_bugbot_status_card_observation_1.readNativeBugbotCompletedFindingCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, origin, { total_count: findingChecks.length, check_runs: findingChecks }) : undefined;
@@ -169562,6 +169625,15 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             && origin.conclusion === 'failure' && !completedFinding) {
             return { reason: 'The failed native Review has no authenticated completed actionable Check for this attempt.',
                 retryable: false };
+        }
+        if (kind === 'state-refresh' && origin.path === '.github/workflows/copilot_issue_comment.yml'
+            && origin.status === 'completed' && origin.conclusion === 'failure' && !completedFinding) {
+            return { reason: 'The failed issue-comment Review has no authenticated completed actionable Check for this attempt.',
+                retryable: false };
+        }
+        if (completedFinding && origin.path === '.github/workflows/copilot_issue_comment.yml'
+            && !Number.isSafeInteger(Date.parse(origin.created_at ?? ''))) {
+            return { reason: 'The issue-comment source run has no valid creation time for terminal ordering.', retryable: false };
         }
         if (completedFinding && !(origin.status === 'in_progress' && origin.conclusion == null
             || origin.status === 'completed' && origin.conclusion === 'failure')) {
@@ -169655,19 +169727,24 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const checks = findingChecks ?? await readChecks();
         if (!checks)
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
-        if (completedFinding) {
-            return active?.run_attempt === attempt
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
-                : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
-        }
-        const sourceCheckRunId = kind === 'state-refresh'
-            ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
         if (commentRefresh && active && compareNativeRunOrder(origin, active) < 0) {
             return { reason: 'A newer native review superseded this comment recheck.', retryable: false };
         }
+        if (completedFinding) {
+            if (origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath) {
+                return active?.run_attempt === attempt
+                    ? { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                            createdAt: origin.created_at, checkRunId: findingCheckRunId } }
+                    : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
+            }
+            return { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                    createdAt: origin.created_at, checkRunId: findingCheckRunId } };
+        }
+        const sourceCheckRunId = kind === 'state-refresh'
+            ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
             && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
             return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
@@ -169698,12 +169775,14 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         }
         if (kind === 'analysis-result') {
             return current?.state === 'active'
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: current.checkRunId } }
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                        createdAt: origin.created_at, checkRunId: current.checkRunId } }
                 : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
         }
         if (current)
             return { review: kind === 'state-refresh'
-                    ? { ...current, checkRunId: sourceCheckRunId } : current };
+                    ? { ...current, createdAt: observedRun.created_at, checkRunId: sourceCheckRunId }
+                    : { ...current, createdAt: observedRun.created_at } };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.
