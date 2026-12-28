@@ -56515,6 +56515,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
         retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
     }),
+    'bugbot-exact-head-read-failed': Object.freeze({
+        impact: 'Bugbot could not resolve the PR through GitHub {operation} for the exact head ({reason}; required permission: {permission}).',
+        action: '{codeAction} Check the named cause, then rerun the same head. If the cause is unknown, inspect the correlation reference before retrying.',
+        retainedState: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+    }),
     'branch-comparison-read-failed': Object.freeze({
         impact: 'Branch Sync could not compare the managed branches through GitHub {operation} ({reason}; required permission: {permission}).',
         action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
@@ -56826,6 +56831,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
         retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     }),
+    'bugbot-exact-head-read-failed': Object.freeze({
+        impact: 'Bugbot no pudo resolver la PR mediante GitHub {operation} para el head exacto ({reason}; permiso requerido: {permission}).',
+        action: '{codeAction} Revisa la causa indicada y repite la ejecución sobre el mismo head. Si la causa es desconocida, consulta la referencia de correlación antes de reintentar.',
+        retainedState: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
+    }),
     'branch-comparison-read-failed': Object.freeze({
         impact: 'Branch Sync no pudo comparar las ramas gestionadas mediante GitHub {operation} ({reason}; permiso requerido: {permission}).',
         action: 'Revisa el motivo y la referencia de correlación. Comprueba ambas referencias si falta un recurso y la credencial del workflow si se denegó el acceso. {codeAction}',
@@ -57059,45 +57069,48 @@ function buildApplicationErrorPresentation(error, message = application_error_me
         : error.recovery?.id === 'issue-description-read-failed'
             ? { ...error.recovery.variables, codeAction: message(`error.${error.recovery.variables.reason === 'no-http-status'
                     ? 'unexpected' : error.code}.action`), recheckCommand: '/copilot recheck' }
-            : error.recovery?.id === 'branch-comparison-read-failed'
-                ? { ...error.recovery.variables, codeAction: message(`error.${error.code}.action`) }
-                : error.recovery?.id === 'sdd-draft-response-too-short'
-                    ? { ...error.recovery.variables, observed: error.recovery.variables.observed === 'unavailable'
-                            ? message('error.label.draftLengthUnavailable') : error.recovery.variables.observed }
-                    : error.recovery?.id === 'issue-assignment-failed'
-                        ? (0, issue_assignment_diagnostic_presentation_1.assignmentDiagnosticPresentation)(error.recovery.variables, error.code, message)
-                        : error.recovery?.id === 'sdd-source-context-unavailable'
-                            ? { ...(0, agent_source_snapshot_1.sourceContextDiagnostic)(error.recovery.variables) }
-                            : error.recovery?.id === 'progress-partition-length-invalid' || error.recovery?.id === 'progress-partition-bytes-invalid'
-                                ? (0, progress_partition_length_failure_1.progressPartitionLengthPresentation)(error.recovery.variables)
-                                : error.recovery?.id === 'bugbot-review-incomplete'
-                                    ? { ...error.recovery.variables, countKind: error.recovery.variables.countKind === 'at-least' ? '≥' : '=',
-                                        resource: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_RESOURCE_LABELS[error.recovery.variables.resource]}`),
-                                        unit: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_UNIT_LABELS[error.recovery.variables.unit]}`) }
-                                    : error.recovery?.id === 'progress-inventory-incomplete'
-                                        ? (0, progress_inventory_diagnostic_1.progressInventoryPresentation)(error.recovery.variables)
-                                        : error.recovery?.id === 'progress-binary-evidence-unavailable'
-                                            ? (0, progress_binary_evidence_diagnostic_1.progressBinaryEvidencePresentation)(error.recovery.variables)
-                                            : error.recovery?.id === 'issue-workflow-admission-blocked'
-                                                ? (0, issue_workflow_diagnostic_1.issueWorkflowDiagnosticPresentation)(error.recovery.variables)
-                                                : error.recovery && (0, copilot_command_validation_1.isCopilotCommandValidationReason)(error.recovery.id)
-                                                    ? (0, comment_command_validation_presentation_policy_1.commandValidationPresentationVariables)(error.recovery.id, error.recovery.variables.command)
-                                                    : error.recovery?.id === 'branch-sync-verification-failed'
-                                                        ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch' }
-                                                        : error.recovery?.id === 'branch-sync-workflow-write-required' || error.recovery?.id === 'branch-sync-publication-failed'
-                                                            ? {
-                                                                reason: error.recovery.variables.reason, originalSha: error.recovery.variables.originalSha,
-                                                                candidateSha: error.recovery.variables.candidateSha, observedSha: error.recovery.variables.observedSha,
-                                                                pushStatus: message(error.recovery.variables.pushAttempted ? 'error.label.syncPushAttempted' : 'error.label.syncPushNotAttempted'),
-                                                                remoteStatus: message(error.recovery.variables.remoteState === 'unchanged' ? 'error.label.syncRemoteUnchanged'
-                                                                    : error.recovery.variables.remoteState === 'changed' ? 'error.label.syncRemoteChanged' : 'error.label.syncRemoteUnverified'),
-                                                                publicationGuide: BRANCH_SYNC_PUBLICATION_RECOVERY_URL, syncCommand: '/copilot sync-branch',
-                                                            }
-                                                            : error.recovery?.id === 'branch-sync-catalog-incompatible'
-                                                                ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch', catalogGuide: BRANCH_SYNC_CATALOG_RECOVERY_URL }
-                                                                : error.recovery?.id.startsWith('stored-configuration-')
-                                                                    ? { ...error.recovery.variables, recoveryGuide: STORED_CONFIGURATION_RECOVERY_URL }
-                                                                    : error.recovery?.variables;
+            : error.recovery?.id === 'bugbot-exact-head-read-failed'
+                ? { ...error.recovery.variables, codeAction: message(`error.${error.recovery.variables.reason === 'no-http-status'
+                        ? 'unexpected' : error.code}.action`) }
+                : error.recovery?.id === 'branch-comparison-read-failed'
+                    ? { ...error.recovery.variables, codeAction: message(`error.${error.code}.action`) }
+                    : error.recovery?.id === 'sdd-draft-response-too-short'
+                        ? { ...error.recovery.variables, observed: error.recovery.variables.observed === 'unavailable'
+                                ? message('error.label.draftLengthUnavailable') : error.recovery.variables.observed }
+                        : error.recovery?.id === 'issue-assignment-failed'
+                            ? (0, issue_assignment_diagnostic_presentation_1.assignmentDiagnosticPresentation)(error.recovery.variables, error.code, message)
+                            : error.recovery?.id === 'sdd-source-context-unavailable'
+                                ? { ...(0, agent_source_snapshot_1.sourceContextDiagnostic)(error.recovery.variables) }
+                                : error.recovery?.id === 'progress-partition-length-invalid' || error.recovery?.id === 'progress-partition-bytes-invalid'
+                                    ? (0, progress_partition_length_failure_1.progressPartitionLengthPresentation)(error.recovery.variables)
+                                    : error.recovery?.id === 'bugbot-review-incomplete'
+                                        ? { ...error.recovery.variables, countKind: error.recovery.variables.countKind === 'at-least' ? '≥' : '=',
+                                            resource: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_RESOURCE_LABELS[error.recovery.variables.resource]}`),
+                                            unit: message(`error.label.${bugbot_review_diagnostic_labels_1.BUGBOT_REVIEW_UNIT_LABELS[error.recovery.variables.unit]}`) }
+                                        : error.recovery?.id === 'progress-inventory-incomplete'
+                                            ? (0, progress_inventory_diagnostic_1.progressInventoryPresentation)(error.recovery.variables)
+                                            : error.recovery?.id === 'progress-binary-evidence-unavailable'
+                                                ? (0, progress_binary_evidence_diagnostic_1.progressBinaryEvidencePresentation)(error.recovery.variables)
+                                                : error.recovery?.id === 'issue-workflow-admission-blocked'
+                                                    ? (0, issue_workflow_diagnostic_1.issueWorkflowDiagnosticPresentation)(error.recovery.variables)
+                                                    : error.recovery && (0, copilot_command_validation_1.isCopilotCommandValidationReason)(error.recovery.id)
+                                                        ? (0, comment_command_validation_presentation_policy_1.commandValidationPresentationVariables)(error.recovery.id, error.recovery.variables.command)
+                                                        : error.recovery?.id === 'branch-sync-verification-failed'
+                                                            ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch' }
+                                                            : error.recovery?.id === 'branch-sync-workflow-write-required' || error.recovery?.id === 'branch-sync-publication-failed'
+                                                                ? {
+                                                                    reason: error.recovery.variables.reason, originalSha: error.recovery.variables.originalSha,
+                                                                    candidateSha: error.recovery.variables.candidateSha, observedSha: error.recovery.variables.observedSha,
+                                                                    pushStatus: message(error.recovery.variables.pushAttempted ? 'error.label.syncPushAttempted' : 'error.label.syncPushNotAttempted'),
+                                                                    remoteStatus: message(error.recovery.variables.remoteState === 'unchanged' ? 'error.label.syncRemoteUnchanged'
+                                                                        : error.recovery.variables.remoteState === 'changed' ? 'error.label.syncRemoteChanged' : 'error.label.syncRemoteUnverified'),
+                                                                    publicationGuide: BRANCH_SYNC_PUBLICATION_RECOVERY_URL, syncCommand: '/copilot sync-branch',
+                                                                }
+                                                                : error.recovery?.id === 'branch-sync-catalog-incompatible'
+                                                                    ? { ...error.recovery.variables, syncCommand: '/copilot sync-branch', catalogGuide: BRANCH_SYNC_CATALOG_RECOVERY_URL }
+                                                                    : error.recovery?.id.startsWith('stored-configuration-')
+                                                                        ? { ...error.recovery.variables, recoveryGuide: STORED_CONFIGURATION_RECOVERY_URL }
+                                                                        : error.recovery?.variables;
     return {
         impact: message(`${descriptor}.impact`, variables),
         code: error.code,
@@ -107210,6 +107223,7 @@ const copilot_command_validation_1 = __nccwpck_require__(44237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(21565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(98205);
 const issue_description_read_diagnostic_1 = __nccwpck_require__(89824);
+const exact_head_read_diagnostic_1 = __nccwpck_require__(66086);
 const branch_comparison_read_diagnostic_1 = __nccwpck_require__(5058);
 const branch_sync_validation_1 = __nccwpck_require__(90981);
 const verification_failure_1 = __nccwpck_require__(60177);
@@ -107258,6 +107272,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'bugbot-exact-head-read-failed',
     'branch-comparison-read-failed',
     'execution-setup-pending-link-invalid',
     'execution-setup-unclassified',
@@ -107566,6 +107581,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'bugbot-exact-head-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-pending-link-invalid': Object.freeze([]),
     'execution-setup-unclassified': Object.freeze([]),
@@ -107731,6 +107747,9 @@ function normalizeApplicationErrorRecovery(recovery) {
     }
     if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'bugbot-exact-head-read-failed' && !(0, exact_head_read_diagnostic_1.isBugbotExactHeadReadDiagnostic)(variables)) {
+        throw new TypeError('Bugbot exact-head read diagnostic is invalid.');
     }
     if (recovery.id === 'branch-comparison-read-failed' && !(0, branch_comparison_read_diagnostic_1.isBranchComparisonReadDiagnostic)(variables)) {
         throw new TypeError('Branch comparison read diagnostic is invalid.');
@@ -118399,8 +118418,9 @@ class PullRequestLifecycleRepository {
         };
         this.findOpenBugbotPullRequestsByExactHead = async (owner, repository, headOwner, headRef, token) => {
             const octokit = this.githubClient.getClient(token);
+            let response;
             try {
-                const { data } = await octokit.rest.pulls.list({
+                response = await octokit.rest.pulls.list({
                     owner,
                     repo: repository,
                     state: 'open',
@@ -118408,14 +118428,23 @@ class PullRequestLifecycleRepository {
                     per_page: 2,
                     page: 1,
                 });
-                if (!Array.isArray(data))
-                    throw new Error('Exact-head pull request query did not return an array.');
-                return data.slice(0, 2).map(toBugbotPullRequestIdentity);
             }
             catch (error) {
-                const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', `Unable to resolve the exact pull request for ${headOwner}:${headRef}.`);
-                (0, logger_1.logError)(semanticError);
-                throw semanticError;
+                const reason = (0, github_error_policy_1.githubReadFailureReason)(error);
+                throw (0, application_error_1.toApplicationError)(error, (0, github_error_policy_1.githubReadErrorCode)(error), `GitHub pulls.list could not resolve the exact-head pull request (${reason}).`, {
+                    recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+                            operation: 'pulls.list', reason, permission: 'pull-requests-read',
+                        } },
+                });
+            }
+            const { data } = response;
+            if (!Array.isArray(data))
+                throw new application_error_1.ApplicationError('provider.contract-invalid', 'GitHub pulls.list returned an invalid exact-head response.');
+            try {
+                return data.slice(0, 2).map(toBugbotPullRequestIdentity);
+            }
+            catch {
+                throw new application_error_1.ApplicationError('provider.contract-invalid', 'GitHub pulls.list returned an invalid exact-head pull-request identity.');
             }
         };
         /** Reads at most 200 closing references through the credential-bound API. */
@@ -121113,6 +121142,26 @@ function matchesConstrainedHead(target, candidate) {
     return target.headRef === ""
         || (candidate.headRepositoryOwner.toLowerCase() === target.headOwner.toLowerCase()
             && candidate.headRef === target.headRef);
+}
+
+
+/***/ }),
+
+/***/ 66086:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBugbotExactHeadReadDiagnostic = isBugbotExactHeadReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(61344);
+function isBugbotExactHeadReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    return facts.operation === 'pulls.list'
+        && facts.permission === 'pull-requests-read'
+        && (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
 }
 
 

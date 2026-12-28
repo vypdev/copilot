@@ -436,6 +436,12 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
   }),
 
+  'bugbot-exact-head-read-failed': Object.freeze({
+    impact: 'Bugbot could not resolve the PR through GitHub {operation} for the exact head ({reason}; required permission: {permission}).',
+    action: '{codeAction} Check the named cause, then rerun the same head. If the cause is unknown, inspect the correlation reference before retrying.',
+    retainedState: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+  }),
+
   'branch-comparison-read-failed': Object.freeze({
     impact: 'Branch Sync could not compare the managed branches through GitHub {operation} ({reason}; required permission: {permission}).',
     action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
@@ -749,6 +755,12 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
     action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
     retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+  }),
+
+  'bugbot-exact-head-read-failed': Object.freeze({
+    impact: 'Bugbot no pudo resolver la PR mediante GitHub {operation} para el head exacto ({reason}; permiso requerido: {permission}).',
+    action: '{codeAction} Revisa la causa indicada y repite la ejecución sobre el mismo head. Si la causa es desconocida, consulta la referencia de correlación antes de reintentar.',
+    retainedState: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
   }),
 
   'branch-comparison-read-failed': Object.freeze({
