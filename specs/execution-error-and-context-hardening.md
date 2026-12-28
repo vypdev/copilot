@@ -158,7 +158,7 @@ capabilities may add other codes without changing this baseline contract.
 | `configuration.unsupported` | configuration | no | installed/runtime capability is unsupported |
 | `authorization.denied` | authorization | no | actor or token lacks required authority |
 | `authorization.credential-invalid` | authorization | no | credential is missing, rejected, or expired |
-| `provider.not-found` | provider | no | required provider resource does not exist |
+| `provider.not-found` | provider | no | required provider resource is absent or hidden from the credential; HTTP 404 alone cannot distinguish the two |
 | `provider.conflict` | provider | yes | provider rejected a conflicting current state |
 | `provider.rate-limited` | provider | yes | quota or secondary limit delayed the operation |
 | `provider.unavailable` | provider | yes | provider or transport is temporarily unavailable |

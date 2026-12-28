@@ -99638,6 +99638,68 @@ function classifySetupExecutionFailure(cause) {
 
 /***/ }),
 
+/***/ 69321:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.workflowDispatchFailure = workflowDispatchFailure;
+const application_error_1 = __nccwpck_require__(75999);
+const TRANSIENT_NETWORK_CODES = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND']);
+/** Reduces an untrusted provider failure to a safe, actionable dispatch result. */
+function workflowDispatchFailure(cause) {
+    if (cause instanceof application_error_1.ApplicationError)
+        return cause;
+    const status = httpStatus(cause);
+    const rateLimited = status === 429 || (status === 403
+        && (headerValue(cause, 'x-ratelimit-remaining') === '0' || headerValue(cause, 'retry-after') !== undefined));
+    const code = rateLimited ? 'provider.rate-limited'
+        : status === 401 ? 'authorization.credential-invalid'
+            : status === 403 ? 'authorization.denied'
+                : status === 404 ? 'provider.not-found'
+                    : status === 409 ? 'provider.conflict'
+                        : status === 400 || status === 422 ? 'provider.contract-invalid'
+                            : status === 408 || (status !== undefined && status >= 500) ? 'provider.unavailable'
+                                : status !== undefined && status >= 400 ? 'unexpected'
+                                    : TRANSIENT_NETWORK_CODES.has(networkCode(cause) ?? '') ? 'provider.unavailable'
+                                        : 'unexpected';
+    const message = status === undefined
+        ? 'Deployment workflow dispatch failed without a classified HTTP response.'
+        : `Deployment workflow dispatch failed (HTTP ${status}).`;
+    return new application_error_1.ApplicationError(code, message, { cause });
+}
+function httpStatus(cause) {
+    if (!cause || typeof cause !== 'object')
+        return undefined;
+    const error = cause;
+    const value = [error.status, error.statusCode, error.response?.status]
+        .find(candidate => Number.isInteger(candidate) && Number(candidate) >= 100 && Number(candidate) <= 599);
+    return typeof value === 'number' ? value : undefined;
+}
+function networkCode(cause) {
+    if (!cause || typeof cause !== 'object')
+        return undefined;
+    const code = cause.code;
+    return typeof code === 'string' ? code : undefined;
+}
+function headerValue(cause, name) {
+    // Called only after an HTTP 403 was read from the provider error object.
+    const error = cause;
+    const headers = error.response?.headers ?? error.headers;
+    if (!headers || typeof headers !== 'object')
+        return undefined;
+    if ('get' in headers && typeof headers.get === 'function') {
+        const value = headers.get(name);
+        return value === undefined || value === null ? undefined : String(value);
+    }
+    const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === name);
+    return entry?.[1] === undefined || entry?.[1] === null ? undefined : String(entry[1]);
+}
+
+
+/***/ }),
+
 /***/ 61544:
 /***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
@@ -101513,8 +101575,8 @@ const SPANISH_CONTENT = Object.freeze({
         retainedState: UNCHANGED_STATE_ES,
     }),
     'provider.not-found': Object.freeze({
-        impact: 'No se encontró un recurso necesario del proveedor.',
-        action: 'Verifica el recurso de destino y reintenta la operación.',
+        impact: 'No se encontró un recurso necesario del proveedor o esta credencial no podía verlo.',
+        action: 'Verifica el recurso de destino y el acceso de la credencial antes de reintentar.',
         retainedState: PRESERVED_STATE_ES,
     }),
     'provider.conflict': Object.freeze({
@@ -101533,7 +101595,7 @@ const SPANISH_CONTENT = Object.freeze({
         retainedState: PRESERVED_STATE_ES,
     }),
     'provider.contract-invalid': Object.freeze({
-        impact: 'La respuesta del proveedor no se pudo interpretar de forma segura.',
+        impact: 'La petición o respuesta del proveedor no cumplió el contrato admitido.',
         action: 'Revisa la integración del proveedor antes de reintentarlo.',
         retainedState: PRESERVED_STATE_ES,
     }),
@@ -138151,36 +138213,24 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.runDeployAddedWorkflow = runDeployAddedWorkflow;
 const result_1 = __nccwpck_require__(73817);
 const content_utils_1 = __nccwpck_require__(92816);
-const logging_ports_1 = __nccwpck_require__(6152);
 const deploy_workflow_policy_1 = __nccwpck_require__(8428);
+const workflow_dispatch_failure_1 = __nccwpck_require__(69321);
 const application_error_1 = __nccwpck_require__(75999);
 async function runDeployAddedWorkflow(param, taskId, branchWorkflowPort, moveIssueToInProgressUseCase) {
     const plan = (0, deploy_workflow_policy_1.resolveDeployWorkflowPlan)(param);
     if (!plan)
         return [new result_1.Result({ id: taskId, success: true, executed: false })];
+    const parameters = {
+        version: plan.version,
+        title: plan.title,
+        changelog: plan.changelog,
+        issue: `${plan.issue}`,
+    };
     try {
-        const result = await moveIssueToInProgressUseCase.invoke(param.moveToInProgress);
-        const parameters = {
-            version: plan.version,
-            title: plan.title,
-            changelog: plan.changelog,
-            issue: plan.kind === "release" ? `${plan.issue}` : plan.issue,
-        };
         await branchWorkflowPort.executeWorkflow(plan.branch, plan.workflow, parameters);
-        const branchUrl = `${param.repositoryWebUrl}/tree/${encodeURIComponent(plan.branch)}`;
-        result.push(new result_1.Result({
-            id: taskId,
-            success: true,
-            executed: true,
-            steps: [
-                `Executed ${plan.kind} workflow [**${plan.workflow}**](${param.repositoryWebUrl}/actions/workflows/${encodeURIComponent(plan.workflow)}) on [**${plan.branch}**](${branchUrl}).\n\n${(0, content_utils_1.injectJsonAsMarkdownBlock)("Workflow Parameters", parameters)}`,
-            ],
-        }));
-        return result;
     }
     catch (error) {
-        const semanticError = (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Unable to confirm deployment workflow dispatch.');
-        (0, logging_ports_1.logError)(semanticError);
+        const semanticError = (0, workflow_dispatch_failure_1.workflowDispatchFailure)(error);
         return [
             new result_1.Result({
                 id: taskId,
@@ -138190,6 +138240,28 @@ async function runDeployAddedWorkflow(param, taskId, branchWorkflowPort, moveIss
                 errors: [semanticError],
             }),
         ];
+    }
+    const branchUrl = `${param.repositoryWebUrl}/tree/${encodeURIComponent(plan.branch)}`;
+    const dispatchResult = new result_1.Result({
+        id: taskId,
+        success: true,
+        executed: true,
+        steps: [
+            `Requested ${plan.kind} workflow [**${plan.workflow}**](${param.repositoryWebUrl}/actions/workflows/${encodeURIComponent(plan.workflow)}) on [**${plan.branch}**](${branchUrl}). Inspect the workflow run before treating preparation as complete.\n\n${(0, content_utils_1.injectJsonAsMarkdownBlock)("Workflow Parameters", parameters)}`,
+        ],
+    });
+    try {
+        const boardResults = await moveIssueToInProgressUseCase.invoke(param.moveToInProgress);
+        return [dispatchResult, ...boardResults];
+    }
+    catch (error) {
+        return [dispatchResult, new result_1.Result({
+                id: 'MoveIssueToInProgressUseCase',
+                success: false,
+                executed: true,
+                steps: ['The workflow was requested, but the project board update was not confirmed. Inspect the issue project state before retrying the board update.'],
+                errors: [(0, application_error_1.toApplicationError)(error, 'workflow.failed', 'Project board update failed after workflow dispatch.')],
+            })];
     }
 }
 
@@ -140386,8 +140458,8 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.not-found': {
         kind: 'provider', retryable: false,
-        impact: 'A required provider resource was not found.',
-        action: 'Verify the target resource and retry the operation.',
+        impact: 'A required provider resource was not found or was not visible to this credential.',
+        action: 'Verify the target resource and credential access before retrying.',
         retainedState: PRESERVED_STATE,
     },
     'provider.conflict': {
@@ -140410,7 +140482,7 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.contract-invalid': {
         kind: 'provider', retryable: false,
-        impact: 'The provider response could not be safely interpreted.',
+        impact: 'The provider request or response did not satisfy the supported contract.',
         action: 'Review the provider integration before retrying.',
         retainedState: PRESERVED_STATE,
     },
