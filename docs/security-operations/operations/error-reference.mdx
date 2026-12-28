@@ -51,7 +51,9 @@ free-text variables. The Action never renders a raw exception message as that
 stage. If a pending PR linkage marker is invalid or disagrees with the admitted
 managed parent, setup reports `configuration.invalid` and asks a maintainer to
 verify the link and branch state before rerunning. The setup does not overwrite
-either side of the conflict. Other recognized errors retain their own code.
+either side of the conflict. Its localized code, recovery and correlation appear
+in both the Action annotation and Job Summary. Other recognized errors retain
+their own code.
 
 An already classified provider or configuration error keeps its code and
 recovery action. An unclassified setup or Action-entry error uses `unexpected`,

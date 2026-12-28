@@ -96695,7 +96695,8 @@ async function runGitHubActionEntry(run = runGitHubAction) {
             core.setFailed((0, application_error_presentation_policy_1.renderApplicationErrorText)(semanticError, message) + writerGuard);
             if (semanticError.code === 'unexpected'
                 || semanticError.recovery?.id.startsWith('stored-configuration-')
-                || semanticError.recovery?.id === 'issue-description-read-failed') {
+                || semanticError.recovery?.id === 'issue-description-read-failed'
+                || semanticError.recovery?.id === 'execution-setup-pending-link-invalid') {
                 try {
                     await (0, github_action_summary_composition_root_1.createGithubActionSummaryCompositionRoot)().publish((0, application_error_presentation_policy_1.renderApplicationErrorMarkdown)(semanticError, message));
                 }

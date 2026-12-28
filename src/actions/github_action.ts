@@ -457,7 +457,8 @@ export async function runGitHubActionEntry(
             core.setFailed(renderApplicationErrorText(semanticError, message) + writerGuard);
             if (semanticError.code === 'unexpected'
                 || semanticError.recovery?.id.startsWith('stored-configuration-')
-                || semanticError.recovery?.id === 'issue-description-read-failed') {
+                || semanticError.recovery?.id === 'issue-description-read-failed'
+                || semanticError.recovery?.id === 'execution-setup-pending-link-invalid') {
                 try {
                     await createGithubActionSummaryCompositionRoot().publish(renderApplicationErrorMarkdown(semanticError, message));
                 } catch (summaryCause) {

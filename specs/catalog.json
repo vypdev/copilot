@@ -851,7 +851,7 @@
       "id": "execution-lifecycle",
       "title": "Execution admission, queueing, routing, and result publication",
       "status": "implemented",
-      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify known pending PR link conflicts and unrecognized early setup failures with event-neutral recovery",
+      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify known pending PR link conflicts and unrecognized early setup failures with event-neutral recovery, including matching localized Action annotation and Job Summary",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-28",
       "specs": [

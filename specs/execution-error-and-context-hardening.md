@@ -1122,6 +1122,11 @@ Spanish copy; an unsupported locale falls back to English. No action text may
 claim that a recheck occurred for an issue event. The current failed run is
 always evidence, never success or implicit approval.
 
+The Action entrypoint MUST include the classified pending-link recovery among
+its early Job Summary cases. A nonretryable `configuration.invalid` annotation
+alone is insufficient: both surfaces MUST show the same localized recovery and
+correlation. A failed Summary write MUST retain the original failure.
+
 The domain owns the closed pending-link reasons and immutable marker rules. An
 application classifier maps that domain error to `configuration.invalid` and a
 variable-free `execution-setup-pending-link-invalid` recovery ID. The Action
@@ -1133,10 +1138,11 @@ state, retry loop or migration is introduced. Existing runs need no state
 conversion and keep their recorded result. The architecture and whole-catalog
 tests enforce the dependency and presentation boundaries.
 
-The incremental budget is **ten distinct cases**: five closed pending-link
+The incremental budget is **twelve distinct cases**: five closed pending-link
 reasons at the Action setup boundary, one real admitted-parent conflict in the
 setup workflow, and four EN/ES rendered cases covering known and unknown setup
-errors. Existing tests additionally cover typed-error
+errors, plus two EN/ES Action-entry cases asserting the classified failure in
+both the annotation and Job Summary. Existing tests additionally cover typed-error
 preservation, unknown-cause privacy, recovery-variable rejection, full catalog
 localization and Action-entry publication. The repository-wide coverage,
 typecheck, lint, build and specification validators remain required. The
