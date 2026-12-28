@@ -37,6 +37,7 @@ import {
 } from './main_run_lifecycle';
 import { decideIssueWorkflowRuntime } from '../domain/issue_workflow_runtime_policy';
 import { ApplicationError } from '../application/errors/application_error';
+import { classifySetupExecutionFailure } from '../application/errors/setup_execution_failure';
 import { ISSUE_START_LABEL } from '../domain/issue_start_policy';
 
 export type PrepareExecutionRuntime = (execution: Execution) => Promise<void> | void;
@@ -79,7 +80,11 @@ export async function mainRun(
         repository: repository.repo,
         token: execution.tokens.token,
     });
-    applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
+    try {
+        applySetupExecutionResult(execution, await setupExecution.invoke(projectSetupExecutionContext(execution)));
+    } catch (cause: unknown) {
+        throw classifySetupExecutionFailure(cause);
+    }
     clearAccumulatedLogs();
 
     logDebugInfo(`Setup done. Issue number: ${execution.issueNumber}, isSingleAction: ${execution.isSingleAction}, isIssue: ${execution.isIssue}, isPullRequest: ${execution.isPullRequest}, isPush: ${execution.isPush}`);

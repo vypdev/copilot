@@ -37,6 +37,35 @@ English. Error codes and references never translate.
 | `timeout` | A bounded operation exceeded its deadline. | Verify current state before retrying. |
 | `unexpected` | An unclassified failure was handled safely. | Investigate with the correlation ID before retrying. |
 
+## PR recheck stops before Review
+
+If an Issue Comment recheck fails during execution setup, its run has not
+produced a new `Copilot / Review` result. Inspect the failed Action annotation
+and Job Summary before deciding whether another attempt is appropriate. A
+stage-specific setup message identifies where execution stopped; it does not
+establish the underlying cause. Previously completed CI or Review results do not
+replace a Review for the current PR head.
+
+The setup stage comes from a reviewed, localized recovery descriptor with no
+free-text variables. The Action never renders a raw exception message as that
+stage. If a pending PR linkage marker is invalid or disagrees with the admitted
+managed parent, setup reports `configuration.invalid` and asks a maintainer to
+verify the link and branch state before rerunning. The setup does not overwrite
+either side of the conflict. Its localized code, recovery and correlation appear
+in both the Action annotation and Job Summary. Other recognized errors retain
+their own code.
+
+An already classified provider or configuration error keeps its code and
+recovery action. An unclassified setup or Action-entry error uses `unexpected`,
+is **not retryable by default**, and includes a correlation ID. Report that ID
+and the run link when investigating; do not copy private findings, provider
+responses, credentials, or raw logs into an issue. A failed Job Summary write
+does not turn the original failed run into success.
+
+Setup recovery text applies to issue, PR, and other installed Action events.
+An unsuccessful setup establishes no new result for the affected action. In
+particular, a PR recheck has no new Review and cannot authorize Approval.
+
 Retryability is determined by the code. A specific operation can make a
 normally retryable failure terminal, but presentation never turns a terminal
 code into a retry recommendation.

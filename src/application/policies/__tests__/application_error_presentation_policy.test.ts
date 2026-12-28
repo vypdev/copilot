@@ -162,6 +162,16 @@ const RECOVERY_CASES: readonly Readonly<{
         spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     },
     {
+        recovery: { id: 'execution-setup-pending-link-invalid', variables: {} },
+        english: 'The invalid or conflicting link was not changed by this setup. No new Review or Approval was established.',
+        spanish: 'Esta preparación no modificó el vínculo inválido o en conflicto. No se acreditó un Review ni un Approval nuevos.',
+    },
+    {
+        recovery: { id: 'execution-setup-unclassified', variables: {} },
+        english: 'Existing issue and PR state was preserved. This failed setup did not establish a new action result, Review or Approval.',
+        spanish: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un resultado nuevo de la acción, Review ni Approval.',
+    },
+    {
         recovery: { id: 'branch-sync-resolution-invalid', variables: { validationCode: 'sdd-catalog-invalid', command: '/copilot sync-branch' } },
         english: 'No synchronization commit was pushed; remote branches were preserved.',
         spanish: 'No se publicó ningún commit de sincronización; se conservaron las ramas remotas.',
@@ -247,6 +257,25 @@ const RECOVERY_CASES: readonly Readonly<{
 ];
 
 describe('application error presentation policy', () => {
+    it.each([
+        { locale: 'en-US', code: 'configuration.invalid' as const, recovery: 'execution-setup-pending-link-invalid' as const,
+            expected: 'Inspect the pending PR link', forbidden: 'PR recheck has not' },
+        { locale: 'es-ES', code: 'configuration.invalid' as const, recovery: 'execution-setup-pending-link-invalid' as const,
+            expected: 'Inspecciona el vínculo pendiente de la PR', forbidden: 'nueva revisión de PR' },
+        { locale: 'en-US', code: 'unexpected' as const, recovery: 'execution-setup-unclassified' as const,
+            expected: 'rerunning the affected workflow', forbidden: 'PR recheck has not' },
+        { locale: 'es-ES', code: 'unexpected' as const, recovery: 'execution-setup-unclassified' as const,
+            expected: 'repetir el workflow afectado', forbidden: 'nueva revisión de PR' },
+    ])('renders event-neutral setup recovery for $recovery in $locale', ({ locale, code, recovery, expected, forbidden }) => {
+        const error = new ApplicationError(code, 'PRIVATE-UNTRUSTED-SETUP-DETAIL', {
+            correlationId: CORRELATION_ID, recovery: { id: recovery, variables: {} },
+        });
+        const text = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog(locale).message);
+        expect(text).toContain(expected);
+        expect(text).not.toContain(forbidden);
+        expect(text).not.toContain('PRIVATE-UNTRUSTED-SETUP-DETAIL');
+        expect(text).toContain(CORRELATION_ID);
+    });
     it.each([['en-US', 'completed'], ['es-ES', 'completed'], ['en-US', 'unverified'], ['es-ES', 'unverified']] as const)(
         'renders catalog recovery in %s with truthful %s abort state and trusted destinations', (locale, abort) => {
             const error = new ApplicationError('configuration.unsupported', 'Catalog review required.', { correlationId: CORRELATION_ID,

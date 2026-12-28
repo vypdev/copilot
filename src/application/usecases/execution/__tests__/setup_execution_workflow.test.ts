@@ -1,4 +1,5 @@
 import { createIssueWorkflowProfile } from '../../../../domain/issue_workflow_profile';
+import { PendingPullRequestLinkError } from '../../../../domain/pull_request_issue_link_state';
 import type { SetupExecutionContext } from '../setup_execution_contracts';
 import { runSetupExecution } from '../setup_execution_workflow';
 
@@ -160,6 +161,18 @@ it('does not admit a fenced consumer field from an otherwise incomplete live bug
 });
 
 const pendingMarker = '<!-- copilot:pr-issue-link:v1;pr=10;issue=42;base=develop;state=pending -->';
+it('blocks a pending PR parent that conflicts with the admitted managed parent', async () => {
+  const body = `Human\n\nResolves #42\n\n${pendingMarker}`;
+  const ports = dependencies(['feature'], body);
+  ports.issueSetupPort.getDescription.mockImplementation(async number => number === 10 ? body :
+    '### Description of the idea or improvement\nUseful\n### Current limitations or challenges\nMissing\n### Expected impact\nImprovement');
+  ports.configurationPort.get.mockImplementation(async number => (number === 42
+    ? { parentBranch: 'main', workingBranch: 'feature/42-work' } : undefined) as never);
+
+  await expect(runSetupExecution(context({ isIssue: false, isPullRequest: true,
+    eventName: 'pull_request', pullRequest: { number: 10, head: 'feature/42-work', base: 'develop' } }), ports))
+    .rejects.toMatchObject({ name: PendingPullRequestLinkError.name, reason: 'ownership' });
+});
 it('replaces a stale persisted PR parent with its native base when no admitted parent owns it', async () => {
   const ports = dependencies([], 'Human', { parentBranch: 'main' });
   const result = await runSetupExecution(context({ isIssue: false, isPullRequest: true,

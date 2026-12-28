@@ -2,9 +2,9 @@
 
 - Status: Implemented — P0-A and P2-A through P2-G complete
 - Date: 2026-09-11
-- Last updated: 2026-09-14
+- Last updated: 2026-12-27
 - Catalog capability ID: `execution-lifecycle`
-- Last verified: 2026-09-14 on `develop` (P2-G local and pull-request validation)
+- Last verified: 2026-12-27 on the #1315 candidate (focused local tests and type/lint; live workflow evidence pending)
 - Owners: Copilot maintainers
 - Scope: make application failures typed and safe, stop growth of the shared
   `Execution` aggregate, and replace every leaf use-case input with a narrow immutable
@@ -994,3 +994,161 @@ Result and whole-catalog localization rules apply unchanged. Successful model
 scope/response JSON and SDD-size remediation remain unchanged. That owning
 section allocates the 84 additional cases; this reference does not count them a
 second time. There is no new mutable aggregate import, permission or configuration.
+
+## 22. Unclassified early PR recheck failure — #1315 (2026-12-27)
+
+The authorized `/copilot recheck` on #1284 at head `77073639` failed in the
+installed Issue Comment workflow before a current-head Review Check appeared.
+The run reported `workflow.failed` and retryable `yes`; it did not disclose the
+failing stage or prove an underlying provider, host, or configuration cause.
+The historical run remains failed. This extension repairs the error contract,
+not the unknown cause of that run or the Review requirement for #1284.
+
+```text
+Issue Comment recheck -> execution setup -> Review route -> terminal result
+                              | failure
+                              v
+                    classified code or unexpected
+                    -> safe annotation and summary -> no new Review
+```
+
+Text equivalent: a recheck first loads execution state; a setup failure stops
+before Review. Its already classified error is preserved. An unclassified
+failure is presented as `unexpected` with the setup stage and correlation ID,
+and the attempt creates no Review result. The terminal Action boundary also
+uses `unexpected` for a raw unclassified rejection instead of manufacturing a
+retryable orchestration classification.
+
+An unclassified setup failure MUST use the closed `execution-setup-unclassified`
+recovery descriptor with no variables. The localized annotation and Job Summary MUST
+render its reviewed impact, action and retained-state copy; the internal
+`ApplicationError.message` is not a presentation field. The descriptor MUST
+reject extra keys or provider text. A representative English annotation is:
+
+```text
+Impact: Execution setup stopped before the requested action could run. The cause was not classified.
+Error code: unexpected
+Action: Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before rerunning the affected workflow.
+Retryable: No
+Reference: <correlation ID>
+```
+
+The Job Summary presents the same reviewed meaning in Markdown. Both surfaces
+use Spanish copy for a Spanish repository locale and English fallback for an
+unsupported locale; neither copies an exception or model response.
+Section 23 narrows this unclassified recovery to truly unknown causes and makes
+its action text applicable to all installed events.
+
+| State | Visible result | Recovery and retained evidence |
+| --- | --- | --- |
+| Pending | The installed workflow runs; no new Review is yet established. | Wait for terminal status. |
+| Classified setup failure | The existing safe semantic code and action are shown. | Follow that code; the failed run remains evidence. |
+| Unclassified setup failure | `unexpected`, setup stage, nonretryable, correlation ID in annotation and Job Summary. | Investigate before retrying; no Review or Approval is implied. |
+| Summary publication failure | The original failed annotation remains terminal. | Investigate the summary separately; do not mark the recheck successful. |
+| Successful recheck | A current-head Review and its normal terminal evidence determine next steps. | Apply the configured guarded gate and approval policy. |
+
+The entrypoint owns the safe final boundary; `mainRun` owns the setup stage.
+Typed application errors pass through without changing code, retryability or
+correlation. Raw causes stay in the private in-memory cause field. Neither
+layer imports provider diagnostics into product text, writes an approval, or
+changes the Review/Approval policy. There is no new setting, permission,
+schema, persistence, retry loop, migration or background job; this applies to
+all installed Action entry events and preserves in-flight state.
+
+The known predecessor-queue failure retains its safe `workflow.failed` code,
+retryability and sequential-execution fence as a typed application error. It
+must not be reclassified as `unexpected` by the final Action boundary.
+
+The additional budget is **ten distinct cases**: two setup cases (unknown
+failure and typed preservation), one unclassified entry annotation and summary,
+one summary-write failure, two localized/fallback entry presentations, and one
+known queue-failure preservation case, plus two EN/ES rendered setup-stage
+cases and one forbidden-descriptor-variable case. The whole-catalog recovery
+fixture must include this new closed ID and remains an additional validation.
+The existing global coverage and architecture guards remain mandatory. A
+workflow smoke check must confirm the installed `issue_comment` entry still
+fails closed before Review when setup fails; no live private input is needed.
+Update the operator error reference with a PR recheck recovery example and
+retain the original run link. Acceptance requires a reviewer to find the stage
+in the rendered annotation and Job Summary, plus the code, retry rule,
+correlation and absent Review from the failed run without reading raw logs or
+model output. A later successful run must be recorded
+separately and cannot erase the failed attempt.
+
+## 23. Known pending-link setup conflict and event-neutral recovery — #1329 (2026-12-28)
+
+The hotfix PR #1328 received a Review finding: `mainRun` wrapped a known
+`PendingPullRequestLinkError` from execution setup as `unexpected` with the
+unclassified recovery descriptor. The setup workflow can raise this error when
+the pending PR link parent disagrees with the admitted managed parent or when
+the pending marker is invalid. The same Review observed that the unclassified
+recovery action describes a PR recheck even though setup runs for issue events
+as well. The original failed Review remains recorded; the reviewed code path,
+not an unseen runtime incident, is the evidence for this change.
+
+```text
+Installed event -> setup -> known pending-link conflict -> configuration.invalid
+                         -> unknown cause -> unexpected
+                         -> existing ApplicationError -> preserved
+                  -> localized annotation + Job Summary -> operator action
+```
+
+Text equivalent: every installed event reaches setup. A closed pending-link
+failure maps to a nonretryable configuration error with a specific recovery
+action. Unknown causes retain the unclassified path. Already classified errors
+keep their code and correlation. A failed setup stops before the requested
+action and publishes only safe, localized presentation.
+
+| State | Visible result | Operator action | Retained evidence |
+| --- | --- | --- | --- |
+| Pending | Workflow running; no action result yet. | Wait for terminal result. | Existing issue/PR state. |
+| Known link conflict | `configuration.invalid`, nonretryable, correlation ID. | Verify pending link and admitted managed parent; restore one consistent state, then rerun the affected workflow. | Conflict is not overwritten; no new Review or Approval. |
+| Unknown setup failure | `unexpected`, nonretryable, correlation ID. | Inspect the failed run, correct the cause, then rerun the affected workflow. | No new action result, Review or Approval. |
+| Existing typed error | Original semantic code and recovery. | Follow that code. | Original correlation and retry decision. |
+| Completed action | Normal route result and checks. | Apply existing gate. | Prior failed attempts remain visible. |
+
+Representative English annotation for a pending-link conflict:
+
+```text
+Impact: Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.
+Error code: configuration.invalid
+Action: Inspect the pending PR link and the admitted managed branch and parent. Restore one verified, consistent link before rerunning the affected workflow.
+Retryable: No
+Reference: <correlation ID>
+```
+
+The Job Summary presents the same reviewed meaning. Spanish uses reviewed
+Spanish copy; an unsupported locale falls back to English. No action text may
+claim that a recheck occurred for an issue event. The current failed run is
+always evidence, never success or implicit approval.
+
+The Action entrypoint MUST include the classified pending-link recovery among
+its early Job Summary cases. A nonretryable `configuration.invalid` annotation
+alone is insufficient: both surfaces MUST show the same localized recovery and
+correlation. A failed Summary write MUST retain the original failure.
+
+The domain owns the closed pending-link reasons and immutable marker rules. An
+application classifier maps that domain error to `configuration.invalid` and a
+variable-free `execution-setup-pending-link-invalid` recovery ID. The Action
+entrypoint calls the classifier; the catalog owns EN/ES presentation. Provider
+adapters, credentials, raw exception messages and model output cannot enter
+the recovery variables. The existing error model validates the empty variable
+set. No new port, provider request, setting, permission, schema, persisted
+state, retry loop or migration is introduced. Existing runs need no state
+conversion and keep their recorded result. The architecture and whole-catalog
+tests enforce the dependency and presentation boundaries.
+
+The incremental budget is **twelve distinct cases**: five closed pending-link
+reasons at the Action setup boundary, one real admitted-parent conflict in the
+setup workflow, and four EN/ES rendered cases covering known and unknown setup
+errors, plus two EN/ES Action-entry cases asserting the classified failure in
+both the annotation and Job Summary. Existing tests additionally cover typed-error
+preservation, unknown-cause privacy, recovery-variable rejection, full catalog
+localization and Action-entry publication. The repository-wide coverage,
+typecheck, lint, build and specification validators remain required. The
+operator error reference MUST explain how to verify conflicting state and
+state that issue events do not produce a PR Review. No setup failure may
+authorize approval or overwrite a link. Acceptance requires a reviewer to
+observe the correct semantic code, retry decision, localized recovery,
+correlation, retained state, and absence of a new Review on failure; a later
+green run is separate evidence.

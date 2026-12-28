@@ -447,15 +447,18 @@ export async function runGitHubActionEntry(
         try {
             await run();
         } catch (cause: unknown) {
-            const semanticError = toApplicationError(cause, 'workflow.failed', 'GitHub Action execution failed.');
+            const semanticError = toApplicationError(cause, 'unexpected',
+                'GitHub Action failed before a classified result was available.');
             logError(semanticError);
             const message = earlyGithubActionErrorMessage();
             const writerGuard = process.env.COPILOT_BUGBOT_STATUS_CARD_WORKFLOW === 'write-v1'
                 && semanticError instanceof BugbotStatusCardWriterError
                 ? `\nStatus card guard: ${semanticError.publicReason}` : '';
             core.setFailed(renderApplicationErrorText(semanticError, message) + writerGuard);
-            if (semanticError.recovery?.id.startsWith('stored-configuration-')
-                || semanticError.recovery?.id === 'issue-description-read-failed') {
+            if (semanticError.code === 'unexpected'
+                || semanticError.recovery?.id.startsWith('stored-configuration-')
+                || semanticError.recovery?.id === 'issue-description-read-failed'
+                || semanticError.recovery?.id === 'execution-setup-pending-link-invalid') {
                 try {
                     await createGithubActionSummaryCompositionRoot().publish(renderApplicationErrorMarkdown(semanticError, message));
                 } catch (summaryCause) {
