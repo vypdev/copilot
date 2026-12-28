@@ -227,9 +227,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             });
             return { total: data.total_count, items: data.check_runs };
         });
-        const findingChecks = kind === 'analysis-result' && origin.path === nativeBugbotAnalysisPath
+        const actionableSource = kind === 'analysis-result' && origin.path === nativeBugbotAnalysisPath
+            || kind === 'state-refresh' && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        const findingChecks = actionableSource
             ? await readChecks() : undefined;
-        if (kind === 'analysis-result' && origin.path === nativeBugbotAnalysisPath && !findingChecks) {
+        if (actionableSource && !findingChecks) {
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         }
         const findingCheckRunId = findingChecks ? readNativeBugbotCompletedFindingCheckId(
@@ -239,6 +241,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         if (kind === 'analysis-result' && origin.status === 'completed'
             && origin.conclusion === 'failure' && !completedFinding) {
             return { reason: 'The failed native Review has no authenticated completed actionable Check for this attempt.',
+                retryable: false };
+        }
+        if (kind === 'state-refresh' && origin.path === '.github/workflows/copilot_issue_comment.yml'
+            && origin.status === 'completed' && origin.conclusion === 'failure' && !completedFinding) {
+            return { reason: 'The failed issue-comment Review has no authenticated completed actionable Check for this attempt.',
                 retryable: false };
         }
         if (completedFinding && !(origin.status === 'in_progress' && origin.conclusion == null
@@ -328,20 +335,23 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         if (!active && kind !== 'state-refresh') return { reason: 'The native review run is not yet visible.', retryable: true };
         const checks = findingChecks ?? await readChecks();
         if (!checks) return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
-        if (completedFinding) {
-            return active?.run_attempt === attempt
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
-                : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
-        }
-        const sourceCheckRunId = kind === 'state-refresh'
-            ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
-                observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
         if (commentRefresh && active && compareNativeRunOrder(origin, active) < 0) {
             return { reason: 'A newer native review superseded this comment recheck.', retryable: false };
         }
+        if (completedFinding) {
+            if (origin.path === nativeBugbotAnalysisPath) {
+                return active?.run_attempt === attempt
+                    ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
+                    : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
+            }
+            return { review: { runId, attempt, state: 'complete', checkRunId: findingCheckRunId } };
+        }
+        const sourceCheckRunId = kind === 'state-refresh'
+            ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
+                observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
             && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
             return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',

@@ -580,6 +580,71 @@ it.each([
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(verifiedBody), { commitSha: source.head });
 });
 
+function configureFailedCommentReview(checkOverride: Record<string, unknown> = {},
+    producerOverride: Record<string, unknown> = {}, acknowledgmentOverride: Record<string, unknown> = {}) {
+    const failedCheck = { ...commentCheck, status: 'completed', conclusion: 'failure',
+        output: { summary: buildBugbotActionableReviewMarker({ repositoryId: source.repositoryId,
+            pullNumber: source.pullNumber, baseSha: source.base, runId: 24, attempt: 1 }, source.head, 1)! },
+        ...checkOverride };
+    configureCommentReview([failedCheck]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'completed', conclusion: 'failure' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha,
+            run_attempt: 1, conclusion: 'failure', ...producerOverride },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
+            head_sha: commentRun.head_sha, run_attempt: 1, ...acknowledgmentOverride },
+    ] } });
+}
+
+it('publishes a blocked card for an exact actionable issue-comment Review failure', async () => {
+    configureFailedCommentReview();
+    await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
+        verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(findingBody), { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it.each([
+    ['missing marker', { output: { summary: '' } }],
+    ['foreign Check identity', { external_id: commentExternalId + ':other' }],
+    ['foreign Check app', { app: { slug: 'other-app' } }],
+    ['uncompleted Check', { status: 'in_progress' }],
+])('does not publish a failed issue-comment Review with %s', async (_label, checkOverride) => {
+    configureFailedCommentReview(checkOverride);
+    await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
+        verifiedBody: findingBody })).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'The failed issue-comment Review has no authenticated completed actionable Check for this attempt.' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['successful producer', { conclusion: 'success' }, {}],
+    ['foreign producer job', { name: 'other / Copilot' }, {}],
+    ['foreign producer revision', { head_sha: source.head }, {}],
+    ['ended acknowledgment', {}, { status: 'completed', conclusion: 'success' }],
+    ['foreign acknowledgment attempt', {}, { run_attempt: 2 }],
+])('does not publish a failed issue-comment Review with %s', async (_label, producer, acknowledgment) => {
+    configureFailedCommentReview({}, producer, acknowledgment);
+    await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
+        verifiedBody: findingBody })).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects an actionable issue-comment Review superseded by a newer native run', async () => {
+    configureFailedCommentReview();
+    mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1, workflow_runs: [
+        { ...run, created_at: '2026-11-18T04:26:00Z' },
+    ] } });
+    await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
+        verifiedBody: findingBody })).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'A newer native review superseded this comment recheck.' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('rejects comment jobs whose SHA does not match their source workflow revision', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run,
         path: '.github/workflows/copilot_issue_comment.yml', event: 'issue_comment',

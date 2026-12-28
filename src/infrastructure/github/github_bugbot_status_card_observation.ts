@@ -89,7 +89,8 @@ export function readNativeBugbotCompletedFindingCheckId(
     wakeup: BugbotStatusCardWakeup, repositoryUrl: string, run: NativeGithubRun,
     checks: { readonly total_count: number; readonly check_runs: readonly NativeGithubCheck[] },
 ): number | undefined {
-    if (run.path !== nativeBugbotAnalysisPath) return undefined;
+    if (run.path !== nativeBugbotAnalysisPath
+        && run.path !== '.github/workflows/copilot_issue_comment.yml') return undefined;
     const check = readExactNativeCheck(wakeup, repositoryUrl, run, checks);
     if (!check || check.status !== 'completed' || check.conclusion !== 'failure'
         || typeof check.output?.summary !== 'string') return undefined;
