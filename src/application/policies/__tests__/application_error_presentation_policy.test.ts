@@ -162,6 +162,11 @@ const RECOVERY_CASES: readonly Readonly<{
         spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     },
     {
+        recovery: { id: 'execution-setup-unclassified', variables: {} },
+        english: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+        spanish: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
+    },
+    {
         recovery: { id: 'branch-sync-resolution-invalid', variables: { validationCode: 'sdd-catalog-invalid', command: '/copilot sync-branch' } },
         english: 'No synchronization commit was pushed; remote branches were preserved.',
         spanish: 'No se publicó ningún commit de sincronización; se conservaron las ramas remotas.',

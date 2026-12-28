@@ -390,6 +390,11 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
     retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
   }),
+  'execution-setup-unclassified': Object.freeze({
+    impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
+    action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.',
+    retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+  }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
     action: 'Verify single-action-issue selects the existing launcher issue and restore its verified operation context. Retry the supported workflow with the same single-action-operation-id and single-action-version only after that state is available.',
@@ -652,6 +657,11 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
     action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
     retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+  }),
+  'execution-setup-unclassified': Object.freeze({
+    impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
+    action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de reintentar; una nueva revisión de PR no ha acreditado un Review.',
+    retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
   }),
   'deployment-publication-context-missing': Object.freeze({
     impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
