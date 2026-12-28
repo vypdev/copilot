@@ -301,6 +301,15 @@ describe('BranchCompareRepository', () => {
         }));
     });
 
+    it('preserves an already-classified comparison failure', async () => {
+        const classified = new ApplicationError('authorization.denied', 'Comparison was denied.');
+        const instance = new BranchCompareRepository(new OctokitBranchComparisonClientAdapter());
+        jest.spyOn(instance, 'getChanges').mockRejectedValueOnce(classified);
+
+        await expect(instance.compare('o', 'r', 'develop', 'feature/42', 'token'))
+            .rejects.toBe(classified);
+    });
+
     it.each([
         [401, 'authorization.credential-invalid', false],
         [403, 'authorization.denied', false],

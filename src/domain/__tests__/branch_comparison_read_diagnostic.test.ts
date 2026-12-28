@@ -11,6 +11,10 @@ describe('branch comparison read diagnostic', () => {
         }).recovery).toMatchObject({ variables: valid });
     });
 
+    it.each([null, 'provider-body', []])('rejects a non-record diagnostic', candidate => {
+        expect(isBranchComparisonReadDiagnostic(candidate)).toBe(false);
+    });
+
     it.each([
         { ...valid, operation: 'issues.get' },
         { ...valid, permission: 'checks-write' },
