@@ -45,6 +45,23 @@ it('binds a completed actionable failure to the exact native Check and attempt',
     }
 });
 
+it('binds a completed actionable issue-comment Review to its own exact Check', () => {
+    const commentRun = { ...run, path: '.github/workflows/copilot_issue_comment.yml',
+        event: 'issue_comment', pull_requests: [] as typeof run.pull_requests };
+    const finding = buildBugbotActionableReviewMarker({ repositoryId: 19, pullNumber: 11,
+        baseSha: source.base, runId: 23, attempt: 2 }, source.head, 1)!;
+    const failed = { ...check, status: 'completed', conclusion: 'failure', output: { summary: finding } };
+    const inventory = { total_count: 1, check_runs: [failed] };
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, commentRun, inventory)).toBe(44);
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl,
+        { ...commentRun, event: 'pull_request_review_comment' }, inventory)).toBeUndefined();
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl,
+        { ...commentRun, path: '.github/workflows/copilot_pull_request_comment.yml',
+            event: 'pull_request_review_comment' }, inventory)).toBeUndefined();
+    expect(readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, commentRun,
+        { total_count: 2, check_runs: [failed] })).toBeUndefined();
+});
+
 it('loads the exact current native check with the matching workflow and repository', () => {
     expect(readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, { total_count: 1, check_runs: [check] }))
         .toEqual({ state: 'active', runId: 23, attempt: 2, runUrl, checkDetails: summary, checkRunId: 44 });

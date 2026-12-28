@@ -32757,10 +32757,15 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
         retainedState: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
     }),
+    'execution-setup-pending-link-invalid': Object.freeze({
+        impact: 'Execution setup stopped because the pending PR link is invalid or conflicts with the admitted issue or branch state.',
+        action: 'Inspect the pending PR link and the admitted managed branch and parent. Restore one verified, consistent link before rerunning the affected workflow.',
+        retainedState: 'The invalid or conflicting link was not changed by this setup. No new Review or Approval was established.',
+    }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
-        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before retrying; a PR recheck has not established a new Review.',
-        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
+        action: 'Inspect this run and its correlation ID to identify the failed setup operation. Correct the cause before rerunning the affected workflow.',
+        retainedState: 'Existing issue and PR state was preserved. This failed setup did not establish a new action result, Review or Approval.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'GitHub release creation stopped because its durable deployment operation was not available.',
@@ -33063,10 +33068,15 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         action: 'Revisa el motivo y la referencia de correlación. Comprueba ambas referencias si falta un recurso y la credencial del workflow si se denegó el acceso. {codeAction}',
         retainedState: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
     }),
+    'execution-setup-pending-link-invalid': Object.freeze({
+        impact: 'La preparación de la ejecución se detuvo porque el vínculo pendiente de la PR no es válido o no concuerda con el estado admitido de la issue o la rama.',
+        action: 'Inspecciona el vínculo pendiente de la PR y la rama y base gestionadas admitidas. Restaura un único vínculo verificado y coherente antes de repetir el workflow afectado.',
+        retainedState: 'Esta preparación no modificó el vínculo inválido o en conflicto. No se acreditó un Review ni un Approval nuevos.',
+    }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
-        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de reintentar; una nueva revisión de PR no ha acreditado un Review.',
-        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
+        action: 'Inspecciona esta ejecución y su ID de correlación para identificar la operación de preparación fallida. Corrige la causa antes de repetir el workflow afectado.',
+        retainedState: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un resultado nuevo de la acción, Review ni Approval.',
     }),
     'deployment-publication-context-missing': Object.freeze({
         impact: 'La creación de la release de GitHub se detuvo porque no estaba disponible su operación de despliegue persistida.',
@@ -34349,6 +34359,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'approval-evidence-read-failed',
     'issue-description-read-failed',
     'branch-comparison-read-failed',
+    'execution-setup-pending-link-invalid',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -34662,6 +34673,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'execution-setup-pending-link-invalid': Object.freeze([]),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
