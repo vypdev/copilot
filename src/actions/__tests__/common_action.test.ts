@@ -20,6 +20,9 @@ import type { Execution } from '../../data/model/execution';
 import type { SynchronizeAgentActivityUseCase } from '../../application/usecases/actions/synchronize_agent_activity_use_case';
 import { Result } from '../../data/model/result';
 import { ApplicationError } from '../../application/errors/application_error';
+
+import { PendingPullRequestLinkError } from '../../domain/pull_request_issue_link_state';
+
 import { logInfo } from '../../utils/logger';
 import { readFileSync } from 'node:fs';
 import { buildPreviousWorkflowRunsQuery } from '../main_run_lifecycle';
@@ -337,6 +340,26 @@ describe('mainRun', () => {
     await expect(runMain(mockExecution())).rejects.toBe(failure);
     expect(mockIssueInvoke).not.toHaveBeenCalled();
   });
+
+
+  it.each(['ownership', 'invalid', 'ambiguous', 'oversized', 'injected'] as const)(
+    'classifies a %s pending PR link failure before Review without disclosing the body', async reason => {
+      const execution = mockExecution({ eventName: 'issue_comment', isPullRequest: true });
+      mockSetupExecutionInvoke.mockRejectedValueOnce(new PendingPullRequestLinkError(reason));
+
+      const failure = await runMain(execution).catch((cause: unknown) => cause);
+
+      expect(failure).toMatchObject({
+        code: 'configuration.invalid',
+        retryable: false,
+        recovery: { id: 'execution-setup-pending-link-invalid', variables: {} },
+      });
+      expect(JSON.stringify(failure)).not.toContain('ownership');
+      expect(mockIssueCommentInvoke).not.toHaveBeenCalled();
+      expect(logger.clearAccumulatedLogs).not.toHaveBeenCalled();
+    },
+  );
+
 
   it('rejects an execution without repository context before calling use cases', async () => {
     const execution = mockExecution({ owner: '', repo: '' });
