@@ -33,9 +33,9 @@ export class PendingPullRequestLinkError extends Error {
 
 export function readPendingPullRequestLink(body: string): PendingPullRequestLinkState {
   if (typeof body !== 'string') return { kind: 'blocked', reason: 'invalid' };
-  if (body.length > MAX_PENDING_LINK_BODY) return { kind: 'blocked', reason: 'oversized' };
   const position = body.indexOf(PREFIX);
   if (position < 0) return { kind: 'none' };
+  if (body.length > MAX_PENDING_LINK_BODY) return { kind: 'blocked', reason: 'oversized' };
   if (body.indexOf(PREFIX, position + PREFIX.length) >= 0) return { kind: 'blocked', reason: 'ambiguous' };
   const close = body.indexOf('-->', position);
   if (close < 0) return { kind: 'blocked', reason: 'invalid' };

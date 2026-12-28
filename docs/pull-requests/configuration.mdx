@@ -99,6 +99,14 @@ head repository/ref and an operation ID. Finish or reconcile pending V2 recovery
 with the newer runtime before rolling back to a runtime that cannot read V2.
 No input, storage backend or extra credential permission is required.
 
+A long PR description without a pending-link marker is ordinary PR prose and
+does not require pending-link recovery. The 65,536-character pending-link body
+limit applies when a marker is present or Copilot attaches one. If a body with
+a marker exceeds that limit, inspect the retained PR link and branch state
+before retrying; shortening unrelated prose must not discard the marker.
+Closing-reference preservation has its own 65,536-character source limit;
+ordinary Review admission of long prose does not grant closing authority.
+
 
 Recovery verifies the intended GitHub issue relationship before removing its
 temporary reference. A current invocation can finish the existing pending
