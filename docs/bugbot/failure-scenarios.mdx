@@ -656,6 +656,14 @@ or mismatched recheck Check, or a newer native run that superseded it, still
 blocks publication and preserves the prior card. Inspect the two run and Check
 links before retrying; the earlier failed run remains failed.
 
+A delayed progress update from an older native run cannot replace a completed
+same-head comment recheck with actionable findings. The protected writer keeps
+the terminal card and its failed Review evidence; a genuinely newer run may
+show live progress. If a progress job reports success without changing the
+card, compare its source run with the terminal recheck before retrying. If the
+completed comment run lacks a valid creation time, the writer reports
+`workflow.status-card-source-unverified` and leaves the prior card untouched.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;

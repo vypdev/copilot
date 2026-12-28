@@ -602,7 +602,19 @@ it('publishes a blocked card for an exact actionable issue-comment Review failur
     await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
         verifiedBody: findingBody })).resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(findingBody), { commitSha: source.head });
+    expect(mockUpdate.mock.calls[0][2]).toContain('copilot-bugbot-card-terminal schema="2"');
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('rejects an actionable issue-comment Review without authenticated run order', async () => {
+    configureFailedCommentReview();
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'completed', conclusion: 'failure', created_at: '' } });
+    await expect(invoke({ ...terminal, kind: 'state-refresh', runId: 24, attempt: 1,
+        verifiedBody: findingBody })).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified',
+        message: 'The issue-comment source run has no valid creation time for terminal ordering.' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it.each([

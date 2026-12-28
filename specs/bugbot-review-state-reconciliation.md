@@ -4662,7 +4662,9 @@ The native PR path keeps its existing separate #1262 rule. A technical failure,
 foreign Check, wrong run/attempt, mismatched base/head, incomplete pagination,
 untrusted executable, stale PR or finished ACK MUST remain fail closed. No
 permission, runner, model, `BUGBOT_VERIFICATION_MODE`, approval threshold,
-variable, durable schema or migration changes. These provenance rules are not
+variable or durable orchestration state changes. The internal status-card
+terminal marker may carry authenticated run creation order in schema 2;
+existing schema 1 cards remain readable without migration. These provenance rules are not
 configurable. Existing in-flight handoffs are not reinterpreted; replay must
 create a new trusted attempt. Rollback retains the prior card and failed Check.
 
@@ -4711,3 +4713,19 @@ recover under existing guarded rules. The failed #1330 writer run remains
 historical negative evidence. Primary provider contracts are GitHub's
 [Check runs API](https://docs.github.com/en/rest/checks/runs) and
 [workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs).
+
+**Same-head terminal/progress ordering follow-up (#1333).** An authenticated
+issue-comment finding may finish after a native PR review started. The
+comment's terminal card records its source run creation time, run ID and
+attempt in an internal marker. A delayed progress or terminal wake from an older native
+run on the same head MUST leave that terminal card unchanged and publish no
+receipt for the obsolete terminal attempt; a run created
+later MUST still be able to publish live progress. Missing or malformed order
+on the older wake fails closed to the existing terminal card; missing order
+on the completed comment source blocks terminal publication. A changed head
+continues to use the normal source-currentness rule. The writer derives order
+only from GitHub's authenticated run endpoint; PR or comment text cannot set
+it. Schema 1 markers remain accepted for previously published cards. Add three
+deterministic controls to the test budget: older native progress and terminal
+wakes, newer same-head run, and failed comment finding with an ordered terminal marker. Approval and
+Review conclusions remain bound to their own exact Check and receipt.

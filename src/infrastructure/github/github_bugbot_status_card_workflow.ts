@@ -248,6 +248,10 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             return { reason: 'The failed issue-comment Review has no authenticated completed actionable Check for this attempt.',
                 retryable: false };
         }
+        if (completedFinding && origin.path === '.github/workflows/copilot_issue_comment.yml'
+            && !Number.isSafeInteger(Date.parse(origin.created_at ?? ''))) {
+            return { reason: 'The issue-comment source run has no valid creation time for terminal ordering.', retryable: false };
+        }
         if (completedFinding && !(origin.status === 'in_progress' && origin.conclusion == null
             || origin.status === 'completed' && origin.conclusion === 'failure')) {
             return { reason: 'The native run outcome contradicts the completed actionable Review Check.', retryable: false };
@@ -344,10 +348,12 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         if (completedFinding) {
             if (origin.path === nativeBugbotAnalysisPath) {
                 return active?.run_attempt === attempt
-                    ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
+                    ? { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                        createdAt: origin.created_at, checkRunId: findingCheckRunId } }
                     : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
             }
-            return { review: { runId, attempt, state: 'complete', checkRunId: findingCheckRunId } };
+            return { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                createdAt: origin.created_at, checkRunId: findingCheckRunId } };
         }
         const sourceCheckRunId = kind === 'state-refresh'
             ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
@@ -382,11 +388,13 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         }
         if (kind === 'analysis-result') {
             return current?.state === 'active'
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: current.checkRunId } }
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                    createdAt: origin.created_at, checkRunId: current.checkRunId } }
                 : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
         }
         if (current) return { review: kind === 'state-refresh'
-            ? { ...current, checkRunId: sourceCheckRunId } : current };
+            ? { ...current, createdAt: observedRun.created_at, checkRunId: sourceCheckRunId }
+            : { ...current, createdAt: observedRun.created_at } };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.
