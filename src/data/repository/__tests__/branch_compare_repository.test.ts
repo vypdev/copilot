@@ -5,6 +5,9 @@
 import { OctokitBranchComparisonClientAdapter } from '../../../infrastructure/github/octokit_branch_adapters';
 import { BranchCompareRepository } from '../branch_compare_repository';
 import type { ChangeSizeLabels, ChangeSizeThresholds } from '../../../application/ports/branch_change_ports';
+import { ApplicationError } from '../../../application/errors/application_error';
+import { renderApplicationErrorText } from '../../../application/policies/application_error_presentation_policy';
+import { resolveStaticApplicationErrorCatalog } from '../../../application/policies/application_error_message_catalog';
 
 jest.mock('../../../utils/logger', () => ({
     logDebugInfo: jest.fn(),
@@ -296,5 +299,45 @@ describe('BranchCompareRepository', () => {
             base: 'heads/develop',
             head: 'heads/feature/42',
         }));
+    });
+
+    it.each([
+        [401, 'authorization.credential-invalid', false],
+        [403, 'authorization.denied', false],
+        [404, 'provider.not-found', false],
+        [429, 'provider.rate-limited', true],
+        [503, 'provider.unavailable', true],
+    ] as const)('reports a bounded compare failure for HTTP %i', async (status, code, retryable) => {
+        mockCompareCommits.mockRejectedValue({ status, response: { data: { message: 'SECRET_PROVIDER_BODY' } } });
+
+        const failure = await repo.compare('o', 'r', 'develop', 'bugfix/1322-diagnostic', 'token')
+            .catch((cause: unknown) => cause);
+
+        expect(failure).toBeInstanceOf(ApplicationError);
+        expect(failure).toMatchObject({ code, retryable, recovery: { id: 'branch-comparison-read-failed', variables: {
+            operation: 'repos.compareCommits', reason: `http-${status}`, permission: 'contents-read',
+        } } });
+        for (const locale of ['en-US', 'es-MX'] as const) {
+            const text = renderApplicationErrorText(failure as ApplicationError,
+                resolveStaticApplicationErrorCatalog(locale).message);
+            expect(text).toContain(`http-${status}`);
+            expect(text).toContain('repos.compareCommits');
+            expect(text).not.toContain('SECRET_PROVIDER_BODY');
+        }
+    });
+
+    it.each([
+        [{ code: 'ETIMEDOUT', message: 'SECRET_PROVIDER_BODY' }, 'provider.unavailable', 'transport-timeout', true],
+        [new Error('SECRET_PROVIDER_BODY'), 'unexpected', 'no-http-status', false],
+    ] as const)('separates a known transport failure from an unknown cause', async (cause, code, reason, retryable) => {
+        mockCompareCommits.mockRejectedValue(cause);
+
+        const failure = await repo.compare('o', 'r', 'develop', 'bugfix/1322-diagnostic', 'token')
+            .catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({ code, retryable, recovery: { id: 'branch-comparison-read-failed', variables: {
+            operation: 'repos.compareCommits', reason, permission: 'contents-read',
+        } } });
+        expect(renderApplicationErrorText(failure as ApplicationError)).not.toContain('SECRET_PROVIDER_BODY');
     });
 });

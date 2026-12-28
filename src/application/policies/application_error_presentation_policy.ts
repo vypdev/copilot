@@ -52,6 +52,8 @@ export function buildApplicationErrorPresentation(
         : error.recovery?.id === 'issue-description-read-failed'
         ? { ...error.recovery.variables, codeAction: message(`error.${error.recovery.variables.reason === 'no-http-status'
             ? 'unexpected' : error.code}.action`), recheckCommand: '/copilot recheck' }
+        : error.recovery?.id === 'branch-comparison-read-failed'
+        ? { ...error.recovery.variables, codeAction: message(`error.${error.code}.action`) }
         : error.recovery?.id === 'sdd-draft-response-too-short'
         ? { ...error.recovery.variables, observed: error.recovery.variables.observed === 'unavailable'
             ? message('error.label.draftLengthUnavailable') : error.recovery.variables.observed }

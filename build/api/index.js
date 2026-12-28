@@ -8713,6 +8713,7 @@ const copilot_command_validation_1 = __nccwpck_require__(4237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(1565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(8205);
 const issue_description_read_diagnostic_1 = __nccwpck_require__(9824);
+const branch_comparison_read_diagnostic_1 = __nccwpck_require__(5058);
 const branch_sync_validation_1 = __nccwpck_require__(981);
 const verification_failure_1 = __nccwpck_require__(177);
 const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(5677);
@@ -8760,6 +8761,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'branch-comparison-read-failed',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -9054,6 +9056,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
@@ -9217,6 +9220,9 @@ function normalizeApplicationErrorRecovery(recovery) {
     }
     if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'branch-comparison-read-failed' && !(0, branch_comparison_read_diagnostic_1.isBranchComparisonReadDiagnostic)(variables)) {
+        throw new TypeError('Branch comparison read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!(0, progress_response_diagnostic_2.isProgressResponseDiagnosticFacts)(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {
@@ -9445,6 +9451,26 @@ exports.APPROVAL_EVIDENCE_REASONS = Object.freeze([
     'http-500', 'http-502', 'http-503', 'http-504', 'transport-unavailable',
     'invalid-response', 'invalid-page', 'page-limit', 'artifact-unavailable', 'artifact-invalid', 'artifact-mismatch',
 ]);
+
+
+/***/ }),
+
+/***/ 5058:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBranchComparisonReadDiagnostic = isBranchComparisonReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
+function isBranchComparisonReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    return facts.operation === 'repos.compareCommits'
+        && facts.permission === 'contents-read'
+        && (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
+}
 
 
 /***/ }),
@@ -10478,6 +10504,22 @@ function publicationTargetToken(target) {
 
 /***/ }),
 
+/***/ 1344:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isGithubReadFailureReason = isGithubReadFailureReason;
+function isGithubReadFailureReason(value) {
+    return typeof value === 'string'
+        && (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status'].includes(value)
+            || /^http-[1-5]\d\d$/u.test(value));
+}
+
+
+/***/ }),
+
 /***/ 4403:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -10533,24 +10575,20 @@ function validCount(value) {
 /***/ }),
 
 /***/ 9824:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isIssueDescriptionReadDiagnostic = isIssueDescriptionReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
 function isIssueDescriptionReadDiagnostic(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return false;
     const facts = value;
     if (facts.operation !== 'issues.get' || facts.permission !== 'issues-read')
         return false;
-    if (typeof facts.reason !== 'string')
-        return false;
-    if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
-        .includes(facts.reason))
-        return true;
-    return /^http-[1-5]\d\d$/u.test(facts.reason);
+    return (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
 }
 
 

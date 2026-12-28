@@ -183,6 +183,13 @@ const RECOVERY_CASES: readonly Readonly<{
         spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
     },
     {
+        recovery: { id: 'branch-comparison-read-failed', variables: {
+            operation: 'repos.compareCommits', reason: 'http-404', permission: 'contents-read',
+        } },
+        english: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
+        spanish: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
+    },
+    {
         recovery: { id: 'execution-setup-unclassified', variables: {} },
         english: 'Existing issue and PR state was preserved. This failed setup did not establish a successful Review or Approval.',
         spanish: 'Se conservó el estado existente de la issue y la PR. Esta preparación fallida no acreditó un Review ni un Approval correctos.',
@@ -373,6 +380,20 @@ describe('application error presentation policy', () => {
             ).retainedState).toBe(spanish);
         },
     );
+
+    it.each(['en-US', 'es-ES'] as const)('shows a bounded compare reason and recovery action in %s', locale => {
+        const error = new ApplicationError('provider.not-found', 'SECRET_PROVIDER_BODY', {
+            correlationId: CORRELATION_ID,
+            recovery: { id: 'branch-comparison-read-failed', variables: {
+                operation: 'repos.compareCommits', reason: 'http-404', permission: 'contents-read',
+            } },
+        });
+        const rendered = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog(locale).message);
+        expect(rendered).toContain('http-404');
+        expect(rendered).toContain('contents-read');
+        expect(rendered).toContain(CORRELATION_ID);
+        expect(rendered).not.toContain('SECRET_PROVIDER_BODY');
+    });
 
     it.each([
         ['deploy-dispatch-issue-not-started', 'Add the in-progress label', 'Añade la etiqueta in-progress'],
