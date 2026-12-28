@@ -1293,6 +1293,30 @@ describe('finishGithubAction', () => {
         expect(results[0].success).toBe(false);
     });
 
+    it('retains a classified branch comparison failure when optional Check publication also fails', async () => {
+        mockEvidencePublish.mockRejectedValueOnce(new Error('checks unavailable'));
+        const action = Object.assign(execution(), {
+            eventName: 'push', isIssue: false, isPullRequest: false, isPush: true,
+            pullRequest: { number: 99, action: 'synchronize' },
+            inputs: { pull_request: { head: { sha: 'a'.repeat(40) } } },
+        });
+        const error = new ApplicationError('provider.not-found', 'Managed branch comparison failed.', {
+            recovery: { id: 'branch-comparison-read-failed', variables: {
+                operation: 'repos.compareCommits', reason: 'http-404', permission: 'contents-read',
+            } },
+        });
+        const results = [new Result({ id: 'ObserveBranchSyncUseCase', success: false, executed: true, errors: [error] })];
+
+        await finishGithubAction(action, results, {} as never, {} as never,
+            { publish: mockEvidencePublish }, { publish: mockSummaryPublish });
+
+        expect(mockEvidencePublish).toHaveBeenCalledTimes(1);
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('http-404'));
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(error.correlationId));
+        expect(results[0].errors[0]).toBe(error);
+        expect(results[0].success).toBe(false);
+    });
+
     it('keeps metadata-only PR completion out of the stable Review Check', async () => {
         const action = Object.assign(execution(), {
             owner: 'test-owner',

@@ -2933,9 +2933,9 @@
       "id": "branch-synchronization",
       "title": "Branch synchronization and conflict recovery",
       "status": "implemented",
-      "scope": "Observe parent drift with one localized status card and transition-only notifications, then safely merge a parent branch into a linked working branch; stream large tracked candidate diffs into bounded-memory verification identity and prepare canonical bundles before freezing the verified merge paths",
+      "scope": "Observe parent drift with one localized status card, bounded read-only comparison failure diagnostics and transition-only notifications, then safely merge a parent branch into a linked working branch; stream large tracked candidate diffs into bounded-memory verification identity and prepare canonical bundles before freezing the verified merge paths",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-09",
+      "lastVerified": "2026-12-28",
       "specs": [
         "specs/branch-synchronization-and-conflict-recovery.md",
         "specs/repository-verification-runtime-prerequisites.md",
@@ -2959,7 +2959,12 @@
       ],
       "code": [
         "src/domain/branch_sync_command.ts",
+        "src/domain/github_read_failure_reason.ts",
+        "src/domain/branch_comparison_read_diagnostic.ts",
+        "src/domain/issue_description_read_diagnostic.ts",
         "src/application/ports/branch_sync_ports.ts",
+        "src/data/repository/branch_compare_repository.ts",
+        "src/data/repository/github/github_error_policy.ts",
         "src/application/policies/branch_sync_message_catalog.ts",
         "src/application/policies/branch_sync_notification_policy.ts",
         "src/application/usecases/branch_sync/branch_sync_execution_policy.ts",
@@ -3041,6 +3046,9 @@
         ".gitattributes"
       ],
       "tests": [
+        "src/domain/__tests__/branch_comparison_read_diagnostic.test.ts",
+        "src/data/repository/__tests__/branch_compare_repository.test.ts",
+        "src/actions/__tests__/github_action_completion.test.ts",
         "src/application/policies/__tests__/branch_sync_notification_policy.test.ts",
         "src/application/usecases/actions/__tests__/observe_branch_sync_use_case.test.ts",
         "src/application/usecases/branch_sync/__tests__/sync_branch_use_case.test.ts",
@@ -3109,6 +3117,7 @@
       ],
       "documentation": [
         "docs/issues/branch-synchronization.mdx",
+        "docs/security-operations/operations/error-reference.mdx",
         "docs/issues/comment-commands.mdx",
         "docs/issues/notifications-and-auto-close.mdx",
         "docs/development/architecture.mdx",

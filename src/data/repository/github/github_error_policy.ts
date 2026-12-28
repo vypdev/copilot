@@ -1,5 +1,5 @@
 import type { ApplicationErrorCode } from '../../model/application_error';
-import type { IssueDescriptionReadReason } from '../../../domain/issue_description_read_diagnostic';
+import type { GithubReadFailureReason } from '../../../domain/github_read_failure_reason';
 
 export interface GithubErrorShape {
     status?: number;
@@ -16,7 +16,7 @@ export const getGithubErrorStatus = (error: unknown): number | undefined => {
 export const isGithubNotFound = (error: unknown): boolean => getGithubErrorStatus(error) === 404;
 
 /** Reduces an untrusted description-read exception to an HTTP status or allowlisted transport cause. */
-export function githubIssueDescriptionReadReason(error: unknown): IssueDescriptionReadReason {
+export function githubReadFailureReason(error: unknown): GithubReadFailureReason {
     const status = getGithubErrorStatus(error);
     if (status !== undefined && Number.isSafeInteger(status) && status >= 100 && status <= 599) {
         return `http-${status}`;
@@ -28,6 +28,9 @@ export function githubIssueDescriptionReadReason(error: unknown): IssueDescripti
     if (code === 'ECONNREFUSED') return 'transport-refused';
     return 'no-http-status';
 }
+
+/** Compatibility alias for the existing issue-description adapter. */
+export const githubIssueDescriptionReadReason = githubReadFailureReason;
 
 /** Maps failed metadata reads without copying untrusted provider text. */
 export function githubReadErrorCode(error: unknown): ApplicationErrorCode {

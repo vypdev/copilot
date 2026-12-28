@@ -5,7 +5,8 @@ import type { ChangeSizeLabels, ChangeSizeThresholds } from '../../application/p
 import { classifyChangeSize } from './branch_change_size_policy';
 import type { SizeCategoryResult } from './branch_change_size_policy';
 import type { BranchSyncComparisonPort } from '../../application/ports/branch_sync_ports';
-import { toApplicationError } from '../../application/errors/application_error';
+import { ApplicationError, toApplicationError } from '../../application/errors/application_error';
+import { githubReadErrorCode, githubReadFailureReason } from './github/github_error_policy';
 
 export interface BranchComparisonFile {
     filename: string;
@@ -141,13 +142,25 @@ export class BranchCompareRepository implements BranchSyncComparisonPort {
         workingBranch: string,
         token: string,
     ) => {
-        const comparison = await this.getChanges(
-            owner,
-            repository,
-            workingBranch,
-            parentBranch,
-            token,
-        );
-        return { aheadBy: comparison.aheadBy, behindBy: comparison.behindBy };
+        try {
+            const comparison = await this.getChanges(
+                owner,
+                repository,
+                workingBranch,
+                parentBranch,
+                token,
+            );
+            return { aheadBy: comparison.aheadBy, behindBy: comparison.behindBy };
+        } catch (cause) {
+            if (cause instanceof ApplicationError) throw cause;
+            const reason = githubReadFailureReason(cause);
+            throw new ApplicationError(reason === 'no-http-status' ? 'unexpected' : githubReadErrorCode(cause),
+                'Managed branch comparison failed.', {
+                    cause,
+                    recovery: { id: 'branch-comparison-read-failed', variables: {
+                        operation: 'repos.compareCommits', reason, permission: 'contents-read',
+                    } },
+                });
+        }
     };
 }

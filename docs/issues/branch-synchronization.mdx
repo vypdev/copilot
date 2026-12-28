@@ -25,6 +25,26 @@ A PAT-authored sync push is observed too, so a chain such as `develop → featur
 
 Notice prose uses the issue locale inherited from the repository locale unless `issues-locale` overrides it. Commands, branch names, comparison URLs, markers, and machine-readable state remain unchanged in every language.
 
+### If the comparison cannot be read
+
+Branch Sync stops before changing the current recommendation. Its failed job
+reports `repos.compareCommits`, a bounded reason such as `http-404` or
+`transport-timeout`, the `contents-read` permission requirement, and a
+correlation reference. A 404 does not by itself prove that the branch is gone:
+check both configured refs and the credential used by that workflow. For a
+401/403, inspect that credential's access; for a rate limit or transport
+failure, retry only after the provider condition clears. An unknown cause is
+not marked safe to retry automatically. Do not treat an absent comparison as
+"aligned" or close the existing status card.
+
+The optional `Copilot / Verification` Check publication is a separate step.
+A denied Check write does not establish why comparison failed and must not
+replace its diagnostic. This ordinary-branch workflow keeps its read-only
+`GITHUB_TOKEN` permission; inspect the run's bounded result without granting
+Check writes to code from the pushed branch. The credential-health workflow
+checks authentication and repository metadata, but does not test the compare
+endpoint or prove which refs the observer used.
+
 ## Relationship ownership and historical notice recovery
 
 A configured `parentBranch` and `workingBranch` identify the issue's current
