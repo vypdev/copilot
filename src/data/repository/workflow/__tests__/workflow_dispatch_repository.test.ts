@@ -33,4 +33,18 @@ describe('WorkflowDispatchRepository', () => {
       inputs: { environment: 'staging' },
     });
   });
+
+  it('passes a hotfix preparation issue ID to GitHub as a string', async () => {
+    createWorkflowDispatch.mockResolvedValue(undefined);
+    const repository = new WorkflowDispatchRepository(clientProvider);
+
+    await repository.executeWorkflow('org', 'repo', 'hotfix/3.19.1', 'hotfix_workflow.yml', {
+      mode: 'prepare', issue: '1325', version: '3.19.1',
+    }, 'token');
+
+    expect(createWorkflowDispatch).toHaveBeenCalledWith(expect.objectContaining({
+      ref: 'hotfix/3.19.1',
+      inputs: expect.objectContaining({ issue: '1325', mode: 'prepare' }),
+    }));
+  });
 });

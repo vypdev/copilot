@@ -22,7 +22,7 @@ English. Error codes and references never translate.
 | `provider.conflict` | Current provider state conflicts with the operation. | Reload current state and retry only if still needed. |
 | `provider.rate-limited` | The provider temporarily limited requests. | Retry after the provider limit resets. |
 | `provider.unavailable` | The provider or transport is temporarily unavailable. | Retry when the provider is available. |
-| `provider.contract-invalid` | A provider response could not be interpreted safely. | Review the integration before retrying. |
+| `provider.contract-invalid` | A provider request or response did not satisfy the supported integration contract. | Review the integration before retrying. |
 | `agent.policy-rejected` | Fixed policy rejected the agent execution plan. | Use an allowed agent configuration. |
 | `agent.failed` | An admitted agent did not produce a usable result. | Inspect sanitized agent status and retry if appropriate. |
 | `locale.output-invalid` | Generated product content violated its target-locale contract. | Retry with a provider compatible with the configured repository locale. |
@@ -38,6 +38,25 @@ English. Error codes and references never translate.
 | `workflow.review-incomplete` | Actionable findings remain, but a complete Bugbot review cannot be established from the review outcome. Partial or absent outcome evidence must not be described as completed. | Inspect review coverage and outcome, correct incomplete evidence or the findings, then recheck the current revision. Any published Check and findings remain available; Approval is not implied. |
 | `timeout` | A bounded operation exceeded its deadline. | Verify current state before retrying. |
 | `unexpected` | An unclassified failure was handled safely. | Investigate with the correlation ID before retrying. |
+
+## Release or hotfix dispatch failure
+
+The issue-side launcher reports the HTTP status and a safe semantic code when
+GitHub does not confirm `workflow_dispatch`. HTTP 401 means invalid credentials;
+403 means denied authority unless rate-limit evidence is present; 404 means the
+workflow or ref was not visible to that credential; 409 means a conflict; 422
+means the dispatch contract was rejected; 429 means a rate limit; and 408/5xx
+indicate temporary unavailability. Unknown failures use `unexpected` and need
+correlation-based investigation. The original provider body and credential are
+never included in the issue, Job Summary or public error JSON.
+
+For example, `provider.contract-invalid` with HTTP 422 calls for checking the
+workflow file and typed dispatch inputs. It does **not** prove which input
+failed. Before retrying any failed or ambiguous dispatch, inspect the linked
+workflow run list for the same issue and branch. A dispatch accepted by GitHub
+means only that a run was requested; inspect the run before treating preparation
+as complete. Existing issue and branch state remain intact. Manual dispatch
+and publication require their own authorization.
 
 ## Branch comparison read failure
 

@@ -32463,7 +32463,7 @@ const SPANISH_CONTENT = Object.freeze({
         retainedState: PRESERVED_STATE_ES,
     }),
     'provider.contract-invalid': Object.freeze({
-        impact: 'La respuesta del proveedor no se pudo interpretar de forma segura.',
+        impact: 'La petición o respuesta del proveedor no cumplió el contrato admitido.',
         action: 'Revisa la integración del proveedor antes de reintentarlo.',
         retainedState: PRESERVED_STATE_ES,
     }),
@@ -34422,7 +34422,7 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.contract-invalid': {
         kind: 'provider', retryable: false,
-        impact: 'The provider response could not be safely interpreted.',
+        impact: 'The provider request or response did not satisfy the supported contract.',
         action: 'Review the provider integration before retrying.',
         retainedState: PRESERVED_STATE,
     },

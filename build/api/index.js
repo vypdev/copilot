@@ -8840,7 +8840,7 @@ exports.APPLICATION_ERROR_METADATA = {
     },
     'provider.contract-invalid': {
         kind: 'provider', retryable: false,
-        impact: 'The provider response could not be safely interpreted.',
+        impact: 'The provider request or response did not satisfy the supported contract.',
         action: 'Review the provider integration before retrying.',
         retainedState: PRESERVED_STATE,
     },

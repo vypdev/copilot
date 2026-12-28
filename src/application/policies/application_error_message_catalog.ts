@@ -148,7 +148,7 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     retainedState: PRESERVED_STATE_ES,
   }),
   'provider.contract-invalid': Object.freeze({
-    impact: 'La respuesta del proveedor no se pudo interpretar de forma segura.',
+    impact: 'La petición o respuesta del proveedor no cumplió el contrato admitido.',
     action: 'Revisa la integración del proveedor antes de reintentarlo.',
     retainedState: PRESERVED_STATE_ES,
   }),

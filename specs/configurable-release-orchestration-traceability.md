@@ -196,3 +196,17 @@ GitHub acceptance. Preserve the existing live-evidence gates above.
 The nine new deterministic cases supplement existing identity and receipt guards.
 The original sync failure remains unattributed to an exact provider HTTP status;
 the failed workflow and later skipped close event remain separate evidence.
+
+## Issue-side hotfix dispatch contract (#1327)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Release and hotfix IDs are decimal strings at `workflow_dispatch` | `branch_workflow_ports.ts`, `deploy_added_workflow.ts`, `workflow_dispatch_repository.ts` | release/hotfix use-case cases, provider request case, TypeScript typecheck | Hotfix guide |
+| Failure categories distinguish denied, missing, invalid, limited and transient requests | `workflow_dispatch_failure.ts` and existing semantic error model | HTTP/transport table cases and issue-result case | Error reference |
+| A lost response cannot be mistaken for no run or complete publication | issue-side result wording and retained-state recovery | ambiguous failure case; workflow run inspection before an authorized retry | Hotfix guide |
+| Provider bodies and credentials remain private | private cause in `ApplicationError`, safe status-only result | nested body/header sanitization case, public JSON assertion | Error reference |
+
+The two #1325 issue Action attempts remain failed historical evidence. The
+number-valued hotfix input is a static defect; without the missing HTTP status,
+it is not established as the sole cause of those attempts. A later successful
+manual or corrected dispatch is new evidence, not a rewrite of their results.
