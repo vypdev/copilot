@@ -87,7 +87,9 @@ function commentWorkflow(file, source = false) {
     }, ...(!pr ? { 'refresh-approval-after-recheck': {
       name: 'Refresh Approval after current-head recheck',
       needs: 'copilot-issues',
-      if: expr("needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot recheck')"),
+      // The command parser accepts whitespace between /copilot and recheck.
+      // Keep this expression a coarse filter; the trusted script checks the exact command.
+      if: expr("needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot')"),
       'runs-on': source ? ['self-hosted', 'codex', 'Linux'] : 'ubuntu-latest',
       'timeout-minutes': 5,
       permissions: { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' },

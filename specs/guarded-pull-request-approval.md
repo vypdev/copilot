@@ -975,7 +975,7 @@ The existing marker-bounded Copilot approval assessment card, supplemental `Copi
 
 ### 10. Failure, recovery, and cleanup
 
-A missing, unsuccessful, or otherwise invalid current-head Review leaves native approval unissued; retain the earlier neutral Approval result as history and show a pending or blocked current assessment with a recovery action. A completion for another PR or head, or with invalid producer evidence, causes no authorizing observation. If a valid current-head recheck succeeds, perform one bounded observation; verify exact PR and head identity and producer evidence, then apply the existing authorization, idempotency, exact-head evidence, and native approval checks. Never issue approval before Review is valid. A retry or duplicate completion must read current provider state and converge without a duplicate approval or repeated bot-authored analysis event. Existing error, partial-success, and read-first recovery rules continue to apply.
+A missing, unsuccessful, or otherwise invalid current-head Review leaves native approval unissued; retain the earlier neutral Approval result as history and show a pending or blocked current assessment with a recovery action. A completion for another PR or head, or with invalid producer evidence, causes no authorizing observation. If a valid current-head recheck succeeds, perform one bounded observation; verify exact PR and head identity and producer evidence, then apply the existing authorization, idempotency, exact-head evidence, and native approval checks. The workflow prefilter MUST admit every recheck spelling accepted by the command parser, including additional whitespace between command words; the trusted script MUST still reject an unrelated comment containing the command text. Never issue approval before Review is valid. A retry or duplicate completion must read current provider state and converge without a duplicate approval or repeated bot-authored analysis event. Existing error, partial-success, and read-first recovery rules continue to apply.
 
 ### 11. Security, permissions, and privacy
 
@@ -987,22 +987,22 @@ Record the recheck-triggered wakeup and its bounded outcome in the existing obse
 
 ### 13. Compatibility, migration, rollout, and rollback
 
-This is an additive wakeup for the existing approval observer after a successful accepted current-head recheck. Existing authorization, idempotency, exact-head checks, bot-event loop guard, and neutral historical evidence remain in force. Recheck completion with a different PR/head or invalid producer evidence must not authorize an observation. No new approval policy or user-facing configuration is introduced by this delta. The immutable owner remains `specs/guarded-pull-request-approval.md`; the Review producer contract at `specs/bugbot-review-state-reconciliation.md` should link to the observer behavior without restating its policy. Rollout and rollback retain the owner's existing gates and controls; this delta does not authorize bypassing them.
+This is an additive wakeup for the existing approval observer after a successful accepted current-head recheck. Existing authorization, idempotency, exact-head checks, bot-event loop guard, and neutral historical evidence remain in force. Recheck completion with a different PR/head or invalid producer evidence must not authorize an observation. Setup MUST admit the reviewed helper during both configured-runner and default upgrades without an explicit runner selection, while rejecting changed installed helpers and foreign jobs. No new approval policy or user-facing configuration is introduced by this delta. The immutable owner remains `specs/guarded-pull-request-approval.md`; the Review producer contract at `specs/bugbot-review-state-reconciliation.md` should link to the observer behavior without restating its policy. Rollout and rollback retain the owner's existing gates and controls; this delta does not authorize bypassing them.
 
 ### 14. Testing strategy and numeric budget
 
-This update adds a minimum of **22 distinct cases**; the retained owner’s existing budget and controls remain in force. One positive case proves exactly one dispatch. Twelve independent rejection cases cover irrelevant comments, missing PR identity, closed/fork PRs, stale head/base, wrong run/attempt, failed/missing/ambiguous Review. One case checks a named dispatch failure without exposing provider text. Two workflow cases verify the source and consumer contracts, including the enforced-mode exclusion and read-only job permissions. Two validator mutation cases reject a Check-write token on the new job. Three setup cases cover migration, changed installed helper, and foreign helper rejection; one role case keeps the helper out of agent runner routing. The observer's existing integration and idempotency tests continue to prove that a wakeup cannot itself approve and that repeated observations do not post duplicate reviews. Count each case once; no real waits or live provider are used.
+This update adds a minimum of **26 distinct cases**; the retained owner’s existing budget and controls remain in force. One positive case proves exactly one dispatch and two more prove valid whitespace variants. Twelve independent rejection cases cover irrelevant comments, missing PR identity, closed/fork PRs, stale head/base, wrong run/attempt, failed/missing/ambiguous Review. One case checks a named dispatch failure without exposing provider text. Two workflow cases verify the source and consumer contracts, including the enforced-mode exclusion and read-only job permissions; one cross-boundary case verifies that every parser-accepted recheck spelling passes the coarse workflow prefilter. Two validator mutation cases reject a Check-write token on the new job. Four setup cases cover configured and default migration, changed installed helper, and foreign helper rejection; one role case keeps the helper out of agent runner routing. The observer's existing integration and idempotency tests continue to prove that a wakeup cannot itself approve and that repeated observations do not post duplicate reviews. Count each case once; no real waits or live provider are used.
 
 The global coverage thresholds and changed-module expectations remain those in the Approval owner. Use deterministic event and provider evidence, with assertions on dispatch and check outcomes; do not rely on sleeps or live services. Run `pnpm test -- --runInBand src/tooling/__tests__/approval_recheck_wakeup.test.ts`, `pnpm run validate:workflows`, `pnpm run validate:specifications`, and the repository full hook and coverage gate. The observer's existing tests cover the later authorization decision.
 
 | Area | Minimum distinct cases | Behaviors/risks covered |
 |---|---:|---|
-| Wakeup and identity | 13 | One valid dispatch and twelve distinct rejected identities/states. |
+| Wakeup and identity | 15 | Three valid parser-supported spellings and twelve distinct rejected identities/states. |
 | Dispatch recovery | 1 | A failed observer dispatch names the missing installation/PAT action safely. |
-| Workflow contracts | 2 | Source and consumer dependency, permission and enforced-mode boundaries. |
+| Workflow contracts | 3 | Source and consumer boundaries plus parser-to-prefilter coverage. |
 | Validator mutations | 2 | Reject Check-write permission on source and consumer wakeup jobs. |
-| Setup migration and runner role | 4 | Add the reviewed helper, reject tampering and foreign helpers, retain observer routing. |
-| **Total** | **22** | Distinct executable cases; existing observer coverage remains required. |
+| Setup migration and runner role | 5 | Configured and default upgrades, tampering and foreign-helper rejection, observer routing. |
+| **Total** | **26** | Distinct executable cases; existing observer coverage remains required. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
@@ -1041,19 +1041,22 @@ Add a reciprocal reference from the Review producer contract in `specs/bugbot-re
 ### 16. Acceptance scenarios
 
 - `inventory1-C01`: Given an accepted recheck for the same PR and head, when its Review completes successfully, then exactly one bounded Approval observation follows, verifies PR/head identity and producer evidence, and does not repeat the bot-authored analysis event.
+- `inventory1-C01a`: Given a parser-accepted `/copilot  recheck` or newline-separated command, the workflow prefilter admits it; given a quoted unrelated mention, the script returns without dispatch. This behavior applies to source and installed callers.
 - `inventory1-C02`: Given a recheck completion with a different PR, a different head, or invalid producer evidence, then no authorizing Approval observation occurs.
 - `inventory1-C03`: Given a missing, unsuccessful, or otherwise invalid current-head Review, then the observation does not issue native approval and the earlier neutral Approval result remains available as historical evidence.
 - `inventory2-C01`: Given a successful current-head recheck, when the Approval observer wakes, then its existing authorization, idempotency, exact-head evidence, and native approval behavior is observed.
 - `inventory2-C02`: Given the Review producer contract, then it links to the Approval observer behavior without restating Approval policy.
+- `inventory2-C03`: Given an existing reviewed comment caller and no explicit runner selection, default setup installs the reviewed helper, retains the caller runner, and remains idempotent; altered helpers and foreign jobs still require separate review.
 
 ### 17. Requirements traceability
 
-- `SDD-I1317-U1-R1` maps to the accepted current-head recheck completion and exact PR/head plus producer-evidence guard: `inventory1-C01` and `inventory1-C02`.
+- `SDD-I1317-U1-R1` maps to the accepted current-head recheck completion and exact PR/head plus producer-evidence guard: `inventory1-C01`, `inventory1-C01a` and `inventory1-C02`.
 - `SDD-I1317-U1-R2` maps to the bot-event loop guard, Review-before-approval ordering, and preservation of the earlier neutral result: `inventory1-C01` and `inventory1-C03`.
 - `SDD-I1317-U2-R1` maps to the existing observer authorization, idempotency, exact-head evidence, and native approval behavior: `inventory2-C01`.
 - `SDD-I1317-U2-R2` maps to the producer-contract link without duplicated Approval policy: `inventory2-C02`.
+- The default setup migration contract maps to `inventory2-C03` and `src/utils/__tests__/setup_workflow_upgrade.test.ts`.
 
-These mappings group the acceptance behaviors. The 16 executable wakeup cases, two validator mutations, three setup migration cases and one runner-role case cover the finer identity, failure, installation and workflow boundaries; the existing Approval observer tests cover its retained policy and native review behavior. Execution and remote acceptance must still be recorded.
+These mappings group the acceptance behaviors. The 19 executable wakeup and workflow cases, two validator mutations, four setup migration cases and one runner-role case cover the finer identity, parser spelling, failure, installation and workflow boundaries; the existing Approval observer tests cover its retained policy and native review behavior. Execution and remote acceptance must still be recorded.
 
 | Requirement | Cases |
 |---|---|

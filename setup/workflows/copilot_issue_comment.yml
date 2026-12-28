@@ -35,7 +35,7 @@ jobs:
   refresh-approval-after-recheck:
     name: Refresh Approval after current-head recheck
     needs: copilot-issues
-    if: ${{ needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot recheck') }}
+    if: ${{ needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

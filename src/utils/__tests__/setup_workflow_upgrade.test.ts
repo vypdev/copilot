@@ -25,6 +25,14 @@ describe('comment workflow coordination upgrade', () => {
     expect(renderSetupWorkflowUpgrade(approvalTemplate, upgraded, { file: 'copilot_issue_comment.yml' })).toBe(upgraded);
   });
 
+  it('admits the reviewed helper during default setup without an explicit runner selection', () => {
+    const upgraded = renderSetupWorkflowUpgrade(approvalTemplate, oldCaller);
+    const parsed = load(upgraded) as any;
+    expect(copilotCommentRunner(parsed.jobs['copilot-issues'])).toEqual(['self-hosted', 'codex', 'Linux']);
+    expect(parsed.jobs['refresh-approval-after-recheck']).toEqual((load(approvalTemplate) as any).jobs['refresh-approval-after-recheck']);
+    expect(renderSetupWorkflowUpgrade(approvalTemplate, upgraded)).toBe(upgraded);
+  });
+
   it('requires separate review for a changed installed Approval refresh job', () => {
     const previous = load(approvalTemplate) as any;
     previous.jobs['refresh-approval-after-recheck'].steps[0].with.script = 'return true';

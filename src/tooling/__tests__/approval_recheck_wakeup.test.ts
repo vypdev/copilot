@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
+import { parseCopilotCommand } from '../../domain/copilot_command';
 
 const { APPROVAL_RECHECK_WAKEUP_SCRIPT } = require('../../../scripts/generate-native-verification-workflows.cjs') as {
   APPROVAL_RECHECK_WAKEUP_SCRIPT: string;
@@ -55,6 +56,28 @@ describe('accepted current-head recheck approval wakeup', () => {
       expect.objectContaining({ ref: head, check_name: 'Copilot / Review', filter: 'all' }));
   });
 
+  it.each(['/copilot  recheck', '\t/copilot\nrecheck'])(
+    'accepts a recheck command with parser-supported whitespace: %j', async body => {
+      const input = fixture({ body });
+      await wake(input);
+      expect(input.dispatch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps the workflow prefilter broad enough for every accepted recheck spelling', () => {
+    const workflow = yaml.load(readFileSync(join(__dirname, '..', '..', '..',
+      'setup/workflows/copilot_issue_comment.yml'), 'utf8')) as Record<string, any>;
+    const condition = String(workflow.jobs['refresh-approval-after-recheck'].if);
+    const needle = /contains\(github\.event\.comment\.body, '([^']+)'\)/u.exec(condition)?.[1];
+    expect(needle).toBe('/copilot');
+    for (const body of ['/copilot recheck', '/copilot  recheck', '\t/copilot\nrecheck']) {
+      const parsed = parseCopilotCommand(body);
+      expect(parsed.kind).toBe('command');
+      if (parsed.kind === 'command') expect(parsed.command.name).toBe('recheck');
+      expect(body.toLowerCase().includes(needle!)).toBe(true);
+    }
+  });
+
   it('names observer setup recovery without exposing a provider error if dispatch fails', async () => {
     const input = fixture();
     input.dispatch.mockRejectedValue(new Error('private provider response'));
@@ -91,6 +114,7 @@ describe('accepted current-head recheck approval wakeup', () => {
     expect(job.needs).toBe('copilot-issues');
     expect(job.if).toContain("vars.BUGBOT_VERIFICATION_MODE != 'enforced'");
     expect(job.if).toContain("needs.copilot-issues.result == 'success'");
+    expect(job.if).toContain("contains(github.event.comment.body, '/copilot')");
     expect(job.permissions).toEqual({ actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' });
     expect(job.steps).toHaveLength(1);
     expect(job.steps[0].with.script).toBe(APPROVAL_RECHECK_WAKEUP_SCRIPT);

@@ -175325,7 +175325,9 @@ function renderSetupWorkflowUpgrade(template, existing, selection) {
         let changed = false;
         for (const [name, value] of Object.entries(jobs)) {
             const job = object(value);
-            if (name === 'refresh-approval-after-recheck' && selection?.file === 'copilot_issue_comment.yml') {
+            // Default setup also invokes this upgrader without an explicit selection.
+            if (name === 'refresh-approval-after-recheck'
+                && (selection === undefined || selection.file === 'copilot_issue_comment.yml')) {
                 const steps = job.steps;
                 const step = Array.isArray(steps) && steps.length === 1 ? object(steps[0]) : undefined;
                 const previousRefresh = previousJobs[name];
