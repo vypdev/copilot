@@ -502,9 +502,9 @@
       "id": "release-orchestration",
       "title": "Configurable production-first release orchestration",
       "status": "implemented",
-      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit; typed sync-conflict diagnostics and ancestry-verified completion of an already merged reviewed sync PR with a later head pinned as its cleanup SHA; retain a failed sync preparation branch and require ordered resume to record the managed PR before review and merge",
+      "scope": "Release and hotfix promotion, publication, bounded merge readiness recovery, and receipt-verified reconciliation without republication; preserve nonretryable blocked causes and visibly report simultaneous dashboard or milestone publication failures in GitHub Action completion; explicit native-guarded replacement of closed unpublished candidates with complete fresh validation and bounded audit history, including actionable localized recovery when eight superseded candidates exhaust the history bound; bounded internal release/hotfix preparation receipts and exact remote candidate proof for installed split jobs and generated combined jobs in the authenticated attempt; full official master history for protected Action validation in both preparation jobs; explicit blocked dispatch at the runtime admission gate or when a deploy-labeled issue lacks a verified linked branch or SDD readiness, with distinct recovery for branch preparation, an SDD gate waiting before a draft, an eligible but unstarted issue, and both unmanaged-branch guards, plus an unconfirmed-provider diagnostic before retry; bounded 60-minute release/hotfix and generated setup preparation jobs that retain complete replacement verification and the required candidate commit; typed sync-conflict diagnostics and ancestry-verified completion of an already merged reviewed sync PR with a later head pinned as its cleanup SHA; retain a failed sync preparation branch and require ordered resume to record the managed PR before review and merge; string-typed issue-side dispatch, honest 404 recovery, and separate dispatch and project board outcomes",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-20",
+      "lastVerified": "2026-12-28",
       "specs": [
         "specs/configurable-release-orchestration.md",
         "specs/configurable-release-orchestration-traceability.md",
@@ -572,7 +572,13 @@
         "scripts/validate-workflow-contract.cjs",
         "src/domain/deployment_issue_completion.ts",
         "src/data/repository/deployment/github_deployment_issue_completion.ts",
-        "src/application/usecases/actions/deferred_deployment_completion.ts"
+        "src/application/usecases/actions/deferred_deployment_completion.ts",
+        "src/application/ports/branch_workflow_ports.ts",
+        "src/application/errors/workflow_dispatch_failure.ts",
+        "src/application/usecases/steps/issue/deploy_added_workflow.ts",
+        "src/data/repository/workflow/workflow_dispatch_repository.ts",
+        "src/data/model/application_error.ts",
+        "src/application/policies/application_error_message_catalog.ts"
       ],
       "tests": [
         "src/domain/__tests__/deployment_operation.test.ts",
@@ -609,7 +615,11 @@
         "src/application/usecases/execution/__tests__/single_action_target_restore.integration.test.ts",
         "src/domain/__tests__/deployment_issue_completion.test.ts",
         "src/data/repository/deployment/__tests__/github_deployment_issue_completion.test.ts",
-        "src/application/usecases/actions/__tests__/deployment_issue_completion.integration.test.ts"
+        "src/application/usecases/actions/__tests__/deployment_issue_completion.integration.test.ts",
+        "src/application/errors/__tests__/workflow_dispatch_failure.test.ts",
+        "src/application/usecases/steps/issue/__tests__/label_deploy_added_use_case.test.ts",
+        "src/data/repository/workflow/__tests__/workflow_dispatch_repository.test.ts",
+        "src/application/policies/__tests__/application_error_message_catalog.test.ts"
       ],
       "documentation": [
         "docs/issues/deployment-orchestration.mdx",
@@ -617,7 +627,8 @@
         "docs/issues/type/hotfix.mdx",
         "docs/development/release-process.mdx",
         "docs/single-actions/configuration.mdx",
-        "docs/single-actions/available-actions.mdx"
+        "docs/single-actions/available-actions.mdx",
+        "docs/security-operations/operations/error-reference.mdx"
       ]
     },
     {
@@ -859,7 +870,9 @@
       "title": "Execution admission, queueing, routing, and result publication",
       "status": "implemented",
 
-      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify known pending PR link conflicts and unrecognized early setup failures with event-neutral recovery, including matching localized Action annotation and Job Summary",
+
+      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify known pending PR link conflicts and unrecognized early setup failures with event-neutral recovery, including matching localized Action annotation and Job Summary; classify hotfix dispatch responses by HTTP status without exposing provider bodies and describe provider 404 as absent or hidden without guessing credential scope",
+
 
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-28",
@@ -3134,7 +3147,7 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers; admit marker-free long PR prose without weakening bounded pending-link recovery",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-28",
       "specs": [

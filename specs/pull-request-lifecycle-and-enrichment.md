@@ -700,7 +700,7 @@ The base/body compensation and owned-marker recovery rules remain mandatory.
 
 Representative failed-state content uses the shared semantic error view:
 “Unable to inspect issue linkage for pull request #12.” A missing resource shows
-`provider.not-found`, “Verify the target resource and retry the operation”, and
+`provider.not-found`, “Verify the target resource and credential access before retrying”, and
 `Retryable: No`. Temporary transport failure keeps `provider.unavailable` and
 retry guidance. Completed project/review work remains completed. Normal successful
 linkage adds no new publication. Existing locale, text-only, and noise rules apply.

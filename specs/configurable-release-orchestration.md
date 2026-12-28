@@ -2514,3 +2514,102 @@ coverage and Bugbot Review. Live recovery of #1265 MUST verify the existing
 published tag/package/Release, complete its durable phase and issue without
 republishing, and retain the prior failed attempts as audit evidence. The
 operator guide and traceability ledger MUST agree with these rules.
+
+### Hotfix dispatch contract and safe failures — #1327 (2026-12-28)
+
+**Status and evidence.** This is a proposed correction to the issue-side
+launcher; it does not claim that #1325 has been promoted. On #1325 the `deploy`
+event and one rerun both ended at `DeployAddedUseCase` with
+`provider.unavailable`; neither produced a visible `Task - Hotfix` run or PR.
+The provider's HTTP status was not recorded, so the exact cause remains
+unproved. The installed launcher converts release issue IDs to text but sends
+hotfix IDs as numbers. GitHub documents non-boolean `workflow_dispatch` inputs
+as strings ([workflow dispatch inputs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#providing-inputs)).
+
+```mermaid
+flowchart LR
+  A[Authorized deploy label] --> B[Issue launcher]
+  B --> C[String dispatch inputs]
+  C --> D[GitHub workflow dispatch]
+  D --> E[Accepted request or classified failure]
+  E --> F[Verify run before retry or promotion]
+```
+
+Text equivalent: an authorized deploy label reaches the issue launcher, which
+sends typed inputs to GitHub. An accepted request still requires run observation;
+a failure produces a safe category and recovery action before any retry.
+
+The launcher MUST send the issue ID as a decimal string for both release and
+hotfix. Its semantic dispatch port MUST reject numeric input at type-check time;
+Boolean inputs remain valid for workflows that explicitly declare them. A
+successful API response MUST mean only that dispatch was requested, not that a
+run, PR, tag or publication has completed. Before retrying an ambiguous failure,
+the operator MUST inspect the workflow run list for the same issue/ref to avoid
+duplicate preparation. Existing issue labels, branch and completed external
+effects MUST be retained.
+
+The launcher MUST request the workflow before moving the issue on the project
+board. A rejected or ambiguous dispatch MUST leave that board move unattempted.
+Once dispatch is accepted, a board update failure MUST be reported as a
+separate result while the successful dispatch remains visible. A board error
+MUST NOT be classified as a dispatch error or imply that accepted preparation
+was canceled. A 404 recovery MUST acknowledge both a missing target and
+restricted credential visibility; the status alone cannot distinguish them.
+
+HTTP 401 MUST report invalid credentials; 403 without rate-limit evidence MUST
+report denied authority; 403 with a depleted rate limit and 429 MUST report a
+rate limit; 404 MUST report that the target was not exposed to the credential
+without asserting whether a ref or permission is missing; 409 MUST report a
+conflict; 400 and 422 MUST report a dispatch contract error; 408 and 5xx or recognized
+transport failures MUST report provider unavailability. Other 4xx responses and unknown failures MUST
+remain unclassified and require correlation-based investigation. No raw provider
+body, headers, token, issue text, or stack trace may enter the public error.
+The provider cause remains private. Existing `deploy-label` and
+`hotfix-workflow` settings and their precedence do not change; there is no new
+setting, permission, durable schema, runner or migration. Manual dispatch and
+publication remain separate explicitly authorized operations.
+
+Representative blocked issue/Job Summary content:
+
+```text
+Hotfix 3.19.1 — preparation was not confirmed.
+Completed: the hotfix branch is retained; no preparation run is confirmed.
+Next: inspect Task - Hotfix runs for this issue and branch before retrying.
+Cause: workflow dispatch rejected the request (HTTP 422; provider.contract-invalid).
+Details: correlation ID in the Action summary. No provider response body shown.
+```
+
+Pending, accepted, retried, canceled and completed states retain the existing
+deployment dashboard and issue links. This blocked view uses plain text before
+the stable code; it is readable without color, emoji or raw logs in en-US and
+the configured repository locale. It updates the existing issue result rather
+than adding a routine comment or notification. A 204 dispatch response is an
+accepted request, not completion evidence. A failed or canceled run remains
+failed even if a later authorized run succeeds.
+
+The risk-derived minimum is **25 distinct controls**: two release/hotfix input
+type cases, ten distinct HTTP status classifications (400, 401, 403, 404, 408,
+409, 422, 429, 503 and other 4xx), three 403 rate-limit versus permission cases
+(depleted primary limit, retry-after and Headers-like provider response),
+one recognized transport failure, one unknown-status case, one private-body
+sanitization case, one adapter request-contract case, and one issue-result
+recovery/retained-state case. Parameter rows count only for distinct behaviors.
+Four additional controls cover ambiguous 404 recovery, dispatch-before-board
+ordering, a board exception after accepted dispatch, and a board failure result
+after accepted dispatch. One localized-content control covers the same hidden
+resource guidance in English and Spanish. The extra HTTP control distinguishes
+a contract-rejected 400 from an unclassified other 4xx response.
+Use deterministic provider fakes, no live dispatch. All added pure branches
+require 100% branch coverage; changed use case and adapter lines require the
+repository coverage gate, full hook, specification and documentation validation,
+and final-SHA CI/Codecov/Review. The operator must also inspect one public
+failed and one accepted run without inferring publication from the dispatch.
+
+Acceptance: a hotfix and release issue both dispatch a string issue ID; each
+listed HTTP/transport class produces the corresponding safe code and action;
+private provider text is absent from JSON, issue and Job Summary; an ambiguous
+failure preserves state and directs run inspection; no launch result is
+presented as a completed promotion; a board failure never erases a confirmed
+dispatch. Update the hotfix guide and error reference
+with this recovery path. Rollback restores the previous launcher only after
+verifying that no active hotfix requires the corrected input contract.
