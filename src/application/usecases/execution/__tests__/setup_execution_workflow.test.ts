@@ -180,6 +180,22 @@ it('replaces a stale persisted PR parent with its native base when no admitted p
   expect(result).toMatchObject({ status: 'configured', state: { configuration: { parentBranch: 'develop' } } });
   if (result.status === 'configured') expect(result.state).not.toHaveProperty('pullRequestParentBranch', expect.any(String));
 });
+it('admits a long PR description without a pending-link marker', async () => {
+  const prose = 'Human review notes. '.repeat(4000);
+  const ports = dependencies([], prose, { parentBranch: 'main' });
+  const result = await runSetupExecution(context({ isIssue: false, isPullRequest: true,
+    eventName: 'pull_request', pullRequest: { number: 10, head: 'feature/42-work', base: 'develop' } }), ports);
+  expect(prose.length).toBeGreaterThan(65_536);
+  expect(result).toMatchObject({ status: 'configured', state: { configuration: { parentBranch: 'develop' } } });
+  expect(ports.issueSetupPort.getDescription).toHaveBeenCalledWith(10);
+});
+it('retains the pending-link recovery failure for a genuinely oversized marked PR body', async () => {
+  const body = `${'Human review notes. '.repeat(4000)}\n\nResolves #42\n\n${pendingMarker}`;
+  const ports = dependencies([], body, { parentBranch: 'main' });
+  await expect(runSetupExecution(context({ isIssue: false, isPullRequest: true,
+    eventName: 'pull_request', pullRequest: { number: 10, head: 'feature/42-work', base: 'develop' } }), ports))
+    .rejects.toMatchObject({ name: PendingPullRequestLinkError.name, reason: 'oversized' });
+});
 it.each([
   [undefined, 'main', 'develop', true],
   [{ parentBranch: 'main' }, 'main', 'develop', true],

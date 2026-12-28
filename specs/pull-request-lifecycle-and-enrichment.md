@@ -1118,3 +1118,32 @@ line. Its nullish-body path had no hits. The two missing-body controls exercise
 that path while preserving the existing absent-marker behavior. Targeted
 coverage now records hits on both sides of that branch; the next exact-head
 Codecov report must confirm complete patch coverage before merge.
+
+## Pending-link admission for long PR prose — #1336 (2026-12-28)
+
+A marker-free PR description over 65,536 characters is ordinary prose. It must
+not be diagnosed as an oversized pending-link record or block Review setup with
+`configuration.invalid`. The pure domain parser checks for the exact pending
+prefix before applying the pending-record body bound. A body with that prefix
+still fails closed when oversized, malformed or ambiguous; attaching a new
+record retains the same combined-body limit. The closing-reference policy keeps
+its independent 65,536-character source bound, so oversized prose cannot gain
+closing authority through this parser change. No setting, permission, model call,
+provider write or migration is introduced.
+
+```text
+Read live PR body -> no pending prefix -> ordinary Review setup
+                  -> pending prefix -> bounded parse -> recover or block
+```
+
+The operator sees a normal Review check for marker-free prose. A genuine
+invalid or oversized record retains the existing `configuration.invalid`
+diagnostic and asks the maintainer to inspect the link and branch state. The
+historical failed run on #1284 remains failed. The incremental **six-control**
+budget is: two pure marker-free controls (read and parent), two pure oversized
+marker controls (valid and malformed), and two Review setup controls (marker
+absent and genuinely oversized). The existing oversized closing-reference
+control remains required. Existing
+malformed/ambiguous/injected controls and public diagnostic tests remain
+required. Verify the full hook, exact-head CI and coverage, and Review before
+merge. Update the PR configuration guide and catalog evidence with this change.

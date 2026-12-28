@@ -7,12 +7,13 @@ import {
 import { readPendingPullRequestLink, removePendingPullRequestLink, type PullRequestLinkIdentity } from './pull_request_issue_link_state';
 
 const CLOSING_WORDS = new Set(['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved']);
+const MAX_CLOSING_REFERENCE_SOURCE = 65_536;
 const EMPTY = { managed: false, outside: false };
 const REFERENCE = /^[ \t]*([A-Za-z]+):?[ \t]+(?:([A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+))?#([1-9][0-9]*)\.?[ \t]*\r?$/u;
 
 /** Source spelling and Markdown structure must both establish explicit closing intent. */
 function referencePresence(body: string, repository: string, issueNumber: number): typeof EMPTY {
-    if (!Number.isSafeInteger(issueNumber) || issueNumber <= 0) return EMPTY;
+    if (body.length > MAX_CLOSING_REFERENCE_SOURCE || !Number.isSafeInteger(issueNumber) || issueNumber <= 0) return EMPTY;
     const pending = readPendingPullRequestLink(body);
     if (pending.kind === 'blocked') return EMPTY;
     const source = pending.kind === 'pending' ? removePendingPullRequestLink(body, pending.marker) : body;

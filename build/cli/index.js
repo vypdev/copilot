@@ -126250,11 +126250,12 @@ const commonmark_1 = __nccwpck_require__(86076);
 const pull_request_description_1 = __nccwpck_require__(45315);
 const pull_request_issue_link_state_1 = __nccwpck_require__(96074);
 const CLOSING_WORDS = new Set(['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved']);
+const MAX_CLOSING_REFERENCE_SOURCE = 65536;
 const EMPTY = { managed: false, outside: false };
 const REFERENCE = /^[ \t]*([A-Za-z]+):?[ \t]+(?:([A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+))?#([1-9][0-9]*)\.?[ \t]*\r?$/u;
 /** Source spelling and Markdown structure must both establish explicit closing intent. */
 function referencePresence(body, repository, issueNumber) {
-    if (!Number.isSafeInteger(issueNumber) || issueNumber <= 0)
+    if (body.length > MAX_CLOSING_REFERENCE_SOURCE || !Number.isSafeInteger(issueNumber) || issueNumber <= 0)
         return EMPTY;
     const pending = (0, pull_request_issue_link_state_1.readPendingPullRequestLink)(body);
     if (pending.kind === 'blocked')
@@ -126425,11 +126426,11 @@ exports.PendingPullRequestLinkError = PendingPullRequestLinkError;
 function readPendingPullRequestLink(body) {
     if (typeof body !== 'string')
         return { kind: 'blocked', reason: 'invalid' };
-    if (body.length > exports.MAX_PENDING_LINK_BODY)
-        return { kind: 'blocked', reason: 'oversized' };
     const position = body.indexOf(PREFIX);
     if (position < 0)
         return { kind: 'none' };
+    if (body.length > exports.MAX_PENDING_LINK_BODY)
+        return { kind: 'blocked', reason: 'oversized' };
     if (body.indexOf(PREFIX, position + PREFIX.length) >= 0)
         return { kind: 'blocked', reason: 'ambiguous' };
     const close = body.indexOf('-->', position);
