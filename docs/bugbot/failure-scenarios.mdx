@@ -467,13 +467,19 @@ Check before considering guarded approval.
 GitHub can briefly project a deferred workflow as completed or queued after
 its producer finishes while the dependent acknowledgment job starts. For
 admitted issue-comment and native PR handoffs, the writer
-requires the exact successful producer and an active acknowledgment job from
-the same run, attempt, and workflow head, plus the current Review Check. It
+requires the exact producer and an active acknowledgment job from
+the same run, attempt, and workflow head, plus the current Review Check. A
+successful producer may publish its verified clean result. A failed producer
+may publish a blocked result only when its exact completed failed Review Check
+contains the authenticated actionable-finding marker. The Check stays failed;
+the card and receipt do not grant approval. It
 repeats read-only observation within the same bound when those jobs are not
-yet visible. A failed producer, ended acknowledgment, or mismatched job
-identity remains a source-verification failure; no card is published and the
-old Review result is retained. Inspect the jobs in the linked native run
-before retrying the current SHA.
+yet visible. A technical failure, missing actionable marker, ended
+acknowledgment, or mismatched job identity remains a source-verification
+failure; no card is published and the old Review result is retained. Inspect
+the exact Check and jobs in the linked native run before retrying the current
+SHA. For an `issue_comment` recheck, the run must originate from the trusted
+default branch; a later native Review supersedes its terminal handoff.
 The installed PR workflow and setup template now use a dependent
 `Acknowledge Bugbot status card` job. Their source jobs pass only the exact
 handoff and reviewed head; the dependent job runs on a separate hosted lane
@@ -649,6 +655,14 @@ protected writer uses that recheck for the current card and receipt. An absent
 or mismatched recheck Check, or a newer native run that superseded it, still
 blocks publication and preserves the prior card. Inspect the two run and Check
 links before retrying; the earlier failed run remains failed.
+
+A delayed progress update from an older native run cannot replace a completed
+same-head comment recheck with actionable findings. The protected writer keeps
+the terminal card and its failed Review evidence; a genuinely newer run may
+show live progress. If a progress job reports success without changing the
+card, compare its source run with the terminal recheck before retrying. If the
+completed comment run lacks a valid creation time, the writer reports
+`workflow.status-card-source-unverified` and leaves the prior card untouched.
 
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason

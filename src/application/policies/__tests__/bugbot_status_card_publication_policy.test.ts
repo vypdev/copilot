@@ -18,18 +18,20 @@ function terminal(head: string, coverage: 'partial' | 'complete' = 'complete'): 
     'en-US', { pullRequestUrl: url + '/pull/951', commitUrl: url + '/commit/' + head });
 }
 
-function review(sequence: number, options: { context?: typeof source; attempt?: number; completed?: number } = {}):
+function review(sequence: number, options: { context?: typeof source; attempt?: number; completed?: number;
+    runId?: number; createdAt?: string } = {}):
     BugbotStatusCardSnapshot['review'] {
     const context = options.context ?? source;
     const attempt = options.attempt ?? 1;
-    const id = ['bugbot', context.pullNumber, context.base, context.head, context.policy, native.runId, attempt].join(':');
+    const runId = options.runId ?? native.runId;
+    const id = ['bugbot', context.pullNumber, context.base, context.head, context.policy, runId, attempt].join(':');
     const checkDetails = buildBugbotProgressCheckMarker({
         stage: 'analyzing', headSha: context.head, baseSha: context.base, baseRefSha: context.baseRef,
         sequence, observedAt: '2026-11-18T00:15:00.000Z', elapsedMs: 2345, pullNumber: context.pullNumber,
         partitions: { completed: options.completed ?? 4, total: 16 },
     }, id)!;
-    return { ...native, attempt, state: 'active', checkDetails,
-        runUrl: url + '/actions/runs/' + native.runId + '/attempts/' + attempt };
+    return { runId, attempt, state: 'active', checkDetails, createdAt: options.createdAt,
+        runUrl: url + '/actions/runs/' + runId + '/attempts/' + attempt };
 }
 
 function setup(initial?: string) {
@@ -152,6 +154,28 @@ it('does not revive queued progress after the terminal write while allowing an e
     f.set({ review: review(1, { attempt: 2 }) });
     await expect(f.call({ attempt: 2 })).resolves.toBe('updated');
     expect(f.canonical()?.body).toContain('copilot-bugbot-active');
+});
+
+it('preserves a newer comment finding against old native progress and admits a later run', async () => {
+    const f = setup();
+    const result = terminal(source.head);
+    f.set({ review: { runId: 24, attempt: 1, state: 'complete', closeAttempt: true,
+        createdAt: '2026-11-18T04:26:00Z' }, verifiedBody: result });
+    await expect(f.call({ runId: 24 })).resolves.toBe('created');
+    const completed = f.canonical()?.body;
+    expect(completed).toContain('copilot-bugbot-card-terminal schema="2"');
+    f.set({ review: review(1, { createdAt: '2026-11-18T04:20:00Z' }), verifiedBody: undefined });
+    await expect(f.call()).resolves.toBe('obsolete');
+    f.set({ review: { ...native, state: 'complete', closeAttempt: true,
+        createdAt: '2026-11-18T04:20:00Z' }, verifiedBody: result });
+    await expect(f.call()).resolves.toBe('obsolete');
+    f.set({ review: review(1), verifiedBody: undefined });
+    await expect(f.call()).resolves.toBe('obsolete');
+    expect(f.canonical()?.body).toBe(completed);
+    f.set({ review: review(1, { runId: 25, createdAt: '2026-11-18T04:30:00Z' }) });
+    await expect(f.call({ runId: 25 })).resolves.toBe('updated');
+    expect(f.canonical()?.body).toContain('copilot-bugbot-active');
+    expect(f.canonical()?.body).toContain(result);
 });
 
 it('rejects superseded comparisons, old attempts, and a conflicting observation with the same sequence', async () => {

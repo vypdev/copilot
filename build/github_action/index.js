@@ -106025,6 +106025,7 @@ const progressStart = '<!-- copilot-bugbot-active schema="1" ';
 const progressEnd = '\n<!-- /copilot-bugbot-active -->\n\n';
 const progressMarker = /^<!-- copilot-bugbot-active schema="1" pr="([1-9]\d{0,15})" source="([a-f0-9]{64})" sequence="([1-9]\d{0,15})" digest="([a-f0-9]{64})" -->$/u;
 const terminalMarker = /\n\n<!-- copilot-bugbot-card-terminal schema="1" source="([a-f0-9]{64})" -->$/u;
+const orderedTerminalMarker = /\n\n<!-- copilot-bugbot-card-terminal schema="2" source="([a-f0-9]{64})" created="([1-9]\d{0,15})" run="([1-9]\d{0,15})" attempt="([1-9]\d{0,15})" -->$/u;
 const legacyStatusMarker = /^<!-- copilot-bugbot-status schema="1" pr="([1-9]\d{0,15})" verified_head="([a-f0-9]{40}|[a-f0-9]{64})" digest="[a-f0-9]{8}" -->$/u;
 const maxCommentBytes = 60000;
 const positive = (id) => Number.isSafeInteger(id) && id > 0;
@@ -106091,6 +106092,23 @@ function isObsoleteProgress(snapshot) {
     const observation = (0, bugbot_progress_check_observation_policy_1.readBugbotProgressCheckObservation)(review.checkDetails, externalId);
     return observation !== undefined && observation.sequence < stored.progress.sequence;
 }
+/** An authenticated later terminal result supersedes older same-head work. */
+function isSupersededByOrderedTerminal(snapshot) {
+    const stored = readCard(snapshot.canonical?.body, snapshot.source.pullNumber);
+    const marker = stored && orderedTerminalMarker.exec(stored.previous);
+    if (!stored || !marker || readStoredStatusHead(stored.previous, snapshot.source.pullNumber) !== snapshot.source.head)
+        return false;
+    const created = Date.parse(snapshot.review.createdAt ?? '');
+    if (!Number.isSafeInteger(created))
+        return true;
+    const previousCreated = Number(marker[2]);
+    const previousRun = Number(marker[3]);
+    const previousAttempt = Number(marker[4]);
+    return created < previousCreated
+        || created === previousCreated && (snapshot.review.runId < previousRun
+            || snapshot.review.runId === previousRun && (snapshot.review.attempt < previousAttempt
+                || snapshot.review.attempt === previousAttempt && snapshot.review.state !== 'complete'));
+}
 /** A candidate comment still requires repository, conversation and author authentication. */
 function isBugbotCanonicalStatusCard(body, pullNumber) {
     return readCard(body, pullNumber) !== undefined;
@@ -106138,12 +106156,17 @@ function renderBugbotStatusCardUpdate(snapshot) {
         return undefined;
     const sourceKey = (0, node_crypto_1.createHash)('sha256').update([source.repositoryId, source.pullNumber, source.base, source.baseRef,
         source.head, source.policy, review.runId, review.attempt].join(':')).digest('hex');
-    const terminal = terminalMarker.exec(stored.previous);
+    const orderedTerminal = orderedTerminalMarker.exec(stored.previous);
+    const terminal = orderedTerminal ?? terminalMarker.exec(stored.previous);
     if (review.state === 'complete') {
         if (verifiedBody === undefined)
             return undefined;
+        const created = Date.parse(review.createdAt ?? '');
         return review.closeAttempt
-            ? verifiedBody + '\n\n<!-- copilot-bugbot-card-terminal schema="1" source="' + sourceKey + '" -->'
+            ? verifiedBody + (Number.isSafeInteger(created) && created > 0
+                ? '\n\n<!-- copilot-bugbot-card-terminal schema="2" source="' + sourceKey + '" created="' + created
+                    + '" run="' + review.runId + '" attempt="' + review.attempt + '" -->'
+                : '\n\n<!-- copilot-bugbot-card-terminal schema="1" source="' + sourceKey + '" -->')
             : verifiedBody + (terminal?.[0] ?? '');
     }
     if (terminal?.[1] === sourceKey)
@@ -106190,7 +106213,7 @@ async function publishBugbotStatusCard(wakeup, lane, onSkip) {
             || snapshot.review.runId !== runId || snapshot.review.attempt !== attempt
             || (snapshot.canonical !== undefined && !positive(snapshot.canonical.id)))
             return skipped('snapshot-mismatch');
-        if (isObsoleteProgress(snapshot))
+        if (isSupersededByOrderedTerminal(snapshot) || isObsoleteProgress(snapshot))
             return 'obsolete';
         const body = renderBugbotStatusCardUpdate(snapshot);
         if (body === undefined)
@@ -169193,7 +169216,8 @@ function readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks) {
 }
 /** A completed failed Check is eligible only with the trusted producer's exact finding marker. */
 function readNativeBugbotCompletedFindingCheckId(wakeup, repositoryUrl, run, checks) {
-    if (run.path !== exports.nativeBugbotAnalysisPath)
+    if (run.path !== exports.nativeBugbotAnalysisPath
+        && run.path !== '.github/workflows/copilot_issue_comment.yml')
         return undefined;
     const check = readExactNativeCheck(wakeup, repositoryUrl, run, checks);
     if (!check || check.status !== 'completed' || check.conclusion !== 'failure'
@@ -169516,9 +169540,11 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             });
             return { total: data.total_count, items: data.check_runs };
         });
-        const findingChecks = kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+        const actionableSource = kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
+            || kind === 'state-refresh' && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        const findingChecks = actionableSource
             ? await readChecks() : undefined;
-        if (kind === 'analysis-result' && origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath && !findingChecks) {
+        if (actionableSource && !findingChecks) {
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
         }
         const findingCheckRunId = findingChecks ? (0, github_bugbot_status_card_observation_1.readNativeBugbotCompletedFindingCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, origin, { total_count: findingChecks.length, check_runs: findingChecks }) : undefined;
@@ -169527,6 +169553,15 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             && origin.conclusion === 'failure' && !completedFinding) {
             return { reason: 'The failed native Review has no authenticated completed actionable Check for this attempt.',
                 retryable: false };
+        }
+        if (kind === 'state-refresh' && origin.path === '.github/workflows/copilot_issue_comment.yml'
+            && origin.status === 'completed' && origin.conclusion === 'failure' && !completedFinding) {
+            return { reason: 'The failed issue-comment Review has no authenticated completed actionable Check for this attempt.',
+                retryable: false };
+        }
+        if (completedFinding && origin.path === '.github/workflows/copilot_issue_comment.yml'
+            && !Number.isSafeInteger(Date.parse(origin.created_at ?? ''))) {
+            return { reason: 'The issue-comment source run has no valid creation time for terminal ordering.', retryable: false };
         }
         if (completedFinding && !(origin.status === 'in_progress' && origin.conclusion == null
             || origin.status === 'completed' && origin.conclusion === 'failure')) {
@@ -169620,19 +169655,24 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const checks = findingChecks ?? await readChecks();
         if (!checks)
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
-        if (completedFinding) {
-            return active?.run_attempt === attempt
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: findingCheckRunId } }
-                : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
-        }
-        const sourceCheckRunId = kind === 'state-refresh'
-            ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
         if (commentRefresh && active && compareNativeRunOrder(origin, active) < 0) {
             return { reason: 'A newer native review superseded this comment recheck.', retryable: false };
         }
+        if (completedFinding) {
+            if (origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath) {
+                return active?.run_attempt === attempt
+                    ? { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                            createdAt: origin.created_at, checkRunId: findingCheckRunId } }
+                    : { reason: 'The native Review attempt changed before the actionable result was published.', retryable: false };
+            }
+            return { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                    createdAt: origin.created_at, checkRunId: findingCheckRunId } };
+        }
+        const sourceCheckRunId = kind === 'state-refresh'
+            ? (0, github_bugbot_status_card_observation_1.readNativeBugbotSourceReviewCheckId)({ source, runId, attempt, dryRun: false }, repositoryUrl, observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
         if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
             && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
             return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
@@ -169663,12 +169703,14 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         }
         if (kind === 'analysis-result') {
             return current?.state === 'active'
-                ? { review: { runId, attempt, state: 'complete', closeAttempt: true, checkRunId: current.checkRunId } }
+                ? { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                        createdAt: origin.created_at, checkRunId: current.checkRunId } }
                 : { reason: 'The exact live Review Check or its progress marker is unavailable for terminal publication.', retryable: true };
         }
         if (current)
             return { review: kind === 'state-refresh'
-                    ? { ...current, checkRunId: sourceCheckRunId } : current };
+                    ? { ...current, createdAt: observedRun.created_at, checkRunId: sourceCheckRunId }
+                    : { ...current, createdAt: observedRun.created_at } };
         // A managed branch sync is bot-authored, so its native PR workflow is
         // skipped. An explicit PR conversation or review-comment recheck is
         // still an authenticated current source run and may refresh the card.
