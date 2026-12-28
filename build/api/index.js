@@ -8910,6 +8910,18 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
     },
+    'workflow.actionable-findings': {
+        kind: 'workflow', retryable: false,
+        impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
+        action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
         impact: 'The deployment status could not be published; the dashboard may show an older revision.',
