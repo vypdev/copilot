@@ -13,6 +13,12 @@ PR revision → CI and Bugbot complete → trusted observer rereads current fact
 new push     → previous assessment is stale → fresh evidence is required
 ```
 
+After an accepted `/copilot recheck` on an open same-repository PR, the comment workflow waits for its terminal Review acknowledgment. If the Review Check is successful and belongs to that exact comment run, attempt, PR, base and head, it wakes the installed Approval observer once. The observer rereads current evidence and may approve only if every normal gate still passes. The wakeup does not itself approve. In `BUGBOT_VERIFICATION_MODE=enforced`, the protected signed producer remains the sole Approval wakeup route.
+
+The command parser accepts extra whitespace between `/copilot` and `recheck`. The workflow uses a broad `/copilot` prefilter so those valid comments reach the helper; the helper checks the full command before it reads Review evidence or dispatches Approval. A quoted or unrelated mention does not trigger an Approval observation.
+
+If Review becomes green but `Copilot / Approval` remains neutral, inspect the comment workflow's **Refresh Approval after current-head recheck** job. A skipped job means the comment workflow did not complete successfully, the event was not a PR recheck, or the enforced producer route applies. A completed job can also withhold dispatch when its exact Review Check is missing, unsuccessful or ambiguous. A failed dispatch means the installed observer or its PAT access needs repair; Review remains valid, and a maintainer can rerun the observer after fixing that setup. An older neutral assessment is historical and does not describe the later Review.
+
 New `copilot setup` runs offer `recommend` by default: Copilot assesses evidence and asks a human to decide, but never submits `APPROVE`. Choose `guarded` explicitly after checking the producer and coverage prerequisites, or `off` to disable assessment. Existing installations with no `PR_APPROVAL_POLICY` Variable remain **off**; upgrading the package alone never starts issuing approvals. An already installed observer workflow may still wake and exit without assessing PRs. A setup preview does not approve a current PR.
 
 ## First setup

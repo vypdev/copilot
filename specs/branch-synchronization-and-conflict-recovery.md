@@ -2,10 +2,10 @@
 
 - Status: Implemented
 - Date: 2026-09-11
-- Last verified: 2026-10-27
+- Last verified: 2026-12-28
 - Owners: Copilot maintainers
-- Scope: ordinary-branch drift observation and authorized parent-to-working-branch synchronization
-- Related issues/PRs: [PR #387](https://github.com/vypdev/copilot/pull/387), managed issue lifecycle, semantic GitHub publication, and agent runtime SDDs
+- Scope: ordinary-branch drift observation, bounded comparison diagnostics, and authorized parent-to-working-branch synchronization
+- Related issues/PRs: [PR #387](https://github.com/vypdev/copilot/pull/387), [issue #1322](https://github.com/vypdev/copilot/issues/1322), managed issue lifecycle, semantic GitHub publication, and agent runtime SDDs
 - Required review gates: product UX, architecture, testing, documentation, security/operations
 - Open decisions blocking readiness: none
 
@@ -1410,3 +1410,112 @@ and catalog test evidence. Acceptance requires the ten cases, full local
 verification, exact-head CI and native review with zero unresolved findings;
 the Action must reproduce the original generated-output shape without a force
 push, while every later unexpected path and remote-head change still refuses.
+
+## Bounded managed-branch comparison diagnosis — issue #1322 (2026-12-28)
+
+Status: implementation candidate. The existing observer contract above remains
+implemented; this extension is accepted only after its tests and a live
+same-head observation. No release or credential change is implied by local tests.
+
+### Evidence, decision, and product journey
+
+Branch Sync on [PR #1321](https://github.com/vypdev/copilot/pull/1321)
+failed on three heads; the latest is [run 52210640548](https://github.com/vypdev/copilot/actions/runs/52210640548).
+The observer reported `Unable to compare branches` / `provider.unavailable`.
+An operator comparison of the public managed refs succeeded, but it used a
+different credential. The protected [PAT health run 52215202947](https://github.com/vypdev/copilot/actions/runs/52215202947)
+passed authentication and repository metadata reads; it did not test the
+comparison endpoint or the Action's effective refs. The cause of the failed
+comparison is therefore still unknown. The denied optional Check publication
+is a separate result and must not replace the comparison failure.
+
+GitHub documents Contents read for [compare two commits](https://docs.github.com/en/rest/commits/commits#compare-two-commits).
+It reserves [Check Run creation](https://docs.github.com/en/rest/checks/runs#create-a-check-run)
+for GitHub Apps with Checks write. The ordinary-branch workflow deliberately
+runs with `contents: read`; this extension does not grant Checks write to code
+from an untrusted branch or substitute an operator credential.
+
+```mermaid
+flowchart LR
+  P[Managed branch push] --> R[Resolve authoritative relationship]
+  R --> C[Read-only GitHub comparison]
+  C -->|success| S[Current branch status card]
+  C -->|HTTP or transport failure| F[Bounded reason and correlation reference]
+  F --> B[Stop without a new recommendation]
+  B --> O[Report optional Check publication separately]
+```
+
+Text equivalent: a push resolves the current managed parent and working branch,
+compares them through the read-only provider port, and updates the normal status
+card only on success. A failed comparison records its operation and bounded
+HTTP/transport reason, stops before a new recommendation, and keeps any optional
+Check publication warning separate. Repeated, stale, canceled, or moved-head
+events retain the existing relationship and freshness fences.
+
+The primary operator view is the existing failed Branch Sync job and its
+Job Summary. Representative additional content for a 404 is:
+
+```text
+Branch Sync could not compare the managed branches.
+Reason: repos.compareCommits / http-404; required permission: contents-read.
+Action: inspect both managed refs and the workflow credential; correct the
+cause before retrying. Existing issue and PR state was preserved.
+Reference: <correlation ID>
+```
+
+For a pending run, the current job remains pending without a success claim.
+For a successful comparison, the existing aligned or stale card remains the
+primary view. If a separate optional Check write fails after a comparison
+failure, the primary comparison code and reference remain inspectable and the
+Check warning is secondary. No new comment, label, notification or setting is
+introduced. The existing English and Spanish catalogues render the same
+semantic facts; arbitrary locales retain their whole-catalog fallback.
+
+### Architecture, trust, and operations
+
+The pure domain admits only `repos.compareCommits`, a closed HTTP/transport
+reason, and `contents-read`; provider bodies, branch names, credentials, URLs,
+and arbitrary keys are rejected. The GitHub adapter maps SDK failures at the
+read boundary and the observer use case preserves the typed error without
+issuing a card. Presentation localizes the closed descriptor and keeps a
+correlation reference. The Action entry and optional Check publisher remain
+separate from comparison policy. Dependency direction remains domain <-
+application <- adapter/composition, with no provider DTO in the use case.
+Existing architecture, workflow-permission, catalogue and specification checks
+enforce that boundary.
+
+Configuration and persistence: not applicable; this is a fixed safety
+diagnostic for the existing read-only comparison. There is no migration or
+automatic retry. Existing cards and PR state remain authoritative. A known
+transient transport/rate failure may be retried after provider recovery; a
+missing ref, authorization denial, or unclassified cause requires inspection.
+Rollback removes the diagnostic projection, not historical failed checks.
+
+### Test budget, documentation, acceptance
+
+| Area | Minimum distinct cases | Risk covered |
+|---|---:|---|
+| Domain descriptor and validation | 6 | Closed operation, permission, reason, and forbidden extra facts |
+| GitHub adapter | 7 | 401, 403, 404, 429, 503, timeout, unknown cause; no raw body |
+| Observer use case | 1 | Typed failure retained; no aligned/stale card write |
+| Presentation and localization | 3 | Catalogue completeness; English and Spanish bounded output |
+| Optional publication integration | 1 | Secondary Check failure cannot replace comparison failure |
+| **Total** | **18** | Distinct cases, with no double counting |
+
+Use deterministic SDK fakes, no live token in unit tests. Changed-module and
+repository coverage floors, full hook, generated bundles, workflow contract,
+specification validator, CI, and native Review still apply. The branch-sync
+operator guide and error reference MUST explain 404 versus authorization and
+transport recovery and the separate optional Check limitation. Catalogue
+evidence MUST include new domain/adapter/use-case/presentation tests.
+
+Acceptance: a successful slash-containing managed ref still compares and
+produces the prior card behavior; each mapped failure shows only its closed
+reason and correlation reference, preserves failed state and does not publish
+a new recommendation; an unknown raw cause is nonretryable and never leaks
+provider text; a later successful live run must be recorded separately and
+cannot erase the failed attempts. The optional Check denial must remain
+distinct without granting write permissions to untrusted branch code. The
+maintainer must review the live Action's effective compare result before
+claiming the underlying access/ref problem solved. This extension is done only
+after the above tests, documentation, full validation and exact-SHA Review pass.

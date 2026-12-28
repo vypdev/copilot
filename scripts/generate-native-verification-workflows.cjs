@@ -43,6 +43,30 @@ function renderSteps(action, alias = 'copilot-inputs', id = 'copilot') {
     .split('\n').map(line => line ? `      ${line}` : '').join('\n');
 }
 
+/** A completed comment run is only a wakeup. Approval rereads all current evidence. */
+const APPROVAL_RECHECK_WAKEUP_SCRIPT = [
+  "if (!/^\\s*\\/copilot\\s+recheck(?:\\s|$)/iu.test(context.payload.comment?.body ?? '')) return;",
+  'const pullNumber = context.payload.issue?.number;',
+  'const repositoryId = context.payload.repository?.id;',
+  'if (!Number.isSafeInteger(pullNumber) || !Number.isSafeInteger(repositoryId) || !context.payload.issue?.pull_request) return;',
+  'const { data: pull } = await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pullNumber });',
+  "if (pull.state !== 'open' || pull.head.repo?.id !== repositoryId || pull.base.repo?.id !== repositoryId) return;",
+  "const checks = await github.paginate(github.rest.checks.listForRef, { owner: context.repo.owner, repo: context.repo.repo, ref: pull.head.sha, check_name: 'Copilot / Review', filter: 'all', per_page: 100 });",
+  'const matches = checks.filter(check => {',
+  "  const parts = (check.external_id ?? '').split(':');",
+  "  return check.name === 'Copilot / Review' && check.app?.slug === 'github-actions'",
+  "    && check.head_sha === pull.head.sha && check.status === 'completed' && check.conclusion === 'success'",
+  "    && parts.length === 7 && parts[0] === 'bugbot' && parts[1] === String(pullNumber)",
+  "    && parts[2] === pull.base.sha && parts[3] === pull.head.sha",
+  "    && /^(?:default|[a-f0-9]{64})$/u.test(parts[4])",
+  '    && parts[5] === String(context.runId) && parts[6] === process.env.GITHUB_RUN_ATTEMPT;',
+  '});',
+  "if (matches.length !== 1) { core.info('Approval wakeup withheld: no unique successful Review Check from this exact recheck and current PR revision.'); return; }",
+  "try { await github.rest.actions.createWorkflowDispatch({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: 'copilot_pull_request_approval.yml', ref: context.payload.repository.default_branch, inputs: { pr: String(pullNumber) } }); }",
+  "catch { throw new Error('approval-recheck-observer-dispatch-unavailable: Review remains valid; check the default-branch Approval workflow and PAT Actions access.'); }",
+  "core.info('A current-head Review from this recheck woke the Approval observer.');",
+].join('\n');
+
 function commentWorkflow(file, source = false) {
   const pr = path.basename(file) === CALLBACKS[1];
   return {
@@ -60,7 +84,18 @@ function commentWorkflow(file, source = false) {
       with: { 'runs-on': JSON.stringify(source ? ['self-hosted', 'codex', 'Linux'] : 'ubuntu-latest'),
         ...(source ? { 'issue-managed-branches': 'true', 'pre-branch-sdd': 'true', 'ai-ignore-files': 'build/*,specs/CATALOG.md,quality/bugbot/evidence/issue-*/*.jsonl,quality/bugbot/evidence/issue-*/*.log.gz', 'prepare-source-verification': true } : {}) },
       secrets: Object.fromEntries(SECRET_NAMES.map(name => [name, name === 'CURSOR_API_KEY' ? CURSOR_SECRET : expr(`secrets.${name}`)])),
-    } },
+    }, ...(!pr ? { 'refresh-approval-after-recheck': {
+      name: 'Refresh Approval after current-head recheck',
+      needs: 'copilot-issues',
+      // The command parser accepts whitespace between /copilot and recheck.
+      // Keep this expression a coarse filter; the trusted script checks the exact command.
+      if: expr("needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot')"),
+      'runs-on': source ? ['self-hosted', 'codex', 'Linux'] : 'ubuntu-latest',
+      'timeout-minutes': 5,
+      permissions: { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' },
+      steps: [{ name: 'Wake trusted Approval observer only for this successful Review',
+        uses: 'actions/github-script@v9', with: { 'github-token': expr('secrets.PAT'), script: APPROVAL_RECHECK_WAKEUP_SCRIPT } }],
+    } } : {}) },
   };
 }
 
@@ -145,4 +180,4 @@ function generate() {
 }
 
 if (require.main === module) generate();
-module.exports = { MAX_REQUESTS, ACTION, SOURCE_ACTION, CALLBACKS, RUNTIME, SELF_ACTION, REMOTE_WORKFLOW, SELF_WORKFLOW, SECRET_NAMES, BINDINGS, phaseSteps, renderSteps, commentWorkflow, runtimeWorkflow, generate };
+module.exports = { MAX_REQUESTS, ACTION, SOURCE_ACTION, CALLBACKS, RUNTIME, SELF_ACTION, REMOTE_WORKFLOW, SELF_WORKFLOW, SECRET_NAMES, BINDINGS, APPROVAL_RECHECK_WAKEUP_SCRIPT, phaseSteps, renderSteps, commentWorkflow, runtimeWorkflow, generate };

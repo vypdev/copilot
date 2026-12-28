@@ -18,7 +18,7 @@ English. Error codes and references never translate.
 | `configuration.unsupported` | This installation cannot provide the requested capability. | Select a supported configuration or update the installation. |
 | `authorization.denied` | The actor or credential lacks required authority. | Grant the documented permission and retry. |
 | `authorization.credential-invalid` | A required credential is missing, rejected, or expired. | Replace or configure the credential and retry. |
-| `provider.not-found` | A required provider resource does not exist. | Verify the target resource and retry. |
+| `provider.not-found` | A required provider resource was not found or was not visible to this credential. | Verify the target reference and credential access before retrying. |
 | `provider.conflict` | Current provider state conflicts with the operation. | Reload current state and retry only if still needed. |
 | `provider.rate-limited` | The provider temporarily limited requests. | Retry after the provider limit resets. |
 | `provider.unavailable` | The provider or transport is temporarily unavailable. | Retry when the provider is available. |
@@ -34,8 +34,24 @@ English. Error codes and references never translate.
 | `workflow.stale` | A newer durable state superseded this invocation. | Inspect current state and start a fresh invocation only if needed. |
 | `workflow.cancelled` | The operation was explicitly cancelled before completion. | Start a new invocation if the operation is still required. |
 | `workflow.failed` | Orchestration failed without a narrower classification. | Inspect current state and retry the failed step. |
+| `workflow.actionable-findings` | Bugbot completed the review with unresolved actionable findings; the run is blocked by those findings. This is not a provider or runner failure. | Inspect and correct or resolve the findings, then recheck the current revision once. Any Review Check and findings already published remain available; Approval is not implied. |
+| `workflow.review-incomplete` | Actionable findings remain, but a complete Bugbot review cannot be established from the review outcome. Partial or absent outcome evidence must not be described as completed. | Inspect review coverage and outcome, correct incomplete evidence or the findings, then recheck the current revision. Any published Check and findings remain available; Approval is not implied. |
 | `timeout` | A bounded operation exceeded its deadline. | Verify current state before retrying. |
 | `unexpected` | An unclassified failure was handled safely. | Investigate with the correlation ID before retrying. |
+
+## Branch comparison read failure
+
+When Branch Sync cannot compare a managed branch with its parent, the failed
+run names `repos.compareCommits`, a bounded HTTP or transport reason and the
+required `contents-read` capability. It keeps the existing issue and PR state
+and publishes no new branch recommendation. For `http-404`, inspect both refs
+and the workflow credential; the status alone cannot distinguish a missing
+ref from restricted visibility. For authorization, correct access first. For
+rate limits or transport failures, wait for the provider condition to clear.
+For `no-http-status`, investigate the correlation reference before retrying.
+Raw provider bodies, branch names and credentials are not included in this
+diagnostic. A later optional Check Run publication error is a separate event
+and cannot replace the comparison failure.
 
 ## PR recheck stops before Review
 

@@ -56,6 +56,13 @@ describe('buildCopilotEvidence', () => {
         expect(positive?.summary).toContain('"runId":88,"attempt":2');
         expect(positive?.verification).toEqual({ runId: 88, attempt: 2,
             receipt: positive!.summary.match(/<!-- copilot-bugbot-verification:v1 .+ -->/u)![0] });
+        const contradictory = buildCopilotEvidence({ ...input,
+            results: [review('no-findings', { findingStates: findingStates({ open: 1 }),
+                bugbotVerificationPublication: publication })], failOnUnresolvedFindings: false });
+        expect(contradictory).toMatchObject({ name: 'Copilot / Review', conclusion: 'failure',
+            title: 'Copilot found actionable failures',
+            summary: expect.not.stringContaining('copilot-bugbot-verification:v1') });
+        expect(contradictory?.verification).toBeUndefined();
         expect(buildCopilotEvidence({ ...input, results: [review('partial', { bugbotVerificationPublication: publication })] }))
             .toMatchObject({ conclusion: 'neutral', summary: expect.not.stringContaining('copilot-bugbot-verification:v1') });
         expect(buildCopilotEvidence({ ...input, results: [review('no-findings', { bugbotShadowVerification: {} })] }))

@@ -19,6 +19,7 @@ import type { CopilotCommandName } from '../../domain/copilot_command';
 import { CLOSED_ISSUE_RESULTS, CLOSED_ISSUE_PHASES, CLOSED_ISSUE_REASONS, type ClosedIssueReconciliationFacts } from '../../domain/closed_issue_reconciliation';
 import { APPROVAL_EVIDENCE_PERMISSIONS, APPROVAL_EVIDENCE_REASONS, type ApprovalEvidenceDiagnostic } from '../../domain/approval_evidence_diagnostic';
 import { isIssueDescriptionReadDiagnostic, type IssueDescriptionReadDiagnostic } from '../../domain/issue_description_read_diagnostic';
+import { isBranchComparisonReadDiagnostic, type BranchComparisonReadDiagnostic } from '../../domain/branch_comparison_read_diagnostic';
 
 import { BRANCH_SYNC_VALIDATION_CODES, type BranchSyncValidationCode } from '../../domain/branch_sync_validation';
 import { isBranchSyncVerificationFailure, type BranchSyncVerificationFailure } from '../../domain/verification_failure';
@@ -57,6 +58,8 @@ export type ApplicationErrorCode =
     | 'workflow.cancelled'
     | 'workflow.failed'
     | 'workflow.guarded-review-gate-blocked'
+    | 'workflow.actionable-findings'
+    | 'workflow.review-incomplete'
     | 'workflow.deployment-presentation-failed'
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
@@ -112,6 +115,7 @@ export const APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'branch-comparison-read-failed',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -148,6 +152,7 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
     readonly 'closed-issue-reconciliation-failed': ClosedIssueReconciliationFacts;
     readonly 'approval-evidence-read-failed': ApprovalEvidenceDiagnostic;
     readonly 'issue-description-read-failed': IssueDescriptionReadDiagnostic;
+    readonly 'branch-comparison-read-failed': BranchComparisonReadDiagnostic;
     readonly 'execution-setup-unclassified': Readonly<Record<string, never>>;
     readonly 'change-size-reconciliation-failed': ChangeSizeReconciliationFacts;
     readonly 'issue-assignment-failed': IssueAssignmentDiagnostic;
@@ -355,6 +360,18 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         action: 'Inspect the guarded-review-gate reason in this job, correct the Review or writer failure, then run the complete PR workflow on the current head.',
         retainedState: 'Existing reviews were retained; this gate result blocks merge until a valid new attempt succeeds.',
     },
+    'workflow.actionable-findings': {
+        kind: 'workflow', retryable: false,
+        impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
+        action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
         impact: 'The deployment status could not be published; the dashboard may show an older revision.',
@@ -534,6 +551,7 @@ const RECOVERY_VARIABLE_KEYS: Readonly<Record<ApplicationErrorRecoveryId, readon
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
@@ -702,6 +720,9 @@ function normalizeApplicationErrorRecovery(
     }
     if (recovery.id === 'issue-description-read-failed' && !isIssueDescriptionReadDiagnostic(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'branch-comparison-read-failed' && !isBranchComparisonReadDiagnostic(variables)) {
+        throw new TypeError('Branch comparison read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!isProgressResponseDiagnosticFacts(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {

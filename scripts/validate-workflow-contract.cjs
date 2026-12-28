@@ -758,7 +758,9 @@ function assertAgentWorkflowPermissions(file, workflow) {
     ? { actions: 'read', checks: 'write', contents: 'read' }
     : { contents: 'read' };
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    const expectedPermissions = isGuardedReviewGateJob(relativeFile, jobId)
+    const approvalWakeup = path.basename(file) === 'copilot_issue_comment.yml'
+      && jobId === 'refresh-approval-after-recheck';
+    const expectedPermissions = isGuardedReviewGateJob(relativeFile, jobId) || approvalWakeup
       ? { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' }
       : isDeferredAcknowledgmentJob(relativeFile, jobId)
       || commentContract.CALLBACKS.includes(path.basename(file))
@@ -774,8 +776,10 @@ function assertAgentWorkflowPermissions(file, workflow) {
       || expectedKeys.some(key => permissions[key] !== expectedPermissions[key])) {
       throw new Error(`${relativeFile} job ${jobId} must grant GITHUB_TOKEN exactly ${expectedKeys.map(key => `${key}: ${expectedPermissions[key]}`).join(', ')}; mutations use the explicit PAT.`);
     }
+    if (approvalWakeup) {
+      continue;
+    }
     if (commentContract.CALLBACKS.includes(path.basename(file)) && job.uses) {
-      assertCommentWorkflowCaller(file, workflow);
       continue;
     }
     if (nativeEvidenceWorkflow && !isDeferredAcknowledgmentJob(relativeFile, jobId)
@@ -784,6 +788,7 @@ function assertAgentWorkflowPermissions(file, workflow) {
       throw new Error(`${relativeFile} job ${jobId} must scope COPILOT_EVIDENCE_TOKEN to the Action step for exact-head native Checks.`);
     }
   }
+  if (commentContract.CALLBACKS.includes(path.basename(file))) assertCommentWorkflowCaller(file, workflow);
 }
 
 function assertLightweightBranchSyncWorkflow(file, workflow) {

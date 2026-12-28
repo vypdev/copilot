@@ -32527,6 +32527,16 @@ const SPANISH_CONTENT = Object.freeze({
         action: 'Consulta el motivo guarded-review-gate en este job. Atiende la condición indicada: corrige Review o el publicador, restablece permisos o configuración, o solicita la aprobación humana exigida. Después ejecuta el workflow completo en el head actual.',
         retainedState: 'Se conservaron las revisiones existentes; este resultado bloquea el merge hasta que un nuevo intento válido termine correctamente.',
     }),
+    'workflow.actionable-findings': Object.freeze({
+        impact: 'Bugbot completó la revisión con hallazgos accionables sin resolver. Este intento queda bloqueado por esos hallazgos.',
+        action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
+        retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+    }),
+    'workflow.review-incomplete': Object.freeze({
+        impact: 'No se pudo confirmar una revisión completa de Bugbot mientras quedan hallazgos accionables. Este intento queda bloqueado.',
+        action: 'Inspecciona la cobertura y el resultado de la revisión, corrige la evidencia incompleta o los hallazgos y vuelve a revisar el commit actual.',
+        retainedState: 'Cualquier Check de revisión y hallazgo ya publicado sigue disponible; esto no implica una aprobación.',
+    }),
     'workflow.deployment-presentation-failed': Object.freeze({
         impact: 'No se pudo publicar el estado del despliegue; el panel puede mostrar una revisión anterior.',
         action: 'Lee la operación y revisión actuales en la configuración de la issue de inicio y reintenta la actualización del estado cuando se resuelva el fallo de escritura.',
@@ -32741,6 +32751,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
         action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
         retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+    }),
+    'branch-comparison-read-failed': Object.freeze({
+        impact: 'Branch Sync could not compare the managed branches through GitHub {operation} ({reason}; required permission: {permission}).',
+        action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
+        retainedState: 'This comparison did not update a branch recommendation. Existing issue and PR state was preserved; the failed run remains failed.',
     }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'Execution setup stopped before the requested action could run. The cause was not classified.',
@@ -33042,6 +33057,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
         action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
         retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    }),
+    'branch-comparison-read-failed': Object.freeze({
+        impact: 'Branch Sync no pudo comparar las ramas gestionadas mediante GitHub {operation} ({reason}; permiso requerido: {permission}).',
+        action: 'Revisa el motivo y la referencia de correlación. Comprueba ambas referencias si falta un recurso y la credencial del workflow si se denegó el acceso. {codeAction}',
+        retainedState: 'Esta comparación no actualizó ninguna recomendación de rama. Se conservaron la issue y la PR; la ejecución fallida sigue fallida.',
     }),
     'execution-setup-unclassified': Object.freeze({
         impact: 'La preparación de la ejecución se detuvo antes de iniciar la acción solicitada. No se pudo clasificar la causa.',
@@ -34280,6 +34300,7 @@ const copilot_command_validation_1 = __nccwpck_require__(4237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(1565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(8205);
 const issue_description_read_diagnostic_1 = __nccwpck_require__(9824);
+const branch_comparison_read_diagnostic_1 = __nccwpck_require__(5058);
 const branch_sync_validation_1 = __nccwpck_require__(981);
 const verification_failure_1 = __nccwpck_require__(177);
 const branch_sync_catalog_diagnostic_1 = __nccwpck_require__(5677);
@@ -34327,6 +34348,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'branch-comparison-read-failed',
     'execution-setup-unclassified',
     'change-size-reconciliation-failed',
     'issue-assignment-failed',
@@ -34481,6 +34503,18 @@ exports.APPLICATION_ERROR_METADATA = {
         action: 'Inspect the guarded-review-gate reason in this job, correct the Review or writer failure, then run the complete PR workflow on the current head.',
         retainedState: 'Existing reviews were retained; this gate result blocks merge until a valid new attempt succeeds.',
     },
+    'workflow.actionable-findings': {
+        kind: 'workflow', retryable: false,
+        impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
+        action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
+    'workflow.review-incomplete': {
+        kind: 'workflow', retryable: false,
+        impact: 'A complete Bugbot review could not be established while actionable findings remain. This run is blocked.',
+        action: 'Inspect review coverage and outcome, correct the incomplete evidence or findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
+    },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,
         impact: 'The deployment status could not be published; the dashboard may show an older revision.',
@@ -34627,6 +34661,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-unclassified': Object.freeze([]),
     'issue-workflow-admission-blocked': Object.freeze(['kind', 'reason', 'fields']),
     'deploy-dispatch-admission-blocked': Object.freeze([]),
@@ -34790,6 +34825,9 @@ function normalizeApplicationErrorRecovery(recovery) {
     }
     if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'branch-comparison-read-failed' && !(0, branch_comparison_read_diagnostic_1.isBranchComparisonReadDiagnostic)(variables)) {
+        throw new TypeError('Branch comparison read diagnostic is invalid.');
     }
     if (recovery.id === 'progress-assessment-capacity-exceeded'
         && (!(0, progress_response_diagnostic_2.isProgressResponseDiagnosticFacts)(variables) || variables.phase !== 'assessment' || variables.reason !== 'assessment-text-limit')) {
@@ -35369,8 +35407,8 @@ function invalid() {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
-exports.githubIssueDescriptionReadReason = githubIssueDescriptionReadReason;
+exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.githubIssueDescriptionReadReason = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
+exports.githubReadFailureReason = githubReadFailureReason;
 exports.githubReadErrorCode = githubReadErrorCode;
 const getGithubErrorStatus = (error) => {
     if (typeof error !== "object" || error === null)
@@ -35382,7 +35420,7 @@ exports.getGithubErrorStatus = getGithubErrorStatus;
 const isGithubNotFound = (error) => (0, exports.getGithubErrorStatus)(error) === 404;
 exports.isGithubNotFound = isGithubNotFound;
 /** Reduces an untrusted description-read exception to an HTTP status or allowlisted transport cause. */
-function githubIssueDescriptionReadReason(error) {
+function githubReadFailureReason(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
     if (status !== undefined && Number.isSafeInteger(status) && status >= 100 && status <= 599) {
         return `http-${status}`;
@@ -35398,6 +35436,8 @@ function githubIssueDescriptionReadReason(error) {
         return 'transport-refused';
     return 'no-http-status';
 }
+/** Compatibility alias for the existing issue-description adapter. */
+exports.githubIssueDescriptionReadReason = githubReadFailureReason;
 /** Maps failed metadata reads without copying untrusted provider text. */
 function githubReadErrorCode(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
@@ -35618,6 +35658,26 @@ exports.APPROVAL_EVIDENCE_REASONS = Object.freeze([
     'http-500', 'http-502', 'http-503', 'http-504', 'transport-unavailable',
     'invalid-response', 'invalid-page', 'page-limit', 'artifact-unavailable', 'artifact-invalid', 'artifact-mismatch',
 ]);
+
+
+/***/ }),
+
+/***/ 5058:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBranchComparisonReadDiagnostic = isBranchComparisonReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
+function isBranchComparisonReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    return facts.operation === 'repos.compareCommits'
+        && facts.permission === 'contents-read'
+        && (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
+}
 
 
 /***/ }),
@@ -36745,6 +36805,22 @@ function isRecord(value) {
 
 /***/ }),
 
+/***/ 1344:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isGithubReadFailureReason = isGithubReadFailureReason;
+function isGithubReadFailureReason(value) {
+    return typeof value === 'string'
+        && (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status'].includes(value)
+            || /^http-[1-5]\d\d$/u.test(value));
+}
+
+
+/***/ }),
+
 /***/ 7001:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -36855,24 +36931,20 @@ function validCount(value) {
 /***/ }),
 
 /***/ 9824:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isIssueDescriptionReadDiagnostic = isIssueDescriptionReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
 function isIssueDescriptionReadDiagnostic(value) {
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         return false;
     const facts = value;
     if (facts.operation !== 'issues.get' || facts.permission !== 'issues-read')
         return false;
-    if (typeof facts.reason !== 'string')
-        return false;
-    if (['transport-timeout', 'transport-reset', 'transport-dns', 'transport-refused', 'no-http-status']
-        .includes(facts.reason))
-        return true;
-    return /^http-[1-5]\d\d$/u.test(facts.reason);
+    return (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
 }
 
 

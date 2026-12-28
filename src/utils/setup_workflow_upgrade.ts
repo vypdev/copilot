@@ -90,6 +90,20 @@ export function renderSetupWorkflowUpgrade(template: string, existing?: string,
     let changed = false;
     for (const [name, value] of Object.entries(jobs)) {
       const job = object(value)!;
+      // Default setup also invokes this upgrader without an explicit selection.
+      if (name === 'refresh-approval-after-recheck'
+        && (selection === undefined || selection.file === 'copilot_issue_comment.yml')) {
+        const steps = job.steps;
+        const step = Array.isArray(steps) && steps.length === 1 ? object(steps[0]) : undefined;
+        const previousRefresh = previousJobs[name];
+        if (job.uses !== undefined || job.needs !== 'copilot-issues'
+          || step?.uses !== 'actions/github-script@v9'
+          || !isDeepStrictEqual(job.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
+          || previousRefresh !== undefined && !isDeepStrictEqual(previousRefresh, job)) {
+          throw new Error('Approval refresh job differs from the reviewed comment template; review the workflow separately.');
+        }
+        continue;
+      }
       if (!isCopilotCommentWorkflow(job.uses)) throw new Error('Mixed comment workflow jobs require separate workflow review before setup.');
       const previousJob = object(previousJobs[name]);
       if (Array.isArray(previousJob?.steps) && previousJob.steps.some(raw => {

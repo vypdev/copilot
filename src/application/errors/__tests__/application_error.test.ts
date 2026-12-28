@@ -50,7 +50,7 @@ describe('ApplicationError', () => {
     it('exposes the closed semantic contract for every error code', () => {
         const codes = Object.keys(APPLICATION_ERROR_METADATA) as ApplicationErrorCode[];
 
-        expect(codes).toHaveLength(32);
+        expect(codes).toHaveLength(34);
         for (const code of codes) {
             const error = new ApplicationError(code, 'Safe public message.', { correlationId: CORRELATION_ID });
             expect(error).toMatchObject({
@@ -64,6 +64,21 @@ describe('ApplicationError', () => {
             expect(error.action).not.toBe('');
             expect(error.retainedState).not.toBe('');
         }
+    });
+
+    it('classifies a completed review with actionable findings as a nonretryable result', () => {
+        const error = new ApplicationError('workflow.actionable-findings', 'Safe result.', { correlationId: CORRELATION_ID });
+        expect(error).toMatchObject({ kind: 'workflow', retryable: false });
+        expect(error.impact).toContain('completed the review');
+        expect(error.action).toContain('correct or resolve the findings');
+        expect(error.action).not.toContain('retry the failed step');
+    });
+
+    it('does not claim a complete review when actionable findings have incomplete outcome evidence', () => {
+        const error = new ApplicationError('workflow.review-incomplete', 'Safe result.', { correlationId: CORRELATION_ID });
+        expect(error).toMatchObject({ kind: 'workflow', retryable: false });
+        expect(error.impact).toContain('could not be established');
+        expect(error.action).toContain('review coverage and outcome');
     });
 
     it('explains presentation backlog without claiming the provider is down', () => {

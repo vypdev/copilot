@@ -22,16 +22,25 @@ describe('encapsulated native verification workflow contract', () => {
         expect(evaluate(vars, { CURSOR_API_KEY: 'fixture-key' })).toBe(expected);
     });
     it.each(['.github/workflows', 'setup/workflows'].flatMap(directory => ['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'].map(name => [directory, name])))(
-        'keeps %s/%s as one compact call without phase or credential environment leakage', (directory, name) => {
+        'keeps %s/%s bounded without phase or credential environment leakage', (directory, name) => {
             const { file, workflow } = read(directory, name);
             expect(() => assertNativeVerificationWorkflow(file, workflow)).not.toThrow();
-            // The installed callers need four extra lines for the shared PR
-            // callback queue; the distributed callers retain the old bound.
-            const maximumLines = directory === '.github/workflows' ? 39 : 35;
+            // The issue caller has one bounded read-only Approval wakeup after
+            // the reusable job; the review-comment caller remains one call.
+            const maximumLines = name === 'copilot_issue_comment.yml'
+                ? directory === '.github/workflows' ? 85 : 75
+                : directory === '.github/workflows' ? 39 : 35;
             expect(fs.readFileSync(file, 'utf8').split('\n').length).toBeLessThanOrEqual(maximumLines);
             const job = Object.values(workflow.jobs)[0] as any;
             expect(job.steps).toBeUndefined(); expect(job.env).toBeUndefined();
             expect(job.secrets.PAT).toBe('${{ secrets.PAT }}');
+            if (name === 'copilot_issue_comment.yml') {
+                const refresh = workflow.jobs['refresh-approval-after-recheck'];
+                expect(refresh.needs).toBe('copilot-issues');
+                expect(refresh.env).toBeUndefined();
+                expect(refresh.steps).toHaveLength(1);
+                expect(refresh.steps[0].with['github-token']).toBe('${{ secrets.PAT }}');
+            }
         });
     it.each(['.github/workflows', 'setup/workflows'].flatMap(directory => ['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'].map(name => [directory, name])))(
         'grants the Cursor secret only to selected providers in %s/%s', (directory, name) => {
