@@ -540,7 +540,7 @@ function bugbotCompletionError(
         execution.ai.getBugbotReviewConfiguration().failOnUnresolved
         && countActionableBugbotFindings(projection.counts) > 0
     ) {
-        return new ApplicationError('workflow.failed', 'Bugbot found unresolved actionable findings.');
+        return new ApplicationError('workflow.actionable-findings', 'Bugbot completed the review with unresolved actionable findings.');
     }
     return undefined;
 }

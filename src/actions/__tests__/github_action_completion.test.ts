@@ -423,7 +423,7 @@ describe('finishGithubAction', () => {
         if (checkWriteFails) mockEvidencePublish.mockRejectedValueOnce(new Error('fixture Check write fault'));
         await expect(finishBotAuthoredPullRequestReview(action, [result],
             { publish: mockEvidencePublish, deferReview, retireLiveReviews }, deferred ? pending : undefined))
-            .rejects.toMatchObject({ code: 'workflow.failed' });
+            .rejects.toMatchObject({ code: 'workflow.actionable-findings' });
         expect(mockEvidencePublish).toHaveBeenCalledWith(expect.objectContaining({
             name: 'Copilot / Review', conclusion: 'failure', headSha: head,
         }), 'test-owner', 'test-repo', 'product-pat');
@@ -444,7 +444,7 @@ describe('finishGithubAction', () => {
             findingStates: completeFindingStates({ open: 1 }) } });
 
         await expect(finishBotAuthoredPullRequestReview(action, [result], { publish: mockEvidencePublish }))
-            .rejects.toMatchObject({ code: 'workflow.failed' });
+            .rejects.toMatchObject({ code: 'workflow.actionable-findings' });
         expect(mockEvidencePublish).not.toHaveBeenCalled();
         expect(core.setFailed).not.toHaveBeenCalled();
     });
@@ -1359,7 +1359,19 @@ describe('finishGithubAction', () => {
             ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
         });
         await finishGithubAction(blocking, [findingResult], {} as never, {} as never);
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.actionable-findings'));
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Action: Inspect and correct or resolve the findings'));
+    });
+
+    it('retains the execution-failure code when analysis failed before a completed finding result', async () => {
+        const blocking = Object.assign(execution(), {
+            ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
+        });
+        const failed = new Result({ id: 'DetectPotentialProblemsUseCase', success: false, executed: true,
+            errors: [new ApplicationError('workflow.failed', 'Safe fixture execution failure.')] });
+        await finishGithubAction(blocking, [failed], {} as never, {} as never);
         expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.failed'));
+        expect(core.setFailed).not.toHaveBeenCalledWith(expect.stringContaining('workflow.actionable-findings'));
     });
 
 
@@ -1478,7 +1490,7 @@ describe('finishGithubAction', () => {
             ai: new Ai('', 'model', false, [], false, 'low', 20, [], undefined, undefined, { failOnUnresolved: true }),
         });
         await finishGithubAction(blocking, [resultWith(completeFindingStates({ 'verification-required': 2 }))], {} as never, {} as never);
-        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.failed'));
+        expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('Error code: workflow.actionable-findings'));
     });
 
     it('fails closed when owned finding-state evidence is malformed', async () => {

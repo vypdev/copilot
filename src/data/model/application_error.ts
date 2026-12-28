@@ -56,6 +56,7 @@ export type ApplicationErrorCode =
     | 'workflow.stale'
     | 'workflow.cancelled'
     | 'workflow.failed'
+    | 'workflow.actionable-findings'
     | 'workflow.deployment-presentation-failed'
     | 'workflow.presentation-pending'
     | 'workflow.review-presentation-failed'
@@ -347,6 +348,12 @@ export const APPLICATION_ERROR_METADATA: Readonly<Record<ApplicationErrorCode, A
         impact: 'The workflow could not complete the requested operation.',
         action: 'Inspect the current state and retry the failed step.',
         retainedState: PRESERVED_STATE,
+    },
+    'workflow.actionable-findings': {
+        kind: 'workflow', retryable: false,
+        impact: 'Bugbot completed the review with unresolved actionable findings. This run is blocked by those findings.',
+        action: 'Inspect and correct or resolve the findings, then recheck the current revision.',
+        retainedState: 'Any Review Check and findings already published remain available; no approval is implied.',
     },
     'workflow.deployment-presentation-failed': {
         kind: 'workflow', retryable: true,

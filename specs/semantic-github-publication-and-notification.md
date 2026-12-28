@@ -2621,3 +2621,7 @@ and documentation validation, and exact-head CI, Codecov and Bugbot review.
 Update the operator error reference and Bugbot failure guide with the same
 cause/action mapping. Rollback keeps the original failed run and its semantic
 code; it cannot reclassify the failed read as a successful review.
+
+## Completed Bugbot review with actionable findings — #1319 (2026-12-28)
+
+The [Bugbot review-state owner](./bugbot-review-state-reconciliation.md#completed-review-with-actionable-findings-has-its-own-terminal-diagnosis--1319-2026-12-28) defines the finding-state decision. This communication contract presents that verified outcome as `workflow.actionable-findings` in the Action failure annotation; the existing Job Summary retains the review result and finding state when its normal summary route runs. The first line says the review completed but remains blocked by findings; the next action is to correct or resolve the linked findings before a current-revision recheck. The retained state says any already published Review Check and findings remain available and no approval is implied. English and Spanish copy must agree. True execution failure keeps its own code, and the presenter never infers a finding outcome from a generic exception. No additional PR comment, provider text, private finding body or new setting is introduced. The existing message-catalog completeness, sanitization and localization tests apply alongside #1319's focused terminal tests.
