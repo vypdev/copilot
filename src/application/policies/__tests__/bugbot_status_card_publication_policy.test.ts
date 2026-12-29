@@ -18,6 +18,13 @@ function terminal(head: string, coverage: 'partial' | 'complete' = 'complete'): 
     'en-US', { pullRequestUrl: url + '/pull/951', commitUrl: url + '/commit/' + head });
 }
 
+function actionableTerminal(head: string): string {
+    return renderBugbotStatusCard(buildBugbotReviewProjection({ pullRequestNumber: 951, analyzedHeadSha: head,
+        verifiedHeadSha: head, findings: [{ id: 'synthetic-open', state: 'open', title: 'Synthetic finding' }],
+        coverage: { status: 'complete', sources: [] } }),
+    'en-US', { pullRequestUrl: url + '/pull/951', commitUrl: url + '/commit/' + head });
+}
+
 function review(sequence: number, options: { context?: typeof source; attempt?: number; completed?: number;
     runId?: number; createdAt?: string } = {}):
     BugbotStatusCardSnapshot['review'] {
@@ -194,6 +201,20 @@ it('admits a later same-head run after an ordered comment terminal', async () =>
     await expect(f.call({ runId: 25 })).resolves.toBe('updated');
     expect(f.canonical()?.body).toContain('copilot-bugbot-active');
     expect(f.canonical()?.body).toContain(result);
+});
+
+it('preserves an actionable comment finding against an older native wake', async () => {
+    const f = setup();
+    const blocked = actionableTerminal(source.head);
+    f.set({ review: { runId: 24, attempt: 1, state: 'complete', closeAttempt: true,
+        createdAt: '2026-11-18T04:26:00Z' }, verifiedBody: blocked });
+    await expect(f.call({ runId: 24 })).resolves.toBe('created');
+    const completed = f.canonical()!.body;
+    expect(completed).toContain('open="1"');
+    expect(completed).toContain('copilot-bugbot-card-terminal schema="2"');
+    f.set({ review: review(1, { createdAt: '2026-11-18T04:20:00Z' }), verifiedBody: undefined });
+    await expect(f.call()).resolves.toBe('obsolete');
+    expect(f.canonical()?.body).toBe(completed);
 });
 
 it('rejects superseded comparisons, old attempts, and a conflicting observation with the same sequence', async () => {

@@ -4668,8 +4668,10 @@ existing schema 1 cards remain readable without migration. These provenance rule
 configurable. Existing in-flight handoffs are not reinterpreted; replay must
 create a new trusted attempt. Rollback retains the prior card and failed Check.
 
-**Test budget: at least 19 distinct controls after #1333**, comprising the
-original #1330 minimum of 16 and three additional same-head ordering controls.
+**Test budget: at least 20 distinct controls after the #1344 Review**, comprising the
+original #1330 minimum of 16, three additional same-head ordering controls from
+#1333, and one separate actionable-finding control added after #1344 exposed a
+gap in the earlier clean-only fixture.
 Use synthetic public fixtures and deterministic clocks/ports rather than live
 model or provider calls:
 
@@ -4680,8 +4682,9 @@ model or provider calls:
 | Currentness and idempotency | 3 | Stale head/base, newer run, duplicate terminal handoff. |
 | Presentation and receipt | 2 | Blocked card and failed Check retained; EN/ES action and private-text exclusion. |
 | Integration and recovery | 2 | Bot-authored native PR job skipped with trusted recheck; later clean Review replaces blocked card without approving the failed attempt. |
-| Same-head terminal ordering (#1333) | 3 | Older native progress and terminal wakes, a newer same-head run, and a failed comment finding with an ordered terminal marker. |
-| **Total after #1333** | **19** | The #1330 subtotal remains 16; previous #1262 cases remain in force. |
+| Same-head terminal ordering (#1333) | 3 | Older native progress, older completed native attempt, and a newer same-head run. |
+| Actionable comment terminal (#1344) | 1 | An ordered failed comment finding remains visible after an older native wake. |
+| **Total after #1344** | **20** | The #1330 subtotal remains 16 and the original #1333 controls remain distinct; previous #1262 cases remain in force. |
 
 New pure branches require complete branch coverage. Changed adapter and
 presentation paths retain repository coverage gates; workflow tests parse
@@ -4729,6 +4732,7 @@ on the completed comment source blocks terminal publication. A changed head
 continues to use the normal source-currentness rule. The writer derives order
 only from GitHub's authenticated run endpoint; PR or comment text cannot set
 it. Schema 1 markers remain accepted for previously published cards. The three
-additional control areas in the budget above cover older native progress and terminal
-wakes, a newer same-head run, and a failed comment finding with an ordered terminal marker. Approval and
+original ordering controls cover older native progress, an older completed
+attempt and a newer same-head run. The #1344 follow-up adds the separate
+actionable comment finding fixture with an ordered terminal marker. Approval and
 Review conclusions remain bound to their own exact Check and receipt.
