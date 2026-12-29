@@ -543,3 +543,24 @@ Guarded setup MUST inspect every selected target branch for a strict effective r
 Operator flow: commit the intended snapshot through the protected branch process, update the matching Actions Variable, run Doctor, then synchronize open PRs and rerun their protected workflows. To revoke an ID, the protected snapshot commit is the effective transition that makes old PR heads stale; changing only the Variable does not revoke prior approvals. `COPILOT_TRUSTED_HUMAN_IDS` remains a repository/organization Actions Variable with repository precedence. The file is read from the base, never from PR head contents. No new Secret, privileged runner or PR write capability is required.
 
 **Incremental setup test budget: at least 8 distinct cases** covering strict versus loose rules, matching versus missing/invalid/mismatched/unavailable snapshots, repository precedence, setup blocker and localized Doctor action. Acceptance includes real target-branch rule and file inspection as well as the runtime SDD gates; mocked inspection alone is insufficient for live rollout.
+
+### Consumer gate pin follows the roster contract — #1284 (2026-12-28)
+
+Review on `b838dee8468f269363ef29d389b41f9420852efc` failed with two
+new findings despite CI and coverage success. The consumer template and its
+trusted-source manifest still selected `987deb5609c01d1c65cc46003e6093247c55f9bd`,
+which predates the protected human-roster check. That negative Review remains
+part of the history. The replacement immutable source
+`f917c34f2b09818ac5bf26251043535d24b8ecfb` includes the roster check;
+the template and manifest MUST select the same exact revision. The source
+still is not a reviewed `master` ancestor, so setup and Doctor MUST remain
+blocked until normal release promotion verifies its ancestry and the current
+protected rule. This commit does not activate or qualify rollout.
+
+The operator flow is: inspect the template and manifest pin, verify the pin
+contains the protected-roster gate, promote that code through the reviewed
+release path, then rerun setup/Doctor and a fresh guarded PR canary. A stale
+pin must not become trusted merely because an older revision eventually
+becomes an ancestor. No configuration, privilege or runner setting changes.
+The existing source/consumer equality and provenance controls cover the pin;
+the runtime SDD records the policy-mode boundary and new negative controls.

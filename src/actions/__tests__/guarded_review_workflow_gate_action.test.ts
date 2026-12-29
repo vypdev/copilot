@@ -98,6 +98,24 @@ describe('guarded Review terminal job', () => {
     expect(api.rest.repos.getContent).not.toHaveBeenCalled();
   });
 
+  it('does not pass a failed Review in explicit off mode', async () => {
+    process.env.PR_APPROVAL_POLICY = approvalPolicy('off');
+    delete process.env.COPILOT_BOT_LOGIN;
+    delete process.env.COPILOT_TRUSTED_HUMAN_IDS;
+    const api = client('failure'); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.review-inconclusive');
+    expect(api.rest.checks.listForRef).toHaveBeenCalled();
+    expect(core.summary.write).not.toHaveBeenCalled();
+  });
+
+  it('does not infer off mode from an absent approval policy Variable', async () => {
+    delete process.env.PR_APPROVAL_POLICY;
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.approval-policy-unverified');
+    expect(github.getOctokit).not.toHaveBeenCalled();
+  });
+
   it.each(['', '{invalid'])('blocks a missing or invalid approval policy with a specific configuration reason', async raw => {
     process.env.PR_APPROVAL_POLICY = raw;
     await expect(runGuardedReviewWorkflowGate('job-token'))

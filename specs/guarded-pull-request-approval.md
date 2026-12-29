@@ -1433,3 +1433,23 @@ These mappings group the acceptance behaviors. The 19 executable wakeup and work
 - Ownership evidence: `specs/catalog.json` at the selected base registers `specs/guarded-pull-request-approval.md`, `specs/guarded-pull-request-approval-setup-and-doctor.md`, and `specs/guarded-pull-request-approval-status.md` for `guarded-pull-request-approval`; observed catalog blob: `7f29bf14508f3d3839973ca46faf90a84e4fb561`.
 - Decision: treat accepted recheck completion as a bounded wakeup only. Require successful current-head Review and exact PR/head plus producer evidence before the existing observer can proceed. Preserve existing authorization, idempotency, loop protection, native approval gates, and historical neutral evidence. No relaxation of approval gates or additional workflow authority is proposed.
 - GitHub Actions event and dispatch semantics: [events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) and [triggering a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+
+### Exact policy-mode and roster-source recovery — #1140 / #1284 (2026-12-28)
+
+Review on `b838dee8468f269363ef29d389b41f9420852efc` failed with two
+new findings. The stale consumer source pin is corrected in the setup/doctor
+SDD. The policy-mode boundary remains explicit: an absent or malformed
+`PR_APPROVAL_POLICY` MUST fail with `approval-policy-unverified`; an explicit
+`off` or `recommend` mode MUST still verify the exact current Review and writer
+acknowledgment but MUST NOT require guarded human IDs. A failed or skipped
+Review cannot pass in those modes. `guarded` mode adds the protected roster
+and human-decision requirements. No default-off inference may turn an absent
+Variable into a passing required workflow.
+
+The added deterministic budget is **two distinct cases**: a failed current
+Review in explicit `off` mode and an absent policy Variable. The earlier
+success controls for `off` and `recommend`, malformed policy controls,
+guarded-roster controls and all exact-head checks remain in force. The code
+comment clarifies this boundary without changing runtime behavior. The failed
+Review and dependent gate remain negative evidence; a new exact-head Review
+and later live canaries are required before rollout.

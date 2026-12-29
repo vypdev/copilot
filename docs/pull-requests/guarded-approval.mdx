@@ -553,3 +553,13 @@ candidate-controlled artifact assertions. That prerequisite is not supplied by
 this audit or by the ordinary Review executable check above. A cryptographic
 attestation of the verifier executable or model finding truth remains outside
 this change and needs its own SDD review. Production verification remains disabled.
+
+The consumer workflow's immutable guarded-gate source must include the same
+protected human-roster checks as the current setup contract. The candidate
+pin is `f917c34f2b09818ac5bf26251043535d24b8ecfb`; setup and Doctor must
+remain blocked until that revision reaches reviewed `master` and the required
+workflow rule is checked again. An explicit `off` or `recommend` approval
+policy still requires a successful current Review and writer acknowledgment
+from the terminal gate. An absent policy Variable is a configuration blocker,
+not an implicit `off` setting. A fresh guarded PR canary is required after
+promotion; a local test or this candidate pin is not rollout evidence.

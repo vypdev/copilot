@@ -98133,6 +98133,8 @@ async function runGuardedReviewWorkflowGate(token) {
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
     const rawApprovalPolicy = process.env.PR_APPROVAL_POLICY;
+    // Explicit off/recommend keep the required Review and ACK gate in review-only mode.
+    // An absent or malformed policy is never inferred as off for this trusted job.
     if (!rawApprovalPolicy?.trim())
         stop('approval-policy-unverified');
     let approvalMode;
@@ -256355,7 +256357,7 @@ module.exports = JSON.parse('{"action":"vypdev/copilot@ade819ebd780e49226faa7b1b
 /***/ ((module) => {
 
 "use strict";
-module.exports = JSON.parse('{"sha":"987deb5609c01d1c65cc46003e6093247c55f9bd"}');
+module.exports = JSON.parse('{"sha":"f917c34f2b09818ac5bf26251043535d24b8ecfb"}');
 
 /***/ }),
 

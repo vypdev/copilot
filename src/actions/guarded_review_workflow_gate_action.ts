@@ -229,6 +229,8 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
     const analysisJob = process.env.COPILOT_GUARDED_ANALYSIS_JOB ?? '';
     const acknowledgmentJob = process.env.COPILOT_GUARDED_ACK_JOB ?? '';
     const rawApprovalPolicy = process.env.PR_APPROVAL_POLICY;
+    // Explicit off/recommend keep the required Review and ACK gate in review-only mode.
+    // An absent or malformed policy is never inferred as off for this trusted job.
     if (!rawApprovalPolicy?.trim()) stop('approval-policy-unverified');
     let approvalMode: 'off' | 'recommend' | 'guarded';
     try { approvalMode = parsePullRequestApprovalPolicy(rawApprovalPolicy).mode; }
