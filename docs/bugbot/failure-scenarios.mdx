@@ -673,6 +673,15 @@ head. The failed attempt stays failed and cannot supply review or approval
 evidence. The original #1100 failed run remains visible separately from its
 successful retry.
 
+If the commit workflow stops while looking up an open PR for the exact head,
+inspect its `pulls.list` cause and `pull-requests-read` permission in the failed
+run. A 503 or allowlisted transport failure can be retried on the same head
+after GitHub recovers; a 403 or 401 requires checking access or credentials.
+An unidentified `no-http-status` requires inspecting the correlation reference
+before retrying. The failed attempt stays failed and does not provide current
+Review or Approval evidence. Earlier attempts and existing findings remain
+available; the diagnostic contains no provider response text.
+
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The acknowledgment has a finite 90-minute safety bound for the writer
 queue, separate from the model investigation. It imposes no model token,

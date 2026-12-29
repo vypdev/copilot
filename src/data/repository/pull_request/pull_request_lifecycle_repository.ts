@@ -11,7 +11,7 @@ import type {
     GithubPullRequestLinkageResponse,
 } from "../../../infrastructure/github/ports/github_pull_request_provider_ports";
 import { ApplicationError, toApplicationError } from '../../../application/errors/application_error';
-import { getGithubErrorStatus, isGithubRateLimited } from '../github/github_error_policy';
+import { getGithubErrorStatus, githubReadErrorCode, githubReadFailureReason, isGithubRateLimited } from '../github/github_error_policy';
 import type { BugbotPullRequestIdentity } from '../../../domain/bugbot/context';
 
 export class PullRequestLifecycleRepository implements PullRequestHeadShaPort {
@@ -99,8 +99,9 @@ export class PullRequestLifecycleRepository implements PullRequestHeadShaPort {
         token: string,
     ): Promise<readonly BugbotPullRequestIdentity[]> => {
         const octokit = this.githubClient.getClient(token);
+        let response: Awaited<ReturnType<typeof octokit.rest.pulls.list>>;
         try {
-            const { data } = await octokit.rest.pulls.list({
+            response = await octokit.rest.pulls.list({
                 owner,
                 repo: repository,
                 state: 'open',
@@ -108,17 +109,21 @@ export class PullRequestLifecycleRepository implements PullRequestHeadShaPort {
                 per_page: 2,
                 page: 1,
             });
-            if (!Array.isArray(data)) throw new Error('Exact-head pull request query did not return an array.');
-            return data.slice(0, 2).map(toBugbotPullRequestIdentity);
         } catch (error) {
-            const semanticError = toApplicationError(
-                error,
-                'provider.unavailable',
-                `Unable to resolve the exact pull request for ${headOwner}:${headRef}.`,
-            );
-            logError(semanticError);
-            throw semanticError;
+            const reason = githubReadFailureReason(error);
+            throw toApplicationError(error, githubReadErrorCode(error),
+                `GitHub pulls.list could not resolve the exact-head pull request (${reason}).`, {
+                    recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+                        operation: 'pulls.list', reason, permission: 'pull-requests-read',
+                    } },
+                });
         }
+        const { data } = response;
+        if (!Array.isArray(data)) throw new ApplicationError('provider.contract-invalid',
+            'GitHub pulls.list returned an invalid exact-head response.');
+        try { return data.slice(0, 2).map(toBugbotPullRequestIdentity); }
+        catch { throw new ApplicationError('provider.contract-invalid',
+            'GitHub pulls.list returned an invalid exact-head pull-request identity.'); }
     };
 
     private async listOpenPullRequests(

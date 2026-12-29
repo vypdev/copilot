@@ -32752,6 +32752,11 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
         action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
         retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
     }),
+    'bugbot-exact-head-read-failed': Object.freeze({
+        impact: 'Bugbot could not resolve the PR through GitHub {operation} for the exact head ({reason}; required permission: {permission}).',
+        action: '{codeAction} Check the named cause, then rerun the same head. If the cause is unknown, inspect the correlation reference before retrying.',
+        retainedState: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+    }),
     'branch-comparison-read-failed': Object.freeze({
         impact: 'Branch Sync could not compare the managed branches through GitHub {operation} ({reason}; required permission: {permission}).',
         action: 'Inspect the reason and correlation reference. Verify both refs for a missing-resource result and the workflow credential for an authorization result. {codeAction}',
@@ -33062,6 +33067,11 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
         impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
         action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
         retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    }),
+    'bugbot-exact-head-read-failed': Object.freeze({
+        impact: 'Bugbot no pudo resolver la PR mediante GitHub {operation} para el head exacto ({reason}; permiso requerido: {permission}).',
+        action: '{codeAction} Revisa la causa indicada y repite la ejecución sobre el mismo head. Si la causa es desconocida, consulta la referencia de correlación antes de reintentar.',
+        retainedState: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
     }),
     'branch-comparison-read-failed': Object.freeze({
         impact: 'Branch Sync no pudo comparar las ramas gestionadas mediante GitHub {operation} ({reason}; permiso requerido: {permission}).',
@@ -34310,6 +34320,7 @@ const copilot_command_validation_1 = __nccwpck_require__(4237);
 const closed_issue_reconciliation_1 = __nccwpck_require__(1565);
 const approval_evidence_diagnostic_1 = __nccwpck_require__(8205);
 const issue_description_read_diagnostic_1 = __nccwpck_require__(9824);
+const exact_head_read_diagnostic_1 = __nccwpck_require__(6086);
 const branch_comparison_read_diagnostic_1 = __nccwpck_require__(5058);
 const branch_sync_validation_1 = __nccwpck_require__(981);
 const verification_failure_1 = __nccwpck_require__(177);
@@ -34358,6 +34369,7 @@ exports.APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'bugbot-exact-head-read-failed',
     'branch-comparison-read-failed',
     'execution-setup-pending-link-invalid',
     'execution-setup-unclassified',
@@ -34672,6 +34684,7 @@ const RECOVERY_VARIABLE_KEYS = Object.freeze({
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'bugbot-exact-head-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-pending-link-invalid': Object.freeze([]),
     'execution-setup-unclassified': Object.freeze([]),
@@ -34837,6 +34850,9 @@ function normalizeApplicationErrorRecovery(recovery) {
     }
     if (recovery.id === 'issue-description-read-failed' && !(0, issue_description_read_diagnostic_1.isIssueDescriptionReadDiagnostic)(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'bugbot-exact-head-read-failed' && !(0, exact_head_read_diagnostic_1.isBugbotExactHeadReadDiagnostic)(variables)) {
+        throw new TypeError('Bugbot exact-head read diagnostic is invalid.');
     }
     if (recovery.id === 'branch-comparison-read-failed' && !(0, branch_comparison_read_diagnostic_1.isBranchComparisonReadDiagnostic)(variables)) {
         throw new TypeError('Branch comparison read diagnostic is invalid.');
@@ -35884,6 +35900,26 @@ exports.BRANCH_SYNC_VALIDATION_CODES = Object.freeze([
 ]);
 function admittedBranchSyncValidationCode(value) {
     return exports.BRANCH_SYNC_VALIDATION_CODES.find(code => code === value) ?? 'unclassified';
+}
+
+
+/***/ }),
+
+/***/ 6086:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.isBugbotExactHeadReadDiagnostic = isBugbotExactHeadReadDiagnostic;
+const github_read_failure_reason_1 = __nccwpck_require__(1344);
+function isBugbotExactHeadReadDiagnostic(value) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return false;
+    const facts = value;
+    return facts.operation === 'pulls.list'
+        && facts.permission === 'pull-requests-read'
+        && (0, github_read_failure_reason_1.isGithubReadFailureReason)(facts.reason);
 }
 
 

@@ -135,6 +135,18 @@ reference before retrying. The failed run stays failed and does not treat the
 unread description as empty. Provider response text and the description never
 appear in these facts.
 
+When Bugbot cannot find the canonical PR through the exact-head `pulls.list`
+read, the failure names that operation, a bounded HTTP status or allowlisted
+transport cause, and the required `pull-requests-read` permission. A 503 or
+transport failure remains retryable after GitHub recovers; a 403 without rate
+limit evidence requires correcting access, and a 401 requires a valid
+credential. `no-http-status` asks you to inspect the correlation reference
+before retrying. Rerun the same head after fixing the cause. The failed run
+does not establish a current Review or Approval; earlier attempts and findings
+remain available. Provider response bodies never enter this diagnostic.
+A malformed successful response instead reports `provider.contract-invalid`
+and requires checking the integration before retrying.
+
 For stored issue/PR state, `configuration.invalid` includes the affected number,
 the expected schema version, and a missing-schema, unsupported-version or
 malformed-content diagnosis in the failure annotation and Job Summary. It
