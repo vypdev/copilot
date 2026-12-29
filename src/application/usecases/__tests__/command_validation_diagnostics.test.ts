@@ -16,14 +16,18 @@ function harness() {
   const options = { taskId: 'CommentAutomation', languageUseCase: services[0], intentUseCase: services[1],
     thinkUseCase: services[2], autofixUseCase: services[3], doUserRequestUseCase: services[4],
     reviewPotentialProblemsUseCase: review, syncBranchUseCase: { invoke: jest.fn().mockResolvedValue([]) },
+    guardedReviewRecheckPort: { inspect: jest.fn().mockResolvedValue('ordinary'), rerun: jest.fn() },
     bugbotGitMutationPort: {} } as unknown as CommentAutomationOptions;
   const authorization = { isActorAllowedToUseMemberOnlyAutomation: jest.fn().mockResolvedValue(true),
     isActorAllowedToModifyFiles: jest.fn().mockResolvedValue(true) };
   async function run(userComment: string, membersOnly = false) {
     const context = { actor: 'contributor', trustedBotLogin: 'vypbot', userComment, membersOnly,
       think: { request: { kind: 'unavailable' } },
-      language: { locale: 'en-US' }, bugbot: { fixIntent: { comment: { body: userComment } }, review: { analysis: {
-        reviewConfiguration: DEFAULT_BUGBOT_REVIEW_CONFIGURATION }, locale: { pullRequest: 'en-US' } } } } as unknown as CommentAutomationContext;
+      language: { locale: 'en-US' }, bugbot: { fixIntent: { comment: { body: userComment } }, review: {
+        repository: { owner: 'vypdev', name: 'copilot' },
+        target: { isPullRequest: true, pullRequestNumber: 42 }, trigger: { expectedHeadSha: 'a'.repeat(40) },
+        analysis: { reviewConfiguration: DEFAULT_BUGBOT_REVIEW_CONFIGURATION },
+        locale: { pullRequest: 'en-US' } } } } as unknown as CommentAutomationContext;
     return runCommentAutomation(context, options, authorization);
   }
   return { run, services, review, options, authorization };
@@ -85,6 +89,80 @@ describe('validation at the actual command boundary', () => {
     expect(h.review.invoke).toHaveBeenCalledTimes(1);
     expect(corrected.every(result => result.success)).toBe(true);
     expect(h.services[0].invoke).not.toHaveBeenCalled();
+  });
+
+  it('reruns the protected workflow instead of invoking a parallel model Review in guarded mode', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('guarded'),
+      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: false }) };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+    const results = await h.run('/copilot recheck');
+    expect(results).toMatchObject([{ success: true, executed: true }]);
+    expect(results[0].steps).toContain('Wait for the current attempt and check its terminal gate result before treating the recheck as complete.');
+    expect(results[0].steps?.[0]).toContain('its gate has not yet been observed');
+    expect(h.authorization.isActorAllowedToModifyFiles).toHaveBeenCalledWith('contributor');
+    expect(port.rerun).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 42 }));
+    expect(h.review.invoke).not.toHaveBeenCalled();
+  });
+
+  it('rejects comment-level model settings for a guarded workflow rerun', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+
+    expect(await h.run('/copilot recheck effort=high')).toMatchObject([{
+      success: false, executed: false, errors: [{ code: 'configuration.unsupported' }],
+    }]);
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.authorization.isActorAllowedToModifyFiles).not.toHaveBeenCalled();
+    expect(h.review.invoke).not.toHaveBeenCalled();
+  });
+
+  it.each(['/copilot analyze', '/copilot findings'])(
+    'routes %s through the protected workflow when guarded approval is configured', async command => {
+      const h = harness();
+      const port = { inspect: jest.fn().mockResolvedValue('guarded'),
+        rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: false }) };
+      Object.assign(h.options, { guardedReviewRecheckPort: port });
+      const results = await h.run(command);
+      expect(results).toMatchObject([{ id: 'CommentAutomation.GuardedReview', success: true, executed: true }]);
+      expect(port.inspect).toHaveBeenCalledTimes(1);
+      expect(port.rerun).toHaveBeenCalledTimes(1);
+      expect(h.authorization.isActorAllowedToModifyFiles).toHaveBeenCalledWith('contributor');
+      expect(h.review.invoke).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects explicit review overrides in guarded mode before rerun', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+    expect(await h.run('/copilot review effort=high')).toMatchObject([{
+      success: false, executed: false, errors: [{ code: 'configuration.unsupported' }],
+    }]);
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.review.invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps ordinary PR review commands on the normal Review path', async () => {
+    const h = harness();
+    const port = { inspect: jest.fn().mockResolvedValue('ordinary'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+
+    expect(await h.run('/copilot recheck')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'review', success: true, executed: true }),
+    ]));
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.review.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not request a protected rerun without write permission', async () => {
+    const h = harness(); h.authorization.isActorAllowedToModifyFiles.mockResolvedValue(false);
+    const port = { inspect: jest.fn().mockResolvedValue('guarded'), rerun: jest.fn() };
+    Object.assign(h.options, { guardedReviewRecheckPort: port });
+    expect(await h.run('/copilot recheck')).toMatchObject([{ success: false, executed: false }]);
+    expect(port.rerun).not.toHaveBeenCalled();
+    expect(h.review.invoke).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid interpretation returned by a language port before command execution', async () => {

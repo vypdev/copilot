@@ -664,6 +664,7 @@ describe("IssueCommentUseCase", () => {
       success: true,
       executed: true,
     })]);
+    const ordinary = { inspect: jest.fn().mockResolvedValue('ordinary'), rerun: jest.fn() };
     const routedUseCase = new IssueCommentUseCase(
       { invoke: mockCheckLanguageInvoke } as never,
       { invoke: mockDetectIntentInvoke } as never,
@@ -677,6 +678,9 @@ describe("IssueCommentUseCase", () => {
       {} as never,
       undefined,
       { invoke: mockReview } as never,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined,
+      ordinary,
     );
     const execution = baseExecution({
       issueNumber: 362,
@@ -707,6 +711,41 @@ describe("IssueCommentUseCase", () => {
       }),
       trigger: expect.objectContaining({ kind: "issue_comment" }),
     }));
+    expect(mockDetectIntentInvoke).not.toHaveBeenCalled();
+    expect(ordinary.inspect).toHaveBeenCalledTimes(1);
+    expect(ordinary.rerun).not.toHaveBeenCalled();
+  });
+
+  it.each(['recheck', 'review', 'analyze', 'findings'])(
+    'routes guarded PR-conversation /copilot %s through the required workflow', async command => {
+    const guarded = { inspect: jest.fn().mockResolvedValue('guarded'),
+      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/o/r/actions/runs/50/attempts/2', gateObserved: true }) };
+    const routedUseCase = new IssueCommentUseCase(
+      { invoke: mockCheckLanguageInvoke } as never,
+      { invoke: mockDetectIntentInvoke } as never,
+      { invoke: mockThinkInvoke } as never,
+      { invoke: mockAutofixInvoke } as never,
+      { invoke: mockDoUserRequestInvoke } as never,
+      { isActorAllowedToModifyFiles: mockIsActorAllowedToModifyFiles,
+        isActorAllowedToUseMemberOnlyAutomation: mockIsActorAllowedToUseMemberOnlyAutomation },
+      {} as never,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      guarded,
+    );
+    const execution = baseExecution({
+      issueNumber: 362, isIssue: false, isPullRequest: true,
+      issue: { ...baseExecution().issue, number: 362, commentBody: `/copilot ${command}` } as never,
+      pullRequest: { ...baseExecution().pullRequest, number: 362 } as never,
+      inputs: { eventName: 'issue_comment', issue: { number: 362,
+        pull_request: { url: 'https://api.github.com/repos/o/r/pulls/362' } } },
+    });
+
+    const result = await routedUseCase.invoke(execution);
+
+    expect(guarded.inspect).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 362 }));
+    expect(guarded.rerun).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 362 }));
+    expect(result).toEqual(expect.arrayContaining([expect.objectContaining({ success: true })]));
     expect(mockDetectIntentInvoke).not.toHaveBeenCalled();
   });
 

@@ -1,17 +1,31 @@
-import { githubUsersMatch } from '../../domain/github_user_policy';
+import { githubUsersMatch, isValidGithubLogin } from '../../domain/github_user_policy';
 
-/** A PAT-authored PR may receive Bugbot analysis, but no lifecycle mutation. */
+/** A configured bot may trigger analysis, but never the ordinary PR lifecycle route. */
+export function isConfiguredBotPullRequestActor(input: {
+    readonly eventName: string;
+    readonly actor: string;
+    readonly configuredBotLogin?: string;
+}): boolean {
+    const configuredBotLogin = input.configuredBotLogin ?? '';
+    return input.eventName === 'pull_request'
+        && isValidGithubLogin(configuredBotLogin)
+        && githubUsersMatch(input.actor, configuredBotLogin);
+}
+
+/** A bot-triggered PR event may receive Bugbot analysis, but no lifecycle mutation. */
 export function isBotPullRequestAnalysisEvent(input: {
     readonly eventName: string;
     readonly action: unknown;
     readonly actor: string;
     readonly tokenUser: string;
+    readonly configuredBotLogin?: string;
     readonly repositoryId: unknown;
     readonly pullRequest: unknown;
 }): boolean {
     if (input.eventName !== 'pull_request'
         || !['opened', 'reopened', 'synchronize'].includes(String(input.action))
-        || !githubUsersMatch(input.actor, input.tokenUser)
+        || !(githubUsersMatch(input.actor, input.tokenUser)
+            || isConfiguredBotPullRequestActor(input))
         || !Number.isSafeInteger(input.repositoryId)) return false;
     const pull = record(input.pullRequest);
     const head = record(pull?.head);
@@ -21,7 +35,8 @@ export function isBotPullRequestAnalysisEvent(input: {
         && Number.isSafeInteger(pull?.number)
         && Number(pull?.number) > 0
         && headRepo?.id === input.repositoryId
-        && githubUsersMatch(String(author?.login ?? ''), input.tokenUser);
+        && typeof author?.login === 'string'
+        && author.login.trim().length > 0;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {

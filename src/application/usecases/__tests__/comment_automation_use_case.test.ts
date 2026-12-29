@@ -627,6 +627,20 @@ describe("runCommentAutomation", () => {
     expect(think.invoke).not.toHaveBeenCalled();
   });
 
+  it('does not publish a PR comment Review when the guarded policy inspector is missing', async () => {
+    const review = { invoke: jest.fn() };
+    const results = await runCommentAutomation(
+      { actor: 'actor', tokenUser: 'vypbot', isPullRequest: true,
+        pullRequest: { number: 77, head: 'feature/77-managed' }, tokens: { token: 't' } } as Execution,
+      { taskId: 'CommentAutomation', languageUseCase: {} as never, intentUseCase: {} as never,
+        thinkUseCase: {} as never, autofixUseCase: {} as never, doUserRequestUseCase: {} as never,
+        reviewPotentialProblemsUseCase: review as never, userComment: '/copilot review' },
+      { isActorAllowedToModifyFiles: jest.fn().mockResolvedValue(true) },
+    );
+    expect(results.at(-1)).toMatchObject({ success: false, executed: false });
+    expect(review.invoke).not.toHaveBeenCalled();
+  });
+
   it('reports when an explicit analysis command has no review composition', async () => {
     const results = await runCommentAutomation(
       { owner: 'o', repo: 'r', actor: 'actor', tokens: { token: 't' } } as Execution,
@@ -689,6 +703,28 @@ describe("runCommentAutomation", () => {
     expect(results.map(result => result.id)).toEqual(['intent', 'review']);
     expect(review.invoke).toHaveBeenCalledTimes(1);
     expect(think.invoke).not.toHaveBeenCalled();
+  });
+
+  it('routes a guarded natural-language PR review request through the protected workflow', async () => {
+    const review = { invoke: jest.fn() };
+    const guarded = { inspect: jest.fn().mockResolvedValue('guarded'),
+      rerun: jest.fn().mockResolvedValue({ runUrl: 'https://github.com/o/r/actions/runs/50/attempts/2', gateObserved: true }) };
+    const intent = { invoke: jest.fn().mockResolvedValue([successfulResult('intent', {
+      isFixRequest: false, isDoRequest: false, isReviewRequest: true, targetFindingIds: [],
+    })]) };
+    const results = await runCommentAutomation(
+      { actor: 'actor', tokenUser: 'vypbot', isPullRequest: true,
+        pullRequest: { number: 77, head: 'feature/77-managed' }, tokens: { token: 't' } } as Execution,
+      { taskId: 'CommentAutomation', languageUseCase: { invoke: jest.fn().mockResolvedValue([]) } as never,
+        intentUseCase: intent as never, thinkUseCase: {} as never, autofixUseCase: {} as never,
+        doUserRequestUseCase: {} as never, reviewPotentialProblemsUseCase: review as never,
+        guardedReviewRecheckPort: guarded, userComment: '@vypbot review this PR' },
+      { isActorAllowedToModifyFiles: jest.fn().mockResolvedValue(true) },
+    );
+    expect(guarded.inspect).toHaveBeenCalledWith(expect.objectContaining({ pullNumber: 77 }));
+    expect(guarded.rerun).toHaveBeenCalledTimes(1);
+    expect(review.invoke).not.toHaveBeenCalled();
+    expect(results.at(-1)).toMatchObject({ success: true });
   });
 
   it('stops a translated command exceeding the character limit before intent, answer, or mutation', async () => {

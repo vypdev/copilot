@@ -247,8 +247,9 @@ See [quality evidence and limits](/bugbot/quality-observability).
 Draft pull requests are skipped while `bugbot-review-drafts` is `false` (the
 default), including an explicit `/copilot recheck` from a comment. Bugbot checks
 GitHub's current draft state before loading review details or calling the agent.
-Marking the PR ready for review starts a fresh full review through the supplied
-workflow. You can also enable the setting to review drafts. A skipped
+Marking a draft PR ready does not start a required workflow attempt. Synchronize
+its branch or close and reopen the ready PR to start a fresh review. You can
+also enable the setting to review drafts. A skipped
 review retains existing findings and does not declare the PR clean.
 
 Bugbot detection runs in two ways:
@@ -259,9 +260,11 @@ In this repository’s own workflows, generated Bugbot pilot `.jsonl` and
 `.log.gz` files are excluded from detection context. Replay code, manifests,
 reports and ordinary project sources remain eligible for review.
 
-The pull-request workflow runs a full review on `opened`, `reopened`, and
-`ready_for_review`. The draft-to-ready event runs review without repeating
-assignments, project linking, or generated descriptions. On
+The pull-request workflow runs a full review on `opened` and `reopened`.
+`ready_for_review` is not an admitted analysis event because GitHub's required
+workflow rule does not establish an enforced attempt for it. For PAT-authored
+same-repository PRs, the analysis-only route follows the same supported events.
+On
 `synchronize`, it reviews only the exact `before..after` commit range for new
 problems instead of reprocessing the unchanged part of a large PR. Existing
 open findings are still checked against current code, so incremental analysis
