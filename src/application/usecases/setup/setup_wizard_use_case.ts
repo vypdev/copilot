@@ -37,6 +37,8 @@ import {
 import { cloneSetupConfiguration } from '../../policies/setup_configuration_clone_policy';
 import { resolveStaticSetupDoctorCatalog } from '../../policies/setup_doctor_message_catalog';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../../domain/pull_request_approval_policy';
+import { inspectGuardedBotLogin } from '../../policies/setup_guarded_bot_login_policy';
+import { effectiveGuardedHumanIds, inspectGuardedHumanIds } from '../../policies/setup_guarded_human_ids_policy';
 import type { SetupApprovalReadinessPort } from '../../ports/setup_approval_readiness_port';
 import type { SetupApprovalCheckDiscoveryPort } from '../../ports/setup_approval_check_discovery_port';
 import type { SetupProjectDiscoveryPort } from '../../ports/setup_project_discovery_port';
@@ -324,12 +326,18 @@ export class SetupWizardUseCase {
         }),
       ];
       if (remoteStorageErrors.length > 0) {
+        const botLoginUnverified = configuration.pullRequestApproval.mode === 'guarded'
+          && inspectGuardedBotLogin(remoteConfiguration) !== 'ready';
+        const humanIdsUnverified = configuration.pullRequestApproval.mode === 'guarded'
+          && inspectGuardedHumanIds(remoteConfiguration) !== 'ready';
         return {
           status: 'blocked',
           reason: 'remote-storage-unavailable',
           exitCode: 1,
           configuration: cloneSetupConfiguration(configuration),
-          errors: remoteStorageErrors,
+          errors: [...remoteStorageErrors,
+            ...(botLoginUnverified ? ['COPILOT_BOT_LOGIN is missing, invalid, or unreadable; set the runtime PAT bot login and retry guarded setup.'] : []),
+            ...(humanIdsUnverified ? ['COPILOT_TRUSTED_HUMAN_IDS is missing, invalid, or unreadable; attest human account IDs and retry guarded setup.'] : [])],
           remoteConfiguration,
         };
       }
@@ -348,6 +356,36 @@ export class SetupWizardUseCase {
       : [];
     const approvalReadiness: DoctorCheck[] = [];
     if (configuration.pullRequestApproval.mode !== 'off') {
+      if (configuration.pullRequestApproval.mode === 'guarded') {
+        const login = inspectGuardedBotLogin(remoteConfiguration);
+        const humans = inspectGuardedHumanIds(remoteConfiguration);
+        const diagnosis = login === 'ready' ? 'The configured runtime bot login has valid syntax; its match to the workflow PAT user is not yet verified by setup.'
+          : login === 'missing' ? 'COPILOT_BOT_LOGIN is missing from the effective GitHub Actions Variables.'
+            : login === 'invalid' ? 'COPILOT_BOT_LOGIN is invalid in the effective GitHub Actions Variables.'
+              : 'COPILOT_BOT_LOGIN could not be inspected in the effective GitHub Actions Variables.';
+        approvalReadiness.push({ id: 'approval.bot-login', status: login === 'ready' ? 'warn' : login === 'unavailable' ? 'skipped' : 'fail',
+          summary: diagnosis,
+          action: login === 'ready'
+            ? 'Run the protected PR workflow and confirm the runtime identity check before guarded rollout.'
+            : 'Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.',
+          evidence: {}, blockedBy: [] });
+        if (login !== 'ready' && !request.previewOnly) {
+          throw new ApplicationError('configuration.invalid', `Guarded approval is blocked: ${diagnosis} Set COPILOT_BOT_LOGIN to the runtime PAT bot login, then retry setup.`);
+        }
+        const humanDiagnosis = humans === 'ready' ? 'The configured human account IDs have valid syntax; setup cannot prove those accounts are operated by people.'
+          : humans === 'missing' ? 'COPILOT_TRUSTED_HUMAN_IDS is missing from the effective GitHub Actions Variables.'
+            : humans === 'invalid' ? 'COPILOT_TRUSTED_HUMAN_IDS is invalid in the effective GitHub Actions Variables.'
+              : 'COPILOT_TRUSTED_HUMAN_IDS could not be inspected in the effective GitHub Actions Variables.';
+        approvalReadiness.push({ id: 'approval.human-ids', status: humans === 'ready' ? 'warn' : humans === 'unavailable' ? 'skipped' : 'fail',
+          summary: humanDiagnosis,
+          action: humans === 'ready'
+            ? 'Confirm that every listed GitHub account is human-operated; run a protected PR workflow before guarded rollout.'
+            : 'Set COPILOT_TRUSTED_HUMAN_IDS to comma-separated human GitHub account IDs, excluding automation accounts, then retry setup.',
+          evidence: {}, blockedBy: [] });
+        if (humans !== 'ready' && !request.previewOnly) {
+          throw new ApplicationError('configuration.invalid', `Guarded approval is blocked: ${humanDiagnosis} Set COPILOT_TRUSTED_HUMAN_IDS to human GitHub account IDs, then retry setup.`);
+        }
+      }
       if (!request.remoteTarget || !this.dependencies.approvalReadiness) {
         approvalReadiness.push({
           id: 'approval.remote', status: 'skipped',
@@ -360,6 +398,7 @@ export class SetupWizardUseCase {
       } else {
         const facts = await this.dependencies.approvalReadiness.inspect(
           request.remoteTarget.owner, request.remoteTarget.repository, request.remoteTarget.token, configuration,
+          effectiveGuardedHumanIds(remoteConfiguration),
         );
         for (const rule of facts.rules) {
           const failure = !rule.readable
@@ -371,12 +410,27 @@ export class SetupWizardUseCase {
               : rule.approvalCheckCycle
                 ? { summary: `${rule.branch}: Copilot / Approval is required by its own branch rule.`,
                   action: 'Remove Copilot / Approval from required checks or choose recommend/off.' }
-                : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckRequired
-                  ? { summary: `${rule.branch}: Copilot / Review is not required by branch rules.`,
-                    action: 'Require Copilot / Review from the GitHub Actions App or choose recommend/off.' }
-                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.reviewCheckPinnedToActions
-                    ? { summary: `${rule.branch}: Copilot / Review is not pinned to the GitHub Actions App.`,
-                      action: 'Pin the required Copilot / Review check to the GitHub Actions App or choose recommend/off.' }
+                : configuration.pullRequestApproval.mode === 'guarded' && rule.reviewCheckRequired
+                  ? { summary: `${rule.branch}: the separate required Copilot / Review status can block fork PRs.`,
+                    action: 'Require the trusted guarded Review workflow and remove the separate Copilot / Review status requirement, or choose recommend/off.' }
+                  : configuration.pullRequestApproval.mode === 'guarded' && !rule.staleApprovalRulePresent
+                    ? { summary: `${rule.branch}: no effective rule requires an approval with stale-review dismissal.`,
+                      action: 'Require at least one approving review in an effective branch ruleset with stale-review dismissal, or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowRequired
+                      ? { summary: `${rule.branch}: the guarded Review workflow is not required by branch rules.`,
+                        action: 'Require the trusted Copilot guarded Review workflow or choose recommend/off.' }
+                      : configuration.pullRequestApproval.mode === 'guarded' && !rule.guardedWorkflowPinnedToTrustedSource
+                        ? { summary: `${rule.branch}: the guarded Review workflow is not pinned to the trusted source.`,
+                          action: 'Pin the required workflow to the reviewed vypdev/copilot source revision or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && !rule.strictUpToDate
+                        ? { summary: `${rule.branch}: required status checks do not enforce an up-to-date PR head for roster revocation.`,
+                          action: 'Require strict up-to-date status checks in the target branch ruleset or choose recommend/off.' }
+                    : configuration.pullRequestApproval.mode === 'guarded' && rule.rosterSnapshot !== 'matching'
+                        ? { summary: `${rule.branch}: ${rule.rosterSnapshot === 'missing' ? 'protected human roster snapshot is missing.'
+                          : rule.rosterSnapshot === 'invalid' ? 'protected human roster snapshot is invalid.'
+                            : rule.rosterSnapshot === 'mismatch' ? 'protected human roster snapshot does not match the effective Variable.'
+                              : 'protected human roster snapshot could not be verified.'}`,
+                          action: 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup; restore repository contents read access if unavailable.' }
                     : undefined;
           approvalReadiness.push({
             id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',

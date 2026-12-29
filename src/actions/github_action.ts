@@ -48,7 +48,7 @@ import {
 } from '../application/policies/application_error_message_catalog';
 import { prepareGithubAgentRuntime } from './github_action_runtime';
 import { resolvePullNumbers, runPullRequestApprovalAction, settleInterruptedApprovalCheck } from './pull_request_approval_action';
-import { isBotPullRequestAnalysisEvent } from '../application/policies/bot_pull_request_analysis_policy';
+import { isBotPullRequestAnalysisEvent, isConfiguredBotPullRequestActor } from '../application/policies/bot_pull_request_analysis_policy';
 import { createPullRequestUseCaseCompositionRoot } from '../infrastructure/composition/pull_request_use_case_composition_root';
 import { BugbotStatusCardWriterError, runGithubBugbotStatusCardWorkflow } from '../infrastructure/github/github_bugbot_status_card_workflow';
 import { createGithubBugbotStatusCardDispatcher } from '../infrastructure/github/github_bugbot_status_card_dispatch';
@@ -59,8 +59,16 @@ import { runIsolatedBugbotShadowAction } from './isolated_bugbot_shadow_action';
 import { readDeferredAcknowledgmentRuntime, runGithubBugbotDeferredStatusCardAcknowledgment,
     settleBugbotMissingDeferredHandoff } from '../infrastructure/github/github_bugbot_deferred_status_card_acknowledgment';
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
+import { runGuardedReviewWorkflowGate } from './guarded_review_workflow_gate_action';
+import { githubUsersMatch, isValidGithubLogin } from '../domain/github_user_policy';
+import { parsePullRequestApprovalPolicy } from '../domain/pull_request_approval_policy';
+import { readEffectiveApprovalPolicy } from '../data/repository/pull_request/pull_request_approval_repository';
 
 export async function runGitHubAction(verificationAuthority?: BugbotVerificationAuthority): Promise<void> {
+    if (process.env.COPILOT_GUARDED_REVIEW_GATE === 'verify-v1') {
+        await runGuardedReviewWorkflowGate(getGithubActionInput(INPUT_KEYS.TOKEN, { required: true }));
+        return;
+    }
     if (process.env.COPILOT_ISOLATED_SHADOW_PILOT === 'read-v1') {
         await runIsolatedBugbotShadowAction();
         return;
@@ -216,14 +224,42 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         isSingleAction: singleAction.enabledSingleAction,
         validSingleAction: singleAction.validSingleAction,
     });
-    const botAnalysisOnly = admission.decision === 'discard' && isBotPullRequestAnalysisEvent({
+    const configuredBotLogin = process.env.COPILOT_BOT_LOGIN;
+    const pullRequestContext = eventInputs.eventName.startsWith('pull_request')
+        || eventInputs.eventName === 'issue_comment' && Boolean(github.context.payload.issue?.pull_request);
+    if (pullRequestContext && configuredBotLogin
+        && (!isValidGithubLogin(configuredBotLogin) || !githubUsersMatch(configuredBotLogin, admission.tokenUser))) {
+        let mode: string;
+        try {
+            const effective = await readEffectiveApprovalPolicy(github.getOctokit(token), {
+                owner: github.context.repo.owner, repository: github.context.repo.repo,
+            });
+            mode = parsePullRequestApprovalPolicy(effective?.value).mode;
+        } catch {
+            throw new ApplicationError('configuration.invalid',
+                'The PR approval mode could not be read while COPILOT_BOT_LOGIN differs from the authenticated workflow PAT user. Restore Actions Variable read access, then rerun the PR workflow; no review or approval was posted.');
+        }
+        if (mode === 'guarded') {
+            throw new ApplicationError('configuration.invalid',
+                'COPILOT_BOT_LOGIN does not match the authenticated workflow PAT user. Correct the effective Actions Variable or PAT, then rerun the protected PR workflow. No review or approval was posted.');
+        }
+    }
+    const botAnalysisOnly = !singleAction.enabledSingleAction && isBotPullRequestAnalysisEvent({
         eventName: eventInputs.eventName,
         action: eventInputs.action,
         actor: eventInputs.actor,
         tokenUser: admission.tokenUser,
+        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
+    if (!singleAction.enabledSingleAction && !botAnalysisOnly && isConfiguredBotPullRequestActor({
+        eventName: eventInputs.eventName, actor: eventInputs.actor,
+        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
+    })) {
+        logInfo('GitHub Action: configured bot PR event is outside the review-only route. Skipping lifecycle work.');
+        return;
+    }
     const botClosedIssueOnly = !singleAction.enabledSingleAction && eventInputs.eventName === 'issues'
         && eventInputs.action === 'closed' && eventInputs.issue?.state === 'closed'
         && typeof eventInputs.issue.number === 'number' && Number.isSafeInteger(eventInputs.issue.number) && eventInputs.issue.number > 0;

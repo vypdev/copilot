@@ -264,7 +264,7 @@ describe('finishGithubAction', () => {
                 pullNumber: 9, headSha: head, evidence: {
                     name: 'Copilot / Review', conclusion: 'success',
                     title: 'Copilot terminó correctamente',
-                    summary: 'Copilot analizó esta solicitud de cambio creada por el bot. El bot nunca puede aprobarla.',
+                    summary: 'Copilot analizó esta solicitud de cambio activada por el bot. Esta ejecución de revisión no envía una aprobación nativa.',
                 },
             });
             expect(deferReview).toHaveBeenCalledTimes(1);

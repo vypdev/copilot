@@ -21,6 +21,7 @@ import {
 } from './steps/commit/bugbot/bugbot_review_operation_context';
 
 import { resolveCommentMutationBranch } from './comment_mutation_target_workflow';
+import { routeGuardedCommentReview } from './guarded_comment_review_workflow';
 
 const LEARNED_BUGBOT_RULE_PATH = '.copilot/BUGBOT.learned.md';
 
@@ -54,7 +55,7 @@ export async function runExplicitCommentCommand(
     if (command.name === 'sync-branch') {
         return runBranchSyncCommand(param, options, command.arguments, actorAuthorizationPort);
     }
-    if (['analyze', 'review', 'findings', 'recheck'].includes(command.name)) return runReviewCommand(param, options, command);
+    if (['analyze', 'review', 'findings', 'recheck'].includes(command.name)) return runReviewCommand(param, options, command, actorAuthorizationPort);
     if (command.name === 'fix' || command.name === 'implement') return undefined;
     return runThinkCommand(param, options, command);
 }
@@ -209,9 +210,13 @@ async function runReviewCommand(
     param: CommentAutomationContext,
     options: CommentAutomationOptions,
     command: ParsedCopilotCommand,
+    actorAuthorizationPort: BoundActorAuthorizationPort,
 ): Promise<Result[]> {
     const parsedOptions = parseBugbotReviewCommandOptions(command.arguments);
     if (!parsedOptions.valid) return [invalidCommentCommandResult(options.taskId, parsedOptions.reason, { reason: parsedOptions.validationReason, command: command.name })];
+    const guarded = await routeGuardedCommentReview(param, options,
+        { actorAuthorizationPort, overrides: parsedOptions.overrides });
+    if (guarded) return guarded;
     const results = [new Result({
         id: `${options.taskId}.ExplicitCommand`,
         success: true,

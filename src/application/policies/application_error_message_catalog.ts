@@ -207,6 +207,11 @@ const SPANISH_CONTENT: ErrorContent = Object.freeze({
     action: 'Revisa el estado actual y reintenta el paso fallido.',
     retainedState: PRESERVED_STATE_ES,
   }),
+  'workflow.guarded-review-gate-blocked': Object.freeze({
+    impact: 'El gate obligatorio de Bugbot bloqueó el merge de la revisión actual de la PR.',
+    action: 'Consulta el motivo guarded-review-gate en este job. Atiende la condición indicada: corrige Review o el publicador, restablece permisos o configuración, o solicita la aprobación humana exigida. Después ejecuta el workflow completo en el head actual.',
+    retainedState: 'Se conservaron las revisiones existentes; este resultado bloquea el merge hasta que un nuevo intento válido termine correctamente.',
+  }),
   'workflow.actionable-findings': Object.freeze({
     impact: 'Bugbot completó la revisión con hallazgos accionables sin resolver. Este intento queda bloqueado por esos hallazgos.',
     action: 'Inspecciona y corrige o resuelve los hallazgos; después, revisa de nuevo el commit actual.',
