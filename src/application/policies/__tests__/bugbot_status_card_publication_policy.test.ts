@@ -156,7 +156,7 @@ it('does not revive queued progress after the terminal write while allowing an e
     expect(f.canonical()?.body).toContain('copilot-bugbot-active');
 });
 
-it('preserves a newer comment finding against old native progress and admits a later run', async () => {
+it('keeps an ordered comment terminal against older native progress and missing run order', async () => {
     const f = setup();
     const result = terminal(source.head);
     f.set({ review: { runId: 24, attempt: 1, state: 'complete', closeAttempt: true,
@@ -166,12 +166,30 @@ it('preserves a newer comment finding against old native progress and admits a l
     expect(completed).toContain('copilot-bugbot-card-terminal schema="2"');
     f.set({ review: review(1, { createdAt: '2026-11-18T04:20:00Z' }), verifiedBody: undefined });
     await expect(f.call()).resolves.toBe('obsolete');
-    f.set({ review: { ...native, state: 'complete', closeAttempt: true,
-        createdAt: '2026-11-18T04:20:00Z' }, verifiedBody: result });
-    await expect(f.call()).resolves.toBe('obsolete');
     f.set({ review: review(1), verifiedBody: undefined });
     await expect(f.call()).resolves.toBe('obsolete');
     expect(f.canonical()?.body).toBe(completed);
+});
+
+it('keeps an ordered comment terminal against an older completed native attempt', async () => {
+    const f = setup();
+    const result = terminal(source.head);
+    f.set({ review: { runId: 24, attempt: 1, state: 'complete', closeAttempt: true,
+        createdAt: '2026-11-18T04:26:00Z' }, verifiedBody: result });
+    await expect(f.call({ runId: 24 })).resolves.toBe('created');
+    const completed = f.canonical()?.body;
+    f.set({ review: { ...native, state: 'complete', closeAttempt: true,
+        createdAt: '2026-11-18T04:20:00Z' }, verifiedBody: result });
+    await expect(f.call()).resolves.toBe('obsolete');
+    expect(f.canonical()?.body).toBe(completed);
+});
+
+it('admits a later same-head run after an ordered comment terminal', async () => {
+    const f = setup();
+    const result = terminal(source.head);
+    f.set({ review: { runId: 24, attempt: 1, state: 'complete', closeAttempt: true,
+        createdAt: '2026-11-18T04:26:00Z' }, verifiedBody: result });
+    await expect(f.call({ runId: 24 })).resolves.toBe('created');
     f.set({ review: review(1, { runId: 25, createdAt: '2026-11-18T04:30:00Z' }) });
     await expect(f.call({ runId: 25 })).resolves.toBe('updated');
     expect(f.canonical()?.body).toContain('copilot-bugbot-active');

@@ -4668,8 +4668,10 @@ existing schema 1 cards remain readable without migration. These provenance rule
 configurable. Existing in-flight handoffs are not reinterpreted; replay must
 create a new trusted attempt. Rollback retains the prior card and failed Check.
 
-**Test budget: at least 16 distinct controls**, using synthetic public fixtures
-and deterministic clocks/ports rather than live model or provider calls:
+**Test budget: at least 19 distinct controls after #1333**, comprising the
+original #1330 minimum of 16 and three additional same-head ordering controls.
+Use synthetic public fixtures and deterministic clocks/ports rather than live
+model or provider calls:
 
 | Area | Minimum | Behavior |
 |---|---:|---|
@@ -4678,7 +4680,8 @@ and deterministic clocks/ports rather than live model or provider calls:
 | Currentness and idempotency | 3 | Stale head/base, newer run, duplicate terminal handoff. |
 | Presentation and receipt | 2 | Blocked card and failed Check retained; EN/ES action and private-text exclusion. |
 | Integration and recovery | 2 | Bot-authored native PR job skipped with trusted recheck; later clean Review replaces blocked card without approving the failed attempt. |
-| **Total** | **16** | Each row is distinct; previous #1262 cases remain in force. |
+| Same-head terminal ordering (#1333) | 3 | Older native progress and terminal wakes, a newer same-head run, and a failed comment finding with an ordered terminal marker. |
+| **Total after #1333** | **19** | The #1330 subtotal remains 16; previous #1262 cases remain in force. |
 
 New pure branches require complete branch coverage. Changed adapter and
 presentation paths retain repository coverage gates; workflow tests parse
@@ -4725,7 +4728,7 @@ on the older wake fails closed to the existing terminal card; missing order
 on the completed comment source blocks terminal publication. A changed head
 continues to use the normal source-currentness rule. The writer derives order
 only from GitHub's authenticated run endpoint; PR or comment text cannot set
-it. Schema 1 markers remain accepted for previously published cards. Add three
-deterministic controls to the test budget: older native progress and terminal
-wakes, newer same-head run, and failed comment finding with an ordered terminal marker. Approval and
+it. Schema 1 markers remain accepted for previously published cards. The three
+additional control areas in the budget above cover older native progress and terminal
+wakes, a newer same-head run, and a failed comment finding with an ordered terminal marker. Approval and
 Review conclusions remain bound to their own exact Check and receipt.
