@@ -135,7 +135,18 @@ async function readProtectedRoster(octokit: ReturnType<typeof github.getOctokit>
         if (!snapshot) return 'invalid';
         if (!expectedHumanIds) return 'unavailable';
         return matchesGuardedHumanRosterSnapshot(snapshot, expectedHumanIds) ? 'matching' : 'mismatch';
-    } catch (error) { return statusOf(error) === 404 ? 'missing' : 'unavailable'; }
+    } catch (error) {
+        if (statusOf(error) !== 404) return 'unavailable';
+        try {
+            // A private repository with insufficient Contents access can also return 404.
+            // Confirm the same branch is readable before reporting a missing roster.
+            const { data: root } = await octokit.rest.repos.getContent({ owner, repo, path: '', ref: branch });
+            if (!Array.isArray(root) || root.some(entry =>
+                !record(entry) || typeof record(entry)?.type !== 'string'
+                || typeof record(entry)?.path !== 'string')) return 'unavailable';
+            return 'missing';
+        } catch { return 'unavailable'; }
+    }
 }
 
 function statusOf(error: unknown): number | undefined {

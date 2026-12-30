@@ -430,7 +430,9 @@ export class SetupWizardUseCase {
                           : rule.rosterSnapshot === 'invalid' ? 'protected human roster snapshot is invalid.'
                             : rule.rosterSnapshot === 'mismatch' ? 'protected human roster snapshot does not match the effective Variable.'
                               : 'protected human roster snapshot could not be verified.'}`,
-                          action: 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup; restore repository contents read access if unavailable.' }
+                          action: rule.rosterSnapshot === 'unavailable'
+                            ? 'Check setup token Contents read access and target branch visibility, then rerun setup before changing the roster.'
+                            : 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup.' }
                     : undefined;
           approvalReadiness.push({
             id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',
