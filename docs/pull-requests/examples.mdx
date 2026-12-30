@@ -19,8 +19,11 @@ that installation.
 A complete managed setup also includes the
 [review-state workflow](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_pull_request_review_state.yml),
 [issue-comment recheck workflow](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_issue_comment.yml),
+[inline PR review-comment workflow](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_pull_request_comment.yml),
 [verification producer](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_bugbot_verification_producer.yml),
 and [approval observer](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_pull_request_approval.yml).
+The issue-comment caller handles `/copilot recheck` on a PR; the separate
+review-comment caller handles `pull_request_review_comment` events on inline comments.
 The source repository's status-card publisher is repository-owned; it is not
 a distributed setup template. See [workflow setup](/pull-requests/workflow-setup)
 for the event and installation boundaries.
