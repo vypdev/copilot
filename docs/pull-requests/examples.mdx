@@ -27,8 +27,8 @@ for the event and installation boundaries.
 
 | Setting | Where it belongs | Effect |
 |---|---|---|
-| Model A | Setup's `AGENT_PROVIDER`, `AGENT_MODEL_PROVIDER`, and `AGENT_MODEL` Actions Variables | Finds candidate issues. |
-| Model B | `BUGBOT_VERIFIER_PROVIDER`, `BUGBOT_VERIFIER_MODEL_PROVIDER`, and `BUGBOT_VERIFIER_MODEL` | Setup initially inherits the effective A values; each project may select B independently. `BUGBOT_VERIFIER_EFFORT` is optional and unset by default. |
+| Model A | `REVIEWER_*` for PR review; `FINDINGS_*` for commit findings | Finds candidate issues on the corresponding route. Setup also emits `AGENT_*` from its findings profile. |
+| Model B | `BUGBOT_VERIFIER_PROVIDER`, `BUGBOT_VERIFIER_MODEL_PROVIDER`, and `BUGBOT_VERIFIER_MODEL` | Setup emits a concrete default from its findings profile. If PR review uses a different `REVIEWER_*` model, B does not automatically follow it. Each project may select B independently. `BUGBOT_VERIFIER_EFFORT` is optional and unset by default. |
 | Verification mode | `BUGBOT_VERIFICATION_MODE` | Setup defaults to `disabled`; `shadow` observes B without changing publication; `enforced` requires separate protected admission and a signed rollout policy. |
 | Native approval | Versioned JSON `PR_APPROVAL_POLICY` | Setup offers `recommend`; an existing installation without this Variable stays `off`. `guarded` requires its protected workflow, branch rule, roster snapshot, and current evidence. |
 
