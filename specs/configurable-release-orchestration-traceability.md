@@ -191,9 +191,15 @@ GitHub acceptance. Preserve the existing live-evidence gates above.
 | Keep publication receipt and specific retryable blocked cause | reconciliation handler and durable state boundary | application conflict/replay test | Deployment recovery guide |
 | Accept a merged sync PR with a descendant final head only after identity and ancestry proof | reconciliation handler and Git reachability port | merged-descendant and three negative ancestry cases; existing identity/reachability tests | Deployment recovery guide |
 | Keep a provider read failure during ancestry verification retryable and private-safe | reconciliation handler and durable state boundary | unavailable-provider ancestry application case | Deployment recovery guide |
+| Apply the same reviewed-head proof on merged PR events before cleanup | reconciliation handler and event continuation | two event-path cases in `deployment_orchestration_use_case.test.ts` | Deployment recovery guide |
+| Keep final target ancestry read failures retryable on event and resume paths | reconciliation handler and target reachability port | four action/source combinations in `deployment_orchestration_use_case.test.ts` | Deployment recovery guide |
 | Resume the already published 3.19.0 operation without publication jobs | existing `resume` workflow and issue mutex | reviewed-ref live recovery, unchanged tag/package/Release, completed durable issue | Deployment recovery guide |
 
-The nine new deterministic cases supplement existing identity and receipt guards.
+The owning SDD requires **18 distinct controls**: twelve adapter and
+application cases for conflict, descendant ancestry, cleanup and replay; two
+merged-PR event cases; and four target-read cases. The earlier nine-case note
+omitted the event and target-read matrix and understated the required budget.
+These deterministic controls supplement existing identity and receipt guards.
 The original sync failure remains unattributed to an exact provider HTTP status;
 the failed workflow and later skipped close event remain separate evidence.
 
