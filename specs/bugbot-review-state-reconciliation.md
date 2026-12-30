@@ -4778,3 +4778,20 @@ adapter fix and pass afterward; all six controls, specification and
 documentation validation, generated catalog, full local hook, CI, coverage
 and exact-head Review must pass. This does not revise the unpublished #1342
 negative Review or claim an installed end-to-end canary.
+
+### Test-evidence correction for a later clean recheck — #1370 (2026-12-30)
+
+The status-card writer observes a later issue-comment recheck while its exact
+Review Check and dependent ACK are still active. The ACK later establishes the
+terminal Check result. A test MUST use a distinct authenticated recheck run,
+attempt, Check external ID and creation order after the failed native attempt;
+reusing the failed run with a substituted active Check cannot demonstrate this
+recovery. The first failed findings card remains historical, the later clean
+current-head card is published from the recheck, and replaying the older failed
+handoff cannot overwrite it or publish another receipt.
+
+Incremental budget: one corrected synthetic two-source fixture with a stale
+replay negative control, alongside existing source and ordering tests. Assert
+both source-bound receipts, one canonical card per transition and zero writes
+for the obsolete replay. This changes test evidence only; it does not change
+writer policy, Review conclusions, model settings or rollout qualification.

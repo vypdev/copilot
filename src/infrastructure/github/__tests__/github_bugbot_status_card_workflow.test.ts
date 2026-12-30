@@ -910,15 +910,30 @@ it('rejects the old failed handoff after a newer native attempt supersedes it', 
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
-it('allows a later clean Review on the same head to replace a failed findings card', async () => {
+it('allows a later clean current-head recheck to replace a failed findings card', async () => {
     configureFailedActionableReview();
     await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
-    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
-    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [nativeReviewCheck] } });
-    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
-    await expect(invoke(terminal)).resolves.toBe('updated');
+    const failedCard = mockUpdate.mock.calls[0][2] as string;
+    expect(failedCard).toContain(findingBody);
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: failedCard, user: { login: 'vypbot' } }] });
+    configureCommentReview([commentCheck], [{ ...run, status: 'completed', conclusion: 'failure' }]);
+
+    // The writer sees the recheck while its ACK is active; terminal success belongs to that ACK.
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenLastCalledWith(11, 55, expect.stringContaining(verifiedBody),
         { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenNthCalledWith(1, source, 23, 2, 38);
+    expect(mockPublishReceipt).toHaveBeenNthCalledWith(2, source, 24, 1, 39);
+
+    const cleanCard = mockUpdate.mock.calls[1][2] as string;
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: cleanCard, user: { login: 'vypbot' } }] });
+    configureFailedActionableReview();
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('obsolete');
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+    expect(mockPublishReceipt).toHaveBeenCalledTimes(2);
 });
 
 it('rejects a source whose run status is absent before reading job evidence', async () => {
