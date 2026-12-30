@@ -584,3 +584,21 @@ implementation to reflect the new observed contract.
 - Follow-up outside this SDD: SDD selection/generation policy (the companion
   specification), release promotion, and later live provider UX review. PRD/ADR support
   would require a separate future design.
+
+## 21. As-built correction: deploy block after branch preparation failure (#1368)
+
+For a started, branch-required release or hotfix issue without an SDD gate, a
+failed `prepareBranches` result remains visible and identifies the deploy block
+as `branch-preparation` when exact linked-branch readiness is unavailable. The
+operator sees branch preparation recovery without a fabricated branch name or
+deployment dispatch. A successful preparation followed by unverified issue
+linkage remains a separate `link-unverified` block. The same branch preparation
+recovery wording applies with and without an SDD; it does not imply that an SDD
+exists. This correction does not change branch ownership, readiness evidence,
+or deployment authorization.
+
+Test budget: two focused controls in `issue_use_case.test.ts` (failed preparation
+and prepared but unverified link), plus the existing SDD failure and ready-link
+controls. Acceptance requires the distinct recovery IDs, no deploy dispatch on
+either blocked path, no invented working branch after failed preparation, and
+the existing ready-link path still dispatching only after verification.
