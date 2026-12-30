@@ -5,6 +5,7 @@ import { buildBugbotActionableReviewMarker } from '../../../application/policies
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { JSON_SCHEMA, load } from 'js-yaml';
 
 const mockApi = { rest: {
@@ -86,6 +87,13 @@ const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
     findings: [], coverage: { status: 'complete', sources: [] },
 }), 'en-US', { pullRequestUrl: url + '/pull/11', commitUrl: url + '/commit/' + source.head });
+const previousOrderedCard = () => {
+    const previousSource = createHash('sha256').update([source.repositoryId, source.pullNumber,
+        source.base, source.baseRef, source.head, source.policy, 22, 1].join(':')).digest('hex');
+    return verifiedBody + '\n\n<!-- copilot-bugbot-card-terminal schema="2" source="'
+        + previousSource + '" created="' + Date.parse('2026-11-18T04:15:00Z')
+        + '" run="22" attempt="1" -->';
+};
 const terminal = { source, runId: 23, attempt: 2, kind: 'analysis-result' as const, verifiedBody };
 const findingBody = renderBugbotStatusCard(buildBugbotReviewProjection({
     pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
@@ -403,9 +411,85 @@ it('publishes the exact recheck after a failed native ACK left a finished clean 
 
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
         .resolves.toBe('updated');
-    expect(mockUpdate).toHaveBeenCalledWith(11, 55, verifiedBody, { commitSha: source.head });
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55,
+        expect.stringContaining('copilot-bugbot-card-terminal schema="2"'), { commitSha: source.head });
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
     expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('replaces an older ordered terminal with a later exact-head recheck after native failure', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: previousOrderedCard(), user: { login: 'vypbot' } }] });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    const body = mockUpdate.mock.calls[0]?.[2] as string;
+    expect(body).toContain('created="' + Date.parse(commentRun.created_at) + '" run="24" attempt="1"');
+    expect(body).not.toContain('run="22" attempt="1"');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('orders a completed recheck without a matching native run by its own authenticated source', async () => {
+    configureCommentReview([commentCheck], []);
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: previousOrderedCard(), user: { login: 'vypbot' } }] });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockUpdate.mock.calls[0]?.[2]).toContain('created="' + Date.parse(commentRun.created_at)
+        + '" run="24" attempt="1"');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('orders a completed recheck after a skipped native run by its own authenticated source', async () => {
+    configureCommentReview([commentCheck], [{ ...run, status: 'completed', conclusion: 'skipped' }]);
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: previousOrderedCard(), user: { login: 'vypbot' } }] });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
+    expect(mockUpdate.mock.calls[0]?.[2]).toContain('created="' + Date.parse(commentRun.created_at)
+        + '" run="24" attempt="1"');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
+});
+
+it('does not replace a newer ordered terminal with an older comment recheck', async () => {
+    configureCommentReview([commentCheck], []);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...commentRun, created_at: '2026-11-18T04:10:00Z',
+    } });
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: previousOrderedCard(), user: { login: 'vypbot' } }] });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('obsolete');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a completed comment recheck with invalid run creation time before changing the card', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    configureCommentReview([nativeReviewCheck, commentCheck], [failed]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, created_at: 'invalid' } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects an invalid comment creation time without relying on native run ordering', async () => {
+    configureCommentReview([commentCheck], []);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun, created_at: 'invalid' } });
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: previousOrderedCard(), user: { login: 'vypbot' } }] });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('does not publish a finished-native recheck without its own exact live Check', async () => {
