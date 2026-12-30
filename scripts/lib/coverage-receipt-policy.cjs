@@ -22,12 +22,23 @@ function observedChildResult(code, signal, hadSpawnError = false) {
   return Object.freeze({ kind: 'unknown' });
 }
 
-function safeRunIdentity({ repository, runId, attempt, headSha } = {}) {
+function safeServerOrigin(serverUrl) {
+  if (typeof serverUrl !== 'string' || serverUrl.length > 255
+    || /[\u0000-\u001f\u007f]/.test(serverUrl)) return undefined;
+  let url;
+  try { url = new URL(serverUrl); } catch { return undefined; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
+    || url.pathname !== '/' || !url.hostname || url.hostname.length > 253) return undefined;
+  return url.origin;
+}
+
+function safeRunIdentity({ repository, runId, attempt, headSha, serverUrl } = {}) {
+  const serverOrigin = safeServerOrigin(serverUrl);
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || '')
     || !/^[1-9]\d{0,19}$/.test(runId || '')
     || !/^[1-9]\d{0,5}$/.test(attempt || '')
-    || !/^[a-f0-9]{40}$/.test(headSha || '')) return undefined;
-  return Object.freeze({ repository, runId, attempt, headSha });
+    || !/^[a-f0-9]{40}$/.test(headSha || '') || !serverOrigin) return undefined;
+  return Object.freeze({ repository, runId, attempt, headSha, serverOrigin });
 }
 
 function resultText(result) {
@@ -57,7 +68,7 @@ function renderCoverageReceipt({ phaseId, result, elapsedMs, identity, cancellat
     ? `${Math.floor(elapsedMs / 1000)} s` : 'unknown';
   const safeIdentity = safeRunIdentity(identity);
   const runUrl = safeIdentity
-    ? `https://github.com/${safeIdentity.repository}/actions/runs/${safeIdentity.runId}/attempts/${safeIdentity.attempt}`
+    ? `${safeIdentity.serverOrigin}/${safeIdentity.repository}/actions/runs/${safeIdentity.runId}/attempts/${safeIdentity.attempt}`
     : undefined;
   const runLine = safeIdentity
     ? `[Run ${safeIdentity.runId}, attempt ${safeIdentity.attempt}](${runUrl}) · Head \`${safeIdentity.headSha}\``
