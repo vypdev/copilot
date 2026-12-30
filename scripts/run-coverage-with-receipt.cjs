@@ -104,7 +104,8 @@ async function runCoverageChain({ phases = coveragePhases(), spawnChild = spawn,
       const cancellationBeforeWrite = Boolean(cancellationSignal);
       const receipt = renderCoverageReceipt({ ...terminal, elapsedMs,
         cancellationRequested: cancellationBeforeWrite,
-        identity: { repository: env.GITHUB_REPOSITORY, runId: env.GITHUB_RUN_ID,
+        identity: { serverUrl: env.GITHUB_SERVER_URL,
+          repository: env.GITHUB_REPOSITORY, runId: env.GITHUB_RUN_ID,
           attempt: env.GITHUB_RUN_ATTEMPT, headSha: env.COPILOT_CI_SOURCE_HEAD } });
       try {
         await appendSummary(env.GITHUB_STEP_SUMMARY, receipt, 'utf8');

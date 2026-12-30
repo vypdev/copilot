@@ -5,9 +5,10 @@ const policy = require('../../../scripts/lib/coverage-receipt-policy.cjs');
 const runner = require('../../../scripts/run-coverage-with-receipt.cjs');
 
 const HEAD = 'a'.repeat(40);
-const identity = { repository: 'vypdev/copilot', runId: '12345', attempt: '2', headSha: HEAD };
+const identity = { serverUrl: 'https://github.com', repository: 'vypdev/copilot',
+  runId: '12345', attempt: '2', headSha: HEAD };
 const env = { GITHUB_STEP_SUMMARY: '/tmp/summary', GITHUB_REPOSITORY: identity.repository,
-  GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: identity.attempt,
+  GITHUB_SERVER_URL: identity.serverUrl, GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: identity.attempt,
   COPILOT_CI_SOURCE_HEAD: HEAD };
 const phases = ['jest-coverage', 'coverage-budgets', 'setup-acceptance',
   'publisher-acceptance', 'extension-tests'].map(id => ({ id, command: id, args: [] }));
@@ -53,6 +54,29 @@ describe('same-job coverage receipt policy', () => {
     expect(receipt.length).toBeLessThan(1000);
   });
 
+  it('uses the validated Actions server origin for both links on an enterprise host', () => {
+    const receipt = policy.renderCoverageReceipt({ phaseId: 'jest-coverage',
+      result: { kind: 'exit', code: 1 }, elapsedMs: 1,
+      identity: { ...identity, serverUrl: 'https://github.enterprise.example/' } });
+    const enterpriseLink = 'https://github.enterprise.example/vypdev/copilot/actions/runs/12345/attempts/2';
+    expect(receipt.split(enterpriseLink)).toHaveLength(3);
+    expect(receipt).not.toContain('https://github.com/');
+  });
+
+  it.each(['', 'http://github.enterprise.example', 'https://name:secret@github.enterprise.example',
+    'https://github.enterprise.example/path', 'https://github.enterprise.example/?token=secret',
+    'https://github.enterprise.example/#fragment', 'https://github.enterprise.example\nother.host',
+    'javascript:alert(1)'])(
+    'omits native links for an unsafe Actions server URL: %s', serverUrl => {
+      const receipt = policy.renderCoverageReceipt({ phaseId: 'jest-coverage',
+        result: { kind: 'unknown' }, elapsedMs: 1, identity: { ...identity, serverUrl } });
+      expect(policy.safeRunIdentity({ ...identity, serverUrl })).toBeUndefined();
+      expect(receipt).toContain('Run identity unavailable');
+      if (serverUrl) expect(receipt).not.toContain(serverUrl);
+      expect(receipt).not.toContain('](https://');
+    },
+  );
+
   it('keeps unobserved evidence and cancellation distinct from success and failure', () => {
     const unknown = policy.renderCoverageReceipt({ phaseId: 'jest-coverage',
       result: { kind: 'unknown' }, elapsedMs: 1, identity });
@@ -81,6 +105,7 @@ describe('same-job coverage receipt policy', () => {
     expect(policy.safeRunIdentity()).toBeUndefined();
     expect(policy.safeRunIdentity({ ...identity, runId: '0' })).toBeUndefined();
     expect(policy.safeRunIdentity({ ...identity, attempt: '0' })).toBeUndefined();
+    expect(policy.safeRunIdentity({ ...identity, serverUrl: undefined })).toBeUndefined();
   });
 
   it('keeps the existing five coverage commands and their order', () => {
@@ -134,6 +159,17 @@ describe('coverage command adapter', () => {
       { stdio: 'inherit', detached: process.platform !== 'win32' });
     expect(f.appendSummary).toHaveBeenCalledTimes(1);
     expect(f.appendSummary.mock.calls[0][1]).toContain('**Status:** Passed');
+  });
+
+  it('passes the workflow server origin to the bounded receipt policy', async () => {
+    const f = fakeDependencies([17]);
+    f.phases = [phases[0]];
+    const result = await runner.runCoverageChain({ ...f,
+      env: { ...f.env, GITHUB_SERVER_URL: 'https://github.enterprise.example' } });
+    expect(result).toMatchObject({ exitCode: 17, receiptWritten: true });
+    expect(f.appendSummary.mock.calls[0][1]).toContain(
+      'https://github.enterprise.example/vypdev/copilot/actions/runs/12345/attempts/2');
+    expect(f.appendSummary.mock.calls[0][1]).not.toContain('https://github.com/');
   });
 
   it('preserves a nonzero exit and stops before later phases', async () => {
