@@ -137332,6 +137332,7 @@ const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 const guarded_human_roster_snapshot_1 = __nccwpck_require__(95848);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
+const ROOT_CONTENT_TYPES = new Set(['file', 'dir', 'symlink', 'submodule']);
 class GithubSetupApprovalReadinessAdapter {
     async inspect(owner, repository, setupToken, configuration, expectedHumanIds) {
         const octokit = github.getOctokit(setupToken);
@@ -137464,8 +137465,11 @@ async function readProtectedRoster(octokit, owner, repo, branch, expectedHumanId
             // A private repository with insufficient Contents access can also return 404.
             // Confirm the same branch is readable before reporting a missing roster.
             const { data: root } = await octokit.rest.repos.getContent({ owner, repo, path: '', ref: branch });
-            if (!Array.isArray(root) || root.some(entry => !record(entry) || typeof record(entry)?.type !== 'string'
-                || typeof record(entry)?.path !== 'string'))
+            if (!Array.isArray(root) || root.some(entry => {
+                const item = record(entry);
+                return !item || typeof item.type !== 'string' || !ROOT_CONTENT_TYPES.has(item.type)
+                    || typeof item.path !== 'string' || item.path.length === 0;
+            }))
                 return 'unavailable';
             return 'missing';
         }

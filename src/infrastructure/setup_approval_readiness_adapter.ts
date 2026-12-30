@@ -10,6 +10,8 @@ import { GUARDED_HUMAN_ROSTER_PATH, matchesGuardedHumanRosterSnapshot,
     parseGuardedHumanRosterSnapshot } from '../domain/guarded_human_roster_snapshot';
 import { verifyGuardedWorkflowSource } from './github/guarded_workflow_source_provenance';
 
+const ROOT_CONTENT_TYPES = new Set(['file', 'dir', 'symlink', 'submodule']);
+
 export class GithubSetupApprovalReadinessAdapter implements SetupApprovalReadinessPort {
     async inspect(owner: string, repository: string, setupToken: string, configuration: Readonly<SetupConfiguration>,
         expectedHumanIds?: ReadonlySet<number>): Promise<ApprovalReadinessFacts> {
@@ -141,9 +143,11 @@ async function readProtectedRoster(octokit: ReturnType<typeof github.getOctokit>
             // A private repository with insufficient Contents access can also return 404.
             // Confirm the same branch is readable before reporting a missing roster.
             const { data: root } = await octokit.rest.repos.getContent({ owner, repo, path: '', ref: branch });
-            if (!Array.isArray(root) || root.some(entry =>
-                !record(entry) || typeof record(entry)?.type !== 'string'
-                || typeof record(entry)?.path !== 'string')) return 'unavailable';
+            if (!Array.isArray(root) || root.some(entry => {
+                const item = record(entry);
+                return !item || typeof item.type !== 'string' || !ROOT_CONTENT_TYPES.has(item.type)
+                    || typeof item.path !== 'string' || item.path.length === 0;
+            })) return 'unavailable';
             return 'missing';
         } catch { return 'unavailable'; }
     }

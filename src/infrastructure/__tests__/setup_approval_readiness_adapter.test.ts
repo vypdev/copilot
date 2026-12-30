@@ -122,6 +122,22 @@ describe('GitHub approval readiness inspection', () => {
     expect(facts.rules[0]).toMatchObject({ readable: true, rosterSnapshot: 'missing' });
   });
 
+  it('accepts supported root Contents entry types', async () => {
+    const octokit = client();
+    octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
+      if (path === '') return { data: [
+        { type: 'dir', path: '.github' }, { type: 'symlink', path: 'link' },
+        { type: 'submodule', path: 'dependency' },
+      ] };
+      throw { status: 404 };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect(
+      'owner', 'repo', 'setup-pat', configuration, new Set([24]),
+    );
+    expect(facts.rules[0]).toMatchObject({ readable: true, rosterSnapshot: 'missing' });
+  });
+
   it.each([
     ['hidden repository or branch', { status: 404 }],
     ['denied Contents read', { status: 403 }],
@@ -140,10 +156,14 @@ describe('GitHub approval readiness inspection', () => {
       path: '', ref: configuration.repository.developmentBranch });
   });
 
-  it('does not call a roster missing when root Contents returns malformed data', async () => {
+  it.each([
+    ['missing path', [{ type: 'file' }]],
+    ['unknown entry type', [{ type: 'unknown', path: 'README.md' }]],
+    ['empty entry path', [{ type: 'file', path: '' }]],
+  ])('does not call a roster missing when root Contents has a %s', async (_label, data) => {
     const octokit = client();
     octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
-      if (path === '') return { data: [{ type: 'file' }] };
+      if (path === '') return { data };
       throw { status: 404 };
     });
     (github.getOctokit as jest.Mock).mockReturnValue(octokit);
