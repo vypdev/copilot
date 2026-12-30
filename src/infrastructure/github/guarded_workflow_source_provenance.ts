@@ -3,6 +3,12 @@ import { readApprovalWorkflowFile } from '../../data/repository/pull_request/app
 import { GUARDED_REVIEW_WORKFLOW_PATH } from '../../domain/guarded_required_workflow';
 import { GUARDED_PR_ANALYSIS_GROUP, hasNativeWorkflowCoordination } from '../../application/policies/native_workflow_coordination_policy';
 
+export const GUARDED_WORKFLOW_RUN_FILE_QUERY = `query($id: ID!) {
+  node(id: $id) {
+    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
+  }
+}`;
+
 function record(value: unknown): Record<string, unknown> | undefined {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown> : undefined;

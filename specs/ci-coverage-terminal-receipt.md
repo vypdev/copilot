@@ -1,6 +1,6 @@
 # CI coverage can fail without a terminal test receipt
 
-- Status: Implemented baseline via #1310; #1348 host-link correction pending final-head CI, Review and live receipt
+- Status: Implemented baseline via #1310; #1348 host-link correction merged via #1350, without a claimed live GHES receipt; #1366 signal-test portability pending exact-head checks
 - Catalog capability: execution-lifecycle
 
 ## 1. Executive summary
@@ -275,3 +275,38 @@ The generated catalog must reflect the updated owning SDD. Completion also
 requires a new live same-job receipt on the final head; it does not require
 uploading a full-log artifact. Primary source: [GitHub Actions default
 variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables).
+
+## 21. Portable host signal tests — #1366 (2026-12-30)
+
+The receipt policy accepts signal names present in the running host's
+`os.constants.signals` and reports other names as `unknown`. A previous test
+expected `SIGPIPE` unconditionally, which is not an invariant of every
+supported host. A test failure on a host without that name must not motivate
+expanding the production allowlist or inventing a child signal. The earlier
+unpublished promotion Review remains failed historical evidence.
+
+```mermaid
+flowchart LR
+  C[Observed child result] --> H{Signal in host map?}
+  H -->|Yes| S[Record known signal and retain failure]
+  H -->|No| U[Report unknown; retain failed validation]
+```
+
+In text: only an actually observed signal that the host recognizes appears
+as a named signal in the bounded receipt. An unsupported name remains unknown;
+neither case grants approval or changes the original command outcome. The
+portable tests choose a signal available on the current host and independently
+exercise a limited synthetic signal map with a known and absent name. They do
+not claim a live Windows CI run from a mock.
+
+**Incremental budget: three controls.** Verify host-known signal
+classification, host-known signal exit mapping and receipt text, and a
+limited-map case that classifies an absent `SIGPIPE` as unknown in both policy
+and receipt. Existing cancellation, nonzero exit, unknown result, privacy and
+same-job receipt controls remain mandatory. No production script, workflow,
+runner, permission, threshold or configuration variable changes. Update the
+testing guide and catalog scope together. Require focused tests, the full
+hook, documentation and specification validators, exact-head CI, coverage and
+Review before merge. A live Windows run remains a separate validation if
+available; absence of one must be stated rather than inferred from these
+deterministic tests.

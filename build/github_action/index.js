@@ -97884,12 +97884,14 @@ const bugbot_deferred_status_card_handoff_policy_1 = __nccwpck_require__(20169);
 const guarded_review_workflow_gate_1 = __nccwpck_require__(99876);
 const git_object_id_1 = __nccwpck_require__(88623);
 const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
+const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const github_user_policy_1 = __nccwpck_require__(84403);
 const guarded_human_identity_policy_1 = __nccwpck_require__(90033);
 const guarded_human_roster_snapshot_1 = __nccwpck_require__(95848);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const pull_request_approval_policy_1 = __nccwpck_require__(98820);
 const native_list_pagination_1 = __nccwpck_require__(60666);
+const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
 const application_error_1 = __nccwpck_require__(75999);
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
 function stop(reason) {
@@ -97925,7 +97927,17 @@ function stop(reason) {
                                                                 ? 'The gate could not inspect the target branch up-to-date rule. Restore rules read access before rerunning.'
                                                                 : reason === 'roster-base-rule-missing'
                                                                     ? 'The target branch does not require PR heads to be up to date with its protected roster snapshot. Require strict status checks before guarded approval.'
-                                                                    : 'The required Review workflow cannot authorize this revision.';
+                                                                    : reason === 'trusted-workflow-rule-unverified'
+                                                                        ? 'The gate could not read the target branch required-workflow rules. Restore rules read access and rerun the workflow.'
+                                                                        : reason === 'trusted-workflow-rule-missing'
+                                                                            ? 'The target branch does not require the organization PR workflow. Pin it to the trusted repository and ref before guarded Review can pass.'
+                                                                            : reason === 'trusted-workflow-rule-unpinned'
+                                                                                ? 'The required PR workflow rule is ambiguous or not pinned to the trusted repository and ref. Repair the effective rule before rerunning.'
+                                                                                : reason === 'trusted-workflow-source-unverified'
+                                                                                    ? 'The pinned PR workflow source could not be verified on reviewed master. Repair the rule source and rerun the workflow.'
+                                                                                    : reason === 'trusted-workflow-run-unverified'
+                                                                                        ? 'The current workflow run could not be bound to the pinned source file. Inspect its source revision and rerun the trusted workflow.'
+                                                                                        : 'The required Review workflow cannot authorize this revision.';
     throw new application_error_1.ApplicationError('workflow.guarded-review-gate-blocked', `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
 }
 /** Enforce branch approval preservation; the separate human decision check proves reviewer identity. */
@@ -97942,8 +97954,44 @@ async function requireStaleApprovalRule(api, scope, branch) {
     catch {
         stop('human-approval-rule-unverified');
     }
+    if (!Array.isArray(rules) || rules.some(rule => rule === null || typeof rule !== 'object'
+        || Array.isArray(rule) || typeof rule.type !== 'string' || !rule.type)) {
+        stop('human-approval-rule-unverified');
+    }
     if (!(0, guarded_stale_approval_rule_1.hasGuardedStaleApprovalRule)(rules))
         stop('human-approval-rule-missing');
+}
+/** A matching workflow filename does not prove which repository revision GitHub executed. */
+async function requireTrustedWorkflowSource(api, scope, branch, runId, runNodeId) {
+    let rules;
+    try {
+        ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+            ...scope, branch,
+        }));
+    }
+    catch {
+        stop('trusted-workflow-rule-unverified');
+    }
+    if (!Array.isArray(rules) || rules.some(rule => rule === null || typeof rule !== 'object'
+        || Array.isArray(rule) || typeof rule.type !== 'string' || !rule.type)) {
+        stop('trusted-workflow-rule-unverified');
+    }
+    const required = (0, guarded_required_workflow_1.inspectGuardedRequiredWorkflow)(rules);
+    if (!required.required)
+        stop('trusted-workflow-rule-missing');
+    if (!required.pinnedToTrustedSource || !required.sourceSha)
+        stop('trusted-workflow-rule-unpinned');
+    const sourceValid = await (0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowSource)(required.sourceSha, async (sha) => (await api.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
+        base: sha, head: 'master' })).data, async (sha) => (await api.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
+        path: workflowPath, ref: sha })).data);
+    if (!sourceValid)
+        stop('trusted-workflow-source-unverified');
+    const runFile = typeof runNodeId === 'string' && runNodeId.length > 0
+        ? await api.graphql(guarded_workflow_source_provenance_1.GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: runNodeId }).catch(() => undefined)
+        : undefined;
+    if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, runId, required.sourceSha)) {
+        stop('trusted-workflow-run-unverified');
+    }
 }
 /** GitHub cannot invalidate a Check when an Actions Variable changes; the protected base snapshot is authoritative. */
 async function requireVersionedHumanRoster(api, scope, branch, baseSha, runtimeIds) {
@@ -98122,6 +98170,7 @@ async function runGuardedForkWorkflowGate(token) {
     if (decision.state !== 'human')
         stop(decision.reason);
     await requireVersionedHumanRoster(api, scope, pull.base.ref, eventBase, trustedHumanIds);
+    await requireTrustedWorkflowSource(api, scope, pull.base.ref, runId, sourceRun.node_id);
     await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow verified a current-head approval from a human with repository write permission and no active approval by the configured bot. No automatic approval was issued.`).write();
 }
 /** Read-only terminal job of the organization-required PR workflow. */
@@ -98205,6 +98254,7 @@ async function runGuardedReviewWorkflowGate(token) {
         || (0, git_object_id_1.canonicalGitObjectId)(ref.object.sha) !== handoff.baseRefSha)
         stop('source-stale');
     if (approvalMode === 'guarded') {
+        await requireStaleApprovalRule(api, scope, baseRef);
         const authorId = (0, positive_integer_policy_1.parsePositiveSafeInteger)(pull.user?.id);
         const authorLogin = pull.user?.login;
         const authorType = pull.user?.type;
@@ -98221,7 +98271,6 @@ async function runGuardedReviewWorkflowGate(token) {
         if (configuredBotAuthor && authorId !== botId)
             stop('bot-identity-unverified');
         if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
-            await requireStaleApprovalRule(api, scope, baseRef);
             const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
             if (human.permissionUnverified && !human.eligibleHumanApproval)
                 stop('human-permission-unverified');
@@ -98233,6 +98282,7 @@ async function runGuardedReviewWorkflowGate(token) {
                 stop('human-review-required');
         }
         await requireVersionedHumanRoster(api, scope, baseRef, eventBase, trustedHumanIds);
+        await requireTrustedWorkflowSource(api, scope, baseRef, runId, sourceRun.node_id);
     }
     const externalId = ['bugbot', pullNumber, handoff.baseSha, handoff.headSha,
         handoff.policyDigest, runId, attempt].join(':');
@@ -121133,26 +121183,26 @@ class ReconciliationHandler {
             || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)) {
             return await this.runtime.block(context, operation, "reconciliation", "Reconciliation PR branches do not match durable state.", false);
         }
+        let verifiedHead;
+        try {
+            verifiedHead = await this.isVerifiedMergedReconciliationHead(target, pullRequest);
+        }
+        catch (cause) {
+            const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify final-head ancestry for merged ${target.syncBranch ? "sync" : "direct"} reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+            return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+        }
+        if (!verifiedHead) {
+            return await this.runtime.block(context, operation, "reconciliation", target.syncBranch
+                ? `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`
+                : `Merged direct reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the stored release SHA and is included in the merge commit.`, false);
+        }
         let verifiedOperation = operation;
-        if (target.syncBranch) {
-            let verifiedHead;
-            try {
-                verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
-            }
-            catch (cause) {
-                const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
-                return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
-            }
-            if (!verifiedHead) {
-                return await this.runtime.block(context, operation, "reconciliation", `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
-            }
-            if (pullRequest.headSha !== target.syncSha) {
-                const targetIndex = operation.reconciliationTargets.indexOf(target);
-                verifiedOperation = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, targetIndex, {
-                    ...target,
-                    syncSha: pullRequest.headSha,
-                });
-            }
+        if (target.syncBranch && pullRequest.headSha !== target.syncSha) {
+            const targetIndex = operation.reconciliationTargets.indexOf(target);
+            verifiedOperation = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, targetIndex, {
+                ...target,
+                syncSha: pullRequest.headSha,
+            });
         }
         let mergeReachable;
         let sourceReachable;
@@ -121344,15 +121394,18 @@ class ReconciliationHandler {
         return Boolean(pullRequest.mergeCommitSha)
             && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, pullRequest.mergeCommitSha);
     }
-    async isVerifiedMergedSyncHead(target, pullRequest) {
-        if (!target.syncSha || !pullRequest.mergeCommitSha)
+    async isVerifiedMergedReconciliationHead(target, pullRequest) {
+        const storedHead = target.syncBranch ? target.syncSha : target.sourceSha;
+        if (!pullRequest.mergeCommitSha || !storedHead)
             return false;
-        const [recordedHeadRetained, publishedSourceRetained, reviewedHeadMerged] = await Promise.all([
-            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.syncSha),
-            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha),
+        const proofs = await Promise.all([
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, storedHead),
+            ...(target.syncBranch
+                ? [this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha)]
+                : []),
             this.runtime.dependencies.git.isCommitReachable(pullRequest.mergeCommitSha, pullRequest.headSha),
         ]);
-        return recordedHeadRetained && publishedSourceRetained && reviewedHeadMerged;
+        return proofs.every(Boolean);
     }
 }
 exports.ReconciliationHandler = ReconciliationHandler;
@@ -126336,7 +126389,7 @@ const DEPLOY_DISPATCH_BLOCKS = Object.freeze({
     'issue-not-started': { reason: 'The eligible issue has not started its managed branch workflow.',
         action: 'Add the in-progress label and rerun the issue workflow; inspect any existing release operation before dispatching manually.',
         recoveryId: 'deploy-dispatch-issue-not-started', errorCode: 'workflow.failed' },
-    'branch-preparation': { reason: 'Branch preparation did not complete, so the required SDD cannot be published.',
+    'branch-preparation': { reason: 'Branch preparation did not complete, so the linked branch is not ready.',
         action: 'Repair branch preparation and rerun the issue workflow.',
         recoveryId: 'deploy-dispatch-branch-preparation-blocked', errorCode: 'workflow.failed' },
     'sdd-gate-unready': { reason: 'The required SDD gate is waiting or blocked before a publishable draft exists.',
@@ -126467,6 +126520,7 @@ async function runIssueWorkflow(context, taskId, ports) {
         const outcome = await ports.workflowSteps.prepareBranches.invoke(ports.sharedContexts.steps.prepareBranches);
         branchConfigurationPatch = outcome.configurationPatch;
         results.push(...outcome.results);
+        branchPreparationBlocked = outcome.results.some(result => !result.success);
     }
     let branchReady = false;
     if (ports.workflowSteps.reconcileBranchReadiness && context.issueNumber !== undefined) {
@@ -157728,11 +157782,10 @@ function record(value) {
 function hasGuardedStaleApprovalRule(effectiveRules) {
     if (!Array.isArray(effectiveRules))
         return false;
-    return effectiveRules.some(rule => {
+    const reviews = effectiveRules.filter(rule => record(rule)?.type === 'pull_request');
+    return reviews.length > 0 && reviews.every(rule => {
         const item = record(rule);
-        if (item?.type !== 'pull_request')
-            return false;
-        const parameters = record(item.parameters);
+        const parameters = record(item?.parameters);
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
             && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
@@ -158700,7 +158753,7 @@ function parseManagedPullRequestMarker(body) {
 }
 /** Fail closed when a deployment marker is malformed or repeated in a PR body. */
 function classifyManagedPullRequestMarker(body) {
-    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->)/giu)?.length ?? 0;
+    const markerCount = (body ?? "").match(/<!--\s*copilot-deployment(?=\s|-->|$)/giu)?.length ?? 0;
     if (markerCount === 0)
         return { kind: "absent" };
     if (markerCount !== 1)
@@ -170174,6 +170227,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.nativeBugbotAnalysisPath = void 0;
 exports.readNativeBugbotCompletedFindingCheckId = readNativeBugbotCompletedFindingCheckId;
 exports.readNativeBugbotStatusCardReview = readNativeBugbotStatusCardReview;
+exports.readNativeBugbotCommentProgressReview = readNativeBugbotCommentProgressReview;
 exports.readNativeBugbotSourceReviewCheckId = readNativeBugbotSourceReviewCheckId;
 const bugbot_progress_check_observation_policy_1 = __nccwpck_require__(60202);
 const bugbot_actionable_review_marker_policy_1 = __nccwpck_require__(72753);
@@ -170255,6 +170309,26 @@ function readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, checks) {
     if (!interrupted && (run.status !== 'in_progress' || check.status !== 'in_progress'))
         return undefined;
     return { state: interrupted ? 'interrupted' : 'active', runId, attempt, runUrl, checkDetails, checkRunId: check.id };
+}
+/** A trusted default-branch recheck owns its own progress Check, even if an older native PR run failed. */
+function readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, run, checks) {
+    if (run.path !== '.github/workflows/copilot_issue_comment.yml' || run.status !== 'in_progress'
+        || run.conclusion != null)
+        return undefined;
+    const matched = readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks);
+    if (!matched)
+        return undefined;
+    const { check, checkDetails, observation } = matched;
+    if (check.status === 'completed')
+        return 'obsolete';
+    if (check.status !== 'in_progress')
+        return undefined;
+    if (observation.stage === 'finished' && observation.outcome !== 'failed')
+        return 'obsolete';
+    const { runId, attempt } = wakeup;
+    return { state: observation.stage === 'finished' ? 'interrupted' : 'active', runId, attempt,
+        runUrl: repositoryUrl + '/actions/runs/' + runId + '/attempts/' + attempt,
+        checkDetails, checkRunId: check.id };
 }
 /** The protected writer may attest a comment-triggered Review without changing its card projection. */
 function readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, run, checks) {
@@ -170660,11 +170734,24 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         if (kind === 'analysis-result' && origin.path !== github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath) {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };
         }
-        if (!active && kind !== 'state-refresh')
+        const commentProgress = kind === 'progress' && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        if (commentProgress && (origin.status === 'completed'
+            || active && compareNativeRunOrder(origin, active) < 0)) {
+            return { reason: 'The optional recheck progress wake is obsolete.', retryable: false, obsolete: true };
+        }
+        if (!active && kind !== 'state-refresh' && !commentProgress) {
             return { reason: 'The native review run is not yet visible.', retryable: true };
+        }
         const checks = findingChecks ?? await readChecks();
         if (!checks)
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        if (commentProgress) {
+            const review = (0, github_bugbot_status_card_observation_1.readNativeBugbotCommentProgressReview)({ source, runId, attempt, dryRun: false }, repositoryUrl, origin, { total_count: checks.length, check_runs: checks });
+            return review === 'obsolete'
+                ? { reason: 'The optional recheck progress Check reached its terminal stage.', retryable: false, obsolete: true }
+                : review ? { review: { ...review, createdAt: origin.created_at } }
+                    : { reason: 'The exact current recheck Review Check or progress marker is unavailable.', retryable: true };
+        }
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
@@ -170745,6 +170832,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                     ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
+    let obsoleteProgress = false;
     const readReview = async () => {
         // The admission, snapshot, and final guards each need a fresh bounded
         // observation. A prior successful read must not exhaust a later guard.
@@ -170757,8 +170845,10 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 return result.review;
             lastReason = result.reason;
             if (kind === 'progress') {
-                if (result.obsolete)
+                if (result.obsolete) {
+                    obsoleteProgress = true;
                     return undefined;
+                }
                 throw new BugbotStatusCardWriterError(result.retryable ? 'workflow.status-card-observation-unavailable'
                     : 'workflow.status-card-source-unverified', result.reason);
             }
@@ -170794,7 +170884,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const checkSource = skipReason === 'snapshot-mismatch' || skipReason === 'currentness-lost';
         const sourceChanged = skipReason === 'source-unavailable'
             || (checkSource && !sameSource(await readSource()));
-        if (kind === 'progress' && sourceChanged)
+        if (kind === 'progress' && (sourceChanged || obsoleteProgress))
             return 'obsolete';
         throw new BugbotStatusCardWriterError(sourceChanged ? 'workflow.status-card-source-unverified'
             : skipReason === 'review-unavailable' || skipReason === 'comments-unavailable'
@@ -171055,11 +171145,6 @@ const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'ski
 function completedGateError(runUrl, conclusion) {
     return new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-gate-already-terminal). The new attempt's required gate concluded ${conclusion} before the comment receipt. Inspect ${runUrl} and its Review Check; a pending recheck was not certified.`);
 }
-const workflowRunFileQuery = `query($id: ID!) {
-  node(id: $id) {
-    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
-  }
-}`;
 class GithubGuardedReviewRecheckAdapter {
     constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms)), branches = {
         mainBranch: 'master', developmentBranch: 'develop',
@@ -171233,7 +171318,7 @@ class GithubGuardedReviewRecheckAdapter {
             && !runAssociatedWithPull)
             throw fail('source-run-association-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
-            ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
+            ? await this.api.graphql(guarded_workflow_source_provenance_1.GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: run.node_id }).catch(() => undefined)
             : undefined;
         if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, run.id, rule.sourceSha))
             throw fail('source-run-unverified');
@@ -171329,12 +171414,18 @@ exports.GithubGuardedReviewRecheckAdapter = GithubGuardedReviewRecheckAdapter;
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GUARDED_WORKFLOW_RUN_FILE_QUERY = void 0;
 exports.verifyGuardedWorkflowRunSource = verifyGuardedWorkflowRunSource;
 exports.verifyGuardedWorkflowSource = verifyGuardedWorkflowSource;
 const js_yaml_1 = __nccwpck_require__(783);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const native_workflow_coordination_policy_1 = __nccwpck_require__(70998);
+exports.GUARDED_WORKFLOW_RUN_FILE_QUERY = `query($id: ID!) {
+  node(id: $id) {
+    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
+  }
+}`;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;

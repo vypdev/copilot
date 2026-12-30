@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { constants } from 'node:os';
 import { join } from 'node:path';
 
 const policy = require('../../../scripts/lib/coverage-receipt-policy.cjs');
@@ -29,17 +30,40 @@ function fakeDependencies(codes: readonly (number | null)[]) {
   return { appendSummary, stderr, spawnChild, phases, env, clock: () => 42000 };
 }
 
+function knownHostSignal(): readonly [string, number] {
+  const signal = Object.entries(constants.signals).find(([name, number]) =>
+    /^SIG[A-Z0-9]+$/.test(name) && Number.isInteger(number));
+  if (!signal) throw new Error('The host exposes no numeric signal for the coverage receipt test.');
+  return signal;
+}
+
 describe('same-job coverage receipt policy', () => {
   it('records only a directly observed exit, a known signal, or unknown evidence', () => {
+    const [knownSignal] = knownHostSignal();
     expect(policy.observedChildResult(0, null)).toEqual({ kind: 'exit', code: 0 });
     expect(policy.observedChildResult(23, null)).toEqual({ kind: 'exit', code: 23 });
     expect(policy.observedChildResult(256, null)).toEqual({ kind: 'exit', code: 256 });
     expect(policy.observedChildResult(Number.MAX_SAFE_INTEGER + 1, null)).toEqual({ kind: 'unknown' });
-    expect(policy.observedChildResult(null, 'SIGKILL')).toEqual({ kind: 'signal', signal: 'SIGKILL' });
-    expect(policy.observedChildResult(null, 'SIGPIPE')).toEqual({ kind: 'signal', signal: 'SIGPIPE' });
+    expect(policy.observedChildResult(null, knownSignal)).toEqual({ kind: 'signal', signal: knownSignal });
     expect(policy.observedChildResult(null, null)).toEqual({ kind: 'unknown' });
     expect(policy.observedChildResult(0, null, true)).toEqual({ kind: 'unknown' });
     expect(policy.observedChildResult(null, 'UNTRUSTED')).toEqual({ kind: 'unknown' });
+  });
+
+  it('keeps an absent signal unknown with a limited host signal map', () => {
+    try {
+      jest.isolateModules(() => {
+        jest.doMock('node:os', () => ({ constants: { signals: { SIGINT: 2 } } }));
+        const limitedPolicy = require('../../../scripts/lib/coverage-receipt-policy.cjs');
+        expect(limitedPolicy.observedChildResult(null, 'SIGINT')).toEqual({ kind: 'signal', signal: 'SIGINT' });
+        const unknown = limitedPolicy.observedChildResult(null, 'SIGPIPE');
+        expect(unknown).toEqual({ kind: 'unknown' });
+        expect(limitedPolicy.renderCoverageReceipt({ phaseId: 'jest-coverage', result: unknown,
+          elapsedMs: 0, identity })).toContain('**Observed child result:** Unknown;');
+      });
+    } finally {
+      jest.dontMock('node:os');
+    }
   });
 
   it('renders the exact run, attempt, PR head, safe phase and native log link', () => {
@@ -194,11 +218,12 @@ describe('coverage command adapter', () => {
   });
 
   it('records a directly observed signal and retains a failed result', async () => {
+    const [signal, number] = knownHostSignal();
     const f = fakeDependencies([null]);
-    f.spawnChild.mockImplementationOnce(() => child(null, 'SIGKILL'));
+    f.spawnChild.mockImplementationOnce(() => child(null, signal));
     const result = await runner.runCoverageChain(f);
-    expect(result.exitCode).toBe(137);
-    expect(f.appendSummary.mock.calls[0][1]).toContain('Signal SIGKILL');
+    expect(result.exitCode).toBe(128 + number);
+    expect(f.appendSummary.mock.calls[0][1]).toContain(`Signal ${signal}`);
     expect(f.spawnChild).toHaveBeenCalledTimes(1);
   });
 

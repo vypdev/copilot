@@ -6,7 +6,7 @@ import { canonicalGitObjectId } from '../../domain/git_object_id';
 import { ApplicationError } from '../../application/errors/application_error';
 import type { GuardedReviewRecheckPort, GuardedReviewRecheckReceipt, GuardedReviewRecheckTarget } from '../../application/ports/guarded_review_recheck_port';
 import { readEffectiveApprovalPolicy } from '../../data/repository/pull_request/pull_request_approval_repository';
-import { verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from './guarded_workflow_source_provenance';
+import { GUARDED_WORKFLOW_RUN_FILE_QUERY, verifyGuardedWorkflowRunSource, verifyGuardedWorkflowSource } from './guarded_workflow_source_provenance';
 import { readCompleteNativeList, nativePageSize } from './native_list_pagination';
 
 const fail = (reason: string): ApplicationError => new ApplicationError('workflow.invalid-event',
@@ -39,12 +39,6 @@ function completedGateError(runUrl: string, conclusion: string): ApplicationErro
     return new ApplicationError('workflow.invalid-event',
         `Guarded Review recheck stopped (new-gate-already-terminal). The new attempt's required gate concluded ${conclusion} before the comment receipt. Inspect ${runUrl} and its Review Check; a pending recheck was not certified.`);
 }
-
-const workflowRunFileQuery = `query($id: ID!) {
-  node(id: $id) {
-    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
-  }
-}`;
 
 export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPort {
     private readonly api: ReturnType<typeof github.getOctokit>;
@@ -197,7 +191,7 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         if ((headRepositoryId === repositoryId || (run.pull_requests?.length ?? 0) > 0)
             && !runAssociatedWithPull) throw fail('source-run-association-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
-            ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
+            ? await this.api.graphql(GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: run.node_id }).catch(() => undefined)
             : undefined;
         if (!verifyGuardedWorkflowRunSource(runFile, run.id, rule.sourceSha)) throw fail('source-run-unverified');
         const jobs = await readCompleteNativeList(async page => {

@@ -703,6 +703,35 @@ describe('PullRequestApprovalRepository', () => {
     expect(deniedMetadata.diagnostics).toContainEqual({ operation: 'review-executable', reason: 'http-403', permission: 'repository-read' });
   });
 
+  it.each([
+    ['completed clean recheck', 'completed', 'success', 'eligible', undefined, true],
+    ['pending recheck', 'in_progress', null, 'pending', 'review-check-pending', false],
+    ['failed recheck', 'completed', 'failure', 'blocked', 'review-check-failed', false],
+  ] as const)('observes a %s after an older failed finding on the same head', async (
+      _case, status, conclusion, expectedStatus, expectedCode, expectedProducer) => {
+    const f = commentReviewFixture(writerHead);
+    const original = f.pat.paginate.iterator.getMockImplementation()!;
+    f.pat.paginate.iterator.mockImplementation(async function* (method, params) {
+      if (method === f.pat.rest.checks.listForRef && params.ref === head) {
+        yield { data: { check_runs: [
+          { id: 89, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:13:2`,
+            status: 'completed', conclusion: 'failure' },
+          { id: 90, name: 'Copilot / Review', app: { slug: 'github-actions' }, head_sha: head,
+            external_id: `bugbot:42:${base}:${head}:default:14:1`, status, conclusion },
+        ] } };
+      } else yield* original(method, params);
+    });
+
+    const evidence = await f.repository.loadEvidence(target);
+    expect(evidence.reviewCheck).toMatchObject({ id: 90, status, conclusion,
+      producerRunVerified: expectedProducer });
+    const decision = decidePullRequestApproval(
+      parsePullRequestApprovalPolicy(await f.repository.readPolicy(target)), evidence);
+    expect(decision.status).toBe(expectedStatus);
+    if (expectedCode) expect(decision.code).toBe(expectedCode);
+  });
+
   it('rejects a receipt artifact from a workflow other than the protected default-branch writer', async () => {
     const f = evidenceFixture();
     f.pages.set(f.pat.rest.issues.listComments, [[{ id: 65, user: { id: 20 }, body: bugbotCard() }]]);

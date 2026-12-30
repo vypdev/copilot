@@ -312,10 +312,13 @@ it('rejects an issue-comment source without a canonical workflow revision before
     expect(mockUpdate).not.toHaveBeenCalled();
 });
 
-it('explains unavailable native review evidence for optional comment progress', async () => {
+it('explains a missing exact recheck Check for optional comment progress', async () => {
     configureCommentReview([]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'in_progress', conclusion: null } });
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).rejects.toMatchObject({
-        code: 'workflow.status-card-observation-unavailable', message: 'The native review run is not yet visible.',
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The exact current recheck Review Check or progress marker is unavailable.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
@@ -415,6 +418,92 @@ it('publishes the exact recheck after a failed native ACK left a finished clean 
         expect.stringContaining('copilot-bugbot-card-terminal schema="2"'), { commitSha: source.head });
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 24, 1, 39);
     expect(mockPublishReceipt).not.toHaveBeenCalledWith(source, 24, 1, 38);
+});
+
+it('projects an active recheck progress Check instead of a failed earlier native terminal Check', async () => {
+    const failed = { ...run, status: 'completed', conclusion: 'failure' };
+    const finishedSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'completed', headSha: source.head, baseSha: source.base,
+        baseRefSha: source.baseRef, pullNumber: source.pullNumber, elapsedMs: 250000,
+        observedAt: '2026-11-18T04:25:00.000Z', sequence: 9,
+    }, externalId);
+    const oldNativeCheck = { ...nativeReviewCheck, status: 'completed', conclusion: 'failure',
+        output: { text: finishedSummary } };
+    configureCommentReview([oldNativeCheck, commentCheck], [failed]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'in_progress', conclusion: null } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55,
+        expect.stringContaining('18/50 partitions validated'), { commitSha: source.head });
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('projects exact recheck progress without requiring a previous native PR run', async () => {
+    configureCommentReview([commentCheck]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'in_progress', conclusion: null } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55,
+        expect.stringContaining('18/50 partitions validated'), { commitSha: source.head });
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('does not borrow native progress when the exact recheck Check is foreign', async () => {
+    configureCommentReview([nativeReviewCheck, { ...commentCheck, external_id: commentExternalId + ':other' }], [run]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'in_progress', conclusion: null } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The exact current recheck Review Check or progress marker is unavailable.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('treats a completed recheck progress wake as obsolete without reading an old native Check', async () => {
+    configureCommentReview([nativeReviewCheck, commentCheck], [run]);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('obsolete');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('treats a recheck that completes after writer admission as obsolete without publishing', async () => {
+    configureCommentReview([commentCheck]);
+    const active = { ...commentRun, status: 'in_progress', conclusion: null };
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValueOnce({ data: active })
+        .mockResolvedValue({ data: commentRun });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('obsolete');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('treats a clean terminal recheck Check as obsolete optional progress', async () => {
+    const finishedSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'no-findings', headSha: source.head, baseSha: source.base,
+        baseRefSha: source.baseRef, pullNumber: source.pullNumber, elapsedMs: 250000,
+        observedAt: '2026-11-18T04:25:00.000Z', sequence: 9,
+    }, commentExternalId);
+    configureCommentReview([{ ...commentCheck, output: { summary: finishedSummary } }]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'in_progress', conclusion: null } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('obsolete');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('treats recheck progress as obsolete when a newer native review has started', async () => {
+    configureCommentReview([commentCheck], [{ ...run, id: 25, created_at: '2026-11-18T04:30:00Z' }]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...commentRun,
+        status: 'in_progress', conclusion: null } });
+
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'progress' })).resolves.toBe('obsolete');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('replaces an older ordered terminal with a later exact-head recheck after native failure', async () => {
@@ -910,15 +999,39 @@ it('rejects the old failed handoff after a newer native attempt supersedes it', 
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
-it('allows a later clean Review on the same head to replace a failed findings card', async () => {
+it('allows a later clean current-head recheck to replace a failed findings card', async () => {
     configureFailedActionableReview();
     await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
-    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
-    mockApi.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [nativeReviewCheck] } });
-    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: nativeJobs } });
-    await expect(invoke(terminal)).resolves.toBe('updated');
+    const failedCard = mockUpdate.mock.calls[0][2] as string;
+    expect(failedCard).toContain(findingBody);
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: failedCard, user: { login: 'vypbot' } }] });
+    configureCommentReview([completedFindingCheck, commentCheck],
+        [{ ...run, status: 'completed', conclusion: 'failure' }]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...commentRun, created_at: '2026-11-18T04:30:00Z',
+    } });
+
+    // The writer must publish before its dependent ACK ends.
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
+        .resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenLastCalledWith(11, 55, expect.stringContaining(verifiedBody),
         { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenNthCalledWith(1, source, 23, 2, 38);
+    expect(mockPublishReceipt).toHaveBeenNthCalledWith(2, source, 24, 1, 39);
+
+    const cleanCard = mockUpdate.mock.calls[1][2] as string;
+    expect(cleanCard).not.toContain(findingBody);
+    expect(cleanCard).toContain('created="' + Date.parse('2026-11-18T04:30:00Z')
+        + '" run="24" attempt="1"');
+
+    // Completion is observed through the Approval repository after the ACK ends.
+    mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
+        value: [{ id: 55, body: cleanCard, user: { login: 'vypbot' } }] });
+    configureFailedActionableReview();
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('obsolete');
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+    expect(mockPublishReceipt).toHaveBeenCalledTimes(2);
 });
 
 it('rejects a source whose run status is absent before reading job evidence', async () => {
