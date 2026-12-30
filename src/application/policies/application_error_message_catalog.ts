@@ -392,7 +392,7 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   'deploy-dispatch-admission-blocked': Object.freeze({
     impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
     action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
-    retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+    retainedState: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
   }),
   'deploy-dispatch-issue-not-started': Object.freeze({
     impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
@@ -439,6 +439,12 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     impact: 'GitHub {operation} could not read the issue or PR description ({reason}; required permission: {permission}).',
     action: '{codeAction} For a PR recheck, run {recheckCommand} on the same head after correcting this cause; for an issue workflow, rerun its current event.',
     retainedState: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
+  }),
+
+  'bugbot-exact-head-read-failed': Object.freeze({
+    impact: 'Bugbot could not resolve the PR through GitHub {operation} for the exact head ({reason}; required permission: {permission}).',
+    action: '{codeAction} Check the named cause, then rerun the same head. If the cause is unknown, inspect the correlation reference before retrying.',
+    retainedState: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
   }),
 
   'branch-comparison-read-failed': Object.freeze({
@@ -707,7 +713,7 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   'deploy-dispatch-admission-blocked': Object.freeze({
     impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
     action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
-    retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+    retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.',
   }),
   'deploy-dispatch-issue-not-started': Object.freeze({
     impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
@@ -754,6 +760,12 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
     impact: 'GitHub {operation} no pudo leer la descripción de la issue o PR ({reason}; permiso requerido: {permission}).',
     action: '{codeAction} Para volver a revisar una PR, ejecuta {recheckCommand} sobre el mismo head después de corregir esta causa; para una issue, repite el evento actual.',
     retainedState: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+  }),
+
+  'bugbot-exact-head-read-failed': Object.freeze({
+    impact: 'Bugbot no pudo resolver la PR mediante GitHub {operation} para el head exacto ({reason}; permiso requerido: {permission}).',
+    action: '{codeAction} Revisa la causa indicada y repite la ejecución sobre el mismo head. Si la causa es desconocida, consulta la referencia de correlación antes de reintentar.',
+    retainedState: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
   }),
 
   'branch-comparison-read-failed': Object.freeze({

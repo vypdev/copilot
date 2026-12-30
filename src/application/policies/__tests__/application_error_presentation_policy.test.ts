@@ -86,8 +86,8 @@ const RECOVERY_CASES: readonly Readonly<{
       english: 'The previous deployment operation was retained; this attempt did not qualify a replacement candidate or open a promotion PR.',
       spanish: 'Se conservó la operación de despliegue anterior; este intento no cualificó un candidato sustituto ni abrió una PR de promoción.' },
     { recovery: { id: 'deploy-dispatch-admission-blocked', variables: {} },
-      english: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
-      spanish: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.' },
+      english: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
+      spanish: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.' },
     { recovery: { id: 'deploy-dispatch-issue-not-started', variables: {} },
       english: 'This run did not dispatch a deployment workflow or start issue branch work.',
       spanish: 'Esta ejecución no lanzó un workflow de despliegue ni inició trabajo de rama.' },
@@ -181,6 +181,13 @@ const RECOVERY_CASES: readonly Readonly<{
         } },
         english: 'This read did not change the description. The failed run remains failed and cannot treat an unread description as empty.',
         spanish: 'Esta lectura no modificó la descripción. La ejecución fallida sigue fallida y no puede tratar una descripción no leída como vacía.',
+    },
+    {
+        recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+            operation: 'pulls.list', reason: 'http-503', permission: 'pull-requests-read',
+        } },
+        english: 'No current review or approval was established by this failed lookup. Earlier attempts and existing findings remain unchanged.',
+        spanish: 'Esta búsqueda fallida no acreditó un Review ni un Approval actuales. Se conservaron los intentos anteriores y los hallazgos existentes.',
     },
     {
 
@@ -420,6 +427,28 @@ describe('application error presentation policy', () => {
         expect(rendered).toContain('contents-read');
         expect(rendered).toContain(CORRELATION_ID);
         expect(rendered).not.toContain('SECRET_PROVIDER_BODY');
+    });
+
+    it.each([
+        { code: 'provider.unavailable', reason: 'http-503', retryable: 'Yes', action: 'Retry', spanishAction: 'Reinténtalo cuando el proveedor esté disponible.' },
+        { code: 'authorization.denied', reason: 'http-403', retryable: 'No', action: 'permission', spanishAction: 'Concede el permiso documentado' },
+    ] as const)('shows the exact-head $reason cause and matching action', ({ code, reason, retryable, action, spanishAction }) => {
+        const error = new ApplicationError(code, 'PRIVATE_PROVIDER_BODY', { correlationId: CORRELATION_ID,
+            recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+                operation: 'pulls.list', reason, permission: 'pull-requests-read',
+            } } });
+        const rendered = renderApplicationErrorText(error);
+        expect(rendered).toContain(reason);
+        expect(rendered).toContain('pulls.list');
+        expect(rendered).toContain(`Retryable: ${retryable}`);
+        expect(rendered).toContain(CORRELATION_ID);
+        expect(rendered).toContain(action);
+        expect(rendered).not.toContain('PRIVATE_PROVIDER_BODY');
+        const spanish = renderApplicationErrorText(error, resolveStaticApplicationErrorCatalog('es-ES').message);
+        expect(spanish).toContain(reason);
+        expect(spanish).toContain(spanishAction);
+        expect(spanish).toContain(CORRELATION_ID);
+        expect(spanish).not.toContain('PRIVATE_PROVIDER_BODY');
     });
 
     it.each([

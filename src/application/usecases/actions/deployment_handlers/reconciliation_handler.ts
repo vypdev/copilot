@@ -357,16 +357,11 @@ export class ReconciliationHandler {
             ),
           };
     }
-    const [syncHead, sourceIncluded] = await Promise.all([
-      this.runtime.dependencies.git.getBranchSha(
-        target.syncBranch,
-      ),
-      this.runtime.dependencies.git.isCommitReachable(
-        target.syncBranch,
-        target.sourceSha,
-      ),
-    ]);
-    if (pullRequest.headSha === syncHead && sourceIncluded) {
+    const syncHead = await this.runtime.dependencies.git.getBranchSha(target.syncBranch);
+    const sameHead = pullRequest.headSha === syncHead;
+    const sourceIncluded = sameHead
+      && await this.runtime.dependencies.git.isCommitReachable(syncHead, target.sourceSha);
+    if (sourceIncluded) {
       return { kind: "verified", syncSha: syncHead };
     }
     return {
@@ -375,8 +370,10 @@ export class ReconciliationHandler {
         context,
         operation,
         "reconciliation",
-        `Reconciliation PR #${pullRequest.number} does not contain the verified sync-branch state.`,
-        false,
+        sameHead
+          ? `Reconciliation PR #${pullRequest.number} head does not contain the published source commit. Inspect and repair its sync-branch history, then resume this operation.`
+          : `Reconciliation PR #${pullRequest.number} head does not match the current sync-branch head. Inspect and repair the branch or PR, then resume this operation.`,
+        true,
       ),
     };
   }

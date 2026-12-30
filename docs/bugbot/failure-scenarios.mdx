@@ -664,6 +664,16 @@ card, compare its source run with the terminal recheck before retrying. If the
 completed comment run lacks a valid creation time, the writer reports
 `workflow.status-card-source-unverified` and leaves the prior card untouched.
 
+A later exact-head comment recheck after a failed, skipped or absent native PR
+run uses its own authenticated creation time and Review Check when replacing
+an older ordered terminal card. Its new terminal marker names the recheck run
+and attempt. If Review succeeds but the card still shows an older result,
+compare the two run creation times, the current head and the exact Review
+Check before retrying. An older recheck cannot overwrite a newer card; an
+invalid source time leaves the card and receipt unchanged with
+`workflow.status-card-source-unverified`. Preserve both attempts and use one
+current-head `/copilot recheck` only after correcting the named cause.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;
@@ -672,6 +682,15 @@ After correcting the named cause, run one `/copilot recheck` on the same current
 head. The failed attempt stays failed and cannot supply review or approval
 evidence. The original #1100 failed run remains visible separately from its
 successful retry.
+
+If the commit workflow stops while looking up an open PR for the exact head,
+inspect its `pulls.list` cause and `pull-requests-read` permission in the failed
+run. A 503 or allowlisted transport failure can be retried on the same head
+after GitHub recovers; a 403 or 401 requires checking access or credentials.
+An unidentified `no-http-status` requires inspecting the correlation reference
+before retrying. The failed attempt stays failed and does not provide current
+Review or Approval evidence. Earlier attempts and existing findings remain
+available; the diagnostic contains no provider response text.
 
 Missing permission, foreign or ambiguous runs and incomplete listings fail
 closed. The acknowledgment has a finite 90-minute safety bound for the writer

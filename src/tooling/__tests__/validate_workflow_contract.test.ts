@@ -2306,6 +2306,20 @@ describe('workflow contract validator', () => {
     },
   );
 
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'keeps Approval wakeup reads on the job token and PAT only on the dispatch step in %s', directory => {
+      const file = path.join(process.cwd(), directory, 'copilot_issue_comment.yml');
+      const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+      const step = workflow.jobs['refresh-approval-after-recheck'].steps[0];
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).not.toThrow();
+      step.with['github-token'] = '${{ secrets.PAT }}';
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must pass consistent policy');
+      step.with['github-token'] = '${{ github.token }}';
+      delete step.env.COPILOT_APPROVAL_DISPATCH_TOKEN;
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must pass consistent policy');
+    },
+  );
+
   it.each(['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'])(
     'requires exact-head Check permissions and a step-scoped evidence token for %s', (name) => {
       for (const directory of ['.github/workflows', 'setup/workflows']) {

@@ -147,9 +147,53 @@ describe("PullRequestLifecycleRepository", () => {
             'owner', 'repo', 'fork-owner', 'feature/12', 'token',
         )).rejects.toMatchObject({
             code: 'provider.unavailable',
-            message: 'Unable to resolve the exact pull request for fork-owner:feature/12.',
+            message: 'GitHub pulls.list could not resolve the exact-head pull request (no-http-status).',
+            recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+                operation: 'pulls.list', reason: 'no-http-status', permission: 'pull-requests-read',
+            } },
         });
     });
+
+    it.each([
+        { status: 503, code: 'provider.unavailable', retryable: true },
+        { status: 403, code: 'authorization.denied', retryable: false },
+        { status: 401, code: 'authorization.credential-invalid', retryable: false },
+        { status: 429, code: 'provider.rate-limited', retryable: true },
+    ])('reports safe exact-head lookup facts for HTTP $status', async ({ status, code, retryable }) => {
+        const repository = new PullRequestLifecycleRepository(new OctokitPullRequestLifecycleClientAdapter());
+        mockList.mockRejectedValueOnce({ status, message: 'PRIVATE_PROVIDER_BODY', response: { data: { message: 'PRIVATE_PROVIDER_BODY' } } });
+        let failure: unknown;
+        try {
+            await repository.findOpenBugbotPullRequestsByExactHead('owner', 'repo', 'fork-owner', 'feature/12', 'token');
+        } catch (error) {
+            failure = error;
+        }
+        expect(failure).toMatchObject({ code, retryable, recovery: { id: 'bugbot-exact-head-read-failed',
+            variables: { operation: 'pulls.list', reason: `http-${status}`, permission: 'pull-requests-read' } } });
+        expect(JSON.stringify(failure)).not.toContain('PRIVATE_PROVIDER_BODY');
+        expect(JSON.stringify(failure)).toMatch(/correlationId/);
+    });
+
+    it('reports an allowlisted transport cause without copying provider prose', async () => {
+        const repository = new PullRequestLifecycleRepository(new OctokitPullRequestLifecycleClientAdapter());
+        mockList.mockRejectedValueOnce({ code: 'ETIMEDOUT', message: 'PRIVATE_PROVIDER_BODY' });
+        await expect(repository.findOpenBugbotPullRequestsByExactHead(
+            'owner', 'repo', 'fork-owner', 'feature/12', 'token',
+        )).rejects.toMatchObject({ code: 'provider.unavailable', retryable: true,
+            recovery: { id: 'bugbot-exact-head-read-failed', variables: {
+                operation: 'pulls.list', reason: 'transport-timeout', permission: 'pull-requests-read',
+            } } });
+    });
+
+    it.each([{ data: null }, { data: [{ number: 12, state: 'open' }] }])(
+        'classifies an invalid exact-head response as a contract failure', async response => {
+            const repository = new PullRequestLifecycleRepository(new OctokitPullRequestLifecycleClientAdapter());
+            mockList.mockResolvedValueOnce(response);
+            await expect(repository.findOpenBugbotPullRequestsByExactHead(
+                'owner', 'repo', 'fork-owner', 'feature/12', 'token',
+            )).rejects.toMatchObject({ code: 'provider.contract-invalid', retryable: false });
+        },
+    );
 
     it("updates the base branch and description through the lifecycle client", async () => {
         const repository = new PullRequestLifecycleRepository(new OctokitPullRequestLifecycleClientAdapter());

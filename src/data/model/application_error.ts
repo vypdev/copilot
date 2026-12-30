@@ -19,6 +19,7 @@ import type { CopilotCommandName } from '../../domain/copilot_command';
 import { CLOSED_ISSUE_RESULTS, CLOSED_ISSUE_PHASES, CLOSED_ISSUE_REASONS, type ClosedIssueReconciliationFacts } from '../../domain/closed_issue_reconciliation';
 import { APPROVAL_EVIDENCE_PERMISSIONS, APPROVAL_EVIDENCE_REASONS, type ApprovalEvidenceDiagnostic } from '../../domain/approval_evidence_diagnostic';
 import { isIssueDescriptionReadDiagnostic, type IssueDescriptionReadDiagnostic } from '../../domain/issue_description_read_diagnostic';
+import { isBugbotExactHeadReadDiagnostic, type BugbotExactHeadReadDiagnostic } from '../../domain/bugbot/exact_head_read_diagnostic';
 import { isBranchComparisonReadDiagnostic, type BranchComparisonReadDiagnostic } from '../../domain/branch_comparison_read_diagnostic';
 
 import { BRANCH_SYNC_VALIDATION_CODES, type BranchSyncValidationCode } from '../../domain/branch_sync_validation';
@@ -115,6 +116,7 @@ export const APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
     'issue-description-read-failed',
+    'bugbot-exact-head-read-failed',
 
     'branch-comparison-read-failed',
     'execution-setup-pending-link-invalid',
@@ -155,6 +157,7 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
     readonly 'closed-issue-reconciliation-failed': ClosedIssueReconciliationFacts;
     readonly 'approval-evidence-read-failed': ApprovalEvidenceDiagnostic;
     readonly 'issue-description-read-failed': IssueDescriptionReadDiagnostic;
+    readonly 'bugbot-exact-head-read-failed': BugbotExactHeadReadDiagnostic;
 
     readonly 'branch-comparison-read-failed': BranchComparisonReadDiagnostic;
     readonly 'execution-setup-pending-link-invalid': Readonly<Record<string, never>>;
@@ -557,6 +560,7 @@ const RECOVERY_VARIABLE_KEYS: Readonly<Record<ApplicationErrorRecoveryId, readon
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'bugbot-exact-head-read-failed': Object.freeze(['operation', 'reason', 'permission']),
 
     'branch-comparison-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'execution-setup-pending-link-invalid': Object.freeze([]),
@@ -729,6 +733,9 @@ function normalizeApplicationErrorRecovery(
     }
     if (recovery.id === 'issue-description-read-failed' && !isIssueDescriptionReadDiagnostic(variables)) {
         throw new TypeError('Issue description read diagnostic is invalid.');
+    }
+    if (recovery.id === 'bugbot-exact-head-read-failed' && !isBugbotExactHeadReadDiagnostic(variables)) {
+        throw new TypeError('Bugbot exact-head read diagnostic is invalid.');
     }
     if (recovery.id === 'branch-comparison-read-failed' && !isBranchComparisonReadDiagnostic(variables)) {
         throw new TypeError('Branch comparison read diagnostic is invalid.');

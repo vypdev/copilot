@@ -21,6 +21,17 @@ describe('ApplicationError', () => {
         })).toThrow(TypeError);
     });
     it.each([
+        { operation: 'pulls.get', reason: 'http-503', permission: 'pull-requests-read' },
+        { operation: 'pulls.list', reason: 'http-503;PRIVATE', permission: 'pull-requests-read' },
+        { operation: 'pulls.list', reason: 'http-999', permission: 'pull-requests-read' },
+        { operation: 'pulls.list', reason: 'http-503', permission: 'contents-write' },
+        { operation: 'pulls.list', reason: 'http-503', permission: 'pull-requests-read', body: 'PRIVATE' },
+    ])('rejects forged exact-head recovery facts %#', variables => {
+        expect(() => new ApplicationError('provider.unavailable', 'Safe.', {
+            recovery: { id: 'bugbot-exact-head-read-failed', variables } as never,
+        })).toThrow(TypeError);
+    });
+    it.each([
         { phase: 'PRIVATE', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'completed' },
         { phase: 'profile-compatibility', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'PRIVATE' },
         { phase: 'profile-compatibility', profile: 'legacy-evidence', field: 'workflows', capabilityNumber: 1, abort: 'completed', secret: 'PRIVATE' },
