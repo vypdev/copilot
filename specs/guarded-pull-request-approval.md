@@ -1598,3 +1598,33 @@ and to preserve the human decision for bot and fork PRs. Update
 evidence. Installation on protected targets and live author, bot and fork
 canaries remain required before production autoapproval; tests alone do not
 qualify rollout.
+
+### Independent Approval wakeup token-route validation — #1384 (2026-12-30)
+
+The closed 3.20.0 promotion PR #1379 retained a failed Review concerning the
+recheck wakeup's token assertion. The checked-in source and setup workflows
+currently use the required route from #1346: job `GITHUB_TOKEN` for PR and
+Review reads, and step-scoped `PAT` for the observer dispatch. The workflow
+contract validator also compares both callers with the generator, but that
+equality alone cannot detect an unsafe change made to the generator itself.
+The `refresh-approval-after-recheck` job MUST therefore receive an independent
+semantic check before generated equality: exactly one `actions/github-script`
+step uses `github.token` as its client token, its sole step environment binding
+is the existing dispatch PAT, and the PAT is absent from job-wide environment.
+
+If the token route drifts, `validate:workflows` reports the named Approval
+wakeup token-route contract error for the affected source or setup caller.
+The operator repairs the workflow or generator and reruns the validator before
+installation. The existing recheck, Review and Approval user flow, settings,
+runner choice and permissions remain as specified above. The validator owns
+the static credential route; the observer continues to own the current-head
+eligibility decision. The #1379 failed Review remains historical evidence.
+
+**Incremental test budget: six mutations.** For source and setup callers,
+independently reject a PAT read client, a missing step-scoped dispatch PAT,
+and a PAT inherited by the job. The existing positive callers and generated
+equality tests remain green. Acceptance requires each mutation to fail with
+the named semantic error before generator comparison, then focused tests,
+workflow/specification/documentation validators, full hook, complete coverage
+and exact-head remote CI and Review. A passing static validator is not a live
+guarded autoapproval canary.

@@ -2313,10 +2313,13 @@ describe('workflow contract validator', () => {
       const step = workflow.jobs['refresh-approval-after-recheck'].steps[0];
       expect(() => assertAgentWorkflowPermissions(file, workflow)).not.toThrow();
       step.with['github-token'] = '${{ secrets.PAT }}';
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must pass consistent policy');
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must keep the Approval wakeup token route');
       step.with['github-token'] = '${{ github.token }}';
       delete step.env.COPILOT_APPROVAL_DISPATCH_TOKEN;
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must pass consistent policy');
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      step.env.COPILOT_APPROVAL_DISPATCH_TOKEN = '${{ secrets.PAT }}';
+      workflow.jobs['refresh-approval-after-recheck'].env = { COPILOT_APPROVAL_DISPATCH_TOKEN: '${{ secrets.PAT }}' };
+      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must keep the Approval wakeup token route');
     },
   );
 

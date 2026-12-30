@@ -777,6 +777,18 @@ function assertAgentWorkflowPermissions(file, workflow) {
       throw new Error(`${relativeFile} job ${jobId} must grant GITHUB_TOKEN exactly ${expectedKeys.map(key => `${key}: ${expectedPermissions[key]}`).join(', ')}; mutations use the explicit PAT.`);
     }
     if (approvalWakeup) {
+      const steps = job.steps ?? [];
+      const wakeup = steps[0];
+      const dispatchEnvironment = wakeup?.env ?? {};
+      const jobEnvironment = job.env ?? {};
+      if (steps.length !== 1 || wakeup?.uses !== 'actions/github-script@v9'
+        || wakeup?.with?.['github-token'] !== '${{ github.token }}'
+        || dispatchEnvironment.COPILOT_APPROVAL_DISPATCH_TOKEN !== '${{ secrets.PAT }}'
+        || Object.keys(dispatchEnvironment).length !== 1
+        || Object.values(jobEnvironment).some(value => typeof value === 'string'
+          && /\$\{\{\s*secrets\.PAT\s*\}\}/u.test(value))) {
+        throw new Error(`${relativeFile} job ${jobId} must keep the Approval wakeup token route: read with the job token and scope PAT to the dispatch step.`);
+      }
       continue;
     }
     if (commentContract.CALLBACKS.includes(path.basename(file)) && job.uses) {
