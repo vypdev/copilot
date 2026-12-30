@@ -371,9 +371,9 @@ export class ReconciliationHandler {
         operation,
         "reconciliation",
         sameHead
-          ? `Reconciliation PR #${pullRequest.number} head does not contain the published source commit. Inspect its sync-branch history before retrying.`
-          : `Reconciliation PR #${pullRequest.number} head does not match the current sync-branch head. Inspect the branch and recheck this PR before retrying.`,
-        false,
+          ? `Reconciliation PR #${pullRequest.number} head does not contain the published source commit. Inspect and repair its sync-branch history, then resume this operation.`
+          : `Reconciliation PR #${pullRequest.number} head does not match the current sync-branch head. Inspect and repair the branch or PR, then resume this operation.`,
+        true,
       ),
     };
   }

@@ -549,7 +549,7 @@ describe("deployment phase handlers", () => {
 
     expect(dependencies.git.isCommitReachable).toHaveBeenCalledWith(unrelatedHead, productionSha);
     expect(runtime.block).toHaveBeenCalledWith(expect.anything(), expect.anything(), "reconciliation",
-      expect.stringContaining("does not contain the published source"), false);
+      expect.stringContaining("does not contain the published source"), true);
     expect(runtime.persist).not.toHaveBeenCalled();
   });
 
@@ -574,7 +574,7 @@ describe("deployment phase handlers", () => {
 
     expect(dependencies.git.isCommitReachable).not.toHaveBeenCalledWith(observedHead, productionSha);
     expect(runtime.block).toHaveBeenCalledWith(expect.anything(), expect.anything(), "reconciliation",
-      expect.stringContaining("does not match the current sync-branch head"), false);
+      expect.stringContaining("does not match the current sync-branch head"), true);
     expect(runtime.persist).not.toHaveBeenCalled();
   });
 

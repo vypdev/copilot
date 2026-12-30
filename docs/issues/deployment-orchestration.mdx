@@ -692,10 +692,12 @@ accepted only when its managed identity matches and Git proves that the stored
 sync SHA and published source are ancestors of that head, that the head is in
 the merge commit, and that the merge and published source reached the target.
 Before recording an open sync PR, Copilot checks source ancestry from the exact
-commit at its head. If that head differs from the current sync branch, the
-operation blocks and directs you to inspect the branch and recheck the PR. If
-the head matches but lacks the published source, it blocks and directs you to
-inspect sync-branch history before resuming the same operation. The earlier
+commit at its head. If that head differs from the current sync branch, inspect
+and repair the branch or PR, then resume the same operation. If the head matches
+but lacks the published source, inspect and repair sync-branch history before
+resuming. Both pre-recording blocks are retryable; the resumed operation
+rechecks the exact head and source ancestry. A head that moves after its PR was
+recorded still fails the separate nonretryable identity guard. The earlier
 publication remains verified in both cases; neither block starts publication
 again or treats a different branch revision as proof.
 For this sync-branch merge call, a rejected credential (HTTP 401) reports

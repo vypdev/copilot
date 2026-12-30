@@ -2711,15 +2711,18 @@ flowchart LR
   D --> E
   E --> F{PR head equals sync head and contains source?}
   F -->|yes| G[Record exact reviewed head]
-  F -->|no| H[Block; retain publication]
+  F -->|no| H[Block retryably; retain publication]
 ```
 
 In text: only an immutable commit can prove ancestry. A valid PR is recorded
 with the exact head that was checked. A changed PR or branch head blocks with
 “head does not match the current sync-branch head”; a head missing the
 published source blocks with “head does not contain the published source
-commit.” Both messages direct the operator to inspect the branch and recheck
-or resume the existing operation. They remain readable without color or emoji.
+commit.” Both are retryable because no PR SHA has been recorded: after repairing
+the branch or PR, the operator resumes this operation and the full exact-head
+proof runs again. A previously recorded PR whose head later drifts still uses
+the existing nonretryable identity guard. The messages remain readable without
+color or emoji.
 An already merged PR still follows the existing recorded-head, merged-ancestry
 and target-reachability proof before cleanup. Pending checks, manual merge,
 cancel, retry and later resume retain their existing states and ownership.
@@ -2743,7 +2746,8 @@ branch between comparison and ref read and must never return the unrelated
 head; one already-contained source returns its pinned commit without a second
 merge; one missing source uses the normal merge receipt; one mismatched PR and
 sync head blocks before ancestry is queried; one matching PR head without
-source ancestry blocks before persistence. Existing merge-status, retry,
+source ancestry blocks before PR persistence; both blocks assert retryability
+and require a fresh exact-head proof on resume. Existing merge-status, retry,
 published-state preservation, merged-PR ancestry and cleanup controls remain
 mandatory. Changed branches require complete coverage, the full local hook,
 specification and documentation validators, and exact-head CI, Codecov and
