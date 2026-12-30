@@ -34,7 +34,7 @@ function harness() {
     getBySlug: jest.fn().mockResolvedValue({ data: { id: 15368, slug: "github-actions" } }),
   };
   const git = {
-    getRef: jest.fn(),
+    getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "f".repeat(40) } } }),
     createRef: jest.fn(),
     deleteRef: jest.fn(),
   };
@@ -964,6 +964,25 @@ describe("GitHub deployment repository", () => {
     await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", "a".repeat(40), "token"))
       .resolves.toBe("e".repeat(40));
     expect(value.repos.merge).not.toHaveBeenCalled();
+  });
+
+  it("does not return an unrelated head observed after a mutable-branch reachability check", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    const unrelatedHead = "e".repeat(40);
+    const mergedHead = "c".repeat(40);
+    value.git.getRef.mockResolvedValue({ data: { object: { sha: unrelatedHead } } });
+    value.repos.compareCommits.mockImplementation(async ({ head }: { head: string }) => ({
+      data: { merge_base_commit: { sha: head === "sync/release" ? source : "f".repeat(40) } },
+    }));
+    value.repos.merge.mockResolvedValue({ data: { sha: mergedHead } });
+
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .resolves.toBe(mergedHead);
+    expect(value.repos.compareCommits).toHaveBeenCalledWith({
+      owner: "owner", repo: "repo", base: source, head: unrelatedHead,
+    });
+    expect(value.repos.merge).toHaveBeenCalledTimes(1);
   });
 
   it.each([

@@ -67,14 +67,15 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
     token: string,
   ): Promise<string> {
     const client = this.clientProvider.getClient(token);
+    const observedHead = await this.getBranchSha(owner, repository, branch, token);
     const { data: comparison } = await client.rest.repos.compareCommits({
       owner,
       repo: repository,
       base: sourceSha,
-      head: branch,
+      head: observedHead,
     });
     if (comparison.merge_base_commit?.sha === sourceSha) {
-      return await this.getBranchSha(owner, repository, branch, token);
+      return observedHead;
     }
     try {
       const { data } = await client.rest.repos.merge({
