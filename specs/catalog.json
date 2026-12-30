@@ -3148,9 +3148,9 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write, fail closed on an incomplete final managed marker while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-28",
+      "lastVerified": "2026-12-30",
       "specs": [
         "specs/pull-request-lifecycle-and-enrichment.md"
       ],
