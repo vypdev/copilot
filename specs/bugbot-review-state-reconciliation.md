@@ -4779,6 +4779,102 @@ documentation validation, generated catalog, full local hook, CI, coverage
 and exact-head Review must pass. This does not revise the unpublished #1342
 negative Review or claim an installed end-to-end canary.
 
+### Source-bound optional recheck progress after native failure — #1340 (2026-12-30)
+
+The public #1284 recheck [run 52598331943](https://github.com/vypdev/copilot/actions/runs/52598331943)
+started its own Review Check at 19:38 UTC after the earlier native PR run
+52590136073 failed at 19:32 UTC. The older Check retained a valid
+`finished/completed` progress observation. The optional writer
+[run 52598435038](https://github.com/vypdev/copilot/actions/runs/52598435038)
+reported `projection-invalid`, while the recheck's terminal card and Review
+later succeeded. A deterministic reconstruction reproduces that exact error:
+the progress reader selected the earlier native Check instead of the active
+issue-comment Check. These are structural facts and synthetic fixtures; no
+finding text or model response is part of the evidence.
+
+The protected writer MUST use the Check of the authenticated source run and
+attempt for optional issue-comment progress. An earlier native PR Check, even
+on the same head, cannot supply its stage, sequence or card source. If the
+source recheck has finished, its Check has reached a clean terminal stage, or
+a newer native review supersedes it, the optional wake MUST end as `obsolete`
+without a card write or Review receipt. A missing, foreign, incomplete or
+invalid exact recheck Check MUST leave the card unchanged and report
+`workflow.status-card-observation-unavailable`, naming the exact missing
+recheck evidence. A failed stage from the exact active recheck MAY show an
+interrupted progress card; only the terminal writer can issue a receipt.
+
+```mermaid
+flowchart LR
+    R[Trusted recheck run] --> C[Exact recheck Review Check]
+    C --> P[Protected progress projection]
+    P --> U[Update one canonical card]
+    C --> O[Terminal or superseded: obsolete no-op]
+    C --> F[Missing or foreign: typed observation failure]
+    N[Older failed native Check] -. cannot supply recheck progress .-> P
+```
+
+Text equivalent: the default-branch recheck run and its exact Check authorize
+an optional progress card. An older native Check never substitutes for them.
+Terminal or superseded progress does nothing; invalid evidence reports a typed
+failure and preserves the prior card.
+
+| State | PR/card and operator effect | Recovery |
+|---|---|---|
+| Active exact recheck Check | “Review in progress” on the one card, with the prior verified result still visible; no action required yet. | Wait for terminal Review. |
+| Exact interrupted observation | Card names the observed failure without claiming approval or a terminal receipt. | Inspect the linked run and recheck after correcting the cause. |
+| Completed or superseded wake | Existing verified or newer card remains; optional writer reports `obsolete`. | None for the old wake. |
+| Exact Check missing or foreign | Prior card remains; writer names unavailable recheck evidence. | Inspect the source run and Check; retry only after evidence exists. |
+| Terminal recheck succeeds | Current-head card and Review use the independent terminal handoff. | Existing guarded approval policy applies. |
+
+The Check reader is an infrastructure adapter for authenticated GitHub run,
+application, external ID, attempt and complete Check inventory. The writer
+selects that source before invoking the existing pure status-card policy and
+serialized currentness guard. The policy still owns card ordering, bounded
+size, stale-source rejection and rendering. The source run must execute on the
+trusted default branch. The PR conversation and Check summaries are untrusted
+inputs; no text from them can choose a different source. The terminal Review
+receipt and Approval remain independently source-bound. No setting, model,
+verification mode, runner, permission, threshold or durable schema changes;
+existing in-flight wakes may finish under the installed version, and rollback
+retains prior cards and failed runs. No migration or setup change is needed.
+
+**Incremental test budget: at least 11 deterministic cases.** Four Check-reader
+controls cover exact comment identity, clean terminal no-op, interrupted
+failure and foreign/incomplete provenance. Seven workflow controls cover the
+historical failed-native/active-recheck reproduction, absence of any native
+run, foreign recheck Check, completed source, completion during writer
+admission, terminal Check and newer native run. Each case uses synthetic
+markers, clocks and provider fakes; no live provider call, wait or private
+response is required. Existing terminal receipt, idempotency, duplicate-card,
+head/base and Approval tests remain in force. Changed branches and repository
+coverage gates, typecheck, lint, build, specification and documentation
+validation, full hook, CI, Codecov and exact-head Review must pass. Human
+acceptance on a current-head canary after installation checks that a pending
+recheck has at most one readable card and that the terminal Review is
+unaffected by optional progress failure. A local green test does not qualify
+installed guarded autoapproval.
+
+Update `docs/bugbot/failure-scenarios.mdx` with the exact source Check and
+obsolete/no-op recovery, then update catalog evidence and generate its view.
+Existing setup/configuration guidance stays unchanged because there is no new
+operator input. English/Spanish card wording, descriptive run links, narrow
+screen readability, plain-text status, sanitized diagnostics and zero extra
+comments follow the existing presentation contract.
+
+| Requirement | Owner | Acceptance evidence | Documentation |
+|---|---|---|---|
+| Source-bound optional progress | Check observation adapter and writer | Historical synthetic reproduction and exact/foreign Check cases | Failure scenarios |
+| Obsolete wakes preserve newer state | Writer and pure publication policy | Completed, raced, terminal and newer-run cases; no write/receipt assertions | Failure scenarios |
+| Terminal Review and Approval remain independent | Existing terminal writer and gate | Existing receipt/Approval controls plus exact-head CI/Review | Failure scenarios and guarded approval |
+
+Implementation order: reproduce the old error; bind the recheck's exact Check;
+add rejection and race controls; update SDD, docs and catalog; run complete
+local and remote gates; inspect a live canary after a trusted default-branch
+installation. Done means each table row is observable, every safety invariant
+remains enforced, the single card is current or explicitly unchanged, failures
+retain their history, and no new blocker to terminal Review or guarded Approval
+is introduced.
+
 ### Test-evidence correction for a later clean recheck — #1370 (2026-12-30)
 
 The status-card writer observes a later issue-comment recheck while its exact

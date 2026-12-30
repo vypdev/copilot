@@ -656,6 +656,16 @@ or mismatched recheck Check, or a newer native run that superseded it, still
 blocks publication and preserves the prior card. Inspect the two run and Check
 links before retrying; the earlier failed run remains failed.
 
+Optional progress for that recheck also uses its own exact active Review
+Check. A finished marker on the older native Check cannot describe the new
+recheck. If the recheck finishes while a progress job waits, or a newer native
+review takes over, the old progress job ends as `obsolete` without changing
+the card or minting a Review receipt. If the exact recheck Check is missing,
+foreign or incomplete, `workflow.status-card-observation-unavailable` names
+that evidence and the prior card remains. Inspect the recheck run and Check;
+retry the current head only after correcting the source problem. A successful
+terminal Review stays valid even when an earlier optional progress job failed.
+
 A delayed progress update from an older native run cannot replace a completed
 same-head comment recheck with actionable findings. The protected writer keeps
 the terminal card and its failed Review evidence; a genuinely newer run may

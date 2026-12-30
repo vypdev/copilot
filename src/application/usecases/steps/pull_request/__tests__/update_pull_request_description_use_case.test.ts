@@ -129,6 +129,16 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });
 
+  it.each(['automatic', 'authorized-command'] as const)('fails closed on a trailing incomplete deployment marker for %s', async trigger => {
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body: 'Reviewed release\n\n<!-- copilot-deployment', headBranch: 'feature/42-x', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({}, trigger));
+    expect(results[0]).toMatchObject({ success: false, executed: true });
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
   it('retains pending original-parent metadata when replacing prose after the base was restored', async () => {
     const marker = '<!-- copilot:pr-issue-link:v1;pr=10;issue=42;base=develop;state=pending -->';
     const body = `Original\n\nResolves #42\n\n${marker}`;
