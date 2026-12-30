@@ -62,6 +62,8 @@ const nativeJobs = [
     { id: 42, name: 'Acknowledge Bugbot status card', head_sha: source.head, run_attempt: 2,
         status: 'in_progress', conclusion: null },
 ];
+const guardedGateJob = { id: 43, name: 'Copilot / Guarded Merge Gate', head_sha: source.head,
+    run_attempt: 2, status: 'queued', conclusion: null };
 const externalId = ['bugbot', source.pullNumber, source.base, source.head, source.policy, 23, 2].join(':');
 const summary = buildBugbotProgressCheckMarker({
     stage: 'analyzing', headSha: source.head, baseSha: source.base, baseRefSha: source.baseRef,
@@ -885,6 +887,16 @@ it('publishes the failed actionable Review with its exact failed producer and ac
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
 });
 
+it('preserves a failed actionable Review when the declared guarded gate is also listed', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 3, jobs: [
+        nativeJobs[1], guardedGateJob, { ...nativeJobs[0], conclusion: 'failure' },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockUpdate).toHaveBeenCalledWith(11, 55, expect.stringContaining(findingBody), { commitSha: source.head });
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
 it('publishes a completed actionable Check while GitHub still projects its run as active', async () => {
     configureFailedActionableReview();
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: run });
@@ -1106,6 +1118,54 @@ it('publishes the terminal card and exact receipt for the staged completed one-j
     await expect(invoke(terminal)).resolves.toBe('updated');
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
     expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ['gate before acknowledgment', [nativeJobs[0], guardedGateJob, nativeJobs[1]]],
+    ['gate before producer', [guardedGateJob, nativeJobs[0], nativeJobs[1]]],
+] as const)('publishes an exact native handoff with the declared guarded gate: %s', async (_label, jobs) => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 3, jobs } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('waits for the native acknowledgment even when the guarded gate is already listed', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: {
+        total_count: 2, jobs: [nativeJobs[0], guardedGateJob],
+    } });
+    await expect(invoke(terminal)).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The successful native producer has no visible dependent acknowledgment job for this handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['foreign job', { ...guardedGateJob, name: 'Unrelated protected job' }],
+    ['wrong head', { ...guardedGateJob, head_sha: 'd'.repeat(40) }],
+    ['wrong attempt', { ...guardedGateJob, run_attempt: 3 }],
+] as const)('rejects a native inventory with a %s beside the producer and acknowledgment', async (_label, job) => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: {
+        total_count: 3, jobs: [nativeJobs[0], nativeJobs[1], job],
+    } });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a duplicate guarded gate in the native inventory', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: {
+        total_count: 4, jobs: [nativeJobs[0], nativeJobs[1], guardedGateJob, { ...guardedGateJob, id: 44 }],
+    } });
+    await expect(invoke(terminal)).rejects.toMatchObject({ code: 'workflow.status-card-source-unverified' });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('keeps waiting when a completed comment workflow has only its producer job', async () => {

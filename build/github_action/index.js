@@ -170476,7 +170476,7 @@ const nativeVisibilityAttempts = 8;
 const nativeVisibilityPollMs = 2000;
 const deferredJobNames = new Map([
     [github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath, { producer: 'Copilot - Pull Request', acknowledgment: 'Acknowledge Bugbot status card',
-            allowSingleCompletedProducer: true }],
+            allowSingleCompletedProducer: true, optionalGuardedGate: 'Copilot / Guarded Merge Gate' }],
     ['.github/workflows/copilot_issue_comment.yml', {
             producer: 'copilot-issues / Copilot', acknowledgment: 'copilot-issues / Acknowledge Bugbot status card',
             allowSingleCompletedProducer: false,
@@ -170675,6 +170675,9 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             // while source.head remains the PR revision Bugbot reviewed.
             const jobHead = origin.path === github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath
                 ? source.head : (0, git_object_id_1.canonicalGitObjectId)(origin.head_sha);
+            const missingAcknowledgmentReason = completedFinding
+                ? 'The completed actionable Review has no visible dependent acknowledgment job for this handoff.'
+                : 'The successful native producer has no visible dependent acknowledgment job for this handoff.';
             // Staged PR workflows have one terminal producer job. Only a
             // completed successful run with its one exact job may bridge the
             // handoff; comment workflows still require an active ACK job.
@@ -170694,16 +170697,30 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                     && producer.head_sha === jobHead && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');
                 return { reason: missingAcknowledgment
-                        ? completedFinding
-                            ? 'The completed actionable Review has no visible dependent acknowledgment job for this handoff.'
-                            : 'The successful native producer has no visible dependent acknowledgment job for this handoff.'
+                        ? missingAcknowledgmentReason
                         : 'The native producer and acknowledgment jobs are not yet visible together.',
                     retryable: true, missingAcknowledgment };
+            }
+            else if (jobNames.optionalGuardedGate && jobs.length === 2
+                && jobs.some(job => job.name === jobNames.producer)
+                && jobs.some(job => job.name === jobNames.optionalGuardedGate)) {
+                const [producer] = jobs.filter(job => job.name === jobNames.producer);
+                if (!jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
+                    || producer.status !== 'completed'
+                    || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: 'The native producer or guarded gate does not match this source attempt.', retryable: false };
+                }
+                return { reason: missingAcknowledgmentReason, retryable: true, missingAcknowledgment: true };
             }
             else {
                 const [producer] = jobs.filter(job => job.name === jobNames.producer);
                 const [acknowledgment] = jobs.filter(job => job.name === jobNames.acknowledgment);
-                if (jobs.length !== 2 || !producer || !acknowledgment
+                const guardedGateCount = jobNames.optionalGuardedGate
+                    ? jobs.filter(job => job.name === jobNames.optionalGuardedGate).length : 0;
+                if (jobs.length !== 2 + guardedGateCount || guardedGateCount > 1
+                    || jobs.filter(job => job.name === jobNames.producer).length !== 1
+                    || jobs.filter(job => job.name === jobNames.acknowledgment).length !== 1
+                    || !producer || !acknowledgment
                     || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
                     || producer.status !== 'completed' || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
                     return { reason: completedFinding
