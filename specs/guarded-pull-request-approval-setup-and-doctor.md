@@ -544,6 +544,24 @@ Operator flow: commit the intended snapshot through the protected branch process
 
 **Incremental setup test budget: at least 8 distinct cases** covering strict versus loose rules, matching versus missing/invalid/mismatched/unavailable snapshots, repository precedence, setup blocker and localized Doctor action. Acceptance includes real target-branch rule and file inspection as well as the runtime SDD gates; mocked inspection alone is insufficient for live rollout.
 
+### Roster 404 classification and recovery — #1358 (2026-12-30)
+
+GitHub may answer 404 for a private repository when the caller lacks access, so a 404 for the protected roster alone does not establish that the file is absent ([REST troubleshooting](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api), [Contents endpoint](https://docs.github.com/en/rest/repos/contents#get-repository-content)). In guarded Setup and Doctor, the adapter probes the root Contents directory on the **same repository and target ref** only after a roster 404. A valid directory response, including an empty directory, confirms Contents readability and permits `missing`. Nonempty responses require every entry to have a recognized Contents type and a nonempty path; a denied, absent, malformed or failed root response yields `unavailable`. A readable roster keeps the existing matching, mismatch and invalid outcomes. Off and recommend do not probe the roster. All probes are read-only and use the existing setup token; no roster IDs enter messages or logs.
+
+```mermaid
+flowchart TD
+  R[Read protected roster on target branch] -->|valid file| V[Compare protected snapshot]
+  R -->|invalid file| I[Invalid; block guarded setup]
+  R -->|404| D[Read root Contents on same branch]
+  R -->|other error| U[Unavailable; block guarded setup]
+  D -->|valid directory| M[Missing; commit matching snapshot]
+  D -->|error or malformed| U
+```
+
+Operator flow: run guarded Setup preview or Doctor against the target branch. A **missing** result names that branch and asks for the matching snapshot commit through branch protection. An **unavailable** result names the branch, asks the operator to check the setup token's Contents read permission and branch access, and forbids treating the roster as absent. For example, Doctor shows `approval.roster-snapshot: skipped — The protected human roster snapshot on develop could not be verified` followed by the Contents/branch access action. Non-preview guarded Setup remains blocked in either case; preview is diagnostic only. This changes neither the protected roster contents nor branch rules, Variables, runtime approval eligibility, provider credentials or check requirements.
+
+**Incremental test budget: at least 11 cases**: roster 404 with readable nonempty and empty roots, supported file/directory/symlink/submodule entries, hidden root 404, denied root 403, transport failure, missing entry path, unknown entry type, empty entry path, Setup preview actions for missing versus unavailable, and Doctor statuses/actions. Also retain existing valid/invalid/mismatch and off/recommend controls. Acceptance: focused adapter, Setup and Doctor tests, typecheck, full repository hook and coverage pass; the 3.20.0 guarded rollout still needs live protected-branch verification and a separate canary.
+
 ### Consumer gate pin follows the roster contract — #1284 (2026-12-28)
 
 Review on `b838dee8468f269363ef29d389b41f9420852efc` failed with two

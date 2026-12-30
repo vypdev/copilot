@@ -234,6 +234,41 @@ describe('SetupWizardUseCase', () => {
     expect(deps.planPresenter.present).not.toHaveBeenCalled();
     });
 
+  it.each([
+    ['missing', 'Commit the matching', 'Contents read access'],
+    ['unavailable', 'Check setup token Contents read access', 'Commit the matching'],
+  ] as const)('offers a distinct guarded setup repair for a %s roster', async (state, action, wrongAction) => {
+    const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
+      defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{
+        role: 'development', branch: 'develop', readable: true, dismissesStaleReviews: true,
+        approvalCheckCycle: false, reviewCheckRequired: false, reviewCheckPinnedToActions: false,
+        guardedWorkflowRequired: true, guardedWorkflowPinnedToTrustedSource: true,
+        staleApprovalRulePresent: true, strictUpToDate: true, rosterSnapshot: state,
+      }],
+    }) };
+    const deps = dependencies({ approvalReadiness,
+      remoteConfiguration: { inspect: jest.fn().mockResolvedValue(remote) } });
+    const result = await new SetupWizardUseCase(deps).execute({
+      mode: 'non-interactive', previewOnly: true,
+      remoteTarget: { owner: 'acme', repository: 'repo', token: 'setup-token' },
+      overrides: { pullRequestApproval: {
+        mode: 'guarded', producerAttested: true,
+        testChecks: [{ name: 'CI Check', sourceAppId: 15368, workflowName: 'CI Check' }],
+        coverage: { mode: 'check', checkName: 'CI Check' },
+      } },
+    });
+    expect(result.status).toBe('completed');
+    expect(deps.planPresenter.present).toHaveBeenCalledWith(expect.objectContaining({
+      approvalReadiness: expect.arrayContaining([expect.objectContaining({
+        id: 'approval.rules.development', status: 'fail',
+        action: expect.stringContaining(action),
+      })]),
+    }));
+    const plan = (deps.planPresenter.present as jest.Mock).mock.calls[0][0];
+    expect(plan.approvalReadiness.find((check: { id: string }) => check.id === 'approval.rules.development').action)
+      .not.toContain(wrongAction);
+  });
+
   it('accepts guarded setup when the required Review workflow is pinned to trusted source', async () => {
     const approvalReadiness = { inspect: jest.fn().mockResolvedValue({
       defaultBranchWorkflow: 'matching', missingWorkflowNames: [], rules: [{

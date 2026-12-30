@@ -142,6 +142,15 @@ describe('approval doctor result policy', () => {
         .toBe(state === 'unavailable' ? 'skipped' : 'fail');
       expect(checks.find(check => check.id === 'approval.overall')?.blockedBy)
         .toContain('approval.roster-snapshot');
+      const roster = checks.find(check => check.id === 'approval.roster-snapshot');
+      if (state === 'unavailable') {
+        expect(roster?.summary).toContain('develop');
+        expect(roster?.action).toContain('Contents read permission and target branch access');
+        expect(roster?.action).not.toContain('Commit');
+      } else if (state === 'missing') {
+        expect(roster?.summary).toContain('has no protected');
+        expect(roster?.action).toContain('Commit');
+      }
     });
   it('keeps a known broken roster snapshot failed regardless of unknown target order', () => {
     const policy = JSON.stringify({ ...JSON.parse(guarded), targetRoles: ['development', 'main'] });

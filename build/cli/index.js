@@ -57243,9 +57243,9 @@ exports.ENGLISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.rosterSnapshotMissing': '{branch} has no protected .copilot/guarded-human-roster.json snapshot.',
     'doctor.approval.rosterSnapshotInvalid': '{branch} has an invalid protected human roster snapshot.',
     'doctor.approval.rosterSnapshotMismatch': '{branch} has a human roster snapshot that does not match the effective Actions Variable.',
-    'doctor.approval.rosterSnapshotUnavailable': 'The protected human roster snapshot could not be verified.',
+    'doctor.approval.rosterSnapshotUnavailable': 'The protected human roster snapshot on {branch} could not be verified.',
     'doctor.approval.rosterSnapshotAction': 'Commit the intended roster snapshot to the protected target branch, synchronize open PRs, and rerun doctor.',
-    'doctor.approval.rosterSnapshotUnavailableAction': 'Restore repository contents read access, then rerun doctor before changing the roster.',
+    'doctor.approval.rosterSnapshotUnavailableAction': 'Check repository Contents read permission and target branch access, then rerun doctor before changing the roster.',
     'doctor.approval.staleApprovalRuleReady': 'An effective branch ruleset requires at least one approval and dismisses stale reviews. This does not prove a human approval; the trusted gate verifies that separately for fork and bot-authored PRs.',
     'doctor.approval.staleApprovalRuleMissing': 'No effective branch ruleset keeps a dismissed approval blocking merge.',
     'doctor.approval.staleApprovalRuleUnavailable': 'The stale-approval rule could not be verified.',
@@ -57310,9 +57310,9 @@ exports.SPANISH_APPROVAL_DOCTOR_MESSAGES = Object.freeze({
     'doctor.approval.rosterSnapshotMissing': 'Falta .copilot/guarded-human-roster.json en la rama protegida {branch}.',
     'doctor.approval.rosterSnapshotInvalid': 'La lista protegida de personas confiables de {branch} es inválida.',
     'doctor.approval.rosterSnapshotMismatch': 'La lista protegida de personas confiables de {branch} no coincide con la Variable efectiva.',
-    'doctor.approval.rosterSnapshotUnavailable': 'No se pudo verificar la lista protegida de personas confiables.',
+    'doctor.approval.rosterSnapshotUnavailable': 'No se pudo verificar la lista protegida de personas confiables en {branch}.',
     'doctor.approval.rosterSnapshotAction': 'Confirma la lista en la rama destino protegida, sincroniza las PR abiertas y vuelve a ejecutar doctor.',
-    'doctor.approval.rosterSnapshotUnavailableAction': 'Restablece el acceso de lectura al contenido del repositorio y vuelve a ejecutar doctor antes de cambiar la lista.',
+    'doctor.approval.rosterSnapshotUnavailableAction': 'Comprueba el permiso de lectura de Contents y el acceso a la rama destino; después vuelve a ejecutar doctor antes de cambiar la lista.',
     'doctor.approval.staleApprovalRuleReady': 'Una regla de rama efectiva exige al menos una aprobación y descarta las revisiones antiguas. Esto no demuestra una aprobación humana; el gate de confianza la verifica por separado en PR de fork y de bot.',
     'doctor.approval.staleApprovalRuleMissing': 'Ninguna regla de rama efectiva impide el merge tras descartar una aprobación.',
     'doctor.approval.staleApprovalRuleUnavailable': 'No se pudo verificar la regla de descarte de aprobaciones antiguas.',
@@ -91099,7 +91099,9 @@ class SetupWizardUseCase {
                                                                 : rule.rosterSnapshot === 'invalid' ? 'protected human roster snapshot is invalid.'
                                                                     : rule.rosterSnapshot === 'mismatch' ? 'protected human roster snapshot does not match the effective Variable.'
                                                                         : 'protected human roster snapshot could not be verified.'}`,
-                                                            action: 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup; restore repository contents read access if unavailable.' }
+                                                            action: rule.rosterSnapshot === 'unavailable'
+                                                                ? 'Check setup token Contents read access and target branch visibility, then rerun setup before changing the roster.'
+                                                                : 'Commit the matching .copilot/guarded-human-roster.json to the protected branch, then rerun setup.' }
                                                         : undefined;
                     approvalReadiness.push({
                         id: `approval.rules.${rule.role}`, status: failure ? 'fail' : 'pass',
@@ -137330,6 +137332,7 @@ const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const guarded_stale_approval_rule_1 = __nccwpck_require__(16371);
 const guarded_human_roster_snapshot_1 = __nccwpck_require__(95848);
 const guarded_workflow_source_provenance_1 = __nccwpck_require__(32004);
+const ROOT_CONTENT_TYPES = new Set(['file', 'dir', 'symlink', 'submodule']);
 class GithubSetupApprovalReadinessAdapter {
     async inspect(owner, repository, setupToken, configuration, expectedHumanIds) {
         const octokit = github.getOctokit(setupToken);
@@ -137456,7 +137459,23 @@ async function readProtectedRoster(octokit, owner, repo, branch, expectedHumanId
         return (0, guarded_human_roster_snapshot_1.matchesGuardedHumanRosterSnapshot)(snapshot, expectedHumanIds) ? 'matching' : 'mismatch';
     }
     catch (error) {
-        return statusOf(error) === 404 ? 'missing' : 'unavailable';
+        if (statusOf(error) !== 404)
+            return 'unavailable';
+        try {
+            // A private repository with insufficient Contents access can also return 404.
+            // Confirm the same branch is readable before reporting a missing roster.
+            const { data: root } = await octokit.rest.repos.getContent({ owner, repo, path: '', ref: branch });
+            if (!Array.isArray(root) || root.some(entry => {
+                const item = record(entry);
+                return !item || typeof item.type !== 'string' || !ROOT_CONTENT_TYPES.has(item.type)
+                    || typeof item.path !== 'string' || item.path.length === 0;
+            }))
+                return 'unavailable';
+            return 'missing';
+        }
+        catch {
+            return 'unavailable';
+        }
     }
 }
 function statusOf(error) {

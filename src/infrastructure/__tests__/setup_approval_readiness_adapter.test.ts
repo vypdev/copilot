@@ -33,7 +33,10 @@ function client() {
         getBranchProtection: jest.fn().mockRejectedValue({ status: 404 }),
         get: jest.fn().mockResolvedValue({ data: { default_branch: 'main' } }),
         compareCommits: jest.fn().mockResolvedValue({ data: { status: 'ahead' } }),
-        getContent: jest.fn().mockRejectedValue({ status: 404 }),
+        getContent: jest.fn().mockImplementation(async ({ path }: { path: string }) => {
+          if (path === '') return { data: [{ type: 'file', path: 'README.md' }] };
+          throw { status: 404 };
+        }),
       },
       actions: { listRepoWorkflows: jest.fn() },
     },
@@ -106,15 +109,80 @@ describe('GitHub approval readiness inspection', () => {
       .toBe('invalid');
   });
 
-  it('does not request the protected human roster outside guarded mode', async () => {
+  it('accepts a readable empty root directory as evidence that the roster is missing', async () => {
+    const octokit = client();
+    octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
+      if (path === '') return { data: [] };
+      throw { status: 404 };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect(
+      'owner', 'repo', 'setup-pat', configuration, new Set([24]),
+    );
+    expect(facts.rules[0]).toMatchObject({ readable: true, rosterSnapshot: 'missing' });
+  });
+
+  it('accepts supported root Contents entry types', async () => {
+    const octokit = client();
+    octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
+      if (path === '') return { data: [
+        { type: 'dir', path: '.github' }, { type: 'symlink', path: 'link' },
+        { type: 'submodule', path: 'dependency' },
+      ] };
+      throw { status: 404 };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect(
+      'owner', 'repo', 'setup-pat', configuration, new Set([24]),
+    );
+    expect(facts.rules[0]).toMatchObject({ readable: true, rosterSnapshot: 'missing' });
+  });
+
+  it.each([
+    ['hidden repository or branch', { status: 404 }],
+    ['denied Contents read', { status: 403 }],
+    ['failed Contents request', new Error('network unavailable')],
+  ])('does not call a roster missing when root Contents is %s', async (_label, rootError) => {
+    const octokit = client();
+    octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
+      throw path === '' ? rootError : { status: 404 };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect(
+      'owner', 'repo', 'setup-pat', configuration, new Set([24]),
+    );
+    expect(facts.rules[0]).toMatchObject({ readable: true, rosterSnapshot: 'unavailable' });
+    expect(octokit.rest.repos.getContent).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo',
+      path: '', ref: configuration.repository.developmentBranch });
+  });
+
+  it.each([
+    ['missing path', [{ type: 'file' }]],
+    ['unknown entry type', [{ type: 'unknown', path: 'README.md' }]],
+    ['empty entry path', [{ type: 'file', path: '' }]],
+  ])('does not call a roster missing when root Contents has a %s', async (_label, data) => {
+    const octokit = client();
+    octokit.rest.repos.getContent.mockImplementation(async ({ path }: { path: string }) => {
+      if (path === '') return { data };
+      throw { status: 404 };
+    });
+    (github.getOctokit as jest.Mock).mockReturnValue(octokit);
+    const facts = await new GithubSetupApprovalReadinessAdapter().inspect(
+      'owner', 'repo', 'setup-pat', configuration, new Set([24]),
+    );
+    expect(facts.rules[0]).toMatchObject({ readable: true, rosterSnapshot: 'unavailable' });
+  });
+
+  it.each(['off', 'recommend'] as const)('does not request the protected human roster in %s mode', async mode => {
     const octokit = client(); (github.getOctokit as jest.Mock).mockReturnValue(octokit);
     const facts = await new GithubSetupApprovalReadinessAdapter().inspect('owner', 'repo', 'setup-pat', {
-      ...configuration, pullRequestApproval: { ...configuration.pullRequestApproval, mode: 'off' },
+      ...configuration, pullRequestApproval: { ...configuration.pullRequestApproval, mode },
     });
     expect(facts.rules[0].rosterSnapshot).toBe('not-applicable');
     expect(octokit.rest.repos.getContent).not.toHaveBeenCalledWith(expect.objectContaining({
       path: '.copilot/guarded-human-roster.json',
     }));
+    expect(octokit.rest.repos.getContent).not.toHaveBeenCalledWith(expect.objectContaining({ path: '' }));
   });
 
   it('recognizes the exact organization-required guarded workflow source', async () => {
