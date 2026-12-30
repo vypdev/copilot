@@ -1536,3 +1536,65 @@ source and setup workflows as evidence. Completion requires generated callers,
 catalog evidence, documentation, focused and full checks, a green exact-head
 Review, and a live recheck canary after installation; local tests alone do not
 prove the last condition.
+
+## 2026-12-30 amendment: bind the guarded terminal gate to effective branch rules (#1362)
+
+**Evidence and product decision.** The unpublished 3.20.0 promotion candidate
+[#1361](https://github.com/vypdev/copilot/pull/1361) failed native Review on its
+final SHA. Two findings exposed a gap between the intended guarded contract and
+the terminal job: the trusted-human-author path could skip the effective
+stale-review rule, and a matching workflow pathname did not prove that the
+executed file came from the protected required-workflow source. CI and coverage
+passed, but the failed Review remains negative evidence. Guarded mode must fail
+closed for every author type until both branch rules and run provenance pass.
+No new configuration setting or reviewer authority is introduced.
+
+```mermaid
+flowchart LR
+  A[Current PR head and base] --> B[Effective stale review rule]
+  B --> C[Protected roster and strict checks]
+  C --> D[Pinned required workflow rule]
+  D --> E[Reviewed source and exact run file]
+  E --> F[Current Review and terminal acknowledgment]
+  B & C & D & E & F -->|Any missing or ambiguous| X[Named blocked gate]
+  F -->|All verified| G[Clean gate]
+```
+
+In order, the read-only terminal job checks the current PR revision, requires
+at least one effective approval with stale dismissal in every PR review rule,
+matches the protected roster and strict base rule, proves the organization
+workflow is pinned to the trusted repository and ref, verifies the pinned
+source on reviewed `master`, and binds this Actions run to that exact workflow
+file. Only then may a successful exact-head Review and writer acknowledgment
+produce a clean gate. Fork and bot authors still require a distinct, current
+human decision; human authors do not. `off` and `recommend` retain their
+review-only path without a guarded required-workflow prerequisite.
+
+**UX, architecture and operations.** A missing or conflicting stale rule names
+`human-approval-rule-missing`; an unreadable inventory names
+`human-approval-rule-unverified`. Required-workflow absence, an unpinned rule,
+unverifiable reviewed source, and wrong run file each have a separate
+`trusted-workflow-*` reason in the Check and Job Summary. The operator repairs
+the protected target-branch rule or its read access, synchronizes or reopens
+the PR if needed, and waits for a new current-head required attempt. The gate
+remains read-only and never grants an approval or changes branch rules. The
+domain owns rule predicates; the GitHub adapter owns effective rule, source
+and run-file reads; the action composes these decisions. The shared provenance
+query is reused by guarded recheck. Existing protected-run results are not
+retroactively reclassified. Disabling guarded mode remains the rollback for
+native approvals while preserving historical checks and reviews.
+
+**Test budget and acceptance.** Add thirteen distinct deterministic controls:
+three trusted-author stale-rule variants, eight missing, unpinned, unreadable
+or wrong-source workflow variants (including a fork), and two conflicting-rule
+domain variants. Strengthen existing successful human and fork paths to prove
+the pinned source read. Keep the existing bot, fork, recheck and
+source-provenance suites green. Run typecheck, lint, specification and docs
+validation, full hook and coverage, then exact-head remote CI and Review.
+Acceptance requires a guarded gate to block on each missing or ambiguous
+prerequisite with the named recovery, to pass with complete pinned evidence,
+and to preserve the human decision for bot and fork PRs. Update
+`docs/pull-requests/guarded-approval.mdx`, workflow setup guidance and catalog
+evidence. Installation on protected targets and live author, bot and fork
+canaries remain required before production autoapproval; tests alone do not
+qualify rollout.
