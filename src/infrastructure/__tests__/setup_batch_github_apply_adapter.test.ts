@@ -21,8 +21,11 @@ import { SetupPublisherJournalAdapter } from '../setup_publisher_journal_adapter
 jest.requireActual<{ installJournalIoDiagnostics(): void }>('./fixtures/journal_io_diagnostics.cjs').installJournalIoDiagnostics();
 const operation = 'a67c8e40-93be-43ed-a7ed-e07378c7e773';
 const base = 'a'.repeat(40); const prepared = 'c'.repeat(40);
-// Real Git delivery and durable journal traversal can exceed Jest's default 5 s under Linux coverage.
-const realGitRecoveryTimeoutMs = 20_000;
+// The Linux coverage failure in #1357 observed one durable sync taking 7 s and
+// another still pending after 13 s. This suite preserves real journal I/O and
+// its phase diagnostics; allow the same 60 s budget as the composed publisher
+// journal suite, while a longer stall still fails with its recorded I/O phase.
+const realGitRecoveryTimeoutMs = 60_000;
 function fixture() {
   const target = { id: 7, ownerId: 3, owner: 'acme', name: 'repo', defaultBranch: 'master', baseSha: base,
     private: true, archived: false, disabled: false, canPush: true };
