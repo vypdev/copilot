@@ -1,99 +1,42 @@
 ---
 title: Examples
-description: Full workflow YAML and common configurations for Pull Requests.
+description: Managed workflow setup and focused configurations for Pull Requests.
 ---
 
 # Examples
 
-This page provides **concrete examples**: a full pull request workflow, enabling AI description, and using project columns and reviewers.
+This page links the complete managed setup and shows focused examples for AI descriptions, project columns, and reviewers.
 
-## Full pull request workflow
+## Complete managed pull request setup
 
-Example `.github/workflows/copilot_pull_request.yml` with common inputs:
+Use the [reviewed PR workflow template](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_pull_request.yml)
+from the **same release** as the installed Action. If the Action is pinned to a
+specific version, use that tag in these source links too. `copilot setup`
+installs the matching workflow and Actions Variables; the template is the complete source.
+The examples later on this page show individual features and do not replace
+that installation.
 
-```yaml
-name: Copilot - Pull Request
-run-name: Copilot PR · ${{ github.event_name }}:${{ github.event.action }}
+A complete managed setup also includes the
+[review-state workflow](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_pull_request_review_state.yml),
+[issue-comment recheck workflow](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_issue_comment.yml),
+[verification producer](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_bugbot_verification_producer.yml),
+and [approval observer](https://github.com/vypdev/copilot/blob/v3/setup/workflows/copilot_pull_request_approval.yml).
+The source repository's status-card publisher is repository-owned; it is not
+a distributed setup template. See [workflow setup](/pull-requests/workflow-setup)
+for the event and installation boundaries.
 
-on:
-  pull_request:
-    types: [opened, reopened, closed, synchronize]
+| Setting | Where it belongs | Effect |
+|---|---|---|
+| Model A | Setup's `AGENT_PROVIDER`, `AGENT_MODEL_PROVIDER`, and `AGENT_MODEL` Actions Variables | Finds candidate issues. |
+| Model B | `BUGBOT_VERIFIER_PROVIDER`, `BUGBOT_VERIFIER_MODEL_PROVIDER`, and `BUGBOT_VERIFIER_MODEL` | Setup initially inherits the effective A values; each project may select B independently. `BUGBOT_VERIFIER_EFFORT` is optional and unset by default. |
+| Verification mode | `BUGBOT_VERIFICATION_MODE` | Setup defaults to `disabled`; `shadow` observes B without changing publication; `enforced` requires separate protected admission and a signed rollout policy. |
+| Native approval | Versioned JSON `PR_APPROVAL_POLICY` | Setup offers `recommend`; an existing installation without this Variable stays `off`. `guarded` requires its protected workflow, branch rule, roster snapshot, and current evidence. |
 
-jobs:
-  copilot-pull-requests:
-    name: Copilot - Pull Request
-    runs-on: ubuntu-latest
-    concurrency:
-      group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-analysis
-      queue: max
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Fetch incremental review range
-        if: github.event.action == 'synchronize'
-        env:
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.event.after }}
-        run: |
-          git cat-file -e "${AFTER_SHA}^{commit}"
-          if ! git cat-file -e "${BEFORE_SHA}^{commit}"; then
-            echo "The previous head is no longer available; the action will review the current head safely."
-          fi
-
-      - uses: vypdev/copilot@v3
-        with:
-          token: ${{ secrets.PAT }}
-          project-ids: ${{ vars.PROJECT_IDS }}
-          project-column-pull-request-created: "In Progress"
-          project-column-pull-request-in-progress: "In Progress"
-          desired-reviewers-count: 1
-          commit-prefix-transforms: replace-slash
-          ai-pull-request-description-mode: replace
-          agent-provider: ${{ vars.AGENT_PROVIDER || 'codex' }}
-          agent-model-provider: ${{ vars.AGENT_MODEL_PROVIDER || 'openai' }}
-          agent-model: ${{ vars.AGENT_MODEL || 'gpt-6-luna' }}
-          ai-ignore-files: build/*
-          debug: ${{ vars.DEBUG }}
-```
-
-Keep review-state observation in the shipped
-`copilot_pull_request_review_state.yml` companion. Its fixed workflow and job
-name remains readable even when a bot-authored review is skipped before the job
-starts:
-
-```yaml
-name: Copilot - Pull Request Review State
-run-name: Copilot PR review · ${{ github.event_name }}:${{ github.event.action }}
-
-on:
-  pull_request_review:
-    types: [submitted, edited, dismissed]
-
-jobs:
-  copilot-pull-request-review-state:
-    name: Copilot - Pull Request Review State
-    runs-on: ubuntu-latest
-    concurrency:
-      group: copilot-pr-${{ github.repository }}-${{ github.event.pull_request.number }}-review-state
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: vypdev/copilot@v3
-        with:
-          token: ${{ secrets.PAT }}
-```
-
-- **`token`** is required. Use a fine-grained PAT with repo and project permissions.
-- **`project-ids`**: Comma-separated project IDs so PRs are linked and moved to the right column.
-- **`project-column-*`**: Column names in your GitHub Project (must match exactly).
-- **`desired-reviewers-count`**: Number of reviewers to assign (e.g. 1).
-- **`commit-prefix-transforms`**: Transforms for commit prefix derived from branch name (e.g. `replace-slash` for `feature/123` → `feature-123`).
+The Actions Variables above are non-secret configuration; keep credentials in
+the corresponding Secrets. Installing templates or setting a mode alone does
+not qualify a model pair or approve a PR. Follow [Bugbot configuration](/bugbot/configuration)
+and [guarded approval](/pull-requests/guarded-approval) for setup, Doctor,
+protected admission, and recovery.
 
 ## Merge queue companion workflow
 
