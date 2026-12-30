@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml';
 import type { SetupPublisherInventoryDocument, SetupPublisherInventoryUnitKind } from '../../domain/setup_publisher_inventory_review';
@@ -359,6 +360,21 @@ it.each([
 });
 // Separate inventory inspection from child execution so a coverage timeout identifies its phase.
 const commonJsLiteralSpecifiers = ['./helper.cjs#reviewed', './helper%2Ecjs'] as const;
+const commonJsChildTimeoutMs = 30_000;
+const execFileAsync = promisify(execFile);
+async function executeCommonJsChild(directory: string): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync(process.execPath, [join(directory, 'main.cjs')], {
+      cwd: directory, env: {}, encoding: 'utf8', timeout: commonJsChildTimeoutMs, maxBuffer: 8 * 1024,
+    });
+    return stdout;
+  } catch (error) {
+    if (error instanceof Error && 'killed' in error && error.killed === true) {
+      error.message = `publisher-inventory-C27 child execution exceeded its 30-second bound: ${error.message}`;
+    }
+    throw error;
+  }
+}
 it.each(commonJsLiteralSpecifiers)(
   'publisher-inventory-C27: CommonJS inventory retains a literal filesystem specifier: %s', async specifier => {
     const f = nodeModuleFixture(specifier, 'action/' + specifier.slice(2), 'require', 'action/main.cjs');
@@ -371,11 +387,18 @@ it.each(commonJsLiteralSpecifiers)(
     try {
       await writeFile(join(directory, 'main.cjs'), f.files.get('action/main.cjs')!);
       await writeFile(join(directory, specifier.slice(2)), f.files.get('action/' + specifier.slice(2))!);
-      expect(execFileSync(process.execPath, [join(directory, 'main.cjs')], {
-        cwd: directory, env: {}, encoding: 'utf8', timeout: 4_000,
-      })).toBe('BOUND_HELPER\n');
+      expect(await executeCommonJsChild(directory)).toBe('BOUND_HELPER\n');
     } finally { await rm(directory, { recursive: true, force: true }); }
-  });
+  }, 35_000);
+it('publisher-inventory-C27: a delayed real CommonJS child completes past the former four-second bound', async () => {
+  const f = nodeModuleFixture('./helper.cjs#reviewed', 'action/helper.cjs#reviewed', 'require', 'action/main.cjs');
+  const directory = await mkdtemp(join(tmpdir(), 'copilot-commonjs-literal-'));
+  try {
+    await writeFile(join(directory, 'main.cjs'), `setTimeout(() => {\n${f.files.get('action/main.cjs')!}\n}, 4_250);\n`);
+    await writeFile(join(directory, 'helper.cjs#reviewed'), f.files.get('action/helper.cjs#reviewed')!);
+    expect(await executeCommonJsChild(directory)).toBe('BOUND_HELPER\n');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}, 35_000);
 it.each(['../../__copilot_inventory_left__/action/helper.mjs', '../../__copilot_inventory_right__/action/helper.mjs',
   './helper%2fmjs', './helper%FF.mjs'])(
   'publisher-inventory-C27: repository escapes and invalid file URLs remain unresolved: %s', async specifier => {

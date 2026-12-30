@@ -1119,6 +1119,32 @@ that path while preserving the existing absent-marker behavior. Targeted
 coverage now records hits on both sides of that branch; the next exact-head
 Codecov report must confirm complete patch coverage before merge.
 
+## Incomplete managed PR marker at end of body — #1365 (2026-12-30)
+
+A PR body ending with `<!-- copilot-deployment` has started a managed release
+marker, even though its attributes and closing delimiter are missing. Classify
+it as **invalid** and return `workflow.stale` for both automatic and authorized
+description requests. Retain the authoritative PR body without fetching a diff,
+calling a model or writing an update. A complete marker still protects its
+identity; two marker openers are invalid; publication, dashboard and milestone
+markers remain distinct from the managed PR marker. The existing error code
+directs the maintainer to repair the malformed identity before retrying.
+
+```mermaid
+flowchart LR
+  B[Read current PR body] --> O{Managed PR opener?}
+  O -->|No| N[Ordinary description path]
+  O -->|Complete once| P[Retain managed body]
+  O -->|Incomplete or repeated| E[workflow.stale; retain body]
+```
+
+This adds four deterministic controls to the prior 18-case budget: two domain
+classifications for an incomplete final opener alone and after a valid marker,
+plus one workflow control per automatic and authorized trigger. Require full
+hook, specification and documentation validation, exact-head CI and coverage,
+and Bugbot Review with no open findings. No new setting, permission, runner or
+credential is required.
+
 ## Pending-link admission for long PR prose — #1336 (2026-12-28)
 
 A marker-free PR description over 65,536 characters is ordinary prose. It must
