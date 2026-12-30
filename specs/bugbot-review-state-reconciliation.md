@@ -4904,3 +4904,43 @@ acceptance evidence. A rejected local attempt to publish after the ACK
 completed confirms the existing admission boundary; it is not counted as a
 pass. This changes test evidence only; it does not change writer policy,
 Review conclusions, model settings or rollout qualification.
+
+### Declared guarded gate in native status-card inventory — #1380 (2026-12-30)
+
+The failed Review of the closed 3.20.0 candidate #1379 includes a source
+handoff finding: GitHub may list the native PR workflow's guarded merge gate
+alongside its analysis producer and dependent status-card acknowledgment.
+Requiring exactly two jobs rejects that legitimate three-job inventory. The
+writer MUST admit only the declared optional gate with the same run attempt
+and workflow head, independently of job-list order. It MUST still require one
+completed producer with the expected outcome, one active acknowledgment and
+the exact current Review Check. A listed gate without the acknowledgment
+keeps the existing bounded observation and specific missing-ACK diagnostic;
+it never authorizes publication by itself. Unknown or duplicate jobs and a
+gate from another head or attempt remain source-verification failures.
+
+```mermaid
+flowchart LR
+  I[Native run job inventory] --> V{Declared names and exact identities?}
+  V -->|No| F[Keep prior card; source unverified]
+  V -->|Yes, ACK not visible| W[Bounded observation; name missing ACK]
+  V -->|Yes, producer and active ACK| C[Verify current Review Check]
+  C --> P[Publish bounded card and receipt]
+```
+
+The Job Summary still distinguishes a temporarily missing acknowledgment
+from an invalid source. The operator inspects the exact producer, ACK and
+optional gate in the linked native run before one current-head recheck. This
+change adds no Variable, permission, runner, model setting, schema or new
+approval authority. A passing status card is not a passing guarded gate.
+
+**Incremental test budget: eight cases.** Two valid three-job orderings,
+one failed actionable Review with the gate listed, one gate-visible/missing-ACK observation,
+and four rejections for a foreign
+job, wrong head, wrong attempt and duplicate gate. Existing one-job staged PR,
+two-job PR, issue-comment and actionable-finding controls remain in force.
+Acceptance requires the failing controls before the fix, focused green tests,
+typecheck, full hook, specification and documentation validators, exact-head
+CI, complete coverage and Review. A later live protected run must show the
+three-job inventory accepted before this fix counts toward guarded rollout.
+The five findings and failed Review on #1379 remain historical evidence.

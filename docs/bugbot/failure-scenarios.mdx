@@ -468,8 +468,12 @@ GitHub can briefly project a deferred workflow as completed or queued after
 its producer finishes while the dependent acknowledgment job starts. For
 admitted issue-comment and native PR handoffs, the writer
 requires the exact producer and an active acknowledgment job from
-the same run, attempt, and workflow head, plus the current Review Check. A
-successful producer may publish its verified clean result. A failed producer
+the same run, attempt, and workflow head, plus the current Review Check.
+A native PR run may also list its declared guarded merge gate; that third job
+does not replace the ACK or confer approval. If the gate appears before the
+ACK, the writer keeps its bounded missing-ACK observation. A foreign,
+duplicated or differently bound job still fails source verification.
+A successful producer may publish its verified clean result. A failed producer
 may publish a blocked result only when its exact completed failed Review Check
 contains the authenticated actionable-finding marker. The Check stays failed;
 the card and receipt do not grant approval. It
