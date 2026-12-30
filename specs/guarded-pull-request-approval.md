@@ -1611,6 +1611,8 @@ The `refresh-approval-after-recheck` job MUST therefore receive an independent
 semantic check before generated equality: exactly one `actions/github-script`
 step uses `github.token` as its client token, its sole step environment binding
 is the existing dispatch PAT, and the PAT is absent from job-wide environment.
+The top-level `validateWorkflow` callback path MUST invoke that semantic check;
+a direct helper test alone does not prove that `validate:workflows` applies it.
 
 If the token route drifts, `validate:workflows` reports the named Approval
 wakeup token-route contract error for the affected source or setup caller.
@@ -1622,7 +1624,8 @@ eligibility decision. The #1379 failed Review remains historical evidence.
 
 **Incremental test budget: six mutations.** For source and setup callers,
 independently reject a PAT read client, a missing step-scoped dispatch PAT,
-and a PAT inherited by the job. The existing positive callers and generated
+and a PAT inherited by the job through the top-level validator. The existing
+positive callers and generated
 equality tests remain green. Acceptance requires each mutation to fail with
 the named semantic error before generator comparison, then focused tests,
 workflow/specification/documentation validators, full hook, complete coverage

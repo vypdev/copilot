@@ -1926,7 +1926,8 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
 function validateWorkflow(file, workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('workflow document is empty.');
   if (commentContract.CALLBACKS.includes(path.basename(file))) {
-    assertCommentWorkflowCaller(file, workflow);
+    // Include independent token-route checks before generated caller equality.
+    assertAgentWorkflowPermissions(file, workflow);
     assertDirectEventTriggers(file, workflow);
     return;
   }

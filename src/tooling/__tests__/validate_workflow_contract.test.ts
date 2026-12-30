@@ -2311,15 +2311,15 @@ describe('workflow contract validator', () => {
       const file = path.join(process.cwd(), directory, 'copilot_issue_comment.yml');
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
       const step = workflow.jobs['refresh-approval-after-recheck'].steps[0];
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).not.toThrow();
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
       step.with['github-token'] = '${{ secrets.PAT }}';
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
       step.with['github-token'] = '${{ github.token }}';
       delete step.env.COPILOT_APPROVAL_DISPATCH_TOKEN;
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
       step.env.COPILOT_APPROVAL_DISPATCH_TOKEN = '${{ secrets.PAT }}';
       workflow.jobs['refresh-approval-after-recheck'].env = { COPILOT_APPROVAL_DISPATCH_TOKEN: '${{ secrets.PAT }}' };
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
     },
   );
 
