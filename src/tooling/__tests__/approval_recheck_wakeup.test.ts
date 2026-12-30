@@ -28,20 +28,20 @@ function fixture(overrides: {
     external_id: `bugbot:42:${overrides.checkBase ?? base}:${overrides.checkHead ?? head}:default:${overrides.checkRun ?? 57}:${overrides.checkAttempt ?? 2}`,
   }));
   const paginate = jest.fn().mockResolvedValue(checks);
-  const github = { rest: { pulls: { get: getPull }, checks: { listForRef: jest.fn() },
-    actions: { createWorkflowDispatch: dispatch } }, paginate };
+  const github = { rest: { pulls: { get: getPull }, checks: { listForRef: jest.fn() } }, paginate };
+  const getOctokit = jest.fn().mockReturnValue({ rest: { actions: { createWorkflowDispatch: dispatch } } });
   const context = { payload: { comment: { body: overrides.body ?? '/copilot recheck' },
     issue: { number: 42, ...(overrides.pullRequest === false ? {} : { pull_request: {} }) },
     repository: { id: repositoryId, default_branch: 'master' } },
     repo: { owner: 'vypdev', repo: 'copilot' }, runId: 57 };
-  const process = { env: { GITHUB_RUN_ATTEMPT: '2' } };
+  const process = { env: { GITHUB_RUN_ATTEMPT: '2', COPILOT_APPROVAL_DISPATCH_TOKEN: 'synthetic-dispatch-token' } };
   const core = { info: jest.fn() };
-  return { github, context, process, core, dispatch, getPull, paginate };
+  return { github, getOctokit, context, process, core, dispatch, getPull, paginate };
 }
 
 async function wake(input: ReturnType<typeof fixture>): Promise<void> {
-  await new Function('github', 'context', 'process', 'core', `return (async () => { ${APPROVAL_RECHECK_WAKEUP_SCRIPT} })();`)(
-    input.github, input.context, input.process, input.core,
+  await new Function('github', 'getOctokit', 'context', 'process', 'core', `return (async () => { ${APPROVAL_RECHECK_WAKEUP_SCRIPT} })();`)(
+    input.github, input.getOctokit, input.context, input.process, input.core,
   );
 }
 
@@ -52,6 +52,9 @@ describe('accepted current-head recheck approval wakeup', () => {
     expect(input.dispatch).toHaveBeenCalledTimes(1);
     expect(input.dispatch).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot',
       workflow_id: 'copilot_pull_request_approval.yml', ref: 'master', inputs: { pr: '42' } });
+    expect(input.getOctokit).toHaveBeenCalledTimes(1);
+    expect(input.getOctokit).toHaveBeenCalledWith('synthetic-dispatch-token');
+    expect(input.getPull).toHaveBeenCalledTimes(1);
     expect(input.paginate).toHaveBeenCalledWith(input.github.rest.checks.listForRef,
       expect.objectContaining({ ref: head, check_name: 'Copilot / Review', filter: 'all' }));
   });
@@ -88,6 +91,15 @@ describe('accepted current-head recheck approval wakeup', () => {
     expect(input.dispatch).toHaveBeenCalledTimes(1);
   });
 
+  it('fails with named recovery when the PAT dispatch token is absent, without using the read client', async () => {
+    const input = fixture();
+    input.process.env.COPILOT_APPROVAL_DISPATCH_TOKEN = '';
+    await expect(wake(input)).rejects.toThrow('approval-recheck-observer-dispatch-unavailable');
+    expect(input.getPull).toHaveBeenCalledTimes(1);
+    expect(input.getOctokit).not.toHaveBeenCalled();
+    expect(input.dispatch).not.toHaveBeenCalled();
+  });
+
   it.each([
     { body: 'Please quote /copilot recheck in the docs' },
     { body: '/copilot status' },
@@ -105,6 +117,7 @@ describe('accepted current-head recheck approval wakeup', () => {
     const input = fixture(overrides);
     await wake(input);
     expect(input.dispatch).not.toHaveBeenCalled();
+    expect(input.getOctokit).not.toHaveBeenCalled();
   });
 
   it.each(['.github/workflows', 'setup/workflows'])('keeps the source and installed workflow bounded in %s', directory => {
@@ -117,6 +130,8 @@ describe('accepted current-head recheck approval wakeup', () => {
     expect(job.if).toContain("contains(github.event.comment.body, '/copilot')");
     expect(job.permissions).toEqual({ actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' });
     expect(job.steps).toHaveLength(1);
+    expect(job.steps[0].with['github-token']).toBe('${{ github.token }}');
+    expect(job.steps[0].env).toEqual({ COPILOT_APPROVAL_DISPATCH_TOKEN: '${{ secrets.PAT }}' });
     expect(job.steps[0].with.script).toBe(APPROVAL_RECHECK_WAKEUP_SCRIPT);
   });
 });
