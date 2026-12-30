@@ -123955,11 +123955,10 @@ function record(value) {
 function hasGuardedStaleApprovalRule(effectiveRules) {
     if (!Array.isArray(effectiveRules))
         return false;
-    return effectiveRules.some(rule => {
+    const reviews = effectiveRules.filter(rule => record(rule)?.type === 'pull_request');
+    return reviews.length > 0 && reviews.every(rule => {
         const item = record(rule);
-        if (item?.type !== 'pull_request')
-            return false;
-        const parameters = record(item.parameters);
+        const parameters = record(item?.parameters);
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
             && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
@@ -135257,11 +135256,6 @@ const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'ski
 function completedGateError(runUrl, conclusion) {
     return new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-gate-already-terminal). The new attempt's required gate concluded ${conclusion} before the comment receipt. Inspect ${runUrl} and its Review Check; a pending recheck was not certified.`);
 }
-const workflowRunFileQuery = `query($id: ID!) {
-  node(id: $id) {
-    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
-  }
-}`;
 class GithubGuardedReviewRecheckAdapter {
     constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms)), branches = {
         mainBranch: 'master', developmentBranch: 'develop',
@@ -135435,7 +135429,7 @@ class GithubGuardedReviewRecheckAdapter {
             && !runAssociatedWithPull)
             throw fail('source-run-association-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
-            ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
+            ? await this.api.graphql(guarded_workflow_source_provenance_1.GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: run.node_id }).catch(() => undefined)
             : undefined;
         if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, run.id, rule.sourceSha))
             throw fail('source-run-unverified');
@@ -135531,12 +135525,18 @@ exports.GithubGuardedReviewRecheckAdapter = GithubGuardedReviewRecheckAdapter;
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GUARDED_WORKFLOW_RUN_FILE_QUERY = void 0;
 exports.verifyGuardedWorkflowRunSource = verifyGuardedWorkflowRunSource;
 exports.verifyGuardedWorkflowSource = verifyGuardedWorkflowSource;
 const js_yaml_1 = __nccwpck_require__(783);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const native_workflow_coordination_policy_1 = __nccwpck_require__(70998);
+exports.GUARDED_WORKFLOW_RUN_FILE_QUERY = `query($id: ID!) {
+  node(id: $id) {
+    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
+  }
+}`;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
