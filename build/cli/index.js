@@ -79724,26 +79724,26 @@ class ReconciliationHandler {
             || pullRequest.headBranch !== (target.syncBranch ?? target.sourceBranch)) {
             return await this.runtime.block(context, operation, "reconciliation", "Reconciliation PR branches do not match durable state.", false);
         }
+        let verifiedHead;
+        try {
+            verifiedHead = await this.isVerifiedMergedReconciliationHead(target, pullRequest);
+        }
+        catch (cause) {
+            const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify final-head ancestry for merged ${target.syncBranch ? "sync" : "direct"} reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
+            return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+        }
+        if (!verifiedHead) {
+            return await this.runtime.block(context, operation, "reconciliation", target.syncBranch
+                ? `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`
+                : `Merged direct reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the stored release SHA and is included in the merge commit.`, false);
+        }
         let verifiedOperation = operation;
-        if (target.syncBranch) {
-            let verifiedHead;
-            try {
-                verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
-            }
-            catch (cause) {
-                const error = new application_error_1.ApplicationError("provider.unavailable", `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`, { retryable: true, cause });
-                return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
-            }
-            if (!verifiedHead) {
-                return await this.runtime.block(context, operation, "reconciliation", `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
-            }
-            if (pullRequest.headSha !== target.syncSha) {
-                const targetIndex = operation.reconciliationTargets.indexOf(target);
-                verifiedOperation = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, targetIndex, {
-                    ...target,
-                    syncSha: pullRequest.headSha,
-                });
-            }
+        if (target.syncBranch && pullRequest.headSha !== target.syncSha) {
+            const targetIndex = operation.reconciliationTargets.indexOf(target);
+            verifiedOperation = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operation, targetIndex, {
+                ...target,
+                syncSha: pullRequest.headSha,
+            });
         }
         let mergeReachable;
         let sourceReachable;
@@ -79935,15 +79935,18 @@ class ReconciliationHandler {
         return Boolean(pullRequest.mergeCommitSha)
             && await this.runtime.dependencies.git.isCommitReachable(target.targetBranch, pullRequest.mergeCommitSha);
     }
-    async isVerifiedMergedSyncHead(target, pullRequest) {
-        if (!target.syncSha || !pullRequest.mergeCommitSha)
+    async isVerifiedMergedReconciliationHead(target, pullRequest) {
+        const storedHead = target.syncBranch ? target.syncSha : target.sourceSha;
+        if (!pullRequest.mergeCommitSha || !storedHead)
             return false;
-        const [recordedHeadRetained, publishedSourceRetained, reviewedHeadMerged] = await Promise.all([
-            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.syncSha),
-            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha),
+        const proofs = await Promise.all([
+            this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, storedHead),
+            ...(target.syncBranch
+                ? [this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha)]
+                : []),
             this.runtime.dependencies.git.isCommitReachable(pullRequest.mergeCommitSha, pullRequest.headSha),
         ]);
-        return recordedHeadRetained && publishedSourceRetained && reviewedHeadMerged;
+        return proofs.every(Boolean);
     }
 }
 exports.ReconciliationHandler = ReconciliationHandler;
@@ -123955,11 +123958,10 @@ function record(value) {
 function hasGuardedStaleApprovalRule(effectiveRules) {
     if (!Array.isArray(effectiveRules))
         return false;
-    return effectiveRules.some(rule => {
+    const reviews = effectiveRules.filter(rule => record(rule)?.type === 'pull_request');
+    return reviews.length > 0 && reviews.every(rule => {
         const item = record(rule);
-        if (item?.type !== 'pull_request')
-            return false;
-        const parameters = record(item.parameters);
+        const parameters = record(item?.parameters);
         const count = parameters?.required_approving_review_count;
         return parameters?.dismiss_stale_reviews_on_push === true
             && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 10;
@@ -135257,11 +135259,6 @@ const terminalGateConclusions = new Set(['success', 'failure', 'cancelled', 'ski
 function completedGateError(runUrl, conclusion) {
     return new application_error_1.ApplicationError('workflow.invalid-event', `Guarded Review recheck stopped (new-gate-already-terminal). The new attempt's required gate concluded ${conclusion} before the comment receipt. Inspect ${runUrl} and its Review Check; a pending recheck was not certified.`);
 }
-const workflowRunFileQuery = `query($id: ID!) {
-  node(id: $id) {
-    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
-  }
-}`;
 class GithubGuardedReviewRecheckAdapter {
     constructor(token, pause = ms => new Promise(resolve => setTimeout(resolve, ms)), branches = {
         mainBranch: 'master', developmentBranch: 'develop',
@@ -135435,7 +135432,7 @@ class GithubGuardedReviewRecheckAdapter {
             && !runAssociatedWithPull)
             throw fail('source-run-association-unverified');
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
-            ? await this.api.graphql(workflowRunFileQuery, { id: run.node_id }).catch(() => undefined)
+            ? await this.api.graphql(guarded_workflow_source_provenance_1.GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: run.node_id }).catch(() => undefined)
             : undefined;
         if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, run.id, rule.sourceSha))
             throw fail('source-run-unverified');
@@ -135531,12 +135528,18 @@ exports.GithubGuardedReviewRecheckAdapter = GithubGuardedReviewRecheckAdapter;
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.GUARDED_WORKFLOW_RUN_FILE_QUERY = void 0;
 exports.verifyGuardedWorkflowRunSource = verifyGuardedWorkflowRunSource;
 exports.verifyGuardedWorkflowSource = verifyGuardedWorkflowSource;
 const js_yaml_1 = __nccwpck_require__(783);
 const approval_review_executable_provenance_1 = __nccwpck_require__(31513);
 const guarded_required_workflow_1 = __nccwpck_require__(7024);
 const native_workflow_coordination_policy_1 = __nccwpck_require__(70998);
+exports.GUARDED_WORKFLOW_RUN_FILE_QUERY = `query($id: ID!) {
+  node(id: $id) {
+    ... on WorkflowRun { databaseId file { path repositoryName repositoryFileUrl } }
+  }
+}`;
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;

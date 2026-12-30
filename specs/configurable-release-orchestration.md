@@ -2762,3 +2762,50 @@ head, it records that head under the existing operation and GitHub still owns
 required checks and merge protection. Adapter tests and deployment phase
 handler tests prove these cases; `docs/issues/deployment-orchestration.mdx`
 explains recovery. The catalog must record the updated release contract.
+
+## 2026-12-30 amendment: merged direct reconciliation head proof (#1364)
+
+**Observed gap and decision.** The unpublished 3.20.0 candidate
+[#1361](https://github.com/vypdev/copilot/pull/1361) failed native Review with a
+finding on direct reconciliation. A merged managed direct PR bypassed the
+open-PR frozen-head check, while acceptance independently proved target
+reachability of the merge commit and published source without proving which
+final reviewed head the merge included. This amendment extends the existing
+merged-sync ancestry rule to a merged direct PR: its final reviewed head MUST
+descend from the immutable stored release SHA and MUST be an ancestor of the PR
+merge commit before completing that target. The target must still contain the
+merge commit and published source. An open moved-head PR remains blocked. No
+new backmerge mode, Variable, permission or publication effect is introduced.
+
+```mermaid
+flowchart LR
+  A[Managed direct PR is merged] --> B[Final head contains stored release SHA]
+  B --> C[Merge commit contains final head]
+  C --> D[Target contains merge and published source]
+  D --> E[Complete reconciliation target]
+  B & C & D -->|Missing or unreadable proof| F[Keep publication; block completion]
+```
+
+The diagram means that a positive target-branch reachability check cannot
+replace a head-to-source or merge-to-head proof. The application use case owns
+the acceptance order and blocked state; the existing semantic Git port asks
+immutable-commit ancestry questions; the GitHub adapter owns provider calls.
+The same acceptance boundary runs for a merged PR event and durable resume.
+The Job Summary and issue dashboard name `Merged direct reconciliation PR`
+when a proof is false, or a retryable final-head ancestry read failure when
+the provider is unavailable. Neither result closes the launcher, cleans up
+branches, reruns publication or includes a provider response body. The
+operator inspects the merged PR, repairs provider access if needed, and resumes
+the same operation. Rollback preserves the publication receipt and leaves an
+unverified target pending; it never marks that target complete by inference.
+
+**Incremental test budget: five distinct cases.** Two false-ancestry cases
+separately remove source-to-head and head-to-merge proof; one positive direct
+descendant proves both; one unavailable Git read remains retryable; and one
+durable-resume case proves that a previously merged direct PR cannot bypass
+the acceptance boundary. Existing sync-branch descendant, identity,
+target-reachability, cleanup and duplicate-publication controls remain in
+force. Run the focused deployment suites, full hook and coverage,
+specification/docs validators, then exact-head remote CI and Review. Update
+the release catalog, traceability ledger and deployment recovery guide.
+Synthetic tests do not constitute a live release acceptance claim.

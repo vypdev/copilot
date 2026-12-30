@@ -14,7 +14,8 @@ describe('guarded stale approval rule', () => {
     });
 
     it.each([[], [review(0)], [review(1, false)], [review('1')],
-        [review(11)], [{ type: 'pull_request', parameters: null }], [null], {}])('does not treat an unenforced or unreadable rule as protection: %j', rules => {
+        [review(11)], [{ type: 'pull_request', parameters: null }],
+        [review(1), review(1, false)], [review(1), review(0)], [null], {}])('does not treat an unenforced or unreadable rule as protection: %j', rules => {
         expect(hasGuardedStaleApprovalRule(rules)).toBe(false);
     });
 });

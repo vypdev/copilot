@@ -55,28 +55,28 @@ export class ReconciliationHandler {
         false,
       );
     }
+    let verifiedHead: boolean;
+    try {
+      verifiedHead = await this.isVerifiedMergedReconciliationHead(target, pullRequest);
+    } catch (cause) {
+      const error = new ApplicationError("provider.unavailable",
+        `GitHub could not verify final-head ancestry for merged ${target.syncBranch ? "sync" : "direct"} reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
+        { retryable: true, cause });
+      return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
+    }
+    if (!verifiedHead) {
+      return await this.runtime.block(context, operation, "reconciliation",
+        target.syncBranch
+          ? `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`
+          : `Merged direct reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the stored release SHA and is included in the merge commit.`, false);
+    }
     let verifiedOperation = operation;
-    if (target.syncBranch) {
-      let verifiedHead: boolean;
-      try {
-        verifiedHead = await this.isVerifiedMergedSyncHead(target, pullRequest);
-      } catch (cause) {
-        const error = new ApplicationError("provider.unavailable",
-          `GitHub could not verify ancestry for merged reconciliation PR #${pullRequest.number}. Retry the same deployment after checking provider availability.`,
-          { retryable: true, cause });
-        return await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error);
-      }
-      if (!verifiedHead) {
-        return await this.runtime.block(context, operation, "reconciliation",
-          `Merged reconciliation PR #${pullRequest.number} does not prove its reviewed head descends from the recorded sync SHA and published source and is included in the merge commit.`, false);
-      }
-      if (pullRequest.headSha !== target.syncSha) {
-        const targetIndex = operation.reconciliationTargets.indexOf(target);
-        verifiedOperation = replaceReconciliationTarget(operation, targetIndex, {
-          ...target,
-          syncSha: pullRequest.headSha,
-        });
-      }
+    if (target.syncBranch && pullRequest.headSha !== target.syncSha) {
+      const targetIndex = operation.reconciliationTargets.indexOf(target);
+      verifiedOperation = replaceReconciliationTarget(operation, targetIndex, {
+        ...target,
+        syncSha: pullRequest.headSha,
+      });
     }
     let mergeReachable: boolean;
     let sourceReachable: boolean;
@@ -390,16 +390,19 @@ export class ReconciliationHandler {
       );
   }
 
-  private async isVerifiedMergedSyncHead(
+  private async isVerifiedMergedReconciliationHead(
     target: DeploymentOperationSnapshot["reconciliationTargets"][number],
     pullRequest: ManagedPullRequestRecord,
   ): Promise<boolean> {
-    if (!target.syncSha || !pullRequest.mergeCommitSha) return false;
-    const [recordedHeadRetained, publishedSourceRetained, reviewedHeadMerged] = await Promise.all([
-      this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.syncSha),
-      this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha),
+    const storedHead = target.syncBranch ? target.syncSha : target.sourceSha;
+    if (!pullRequest.mergeCommitSha || !storedHead) return false;
+    const proofs = await Promise.all([
+      this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, storedHead),
+      ...(target.syncBranch
+        ? [this.runtime.dependencies.git.isCommitReachable(pullRequest.headSha, target.sourceSha)]
+        : []),
       this.runtime.dependencies.git.isCommitReachable(pullRequest.mergeCommitSha, pullRequest.headSha),
     ]);
-    return recordedHeadRetained && publishedSourceRetained && reviewedHeadMerged;
+    return proofs.every(Boolean);
   }
 }
