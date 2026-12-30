@@ -170227,6 +170227,7 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.nativeBugbotAnalysisPath = void 0;
 exports.readNativeBugbotCompletedFindingCheckId = readNativeBugbotCompletedFindingCheckId;
 exports.readNativeBugbotStatusCardReview = readNativeBugbotStatusCardReview;
+exports.readNativeBugbotCommentProgressReview = readNativeBugbotCommentProgressReview;
 exports.readNativeBugbotSourceReviewCheckId = readNativeBugbotSourceReviewCheckId;
 const bugbot_progress_check_observation_policy_1 = __nccwpck_require__(60202);
 const bugbot_actionable_review_marker_policy_1 = __nccwpck_require__(72753);
@@ -170308,6 +170309,26 @@ function readNativeBugbotStatusCardReview(wakeup, repositoryUrl, run, checks) {
     if (!interrupted && (run.status !== 'in_progress' || check.status !== 'in_progress'))
         return undefined;
     return { state: interrupted ? 'interrupted' : 'active', runId, attempt, runUrl, checkDetails, checkRunId: check.id };
+}
+/** A trusted default-branch recheck owns its own progress Check, even if an older native PR run failed. */
+function readNativeBugbotCommentProgressReview(wakeup, repositoryUrl, run, checks) {
+    if (run.path !== '.github/workflows/copilot_issue_comment.yml' || run.status !== 'in_progress'
+        || run.conclusion != null)
+        return undefined;
+    const matched = readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks);
+    if (!matched)
+        return undefined;
+    const { check, checkDetails, observation } = matched;
+    if (check.status === 'completed')
+        return 'obsolete';
+    if (check.status !== 'in_progress')
+        return undefined;
+    if (observation.stage === 'finished' && observation.outcome !== 'failed')
+        return 'obsolete';
+    const { runId, attempt } = wakeup;
+    return { state: observation.stage === 'finished' ? 'interrupted' : 'active', runId, attempt,
+        runUrl: repositoryUrl + '/actions/runs/' + runId + '/attempts/' + attempt,
+        checkDetails, checkRunId: check.id };
 }
 /** The protected writer may attest a comment-triggered Review without changing its card projection. */
 function readNativeBugbotSourceReviewCheckId(wakeup, repositoryUrl, run, checks) {
@@ -170713,11 +170734,24 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         if (kind === 'analysis-result' && origin.path !== github_bugbot_status_card_observation_1.nativeBugbotAnalysisPath) {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };
         }
-        if (!active && kind !== 'state-refresh')
+        const commentProgress = kind === 'progress' && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        if (commentProgress && (origin.status === 'completed'
+            || active && compareNativeRunOrder(origin, active) < 0)) {
+            return { reason: 'The optional recheck progress wake is obsolete.', retryable: false, obsolete: true };
+        }
+        if (!active && kind !== 'state-refresh' && !commentProgress) {
             return { reason: 'The native review run is not yet visible.', retryable: true };
+        }
         const checks = findingChecks ?? await readChecks();
         if (!checks)
             return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        if (commentProgress) {
+            const review = (0, github_bugbot_status_card_observation_1.readNativeBugbotCommentProgressReview)({ source, runId, attempt, dryRun: false }, repositoryUrl, origin, { total_count: checks.length, check_runs: checks });
+            return review === 'obsolete'
+                ? { reason: 'The optional recheck progress Check reached its terminal stage.', retryable: false, obsolete: true }
+                : review ? { review: { ...review, createdAt: origin.created_at } }
+                    : { reason: 'The exact current recheck Review Check or progress marker is unavailable.', retryable: true };
+        }
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
@@ -170798,6 +170832,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                     ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
+    let obsoleteProgress = false;
     const readReview = async () => {
         // The admission, snapshot, and final guards each need a fresh bounded
         // observation. A prior successful read must not exhaust a later guard.
@@ -170810,8 +170845,10 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
                 return result.review;
             lastReason = result.reason;
             if (kind === 'progress') {
-                if (result.obsolete)
+                if (result.obsolete) {
+                    obsoleteProgress = true;
                     return undefined;
+                }
                 throw new BugbotStatusCardWriterError(result.retryable ? 'workflow.status-card-observation-unavailable'
                     : 'workflow.status-card-source-unverified', result.reason);
             }
@@ -170847,7 +170884,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const checkSource = skipReason === 'snapshot-mismatch' || skipReason === 'currentness-lost';
         const sourceChanged = skipReason === 'source-unavailable'
             || (checkSource && !sameSource(await readSource()));
-        if (kind === 'progress' && sourceChanged)
+        if (kind === 'progress' && (sourceChanged || obsoleteProgress))
             return 'obsolete';
         throw new BugbotStatusCardWriterError(sourceChanged ? 'workflow.status-card-source-unverified'
             : skipReason === 'review-unavailable' || skipReason === 'comments-unavailable'
