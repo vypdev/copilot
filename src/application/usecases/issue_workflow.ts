@@ -79,7 +79,7 @@ const DEPLOY_DISPATCH_BLOCKS = Object.freeze({
   'issue-not-started': { reason: 'The eligible issue has not started its managed branch workflow.',
     action: 'Add the in-progress label and rerun the issue workflow; inspect any existing release operation before dispatching manually.',
     recoveryId: 'deploy-dispatch-issue-not-started', errorCode: 'workflow.failed' },
-  'branch-preparation': { reason: 'Branch preparation did not complete, so the required SDD cannot be published.',
+  'branch-preparation': { reason: 'Branch preparation did not complete, so the linked branch is not ready.',
     action: 'Repair branch preparation and rerun the issue workflow.',
     recoveryId: 'deploy-dispatch-branch-preparation-blocked', errorCode: 'workflow.failed' },
   'sdd-gate-unready': { reason: 'The required SDD gate is waiting or blocked before a publishable draft exists.',
@@ -221,6 +221,7 @@ export async function runIssueWorkflow(
     const outcome = await ports.workflowSteps.prepareBranches.invoke(ports.sharedContexts.steps.prepareBranches);
     branchConfigurationPatch = outcome.configurationPatch;
     results.push(...outcome.results);
+    branchPreparationBlocked = outcome.results.some(result => !result.success);
   }
   let branchReady = false;
   if (ports.workflowSteps.reconcileBranchReadiness && context.issueNumber !== undefined) {
