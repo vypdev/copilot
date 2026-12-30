@@ -25,10 +25,10 @@ describe('encapsulated native verification workflow contract', () => {
         'keeps %s/%s bounded without phase or credential environment leakage', (directory, name) => {
             const { file, workflow } = read(directory, name);
             expect(() => assertNativeVerificationWorkflow(file, workflow)).not.toThrow();
-            // The issue caller has one bounded read-only Approval wakeup after
-            // the reusable job; the review-comment caller remains one call.
+            // The issue caller has one bounded Approval wakeup after the
+            // reusable job, with a step-scoped PAT only for dispatch.
             const maximumLines = name === 'copilot_issue_comment.yml'
-                ? directory === '.github/workflows' ? 85 : 75
+                ? directory === '.github/workflows' ? 86 : 79
                 : directory === '.github/workflows' ? 39 : 35;
             expect(fs.readFileSync(file, 'utf8').split('\n').length).toBeLessThanOrEqual(maximumLines);
             const job = Object.values(workflow.jobs)[0] as any;
@@ -39,7 +39,8 @@ describe('encapsulated native verification workflow contract', () => {
                 expect(refresh.needs).toBe('copilot-issues');
                 expect(refresh.env).toBeUndefined();
                 expect(refresh.steps).toHaveLength(1);
-                expect(refresh.steps[0].with['github-token']).toBe('${{ secrets.PAT }}');
+                expect(refresh.steps[0].with['github-token']).toBe('${{ github.token }}');
+                expect(refresh.steps[0].env).toEqual({ COPILOT_APPROVAL_DISPATCH_TOKEN: '${{ secrets.PAT }}' });
             }
         });
     it.each(['.github/workflows', 'setup/workflows'].flatMap(directory => ['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'].map(name => [directory, name])))(

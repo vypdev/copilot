@@ -62,7 +62,12 @@ const APPROVAL_RECHECK_WAKEUP_SCRIPT = [
   '    && parts[5] === String(context.runId) && parts[6] === process.env.GITHUB_RUN_ATTEMPT;',
   '});',
   "if (matches.length !== 1) { core.info('Approval wakeup withheld: no unique successful Review Check from this exact recheck and current PR revision.'); return; }",
-  "try { await github.rest.actions.createWorkflowDispatch({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: 'copilot_pull_request_approval.yml', ref: context.payload.repository.default_branch, inputs: { pr: String(pullNumber) } }); }",
+  "try {",
+  "  const dispatchToken = process.env.COPILOT_APPROVAL_DISPATCH_TOKEN;",
+  "  if (!dispatchToken) throw new Error('Approval dispatch token unavailable');",
+  "  const dispatchClient = getOctokit(dispatchToken);",
+  "  await dispatchClient.rest.actions.createWorkflowDispatch({ owner: context.repo.owner, repo: context.repo.repo, workflow_id: 'copilot_pull_request_approval.yml', ref: context.payload.repository.default_branch, inputs: { pr: String(pullNumber) } });",
+  "}",
   "catch { throw new Error('approval-recheck-observer-dispatch-unavailable: Review remains valid; check the default-branch Approval workflow and PAT Actions access.'); }",
   "core.info('A current-head Review from this recheck woke the Approval observer.');",
 ].join('\n');
@@ -94,7 +99,9 @@ function commentWorkflow(file, source = false) {
       'timeout-minutes': 5,
       permissions: { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' },
       steps: [{ name: 'Wake trusted Approval observer only for this successful Review',
-        uses: 'actions/github-script@v9', with: { 'github-token': expr('secrets.PAT'), script: APPROVAL_RECHECK_WAKEUP_SCRIPT } }],
+        uses: 'actions/github-script@v9',
+        env: { COPILOT_APPROVAL_DISPATCH_TOKEN: expr('secrets.PAT') },
+        with: { 'github-token': expr('github.token'), script: APPROVAL_RECHECK_WAKEUP_SCRIPT } }],
     } } : {}) },
   };
 }
