@@ -119,6 +119,25 @@ export function readNativeBugbotStatusCardReview(
     return { state: interrupted ? 'interrupted' : 'active', runId, attempt, runUrl, checkDetails, checkRunId: check.id };
 }
 
+/** A trusted default-branch recheck owns its own progress Check, even if an older native PR run failed. */
+export function readNativeBugbotCommentProgressReview(
+    wakeup: BugbotStatusCardWakeup, repositoryUrl: string, run: NativeGithubRun,
+    checks: { readonly total_count: number; readonly check_runs: readonly NativeGithubCheck[] },
+): (BugbotStatusCardSnapshot['review'] & { readonly checkRunId: number }) | 'obsolete' | undefined {
+    if (run.path !== '.github/workflows/copilot_issue_comment.yml' || run.status !== 'in_progress'
+        || run.conclusion != null) return undefined;
+    const matched = readExactNativeBugbotCheck(wakeup, repositoryUrl, run, checks);
+    if (!matched) return undefined;
+    const { check, checkDetails, observation } = matched;
+    if (check.status === 'completed') return 'obsolete';
+    if (check.status !== 'in_progress') return undefined;
+    if (observation.stage === 'finished' && observation.outcome !== 'failed') return 'obsolete';
+    const { runId, attempt } = wakeup;
+    return { state: observation.stage === 'finished' ? 'interrupted' : 'active', runId, attempt,
+        runUrl: repositoryUrl + '/actions/runs/' + runId + '/attempts/' + attempt,
+        checkDetails, checkRunId: check.id };
+}
+
 /** The protected writer may attest a comment-triggered Review without changing its card projection. */
 export function readNativeBugbotSourceReviewCheckId(
     wakeup: BugbotStatusCardWakeup, repositoryUrl: string, run: NativeGithubRun,

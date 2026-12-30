@@ -10,7 +10,7 @@ import { decodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } 
 import { runAdmittedGithubBugbotStatusCardJob } from './github_bugbot_status_card_lane';
 import { nativeBugbotAnalysisPath, readNativeBugbotCompletedFindingCheckId,
     readNativeBugbotSourceReviewCheckId, readNativeBugbotStatusCardReview,
-    type NativeGithubRun, type NativeGithubCheck } from './github_bugbot_status_card_observation';
+    readNativeBugbotCommentProgressReview, type NativeGithubRun, type NativeGithubCheck } from './github_bugbot_status_card_observation';
 import { bugbotStatusCardPath } from './github_bugbot_status_card_installation';
 import { publishGithubBugbotStatusCardReviewReceipt } from './github_bugbot_status_card_review_receipt';
 import { classifyPullRequestReviewExecutable, readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
@@ -336,9 +336,24 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         if (kind === 'analysis-result' && origin.path !== nativeBugbotAnalysisPath) {
             return { reason: 'A terminal analysis result requires the native pull-request workflow.', retryable: false };
         }
-        if (!active && kind !== 'state-refresh') return { reason: 'The native review run is not yet visible.', retryable: true };
+        const commentProgress = kind === 'progress' && origin.path === '.github/workflows/copilot_issue_comment.yml';
+        if (commentProgress && (origin.status === 'completed'
+            || active && compareNativeRunOrder(origin, active) < 0)) {
+            return { reason: 'The optional recheck progress wake is obsolete.', retryable: false, obsolete: true };
+        }
+        if (!active && kind !== 'state-refresh' && !commentProgress) {
+            return { reason: 'The native review run is not yet visible.', retryable: true };
+        }
         const checks = findingChecks ?? await readChecks();
         if (!checks) return { reason: 'The native Review Check inventory is incomplete.', retryable: true };
+        if (commentProgress) {
+            const review = readNativeBugbotCommentProgressReview({ source, runId, attempt, dryRun: false }, repositoryUrl,
+                origin, { total_count: checks.length, check_runs: checks });
+            return review === 'obsolete'
+                ? { reason: 'The optional recheck progress Check reached its terminal stage.', retryable: false, obsolete: true }
+                : review ? { review: { ...review, createdAt: origin.created_at } }
+                    : { reason: 'The exact current recheck Review Check or progress marker is unavailable.', retryable: true };
+        }
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
@@ -419,6 +434,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };
+    let obsoleteProgress = false;
     const readReview = async (): Promise<BoundReview | undefined> => {
         // The admission, snapshot, and final guards each need a fresh bounded
         // observation. A prior successful read must not exhaust a later guard.
@@ -430,7 +446,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
             if ('review' in result) return result.review;
             lastReason = result.reason;
             if (kind === 'progress') {
-                if (result.obsolete) return undefined;
+                if (result.obsolete) { obsoleteProgress = true; return undefined; }
                 throw new BugbotStatusCardWriterError(result.retryable ? 'workflow.status-card-observation-unavailable'
                     : 'workflow.status-card-source-unverified', result.reason);
             }
@@ -467,7 +483,7 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         const checkSource = skipReason === 'snapshot-mismatch' || skipReason === 'currentness-lost';
         const sourceChanged = skipReason === 'source-unavailable'
             || (checkSource && !sameSource(await readSource()));
-        if (kind === 'progress' && sourceChanged) return 'obsolete';
+        if (kind === 'progress' && (sourceChanged || obsoleteProgress)) return 'obsolete';
         throw new BugbotStatusCardWriterError(sourceChanged ? 'workflow.status-card-source-unverified'
             : skipReason === 'review-unavailable' || skipReason === 'comments-unavailable'
                 || skipReason === 'snapshot-unavailable' ? 'workflow.status-card-observation-unavailable'

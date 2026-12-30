@@ -543,7 +543,39 @@ describe("IssueUseCase", () => {
     expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
       id: 'DeployAddedUseCase', success: false,
       steps: [expect.stringContaining('not dispatched')],
-      errors: [expect.objectContaining({ message: expect.stringContaining('linked branch') })],
+      errors: [expect.objectContaining({
+        message: expect.stringContaining('linked branch'),
+        recovery: expect.objectContaining({ id: 'deploy-dispatch-link-unverified' }),
+      })],
+    })]));
+  });
+
+  it('1368: reports failed branch preparation as the deploy block without inventing a linked branch', async () => {
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: false, executed: true })],
+      configurationPatch: {},
+    });
+    mockReconcileBranchReadinessInvoke.mockResolvedValue([new Result({
+      id: 'ReconcileBranchReadinessUseCase', success: false, executed: true,
+    })]);
+    const execution = minimalExecution({
+      issue: { labeled: true, labelAdded: 'deploy' },
+      labels: { isRelease: true },
+      release: { active: true, version: '3.19.0', branch: 'release/3.19.0' },
+    });
+
+    const results = await createUseCase().invoke(execution);
+
+    expect(mockReconcileBranchReadinessInvoke).toHaveBeenCalledWith({
+      issueNumber: 8, branchName: undefined, sddRequired: false, sddPublished: false,
+    });
+    expect(execution.currentConfiguration.workingBranch).toBeUndefined();
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({
+        recovery: expect.objectContaining({ id: 'deploy-dispatch-branch-preparation-blocked' }),
+      })],
     })]));
   });
 
