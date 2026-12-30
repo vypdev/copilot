@@ -664,6 +664,16 @@ card, compare its source run with the terminal recheck before retrying. If the
 completed comment run lacks a valid creation time, the writer reports
 `workflow.status-card-source-unverified` and leaves the prior card untouched.
 
+A later exact-head comment recheck after a failed, skipped or absent native PR
+run uses its own authenticated creation time and Review Check when replacing
+an older ordered terminal card. Its new terminal marker names the recheck run
+and attempt. If Review succeeds but the card still shows an older result,
+compare the two run creation times, the current head and the exact Review
+Check before retrying. An older recheck cannot overwrite a newer card; an
+invalid source time leaves the card and receipt unchanged with
+`workflow.status-card-source-unverified`. Preserve both attempts and use one
+current-head `/copilot recheck` only after correcting the named cause.
+
 If a recheck stops before analysis while reading the PR description, use the
 `issues.get` diagnostic in the failed run. Its safe HTTP or transport reason
 distinguishes an access, missing-resource, rate-limit or temporary API problem;

@@ -170668,6 +170668,11 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         const commentRefresh = kind === 'state-refresh'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
+        const commentCreated = Date.parse(origin.created_at ?? '');
+        if (commentRefresh && (!Number.isSafeInteger(commentCreated) || commentCreated <= 0)) {
+            return { reason: 'The comment recheck source run has no valid creation time for terminal ordering.',
+                retryable: false };
+        }
         if (commentRefresh && active && compareNativeRunOrder(origin, active) < 0) {
             return { reason: 'A newer native review superseded this comment recheck.', retryable: false };
         }
@@ -170693,14 +170698,17 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             // The recheck owns a new live Check. The previous native Check may
             // retain a successful analysis marker despite failed publication;
             // it cannot supply the recheck's card projection or receipt.
-            return { review: { runId, attempt, state: 'complete', checkRunId: sourceCheckRunId } };
+            return { review: { runId, attempt, state: 'complete', closeAttempt: true,
+                    createdAt: origin.created_at, checkRunId: sourceCheckRunId } };
         }
         if (!active && !sourceCheckRunId) {
             return { reason: 'The exact source Review Check is unavailable while no native PR run matches this head.',
                 retryable: true };
         }
         if (!active)
-            return { review: { runId, attempt, state: 'complete', checkRunId: sourceCheckRunId } };
+            return { review: { runId, attempt, state: 'complete',
+                    ...(commentRefresh ? { closeAttempt: true, createdAt: origin.created_at } : {}),
+                    checkRunId: sourceCheckRunId } };
         const currentWork = { source, runId: active.id, attempt: active.run_attempt ?? 0, dryRun: false };
         // The list establishes the latest PR attempt. The exact run endpoint
         // provides its current state while GitHub catches up the list projection.
@@ -170733,6 +170741,7 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
         return kind === 'state-refresh' && active.status === 'completed'
             && (active.conclusion === 'success' || skippedAfterRecheck)
             ? { review: { runId, attempt, state: 'complete',
+                    ...(commentRefresh && sourceCheckRunId ? { closeAttempt: true, createdAt: origin.created_at } : {}),
                     ...(sourceCheckRunId ? { checkRunId: sourceCheckRunId } : {}) } }
             : { reason: 'The exact live Review Check or its progress marker is unavailable.', retryable: true };
     };

@@ -4736,3 +4736,45 @@ original ordering controls cover older native progress, an older completed
 attempt and a newer same-head run. The #1344 follow-up adds the separate
 actionable comment finding fixture with an ordered terminal marker. Approval and
 Review conclusions remain bound to their own exact Check and receipt.
+
+### Completed comment recheck order after native failure — #1355 (2026-12-30)
+
+An exact-head comment recheck can complete after a native PR run failed, was
+skipped, or is no longer present in the complete run inventory. The protected
+writer MUST bind its completed card and receipt to the recheck's authenticated
+source run and exact Review Check. It MUST carry that run's creation time, ID
+and attempt through the publication projection and replace an earlier ordered
+terminal marker with the new terminal order. A completed native observation
+cannot supply the recheck's terminal order or Check identity.
+
+```mermaid
+flowchart LR
+    R[Authenticated comment run] --> C[Exact current Review Check]
+    C --> O[Validate source creation time and order]
+    O --> P[Compare current PR and prior terminal]
+    P --> U[Update one canonical card and receipt]
+    O --> F[Withhold on invalid order]
+    P --> S[Skip older attempt]
+```
+
+The operator sees the current status card, such as “No active findings on this
+commit,” alongside the exact recheck Review Check in the PR. An older ordered
+card does not silently keep its prior terminal identity after a later valid
+recheck. Missing or malformed source creation time yields
+`workflow.status-card-source-unverified` with zero card or receipt writes;
+an older authenticated attempt is obsolete. Existing head/base currentness,
+workflow provenance, Check admission and guarded Approval rules remain in
+force. This changes neither model selection nor verification mode, Secret,
+runner, permission, threshold or production rollout.
+
+**Incremental test budget: at least six deterministic cases.** Cover a later
+recheck after failed native publication, no matching native run, skipped native
+run, an older comment attempt, and invalid creation time with and without a
+native run. Use only synthetic public fixtures and assert the resulting
+marker, card and receipt together. Update
+`docs/bugbot/failure-scenarios.mdx` and the catalog.
+Acceptance requires the two prior-terminal reproductions to fail before the
+adapter fix and pass afterward; all six controls, specification and
+documentation validation, generated catalog, full local hook, CI, coverage
+and exact-head Review must pass. This does not revise the unpublished #1342
+negative Review or claim an installed end-to-end canary.
