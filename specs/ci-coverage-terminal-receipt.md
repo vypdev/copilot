@@ -1,6 +1,6 @@
 # CI coverage can fail without a terminal test receipt
 
-- Status: Candidate — exact local coverage and validators passed; exact-head CI and live receipt pending
+- Status: Implemented baseline via #1310; #1348 host-link correction pending final-head CI, Review and live receipt
 - Catalog capability: execution-lifecycle
 
 ## 1. Executive summary
@@ -197,3 +197,81 @@ The coverage command’s success result remains unchanged. On failure, the recei
 Scope and rationale: [Issue #1307](https://github.com/vypdev/copilot/issues/1307) records a completed coverage job whose archived log lacked terminal child-result evidence and an actionable failure category; the cause remains unknown. Limit this delta to the existing `CI / Tests and coverage` job and `test:coverage` command chain. Retain the existing owning contracts and cases in `specs/execution-admission-queue-and-publication.md`, `specs/execution-error-and-context-hardening.md`, `specs/execution-boundary-closure-audit.md`, `specs/push-and-single-action-context-hardening.md`, and `specs/early-issue-event-admission.md`; this companion adds the bounded receipt behavior without rewriting them. Broader opt-in diagnostics and live progress remain with [Issue #1266](https://github.com/vypdev/copilot/issues/1266).
 
 Decision: use a same-job bounded Job Summary receipt, preserve the original command outcome, and report only directly observed terminal evidence or `unknown`. Link the native archived log. Do not copy full logs or sensitive diagnostic data. The cited issue describes the observed run, not a deterministic reproduction or established product or runner cause. Verification uses the repository's declared `pnpm` commands and exact-head GitHub checks; a candidate-side local run cannot prove the live Job Summary on its own.
+
+### Host-aware native run links — #1348 (2026-12-30)
+
+**Observed source defect and status.** The baseline was integrated through
+[PR #1310](https://github.com/vypdev/copilot/pull/1310) as
+`e1d884dec325fed376cab2192193d043812cc090`. The earlier Review failures
+and pending-state prose in section 14 describe that historical candidate; they
+are not rewritten as successes. Its renderer currently hardcodes
+`https://github.com` for both native links, so a GitHub Enterprise Server job
+with otherwise valid run identity points to the wrong host. This defect is
+demonstrated by source and a failing synthetic renderer test; no live GHES run
+is claimed. #1348 changes only link construction, not terminal evidence,
+command outcome, runner placement, permissions, thresholds, or approval.
+
+**Required behavior and boundary.** GitHub documents `GITHUB_SERVER_URL` as
+the server base used with `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` to form a
+workflow URL. The adapter MUST pass that job-provided value into the pure
+receipt policy. The policy MUST accept only a bounded HTTPS origin without
+userinfo, control characters, path, query or fragment; it MUST use the same
+validated origin for the run and archived-log links. A missing or invalid
+origin MUST omit both native links and show the existing “Run identity
+unavailable” and current-job-page fallback. It MUST NOT guess github.com or
+render the untrusted origin. The observed child result, exact run/attempt/head,
+same-job summary and original command result remain under the previous
+contract. There is no user Variable, default host, migration or new artifact.
+
+```mermaid
+flowchart LR
+  A[Actions server URL] --> B[Validate HTTPS origin]
+  B -->|valid| C[One origin for run and log links]
+  B -->|missing or invalid| D[Omit links; use current job page]
+  C --> E[Bounded same-job receipt]
+  D --> E
+```
+
+In text: the server origin is validated before either link is made. Valid
+GitHub Cloud and GHES origins share the same run identity and point to their
+own host. Missing or unsafe origins leave both links out while preserving the
+status and observed child result. A representative GHES receipt uses
+`https://github.enterprise.example/vypdev/copilot/actions/runs/12345/attempts/2`
+for both links; an invalid origin instead shows “Run identity unavailable in
+this step” and “Use the current GitHub Actions job page.” These examples are
+synthetic. The existing semantic headings, English text, narrow-width reading,
+bounded comment budget and no-color dependency continue unchanged. No
+human UX evidence is needed for this link-only correction.
+
+**Architecture, security and operations.** `run-coverage-with-receipt.cjs`
+remains the environment adapter; `coverage-receipt-policy.cjs` remains the
+pure renderer and sole validator of run-link inputs. Neither layer receives
+child stdout/stderr. Invalid origin handling cannot change the exit status,
+retry, cancellation or summary-write behavior. The diagnostic summary is not
+an approval authority. Existing in-flight runs retain their old receipt;
+new runs use the new renderer after the reviewed code reaches CI. Rollback
+restores the older links, so an operator facing an invalid origin should use
+the current job page instead of treating a missing link as a missing test.
+
+**Incremental test budget: four behavior groups.** One Cloud control retains
+the correct native run link; one GHES case proves both links share its origin;
+one table of unsafe and missing origins proves both links are omitted without
+echoing input; one adapter case proves `GITHUB_SERVER_URL` reaches the policy.
+The unsafe table includes insecure scheme, credentials, path, query, fragment,
+control characters and empty input. Existing exit/signal/cancellation and
+receipt-write tests remain mandatory. Focused tests, specification/catalog and
+documentation validation, the full hook, complete coverage and exact-head
+remote CI/Review are required. A live GHES job is outside the available
+evidence; do not claim one from synthetic tests.
+
+**Acceptance and traceability.** Given a valid Cloud or GHES origin with valid
+run identity, both links use that origin and the exact run/attempt/head.
+Given an unsafe or absent origin, neither link renders and the fallback is
+visible without changing status. Given a failing coverage child, the adapter
+passes the job origin while preserving its nonzero exit. These scenarios map
+to `src/tooling/__tests__/coverage_receipt.test.ts`, the two scripts above,
+`docs/development/testing.mdx` and `docs/development/release-process.mdx`.
+The generated catalog must reflect the updated owning SDD. Completion also
+requires a new live same-job receipt on the final head; it does not require
+uploading a full-log artifact. Primary source: [GitHub Actions default
+variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables).
