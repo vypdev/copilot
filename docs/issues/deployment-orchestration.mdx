@@ -691,6 +691,13 @@ the recorded SHA still blocks. For an already merged sync PR, a later reviewed h
 accepted only when its managed identity matches and Git proves that the stored
 sync SHA and published source are ancestors of that head, that the head is in
 the merge commit, and that the merge and published source reached the target.
+Before recording an open sync PR, Copilot checks source ancestry from the exact
+commit at its head. If that head differs from the current sync branch, the
+operation blocks and directs you to inspect the branch and recheck the PR. If
+the head matches but lacks the published source, it blocks and directs you to
+inspect sync-branch history before resuming the same operation. The earlier
+publication remains verified in both cases; neither block starts publication
+again or treats a different branch revision as proof.
 For this sync-branch merge call, a rejected credential (HTTP 401) reports
 `authorization.credential-invalid`. An HTTP 403 with rate-limit evidence reports
 `provider.rate-limited`; a permission-denied 403 reports `authorization.denied`.
@@ -708,7 +715,7 @@ If GitHub cannot answer an ancestry check, the same operation records a
 specific retryable provider failure while retaining the publication receipt;
 this also covers target reachability reads after the PR head is verified, for
 both the merge event and a later resume.
-inspect provider availability and retry the existing resume workflow.
+Inspect provider availability and retry the existing resume workflow.
 
 An issue without a current schema-v3 orchestration block is not resumable. Start
 a fresh deployment operation after confirming that no version tag, npm package,

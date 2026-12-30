@@ -1,9 +1,10 @@
 # Configurable Production-First Release Orchestration
 
-- Status: Implemented; live rollout, human UX validation, and concurrency
+- Status: Implemented baseline; #1351 exact-head reconciliation proof pending
+  final-head CI and Review; live rollout, human UX validation, and concurrency
   conformance hardening pending
 - Date: 2026-09-09
-- Last updated: 2026-10-16
+- Last updated: 2026-12-30
 - Owners: Copilot maintainers
 - Scope: release and hotfix promotion, publication, reconciliation, and cleanup
 - Related proposals:
@@ -2677,3 +2678,83 @@ previous failed Check as successful.
 | Safe sync-branch merge classification without provider text | Shared GitHub error policy and deployment Git adapter | Deployment adapter status, retryability and no-mutation matrix | Deployment orchestration, sync-branch recovery |
 | Honest blocked-admission retained state in both locales | Application error message catalog and presentation policy | English and Spanish recovery renderings | Deployment orchestration, deploy-label readiness |
 | Unchanged candidate and approval trust boundaries | Deployment use case and existing protected workflows | Existing orchestration, receipt, branch and Review gates | Candidate replacement and release process |
+
+## Exact Reconciliation Head Proof (#1351; 2026-12-30)
+
+**Observed source defect and scope.** The GitHub adapter compared a published
+source SHA with a mutable sync-branch name, then read a branch ref and returned
+that later SHA as already reconciled. The branch could move between those two
+observations. The reconciliation use case likewise read the sync ref and its
+source reachability concurrently; those answers could describe different
+heads. Deterministic interleaving tests reproduced both unsafe combinations
+before the correction. No live release failure is claimed, and the historical
+failed Review of unpublished PR #1342 remains failed. This correction does not
+publish, merge a protected PR, change a tag, or reinterpret a prior receipt.
+
+**Contract and user flow.** The adapter MUST compare reachability from the
+exact commit it read, not from a mutable branch name. If that commit already
+contains the source, it MAY return that pinned SHA. Otherwise it MUST request
+the normal source merge and return the provider's merge commit receipt only on
+success. Before recording a sync-branch PR, the use case MUST require its head
+to equal the observed sync head and MUST verify source ancestry from that exact
+immutable head. A mismatch or missing ancestry MUST block reconciliation and
+retain the verified publication and recorded operation. The existing Issue
+dashboard and Job Summary are the recovery surfaces; no new routine comment
+or notification is needed.
+
+```mermaid
+flowchart LR
+  A[Read sync ref to commit SHA] --> B[Compare published source with that SHA]
+  B -->|included| C[Return pinned commit]
+  B -->|missing| D[Merge source into sync branch]
+  C --> E[Read PR and current sync head]
+  D --> E
+  E --> F{PR head equals sync head and contains source?}
+  F -->|yes| G[Record exact reviewed head]
+  F -->|no| H[Block; retain publication]
+```
+
+In text: only an immutable commit can prove ancestry. A valid PR is recorded
+with the exact head that was checked. A changed PR or branch head blocks with
+“head does not match the current sync-branch head”; a head missing the
+published source blocks with “head does not contain the published source
+commit.” Both messages direct the operator to inspect the branch and recheck
+or resume the existing operation. They remain readable without color or emoji.
+An already merged PR still follows the existing recorded-head, merged-ancestry
+and target-reachability proof before cleanup. Pending checks, manual merge,
+cancel, retry and later resume retain their existing states and ownership.
+
+**Architecture and boundaries.** `GithubDeploymentGitRepository` owns GitHub
+ref and comparison calls. `ReconciliationHandler` owns the decision to record
+or block a managed PR through the existing credential-bound `DeploymentGitPort`.
+The repository returns a commit SHA; the use case never infers ancestry from a
+branch-name comparison. No Variable, secret, permission, runner, workflow
+trigger, configuration default, durable field or migration changes. Existing
+back-merge modes and production-first ordering remain fixed. Provider errors
+retain their prior safe classifications and private causes; the blocked public
+messages contain no provider body or token. Rollback must not bless an
+unverified sync PR as reviewed. GitHub's [Compare two commits REST
+contract](https://docs.github.com/en/rest/commits/commits#compare-two-commits)
+accepts commit SHAs; a read-only comparison of two known repository commits
+confirmed the SHA form used by this adapter.
+
+**Incremental test budget: five behavior cases.** One interleaving moves the
+branch between comparison and ref read and must never return the unrelated
+head; one already-contained source returns its pinned commit without a second
+merge; one missing source uses the normal merge receipt; one mismatched PR and
+sync head blocks before ancestry is queried; one matching PR head without
+source ancestry blocks before persistence. Existing merge-status, retry,
+published-state preservation, merged-PR ancestry and cleanup controls remain
+mandatory. Changed branches require complete coverage, the full local hook,
+specification and documentation validators, and exact-head CI, Codecov and
+Review. There is no live deployment acceptance claim from synthetic tests.
+
+**Acceptance and traceability.** Given a branch that moves after an earlier
+comparison, the adapter compares the newly read immutable SHA and cannot
+return it without a matching source proof. Given a PR at another head or a
+head lacking the published source, the handler records neither `syncSha` nor
+merge readiness and shows the distinct blocked recovery. Given a valid pinned
+head, it records that head under the existing operation and GitHub still owns
+required checks and merge protection. Adapter tests and deployment phase
+handler tests prove these cases; `docs/issues/deployment-orchestration.mdx`
+explains recovery. The catalog must record the updated release contract.

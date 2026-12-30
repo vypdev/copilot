@@ -79917,16 +79917,18 @@ class ReconciliationHandler {
                     result: await this.runtime.block(context, operation, "reconciliation", `Reconciliation PR #${pullRequest.number} source moved away from the stored release SHA.`, false),
                 };
         }
-        const [syncHead, sourceIncluded] = await Promise.all([
-            this.runtime.dependencies.git.getBranchSha(target.syncBranch),
-            this.runtime.dependencies.git.isCommitReachable(target.syncBranch, target.sourceSha),
-        ]);
-        if (pullRequest.headSha === syncHead && sourceIncluded) {
+        const syncHead = await this.runtime.dependencies.git.getBranchSha(target.syncBranch);
+        const sameHead = pullRequest.headSha === syncHead;
+        const sourceIncluded = sameHead
+            && await this.runtime.dependencies.git.isCommitReachable(syncHead, target.sourceSha);
+        if (sourceIncluded) {
             return { kind: "verified", syncSha: syncHead };
         }
         return {
             kind: "blocked",
-            result: await this.runtime.block(context, operation, "reconciliation", `Reconciliation PR #${pullRequest.number} does not contain the verified sync-branch state.`, false),
+            result: await this.runtime.block(context, operation, "reconciliation", sameHead
+                ? `Reconciliation PR #${pullRequest.number} head does not contain the published source commit. Inspect its sync-branch history before retrying.`
+                : `Reconciliation PR #${pullRequest.number} head does not match the current sync-branch head. Inspect the branch and recheck this PR before retrying.`, false),
         };
     }
     async isReconciliationReachable(context, target, pullRequest) {
@@ -112496,14 +112498,15 @@ class GithubDeploymentGitRepository {
     }
     async mergeCommitIntoBranch(owner, repository, branch, sourceSha, token) {
         const client = this.clientProvider.getClient(token);
+        const observedHead = await this.getBranchSha(owner, repository, branch, token);
         const { data: comparison } = await client.rest.repos.compareCommits({
             owner,
             repo: repository,
             base: sourceSha,
-            head: branch,
+            head: observedHead,
         });
         if (comparison.merge_base_commit?.sha === sourceSha) {
-            return await this.getBranchSha(owner, repository, branch, token);
+            return observedHead;
         }
         try {
             const { data } = await client.rest.repos.merge({
