@@ -691,6 +691,14 @@ the recorded SHA still blocks. For an already merged sync PR, a later reviewed h
 accepted only when its managed identity matches and Git proves that the stored
 sync SHA and published source are ancestors of that head, that the head is in
 the merge commit, and that the merge and published source reached the target.
+For an already merged **direct** reconciliation PR, Copilot likewise proves
+that the final reviewed head contains the stored release SHA and that the PR
+merge commit contains that head. Finding the published source and a merge
+commit separately on the target branch is insufficient. A missing proof blocks
+completion with a `Merged direct reconciliation PR` explanation while keeping
+the publication receipt intact. An unavailable ancestry read is retryable:
+inspect the merged PR and provider availability, then resume the same
+operation. No second release publication is started.
 Before recording an open sync PR, Copilot checks source ancestry from the exact
 commit at its head. If that head differs from the current sync branch, inspect
 and repair the branch or PR, then resume the same operation. If the head matches

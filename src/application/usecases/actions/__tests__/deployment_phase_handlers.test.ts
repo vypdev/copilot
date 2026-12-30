@@ -444,6 +444,82 @@ describe("deployment phase handlers", () => {
   });
 
   it.each([
+    ["stored release source", "f".repeat(40), productionSha],
+    ["reviewed head in merge commit", "e".repeat(40), "f".repeat(40)],
+  ])("blocks a merged direct PR without %s ancestry", async (_proof, missingHead, missingAncestor) => {
+    const { runtime, dependencies } = runtimeHarness();
+    const reviewedHead = "f".repeat(40);
+    const mergeHead = "e".repeat(40);
+    dependencies.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) =>
+      head !== missingHead || ancestor !== missingAncestor);
+    const target = { targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+      pullRequest: 40, status: "pending" as const };
+    const current = operation("reconciliation_pending", { reconciliationTargets: [target] });
+
+    await new ReconciliationHandler(runtime).accept(context("continue", current), current,
+      managedPullRequest({ headBranch: "master", headSha: reviewedHead,
+        baseBranch: "develop", mergeCommitSha: mergeHead }));
+
+    expect(runtime.block).toHaveBeenCalledWith(expect.anything(), current, "reconciliation",
+      expect.stringContaining("Merged direct reconciliation PR"), false);
+    expect(runtime.persist).not.toHaveBeenCalled();
+  });
+
+  it("proves a merged direct PR's descendant head and merge inclusion before completion", async () => {
+    const { runtime, dependencies } = runtimeHarness();
+    const reviewedHead = "f".repeat(40);
+    const mergeHead = "e".repeat(40);
+    const target = { targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+      pullRequest: 40, status: "pending" as const };
+    const current = operation("reconciliation_pending", { reconciliationTargets: [target] });
+
+    await new ReconciliationHandler(runtime).accept(context("continue", current), current,
+      managedPullRequest({ headBranch: "master", headSha: reviewedHead,
+        baseBranch: "develop", mergeCommitSha: mergeHead }));
+
+    expect(dependencies.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, productionSha);
+    expect(dependencies.git.isCommitReachable).toHaveBeenCalledWith(mergeHead, reviewedHead);
+    expect(runtime.block).not.toHaveBeenCalled();
+    expect(runtime.persist).toHaveBeenCalled();
+  });
+
+  it("keeps unavailable direct ancestry proof retryable without completing reconciliation", async () => {
+    const { runtime, dependencies } = runtimeHarness();
+    dependencies.git.isCommitReachable.mockRejectedValue(new Error("unavailable"));
+    const target = { targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+      pullRequest: 40, status: "pending" as const };
+    const current = operation("reconciliation_pending", { reconciliationTargets: [target] });
+
+    await new ReconciliationHandler(runtime).accept(context("continue", current), current,
+      managedPullRequest({ headBranch: "master", headSha: "f".repeat(40), baseBranch: "develop" }));
+
+    expect(runtime.block).toHaveBeenCalledWith(expect.anything(), current, "reconciliation",
+      expect.stringContaining("final-head ancestry for merged direct"), true,
+      expect.objectContaining({ code: "provider.unavailable", retryable: true }));
+    expect(runtime.persist).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a merged direct PR's final head during durable resume", async () => {
+    const { runtime, dependencies } = runtimeHarness();
+    const reviewedHead = "f".repeat(40);
+    dependencies.pullRequests.getPullRequest.mockResolvedValue(managedPullRequest({
+      body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      headBranch: "master", headSha: reviewedHead, baseBranch: "develop",
+    }));
+    dependencies.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) =>
+      head !== reviewedHead || ancestor !== productionSha);
+    const target = { targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha,
+      pullRequest: 40, status: "pending" as const };
+    const current = operation("reconciliation_pending", { reconciliationTargets: [target] });
+
+    await new ReconciliationHandler(runtime).plan(context("published", current), current);
+
+    expect(runtime.block).toHaveBeenCalledWith(expect.anything(), current, "reconciliation",
+      expect.stringContaining("Merged direct reconciliation PR"), false);
+    expect(runtime.persist).not.toHaveBeenCalled();
+  });
+
+  it.each([
     { headBranch: "wrong", baseBranch: "develop" },
     { headBranch: "master", baseBranch: "wrong" },
   ])("blocks a reconciliation PR identity mismatch: %p", async (override) => {
