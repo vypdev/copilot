@@ -1453,3 +1453,86 @@ guarded-roster controls and all exact-head checks remain in force. The code
 comment clarifies this boundary without changing runtime behavior. The failed
 Review and dependent gate remain negative evidence; a new exact-head Review
 and later live canaries are required before rollout.
+
+### Recheck wakeup credential boundary — #1346 (2026-12-30)
+
+**Observed defect and scope.** The generated issue-comment wakeup used `PAT`
+as the `actions/github-script` client for PR and Check reads as well as the
+Approval observer dispatch. That contradicted the job-local read-only token
+boundary specified above. The failed 3.20.0 release Review is retained as
+historical evidence. This change only corrects wakeup credential composition;
+it does not alter Approval eligibility, required checks, rollout mode, or the
+native approval writer.
+
+**Required flow.** The existing command parser and dependent-job prefilter
+remain the admission boundary. For an accepted recheck, the wakeup MUST read
+the PR and exact Review Check with the job's `GITHUB_TOKEN` limited to the
+declared read permissions. It MUST construct a separate client from the
+step-scoped `PAT` only after a unique successful current-head Review has been
+verified, and that client MUST be used only for the existing Approval workflow
+dispatch. A missing or rejected dispatch token MUST produce
+`approval-recheck-observer-dispatch-unavailable`; it MUST NOT retry reads or
+dispatch with the other client. Stale, failed, or ambiguous Reviews MUST NOT
+construct the dispatch client. The Approval observer independently rereads
+current evidence before any decision.
+
+```mermaid
+flowchart LR
+  E[Accepted PR recheck] --> R[Job token: read PR and exact Review]
+  R -->|unique successful current head| D[PAT client: dispatch observer]
+  R -->|invalid or stale| W[Withhold wakeup]
+  D --> O[Observer rereads current evidence]
+  D -->|missing or rejected PAT| F[Named dispatch failure]
+```
+
+The diagram means that a successful exact Review permits one dispatch through
+the PAT client. It does not itself permit approval. All other Review states
+withhold the dispatch; PAT failure leaves the valid Review intact and requires
+the operator to check the default-branch observer workflow and Actions access.
+The existing Job Summary and historical neutral Approval remain the product
+surfaces. A representative blocked result is: “Approval refresh could not be
+started (`approval-recheck-observer-dispatch-unavailable`). Review remains
+valid. Check the observer workflow and PAT Actions access, then rerun the
+approved recheck.” This message is an example of the named recovery, not a
+promise that Approval will pass. Existing English/Spanish status rendering,
+headings, links, sanitization and bounded comments remain owned by the earlier
+sections; this delta creates no new UI surface or configuration input.
+
+**Architecture and safety.** The pure exact-head predicate and Approval
+policy remain unchanged. The generator is the composition owner for the
+source and setup workflow adapters. `actions/github-script@v9` supplies the
+read client and a separate `getOctokit` capability for dispatch; the step env
+holds the PAT only for this branch. The workflow validator MUST reject either
+source or setup callers that replace the read client with PAT or omit the
+step-scoped dispatch binding. No secret value enters a comment, Check summary,
+artifact, or error detail. No schema, variable, migration, or producer change
+is needed. Existing in-flight runs retain their recorded outcomes; the new
+caller applies after a reviewed install. Rollback restores the prior workflow
+revision but would restore the excessive read credential, so a failed rollout
+must first disable the wakeup while retaining Review and Approval evidence.
+
+**Incremental test budget: six distinct contract checks.** One positive
+current-head case proves reads use the primary client and dispatch the
+secondary client once; one absent-PAT case proves named recovery without
+fallback; one invalid-evidence control proves no secondary client is made;
+one rejected-dispatch control proves sanitization; and two workflow-contract
+mutation cases cover the source and setup callers. The existing suite retains
+parser variants, races, wrong-head cases, and observer authorization. Run the
+focused wakeup and validator tests, generated-workflow and specification
+validators, full hook and coverage gate. Documentation changes belong in
+`docs/pull-requests/guarded-approval.mdx`; setup instructions retain the
+existing PAT prerequisite without adding a setting. No human UX observation
+is required because no new surface is introduced.
+
+**Acceptance and traceability.** Given a successful exact Review with a valid
+PAT, one bounded observer dispatch uses the secondary client and the observer
+decides from fresh evidence. Given a missing PAT, the wakeup fails by name and
+the Review remains valid. Given an invalid Review, no PAT client is made.
+Given either generated caller with a PAT read client or missing dispatch env,
+workflow validation fails. These four scenarios map to
+`src/tooling/__tests__/approval_recheck_wakeup.test.ts` and
+`src/tooling/__tests__/validate_workflow_contract.test.ts`, with the generated
+source and setup workflows as evidence. Completion requires generated callers,
+catalog evidence, documentation, focused and full checks, a green exact-head
+Review, and a live recheck canary after installation; local tests alone do not
+prove the last condition.
