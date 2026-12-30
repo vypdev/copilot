@@ -1,7 +1,9 @@
 import { runGithubBugbotStatusCardWorkflow } from '../github_bugbot_status_card_workflow';
 import { encodeGithubBugbotStatusCardHandoff, githubBugbotStatusCardOperation } from '../github_bugbot_status_card_handoff';
-import { buildBugbotProgressCheckMarker } from '../../../application/policies/bugbot_progress_check_observation_policy';
+import { buildBugbotProgressCheckMarker, readBugbotProgressCheckObservation } from '../../../application/policies/bugbot_progress_check_observation_policy';
 import { buildBugbotActionableReviewMarker } from '../../../application/policies/bugbot_actionable_review_marker_policy';
+import { readApprovalReviewCheckIdentity } from '../../../domain/pull_request_approval';
+import { isBoundApprovalReviewProducer } from '../../../data/repository/pull_request/approval_review_check_producer';
 import { buildBugbotReviewProjection } from '../../../domain/bugbot/review_projection';
 import { renderBugbotStatusCard } from '../../../application/policies/bugbot_review_presentation_policy';
 import { readFileSync } from 'node:fs';
@@ -917,9 +919,13 @@ it('allows a later clean current-head recheck to replace a failed findings card'
     expect(failedCard).toContain(findingBody);
     mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
         value: [{ id: 55, body: failedCard, user: { login: 'vypbot' } }] });
-    configureCommentReview([commentCheck], [{ ...run, status: 'completed', conclusion: 'failure' }]);
+    configureCommentReview([completedFindingCheck, commentCheck],
+        [{ ...run, status: 'completed', conclusion: 'failure' }]);
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: {
+        ...commentRun, created_at: '2026-11-18T04:30:00Z',
+    } });
 
-    // The writer sees the recheck while its ACK is active; terminal success belongs to that ACK.
+    // The writer must publish before its dependent ACK ends.
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody }))
         .resolves.toBe('updated');
     expect(mockUpdate).toHaveBeenLastCalledWith(11, 55, expect.stringContaining(verifiedBody),
@@ -928,6 +934,37 @@ it('allows a later clean current-head recheck to replace a failed findings card'
     expect(mockPublishReceipt).toHaveBeenNthCalledWith(2, source, 24, 1, 39);
 
     const cleanCard = mockUpdate.mock.calls[1][2] as string;
+    expect(cleanCard).not.toContain(findingBody);
+    expect(cleanCard).toContain('created="' + Date.parse('2026-11-18T04:30:00Z')
+        + '" run="24" attempt="1"');
+
+    // Completion is a separate provider state: exact successful Review and dependent ACK.
+    const finalSummary = buildBugbotProgressCheckMarker({
+        stage: 'finished', outcome: 'no-findings', headSha: source.head,
+        baseSha: source.base, baseRefSha: source.baseRef, pullNumber: source.pullNumber,
+        elapsedMs: 250000, observedAt: '2026-11-18T04:31:00.000Z', sequence: 9,
+    }, commentExternalId);
+    if (!finalSummary) throw new Error('The completed recheck must have a terminal Review marker.');
+    const finalCheck = { ...commentCheck, status: 'completed', conclusion: 'success',
+        output: { summary: finalSummary } };
+    const finalRun = { ...commentRun, workflow_id: 57, created_at: '2026-11-18T04:30:00Z' };
+    const finalJobs = [
+        { ...nativeJobs[0], name: 'copilot-issues / Copilot', head_sha: commentRun.head_sha,
+            run_attempt: 1, status: 'completed', conclusion: 'success' },
+        { ...nativeJobs[1], name: 'copilot-issues / Acknowledge Bugbot status card',
+            head_sha: commentRun.head_sha, run_attempt: 1, status: 'completed', conclusion: 'success' },
+    ];
+    const identity = readApprovalReviewCheckIdentity(finalCheck.external_id);
+    if (!identity) throw new Error('The completed recheck must have a valid Review identity.');
+    expect(readBugbotProgressCheckObservation(finalCheck.output.summary, commentExternalId))
+        .toMatchObject({ stage: 'finished', outcome: 'no-findings' });
+    expect(isBoundApprovalReviewProducer({ identity, repositoryId: source.repositoryId,
+        pullNumber: source.pullNumber, headSha: source.head, baseSha: source.base,
+        run: finalRun, installedWorkflow: { id: 57, path: commentRun.path, state: 'active' },
+        jobs: finalJobs, matchingCheckCount: [completedFindingCheck, finalCheck]
+            .filter(check => check.external_id === commentExternalId).length,
+        trustedWriterReceiptVerified: true })).toBe(true);
+
     mockIssueComments.mockResolvedValue({ coverage: { status: 'complete' },
         value: [{ id: 55, body: cleanCard, user: { login: 'vypbot' } }] });
     configureFailedActionableReview();

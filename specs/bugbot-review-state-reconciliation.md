@@ -4782,16 +4782,22 @@ negative Review or claim an installed end-to-end canary.
 ### Test-evidence correction for a later clean recheck — #1370 (2026-12-30)
 
 The status-card writer observes a later issue-comment recheck while its exact
-Review Check and dependent ACK are still active. The ACK later establishes the
-terminal Check result. A test MUST use a distinct authenticated recheck run,
-attempt, Check external ID and creation order after the failed native attempt;
-reusing the failed run with a substituted active Check cannot demonstrate this
-recovery. The first failed findings card remains historical, the later clean
-current-head card is published from the recheck, and replaying the older failed
-handoff cannot overwrite it or publish another receipt.
+Review Check and dependent ACK are still active; it rejects publication after
+the ACK has ended. The ACK later establishes the terminal Check result. A test
+MUST use a distinct authenticated recheck run, attempt, Check external ID and
+creation order after the failed native attempt; reusing the failed run with a
+substituted active Check cannot demonstrate this recovery. The test MUST model
+both provider states: publication during active acknowledgment, then a completed
+successful Review Check, producer run and dependent ACK bound to the same
+recheck identity. The first failed findings card remains historical, the later
+clean current-head card is published from the recheck, and replaying the older
+failed handoff cannot overwrite it or publish another receipt.
 
-Incremental budget: one corrected synthetic two-source fixture with a stale
-replay negative control, alongside existing source and ordering tests. Assert
-both source-bound receipts, one canonical card per transition and zero writes
-for the obsolete replay. This changes test evidence only; it does not change
-writer policy, Review conclusions, model settings or rollout qualification.
+Incremental budget: one corrected synthetic two-source, two-phase fixture with
+a stale replay negative control, alongside existing source and ordering tests.
+Assert both source-bound receipts, exact later creation order, terminal producer
+and ACK binding, one canonical card per transition and zero writes for the
+obsolete replay. A rejected local attempt to publish after the ACK completed
+confirms the existing admission boundary; it is not counted as a pass. This
+changes test evidence only; it does not change writer policy, Review
+conclusions, model settings or rollout qualification.
