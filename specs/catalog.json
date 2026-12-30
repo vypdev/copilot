@@ -871,7 +871,7 @@
       "status": "implemented",
 
 
-      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify known pending PR link conflicts and unrecognized early setup failures with event-neutral recovery, including matching localized Action annotation and Job Summary; classify hotfix dispatch responses by HTTP status without exposing provider bodies and describe provider 404 as absent or hidden without guessing credential scope; render coverage receipt links from the validated Actions server origin and omit unsafe or unavailable links",
+      "scope": "Shared GitHub Action lifecycle with pinned native resource/lane coordination proof, conservative predecessor fencing, routing and durable user-facing results; reject matrix fan-out in a dependent Review Check acknowledger; classify known pending PR link conflicts and unrecognized early setup failures with event-neutral recovery, including matching localized Action annotation and Job Summary; classify hotfix dispatch responses by HTTP status without exposing provider bodies and describe provider 404 as absent or hidden without guessing credential scope; render coverage receipt links from the validated Actions server origin and omit unsafe or unavailable links; preserve host-known signal classification with portable coverage receipt tests",
 
 
       "owner": "Copilot maintainers",
