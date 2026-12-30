@@ -4,6 +4,7 @@ import { readBugbotDeferredStatusCardHandoff } from '../application/policies/bug
 import { decideGuardedExcludedReview, decideGuardedReviewWorkflowGate } from '../domain/guarded_review_workflow_gate';
 import { canonicalGitObjectId } from '../domain/git_object_id';
 import { hasGuardedStaleApprovalRule, hasGuardedStrictUpToDateRule } from '../domain/guarded_stale_approval_rule';
+import { inspectGuardedRequiredWorkflow } from '../domain/guarded_required_workflow';
 import { githubUsersMatch, isValidGithubLogin } from '../domain/github_user_policy';
 import { parseGuardedHumanIds } from '../domain/guarded_human_identity_policy';
 import { GUARDED_HUMAN_ROSTER_PATH, matchesGuardedHumanRosterSnapshot,
@@ -11,6 +12,8 @@ import { GUARDED_HUMAN_ROSTER_PATH, matchesGuardedHumanRosterSnapshot,
 import { parsePositiveSafeInteger } from '../domain/positive_integer_policy';
 import { parsePullRequestApprovalPolicy } from '../domain/pull_request_approval_policy';
 import { readCompleteNativeList, nativePageSize } from '../infrastructure/github/native_list_pagination';
+import { GUARDED_WORKFLOW_RUN_FILE_QUERY, verifyGuardedWorkflowRunSource,
+    verifyGuardedWorkflowSource } from '../infrastructure/github/guarded_workflow_source_provenance';
 import { ApplicationError } from '../application/errors/application_error';
 
 const workflowPath = '.github/workflows/copilot_pull_request.yml';
@@ -48,6 +51,16 @@ function stop(reason: string): never {
                             ? 'The gate could not inspect the target branch up-to-date rule. Restore rules read access before rerunning.'
                         : reason === 'roster-base-rule-missing'
                             ? 'The target branch does not require PR heads to be up to date with its protected roster snapshot. Require strict status checks before guarded approval.'
+                        : reason === 'trusted-workflow-rule-unverified'
+                            ? 'The gate could not read the target branch required-workflow rules. Restore rules read access and rerun the workflow.'
+                        : reason === 'trusted-workflow-rule-missing'
+                            ? 'The target branch does not require the organization PR workflow. Pin it to the trusted repository and ref before guarded Review can pass.'
+                        : reason === 'trusted-workflow-rule-unpinned'
+                            ? 'The required PR workflow rule is ambiguous or not pinned to the trusted repository and ref. Repair the effective rule before rerunning.'
+                        : reason === 'trusted-workflow-source-unverified'
+                            ? 'The pinned PR workflow source could not be verified on reviewed master. Repair the rule source and rerun the workflow.'
+                        : reason === 'trusted-workflow-run-unverified'
+                            ? 'The current workflow run could not be bound to the pinned source file. Inspect its source revision and rerun the trusted workflow.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
         `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
@@ -67,7 +80,41 @@ async function requireStaleApprovalRule(api: GateApi, scope: RepositoryScope, br
             ...scope, branch,
         }));
     } catch { stop('human-approval-rule-unverified'); }
+    if (!Array.isArray(rules) || rules.some(rule => rule === null || typeof rule !== 'object'
+        || Array.isArray(rule) || typeof rule.type !== 'string' || !rule.type)) {
+        stop('human-approval-rule-unverified');
+    }
     if (!hasGuardedStaleApprovalRule(rules)) stop('human-approval-rule-missing');
+}
+
+/** A matching workflow filename does not prove which repository revision GitHub executed. */
+async function requireTrustedWorkflowSource(api: GateApi, scope: RepositoryScope, branch: string,
+    runId: number, runNodeId: unknown): Promise<void> {
+    let rules: unknown;
+    try {
+        ({ data: rules } = await api.request('GET /repos/{owner}/{repo}/rules/branches/{branch}', {
+            ...scope, branch,
+        }));
+    } catch { stop('trusted-workflow-rule-unverified'); }
+    if (!Array.isArray(rules) || rules.some(rule => rule === null || typeof rule !== 'object'
+        || Array.isArray(rule) || typeof rule.type !== 'string' || !rule.type)) {
+        stop('trusted-workflow-rule-unverified');
+    }
+    const required = inspectGuardedRequiredWorkflow(rules);
+    if (!required.required) stop('trusted-workflow-rule-missing');
+    if (!required.pinnedToTrustedSource || !required.sourceSha) stop('trusted-workflow-rule-unpinned');
+    const sourceValid = await verifyGuardedWorkflowSource(required.sourceSha,
+        async sha => (await api.rest.repos.compareCommits({ owner: 'vypdev', repo: 'copilot',
+            base: sha, head: 'master' })).data,
+        async sha => (await api.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
+            path: workflowPath, ref: sha })).data);
+    if (!sourceValid) stop('trusted-workflow-source-unverified');
+    const runFile = typeof runNodeId === 'string' && runNodeId.length > 0
+        ? await api.graphql(GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: runNodeId }).catch(() => undefined)
+        : undefined;
+    if (!verifyGuardedWorkflowRunSource(runFile, runId, required.sourceSha)) {
+        stop('trusted-workflow-run-unverified');
+    }
 }
 
 /** GitHub cannot invalidate a Check when an Actions Variable changes; the protected base snapshot is authoritative. */
@@ -219,6 +266,7 @@ async function runGuardedForkWorkflowGate(token: string): Promise<void> {
         reviewHistoryComplete, activeBotApproval, eligibleHumanApproval });
     if (decision.state !== 'human') stop(decision.reason);
     await requireVersionedHumanRoster(api, scope, pull.base.ref, eventBase, trustedHumanIds);
+    await requireTrustedWorkflowSource(api, scope, pull.base.ref, runId, sourceRun.node_id);
     await core.summary.addRaw(`Guarded Review did not run for fork PR #${pullNumber} at ${eventHead.slice(0, 12)}. The trusted workflow verified a current-head approval from a human with repository write permission and no active approval by the configured bot. No automatic approval was issued.`).write();
 }
 
@@ -288,6 +336,7 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         || canonicalGitObjectId(ref.object.sha) !== handoff.baseRefSha) stop('source-stale');
 
     if (approvalMode === 'guarded') {
+        await requireStaleApprovalRule(api, scope, baseRef);
         const authorId = parsePositiveSafeInteger(pull.user?.id);
         const authorLogin = pull.user?.login;
         const authorType = pull.user?.type;
@@ -301,7 +350,6 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
         const configuredBotAuthor = githubUsersMatch(authorLogin, configuredBotLogin);
         if (configuredBotAuthor && authorId !== botId) stop('bot-identity-unverified');
         if (authorId === botId || authorType === 'Bot' || !trustedHumanIds.has(authorId)) {
-            await requireStaleApprovalRule(api, scope, baseRef);
             const human = await readCurrentHeadHumanDecision(api, scope, pullNumber, eventHead, authorId, botId, trustedHumanIds);
             if (human.permissionUnverified && !human.eligibleHumanApproval) stop('human-permission-unverified');
             if (human.activeBotApproval) stop('prior-bot-approval');
@@ -309,6 +357,7 @@ export async function runGuardedReviewWorkflowGate(token: string): Promise<void>
             if (!human.eligibleHumanApproval) stop('human-review-required');
         }
         await requireVersionedHumanRoster(api, scope, baseRef, eventBase, trustedHumanIds);
+        await requireTrustedWorkflowSource(api, scope, baseRef, runId, sourceRun.node_id);
     }
 
     const externalId = ['bugbot', pullNumber, handoff.baseSha, handoff.headSha,

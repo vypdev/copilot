@@ -5,6 +5,7 @@ import { runGuardedReviewWorkflowGate } from '../guarded_review_workflow_gate_ac
 import { renderApplicationErrorText } from '../../application/policies/application_error_presentation_policy';
 import { resolveStaticApplicationErrorCatalog } from '../../application/policies/application_error_message_catalog';
 import { DEFAULT_PULL_REQUEST_APPROVAL_POLICY } from '../../domain/pull_request_approval_policy';
+import { verifyGuardedWorkflowSource } from '../../infrastructure/github/guarded_workflow_source_provenance';
 
 jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   eventName: 'pull_request', runId: 50, runAttempt: 1, repo: { owner: 'vypdev', repo: 'copilot' },
@@ -13,10 +14,15 @@ jest.mock('@actions/github', () => ({ getOctokit: jest.fn(), context: {
   } },
 } }));
 jest.mock('@actions/core', () => ({ summary: { addRaw: jest.fn().mockReturnThis(), write: jest.fn() } }));
+jest.mock('../../infrastructure/github/guarded_workflow_source_provenance', () => ({
+  ...jest.requireActual('../../infrastructure/github/guarded_workflow_source_provenance'),
+  verifyGuardedWorkflowSource: jest.fn().mockResolvedValue(true),
+}));
 
 const head = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const policy = 'c'.repeat(64);
+const trustedSource = 'e'.repeat(40);
 const handoff = (conclusion: 'success' | 'failure' | 'neutral' = 'success'): BugbotDeferredStatusCardHandoff => ({
   version: 1, repositoryId: 17, pullNumber: 42, sourceRunId: 50, sourceAttempt: 1,
   writerRunId: 60, writerTitle: `Bugbot status · PR 42 · ${'d'.repeat(64)}`,
@@ -32,6 +38,10 @@ const strictRule = { type: 'required_status_checks', parameters: {
   strict_required_status_checks_policy: true,
   required_status_checks: [{ context: 'CI Check' }],
 } };
+const workflowRule = { type: 'workflows', parameters: { workflows: [{
+  path: '.github/workflows/copilot_pull_request.yml', repository_id: 891781467,
+  ref: 'refs/heads/master', sha: trustedSource,
+}] } };
 const approvalPolicy = (mode: 'off' | 'recommend' | 'guarded') => JSON.stringify({
   ...DEFAULT_PULL_REQUEST_APPROVAL_POLICY, mode,
   testChecks: [{ name: 'CI Check', sourceAppId: 123, workflowName: 'CI' }],
@@ -43,7 +53,11 @@ function client(conclusion: string = 'success') {
     external_id: `bugbot:42:${base}:${head}:${policy}:50:1`, app: { slug: 'github-actions' },
     details_url: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/1',
     status: 'completed', conclusion };
-  return { request: jest.fn().mockResolvedValue({ data: [humanRule, strictRule] }), rest: {
+  return { request: jest.fn().mockResolvedValue({ data: [humanRule, strictRule, workflowRule] }),
+    graphql: jest.fn().mockResolvedValue({ node: { databaseId: 50, file: {
+      path: '.github/workflows/copilot_pull_request.yml', repositoryName: 'vypdev/copilot',
+      repositoryFileUrl: `https://github.com/vypdev/copilot/blob/${trustedSource}/.github/workflows/copilot_pull_request.yml`,
+    } } }), rest: {
     pulls: { get: jest.fn().mockResolvedValue({ data: { state: 'open', number: 42, draft: false,
       user: { id: 31, login: 'alice', type: 'User' }, base: { repo: { id: 17 }, ref: 'develop', sha: base }, head: { repo: { id: 17 }, sha: head },
     } }), listReviews: jest.fn().mockResolvedValue({ data: [] }) },
@@ -56,7 +70,7 @@ function client(conclusion: string = 'success') {
     },
     actions: { getWorkflowRun: jest.fn().mockResolvedValue({ data: { id: 50, repository: { id: 17 },
       event: 'pull_request', path: '.github/workflows/copilot_pull_request.yml',
-      run_attempt: 1, status: 'in_progress',
+      run_attempt: 1, status: 'in_progress', node_id: 'WR_50',
     } }) },
     git: { getRef: jest.fn().mockResolvedValue({ data: { ref: 'refs/heads/develop', object: { type: 'commit', sha: base } } }) },
     checks: { listForRef: jest.fn().mockResolvedValue({ data: { total_count: 1, check_runs: [check] } }) },
@@ -84,6 +98,75 @@ describe('guarded Review terminal job', () => {
     expect(core.summary.write).toHaveBeenCalled();
     expect(api.rest.pulls.listReviews).not.toHaveBeenCalled();
     expect(api.rest.users.getByUsername).toHaveBeenCalledWith({ username: 'vypbot' });
+    expect(verifyGuardedWorkflowSource).toHaveBeenCalledWith(trustedSource,
+      expect.any(Function), expect.any(Function));
+    expect(api.graphql).toHaveBeenCalledWith(expect.stringContaining('WorkflowRun'), { id: 'WR_50' });
+  });
+
+  it('blocks a trusted-human author when stale-review dismissal is absent', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.request.mockResolvedValue({ data: [strictRule, workflowRule] });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.human-approval-rule-missing');
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['conflicting review rules', [humanRule, { ...humanRule, parameters: {
+      ...humanRule.parameters, dismiss_stale_reviews_on_push: false,
+    } }, strictRule, workflowRule], 'human-approval-rule-missing'],
+    ['malformed inventory', [humanRule, strictRule, workflowRule, null], 'human-approval-rule-unverified'],
+  ])('blocks a trusted-human author with %s', async (_label, rules, reason) => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.request.mockResolvedValue({ data: rules });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow(`guarded-review-gate.${reason}`);
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', [humanRule, strictRule], 'trusted-workflow-rule-missing'],
+    ['wrong repository', [humanRule, strictRule, { ...workflowRule, parameters: { workflows: [
+      { ...workflowRule.parameters.workflows[0], repository_id: 999 },
+    ] } }], 'trusted-workflow-rule-unpinned'],
+    ['wrong ref', [humanRule, strictRule, { ...workflowRule, parameters: { workflows: [
+      { ...workflowRule.parameters.workflows[0], ref: 'refs/heads/develop' },
+    ] } }], 'trusted-workflow-rule-unpinned'],
+    ['malformed inventory', [humanRule, strictRule, null], 'trusted-workflow-rule-unverified'],
+  ])('blocks a %s guarded source rule', async (_label, rules, reason) => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.request.mockResolvedValueOnce({ data: [humanRule, strictRule] })
+      .mockResolvedValueOnce({ data: [humanRule, strictRule] })
+      .mockResolvedValueOnce({ data: rules });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow(`guarded-review-gate.${reason}`);
+    expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+  });
+
+  it('blocks an unreadable guarded source rule', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.request.mockResolvedValueOnce({ data: [humanRule, strictRule] })
+      .mockResolvedValueOnce({ data: [humanRule, strictRule] })
+      .mockRejectedValueOnce(new Error('unavailable'));
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.trusted-workflow-rule-unverified');
+  });
+
+  it('blocks a valid rule whose run file comes from a different source revision', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    api.graphql.mockResolvedValue({ node: { databaseId: 50, file: {
+      path: '.github/workflows/copilot_pull_request.yml', repositoryName: 'vypdev/copilot',
+      repositoryFileUrl: `https://github.com/vypdev/copilot/blob/${'f'.repeat(40)}/.github/workflows/copilot_pull_request.yml`,
+    } } });
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.trusted-workflow-run-unverified');
+  });
+
+  it('blocks a pinned source whose reviewed code cannot be verified', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    (verifyGuardedWorkflowSource as jest.Mock).mockResolvedValueOnce(false);
+    await expect(runGuardedReviewWorkflowGate('job-token'))
+      .rejects.toThrow('guarded-review-gate.trusted-workflow-source-unverified');
   });
 
   it.each(['off', 'recommend'] as const)('verifies Review in %s without requiring guarded identities', async mode => {
@@ -183,7 +266,8 @@ describe('guarded Review terminal job', () => {
 
   it('C1304: names unavailable rule inventory before trusting a protected roster', async () => {
     const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
-    api.request.mockRejectedValue({ status: 403 });
+    api.request.mockResolvedValueOnce({ data: [humanRule, strictRule, workflowRule] })
+      .mockRejectedValueOnce({ status: 403 });
     await expect(runGuardedReviewWorkflowGate('job-token'))
       .rejects.toThrow('guarded-review-gate.roster-base-rule-unverified');
     expect(api.rest.repos.getContent).not.toHaveBeenCalled();
@@ -504,7 +588,28 @@ describe('guarded Review terminal job', () => {
       await runGuardedReviewWorkflowGate('job-token');
       expect(core.summary.write).toHaveBeenCalled();
       expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', username: 'reviewer' });
+      expect(api.graphql).toHaveBeenCalledWith(expect.stringContaining('WorkflowRun'), { id: 'WR_50' });
       expect(api.rest.checks.listForRef).not.toHaveBeenCalled();
+    } finally { delete event.head.repo; }
+  });
+
+  it('blocks a fork with human approval when its required workflow source is absent', async () => {
+    process.env.COPILOT_GUARDED_ANALYSIS_JOB = 'skipped';
+    process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
+    const api = client();
+    const pull = (await api.rest.pulls.get()).data;
+    api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval] });
+    api.request.mockResolvedValueOnce({ data: [humanRule, strictRule] })
+      .mockResolvedValueOnce({ data: [humanRule, strictRule] })
+      .mockResolvedValueOnce({ data: [humanRule, strictRule] });
+    const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
+    event.head.repo = { id: 18 };
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    try {
+      await expect(runGuardedReviewWorkflowGate('job-token'))
+        .rejects.toThrow('guarded-review-gate.trusted-workflow-rule-missing');
+      expect(core.summary.write).not.toHaveBeenCalled();
     } finally { delete event.head.repo; }
   });
 
