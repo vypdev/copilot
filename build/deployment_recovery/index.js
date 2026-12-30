@@ -32705,7 +32705,7 @@ const ENGLISH_RECOVERY_CONTENT = Object.freeze({
     'deploy-dispatch-admission-blocked': Object.freeze({
         impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
         action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
-        retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+        retainedState: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
     }),
     'deploy-dispatch-issue-not-started': Object.freeze({
         impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
@@ -33021,7 +33021,7 @@ const SPANISH_RECOVERY_CONTENT = Object.freeze({
     'deploy-dispatch-admission-blocked': Object.freeze({
         impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
         action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
-        retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+        retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.',
     }),
     'deploy-dispatch-issue-not-started': Object.freeze({
         impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',
@@ -35435,9 +35435,9 @@ function invalid() {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.githubIssueDescriptionReadReason = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
+exports.isGithubAlreadyExists = exports.isGithubPermissionDenied = exports.isGithubRateLimited = exports.githubReadErrorCode = exports.githubIssueDescriptionReadReason = exports.isGithubNotFound = exports.getGithubErrorStatus = void 0;
 exports.githubReadFailureReason = githubReadFailureReason;
-exports.githubReadErrorCode = githubReadErrorCode;
+exports.githubApiErrorCode = githubApiErrorCode;
 const getGithubErrorStatus = (error) => {
     if (typeof error !== "object" || error === null)
         return undefined;
@@ -35466,8 +35466,8 @@ function githubReadFailureReason(error) {
 }
 /** Compatibility alias for the existing issue-description adapter. */
 exports.githubIssueDescriptionReadReason = githubReadFailureReason;
-/** Maps failed metadata reads without copying untrusted provider text. */
-function githubReadErrorCode(error) {
+/** Classifies failed GitHub API calls without copying untrusted provider text. */
+function githubApiErrorCode(error) {
     const status = (0, exports.getGithubErrorStatus)(error);
     if (status === 401)
         return 'authorization.credential-invalid';
@@ -35483,6 +35483,8 @@ function githubReadErrorCode(error) {
         return 'provider.contract-invalid';
     return 'provider.unavailable';
 }
+/** Compatibility name for existing metadata-read adapters. */
+exports.githubReadErrorCode = githubApiErrorCode;
 const isGithubRateLimited = (error) => {
     const status = (0, exports.getGithubErrorStatus)(error);
     if (status === 429)

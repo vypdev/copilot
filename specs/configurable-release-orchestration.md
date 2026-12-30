@@ -2613,3 +2613,67 @@ presented as a completed promotion; a board failure never erases a confirmed
 dispatch. Update the hotfix guide and error reference
 with this recovery path. Rollback restores the previous launcher only after
 verifying that no active hotfix requires the corrected input contract.
+
+## Release Review Repair: Sync Merge Errors and Admission Truth (#1343)
+
+The exact-head Review of the unpublished 3.20.0 promotion (#1342) identified
+two operator-facing defects. The sync-branch merge adapter collapsed a rejected
+credential into permission denial, missed secondary rate-limit evidence on HTTP
+403, and treated HTTP 422 as retryable unavailability. The blocked deploy-label
+message also asserted retention of an existing operation without establishing
+that any prior operation existed. These are source-level findings, not proof
+that either condition occurred in the release run. The failed Review remains
+visible until a corrected candidate receives its own checks and review.
+
+| Observed branch merge result | Public category | Operator action |
+|---|---|---|
+| HTTP 401 | `authorization.credential-invalid` | Repair the credential before a new attempt. |
+| HTTP 403 with rate-limit evidence or HTTP 429 | `provider.rate-limited` | Wait for the provider limit, then inspect state and retry if needed. |
+| HTTP 403 without rate-limit evidence | `authorization.denied` | Review the required permission. |
+| HTTP 409 | `provider.conflict` | Resolve the named sync branch, then resume the recorded operation. |
+| HTTP 404 | `provider.not-found` | Verify the target reference and credential visibility. |
+| HTTP 400 or 422 | `provider.contract-invalid` | Review the supported API contract before retrying. |
+| Unknown transport or HTTP 5xx | `provider.unavailable` | Inspect the current operation and provider condition. |
+
+Text equivalent: the adapter classifies the exact provider failure, retains the
+specific 409 branch-conflict recovery, and never copies provider text into the
+Issue result or Job Summary. The application use case still owns the durable
+operation; this error mapping does not publish, dispatch or alter branch state.
+The GitHub adapter MUST reuse the shared safe status classifier rather than
+introducing a second status hierarchy. Its private exception remains the cause
+of the semantic `ApplicationError`, while the public message contains only the
+sync-branch identity, safe HTTP status and recovery. No new Variable, secret,
+permission, runner, workflow trigger, durable schema or configuration default
+is introduced. Existing in-flight operations keep their prior revision and
+the replacement workflow remains the reviewed migration path.
+
+For a blocked admission with no observed previous operation, the Issue result
+MUST say: “Deployment was not dispatched. This run did not start branch work or
+a deployment workflow. No prior operation state was verified.” The Spanish
+view MUST state the same retained facts. If a previous operation exists, this
+result still does not certify its state; the operator checks that operation
+before manual dispatch. The message updates the existing Job Summary/result,
+without a new comment or notification. A successful or failed publication in
+another run is never reclassified by this admission message.
+
+Incremental deterministic budget: **twelve distinct cases**, ten adapter rows
+(400, 401, denied 403, rate-limited 403, 404, 409, 422, 429, 5xx and unknown transport)
+and two localized retained-state renderings (English and Spanish). Each adapter
+row asserts its code, retryability, 409 recovery where applicable, no provider
+body in the public message, and zero branch create/delete calls. The message
+controls assert no unverified prior-operation claim. The existing dispatch,
+reconciliation, idempotency, privacy and approval controls remain in force.
+Run the focused tests, the complete hook, specification and documentation
+validators, CI, coverage and exact-head Review on the final candidate. The
+operator guide must show both the safe status distinctions and the admission
+limit. Acceptance requires every mapped category and localized message to
+match this table while the unpublished candidate stays unpromoted until all
+current-head findings are resolved. Rollback may restore the previous adapter
+only after checking the recorded sync operation; it must not reinterpret a
+previous failed Check as successful.
+
+| Requirement | Owner | Deterministic evidence | Operator documentation |
+|---|---|---|---|
+| Safe sync-branch merge classification without provider text | Shared GitHub error policy and deployment Git adapter | Deployment adapter status, retryability and no-mutation matrix | Deployment orchestration, sync-branch recovery |
+| Honest blocked-admission retained state in both locales | Application error message catalog and presentation policy | English and Spanish recovery renderings | Deployment orchestration, deploy-label readiness |
+| Unchanged candidate and approval trust boundaries | Deployment use case and existing protected workflows | Existing orchestration, receipt, branch and Review gates | Candidate replacement and release process |

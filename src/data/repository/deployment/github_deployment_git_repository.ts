@@ -2,6 +2,7 @@ import { ApplicationError } from "../../../application/errors/application_error"
 import type { DeploymentGitPort } from "../../../application/ports/deployment_orchestration_ports";
 import type { GithubClientPort } from "../../../infrastructure/github/ports/github_client_provider_port";
 import type { GithubDeploymentClient } from "../../../infrastructure/github/ports/github_deployment_provider_port";
+import { githubApiErrorCode } from "../github/github_error_policy";
 
 export class GithubDeploymentGitRepository implements DeploymentGitPort {
   constructor(private readonly clientProvider: GithubClientPort<GithubDeploymentClient>) {}
@@ -91,9 +92,7 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
       const status = providerHttpStatus(cause);
       if (status === 409) throw new ApplicationError("provider.conflict",
         `GitHub reported conflicting source and target trees for sync branch ${branch}. Resolve the conflict on that branch, then resume this deployment to create its managed PR before review and merge.`, { cause });
-      const code = status === 401 || status === 403 ? "authorization.denied"
-        : status === 404 ? "provider.not-found"
-          : status === 429 ? "provider.rate-limited" : "provider.unavailable";
+      const code = githubApiErrorCode(cause);
       throw new ApplicationError(code,
         `GitHub could not merge the published commit into sync branch ${branch}${status ? ` (HTTP ${status})` : " (no HTTP status)"}. Verify the provider condition before resuming.`,
         { cause });
