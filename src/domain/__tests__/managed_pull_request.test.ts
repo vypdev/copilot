@@ -27,6 +27,8 @@ describe("managed pull request identity", () => {
     '<!-- copilot-deployment operation-id="operation-12345678" phase="publish" issue="355" -->',
     '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="0" -->',
     '<!-- copilot-deployment malformed -->',
+    'Description\n<!-- copilot-deployment',
+    `${buildManagedPullRequestMarker({ operationId: "operation-12345678", phase: "promotion", issue: 355 })}\n<!-- copilot-deployment`,
     `${buildManagedPullRequestMarker({ operationId: "operation-12345678", phase: "promotion", issue: 355 })}\n${buildManagedPullRequestMarker({ operationId: "operation-12345678", phase: "reconciliation", issue: 355 })}`,
   ])("fails closed on a malformed or duplicate deployment marker", body => {
     expect(classifyManagedPullRequestMarker(body)).toEqual({ kind: "invalid" });
