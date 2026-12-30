@@ -230,8 +230,11 @@ setup matrix by manual dispatch from protected `master`.
 After `Run tests with coverage`, the same coverage job writes a **Coverage
 command receipt** to its Job Summary. It names the current run, attempt and
 source head, the last of the five coverage phases reached, elapsed time, and
-the direct child exit code or signal when observed. `Unknown` means the child
-result was not observed; it is not an inferred exit from the job status. The
+the direct child exit code or host-known signal when observed. `Unknown` means
+no supported child result was observed; it is not an inferred exit from the job
+status. An unsupported signal name stays unknown instead of guessing its
+platform meaning. The portable receipt tests use a host-known signal and a
+limited signal map; they do not establish a live Windows run. The
 receipt links the native GitHub Actions run, where the archived job log remains
 the source for detailed test output. A failed command stays failed, cancellation
 stays cancellation, and a summary-write error cannot turn either into success.
