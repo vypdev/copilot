@@ -392,7 +392,7 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   'deploy-dispatch-admission-blocked': Object.freeze({
     impact: 'Deployment was not dispatched because the release or hotfix issue was not admitted.',
     action: 'Correct the issue form or profile and rerun its event. Inspect any existing release operation before dispatching manually.',
-    retainedState: 'This run did not start branch work or a deployment workflow. The existing operation was retained.',
+    retainedState: 'This run did not start branch work or a deployment workflow. No prior operation state was verified.',
   }),
   'deploy-dispatch-issue-not-started': Object.freeze({
     impact: 'Deployment was not dispatched because the eligible issue has not started its managed branch workflow.',
@@ -713,7 +713,7 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   'deploy-dispatch-admission-blocked': Object.freeze({
     impact: 'No se lanzó el despliegue porque la issue de release o hotfix no fue admitida.',
     action: 'Corrige el formulario o el perfil y repite el evento. Revisa cualquier operación de release existente antes de lanzar el workflow manualmente.',
-    retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. Se conservó la operación existente.',
+    retainedState: 'Esta ejecución no inició trabajo de rama ni un workflow de despliegue. No se verificó el estado de ninguna operación previa.',
   }),
   'deploy-dispatch-issue-not-started': Object.freeze({
     impact: 'No se lanzó el despliegue porque la issue admitida aún no inició su flujo de rama gestionada.',

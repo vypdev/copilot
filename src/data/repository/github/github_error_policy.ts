@@ -32,8 +32,8 @@ export function githubReadFailureReason(error: unknown): GithubReadFailureReason
 /** Compatibility alias for the existing issue-description adapter. */
 export const githubIssueDescriptionReadReason = githubReadFailureReason;
 
-/** Maps failed metadata reads without copying untrusted provider text. */
-export function githubReadErrorCode(error: unknown): ApplicationErrorCode {
+/** Classifies failed GitHub API calls without copying untrusted provider text. */
+export function githubApiErrorCode(error: unknown): ApplicationErrorCode {
     const status = getGithubErrorStatus(error);
     if (status === 401) return 'authorization.credential-invalid';
     if (isGithubRateLimited(error)) return 'provider.rate-limited';
@@ -43,6 +43,9 @@ export function githubReadErrorCode(error: unknown): ApplicationErrorCode {
     if (status === 400 || status === 422) return 'provider.contract-invalid';
     return 'provider.unavailable';
 }
+
+/** Compatibility name for existing metadata-read adapters. */
+export const githubReadErrorCode = githubApiErrorCode;
 
 export const isGithubRateLimited = (error: unknown): boolean => {
     const status = getGithubErrorStatus(error);
