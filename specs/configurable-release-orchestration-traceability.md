@@ -191,9 +191,15 @@ GitHub acceptance. Preserve the existing live-evidence gates above.
 | Keep publication receipt and specific retryable blocked cause | reconciliation handler and durable state boundary | application conflict/replay test | Deployment recovery guide |
 | Accept a merged sync PR with a descendant final head only after identity and ancestry proof | reconciliation handler and Git reachability port | merged-descendant and three negative ancestry cases; existing identity/reachability tests | Deployment recovery guide |
 | Keep a provider read failure during ancestry verification retryable and private-safe | reconciliation handler and durable state boundary | unavailable-provider ancestry application case | Deployment recovery guide |
+| Apply the same reviewed-head proof on merged PR events before cleanup | reconciliation handler and event continuation | two event-path cases in `deployment_orchestration_use_case.test.ts` | Deployment recovery guide |
+| Keep final target ancestry read failures retryable on event and resume paths | reconciliation handler and target reachability port | four action/source combinations in `deployment_orchestration_use_case.test.ts` | Deployment recovery guide |
 | Resume the already published 3.19.0 operation without publication jobs | existing `resume` workflow and issue mutex | reviewed-ref live recovery, unchanged tag/package/Release, completed durable issue | Deployment recovery guide |
 
-The nine new deterministic cases supplement existing identity and receipt guards.
+The owning SDD requires **18 distinct controls**: twelve adapter and
+application cases for conflict, descendant ancestry, cleanup and replay; two
+merged-PR event cases; and four target-read cases. The earlier nine-case note
+omitted the event and target-read matrix and understated the required budget.
+These deterministic controls supplement existing identity and receipt guards.
 The original sync failure remains unattributed to an exact provider HTTP status;
 the failed workflow and later skipped close event remain separate evidence.
 
@@ -212,3 +218,13 @@ The two #1325 issue Action attempts remain failed historical evidence. The
 number-valued hotfix input is a static defect; without the missing HTTP status,
 it is not established as the sole cause of those attempts. A later successful
 manual or corrected dispatch is new evidence, not a rewrite of their results.
+
+## Merged direct reconciliation head proof (#1364)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Prove the final reviewed direct PR head contains the stored release source and is included in its merge commit before completing a target | `ReconciliationHandler` and the existing Git reachability port | two missing-proof cases, one passing descendant case and one durable-resume case | Deployment orchestration recovery guide |
+| Preserve publication and a specific retryable provider failure when ancestry cannot be read | existing blocked-state and private-cause boundary | direct ancestry provider-error case and existing sync controls | Deployment orchestration recovery guide |
+
+These deterministic checks close the direct-mode gap without reclassifying the
+failed 3.20.0 promotion Review. No live release or merge is claimed by them.
