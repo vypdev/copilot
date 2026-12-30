@@ -212,3 +212,13 @@ The two #1325 issue Action attempts remain failed historical evidence. The
 number-valued hotfix input is a static defect; without the missing HTTP status,
 it is not established as the sole cause of those attempts. A later successful
 manual or corrected dispatch is new evidence, not a rewrite of their results.
+
+## Merged direct reconciliation head proof (#1364)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Prove the final reviewed direct PR head contains the stored release source and is included in its merge commit before completing a target | `ReconciliationHandler` and the existing Git reachability port | two missing-proof cases, one passing descendant case and one durable-resume case | Deployment orchestration recovery guide |
+| Preserve publication and a specific retryable provider failure when ancestry cannot be read | existing blocked-state and private-cause boundary | direct ancestry provider-error case and existing sync controls | Deployment orchestration recovery guide |
+
+These deterministic checks close the direct-mode gap without reclassifying the
+failed 3.20.0 promotion Review. No live release or merge is claimed by them.
