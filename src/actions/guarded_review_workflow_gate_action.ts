@@ -26,7 +26,7 @@ function stop(reason: string): never {
             : reason === 'draft-unverified'
                 ? 'A gate started while this PR was draft cannot authorize a ready PR. Synchronize its branch or reopen the ready PR for a fresh required attempt.'
                 : reason === 'human-review-required'
-                    ? 'This PR needs a current-head approval from a human reviewer with repository write permission before this gate can pass.'
+                    ? 'This PR needs a current-head approval from a human reviewer listed in the protected target-branch roster with repository write permission before this gate can pass.'
                     : reason === 'human-permission-unverified'
                         ? 'The gate could not verify repository write permission for a current-head human reviewer. Inspect the gate token and repository access, then rerun the required workflow.'
                         : reason === 'human-approval-rule-missing'
@@ -63,7 +63,10 @@ function stop(reason: string): never {
                             ? 'The current workflow run could not be bound to the pinned source file. Inspect its source revision and rerun the trusted workflow.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
-        `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+        `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`,
+        reason === 'human-review-required'
+            ? { recovery: { id: 'guarded-review-human-required', variables: {} } }
+            : undefined);
 }
 
 type GateApi = ReturnType<typeof github.getOctokit>;

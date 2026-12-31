@@ -20,6 +20,9 @@ const RECOVERY_CASES: readonly Readonly<{
     english: string;
     spanish: string;
 }>[] = [
+    { recovery: { id: 'guarded-review-human-required', variables: {} },
+      english: 'Existing reviews and findings remain visible. No bot approval or passing Bugbot Review is inferred from this blocked gate.',
+      spanish: 'Las revisiones y los hallazgos existentes siguen visibles. Este bloqueo no implica una aprobación del bot ni un Review de Bugbot aprobado.' },
     {"recovery": {"id": "branch-sync-sensitive-paths", "variables": {"command": "/copilot sync-branch", "conflictCount": 10, "sensitiveCount": 1}}, "english": "No fixer, repository verifier or synchronization push was invoked; existing remote heads were preserved.", "spanish": "No se invocaron el agente corrector, los verificadores del repositorio ni la publicación de sincronización; se conservaron las referencias remotas."},
     {"recovery": {"id": "branch-sync-conflict-limit", "variables": {"command": "/copilot sync-branch", "conflictCount": 21, "limit": 20}}, "english": "No fixer, repository verifier or synchronization push was invoked; existing remote heads were preserved.", "spanish": "No se invocaron el agente corrector, los verificadores del repositorio ni la publicación de sincronización; se conservaron las referencias remotas."},
     {"recovery": {"id": "bugbot-freshness-before-publication", "variables": {"operation": "get-head-sha", "providerStatus": "http-403", "providerReference": "AB12:CD34", "reason": "provider-request-failed"}}, "english": "This evaluation published no new finding mutations. Prior findings and resolutions were retained; no passing current review was authorized.", "spanish": "Esta evaluación no publicó cambios nuevos en los findings. Se conservaron los hallazgos y resoluciones anteriores; no se autorizó una revisión actual aprobada."},
@@ -466,6 +469,28 @@ describe('application error presentation policy', () => {
     it('covers every closed recovery variant exactly once', () => {
         expect(RECOVERY_CASES.map(({ recovery }) => recovery.id).sort())
             .toEqual([...APPLICATION_ERROR_RECOVERY_IDS].sort());
+    });
+
+    it.each(['en-US', 'es-ES'] as const)('gives a specific human-review recovery in %s text and Markdown', locale => {
+        const error = new ApplicationError('workflow.guarded-review-gate-blocked', 'PRIVATE_GATE_DETAIL', {
+            recovery: { id: 'guarded-review-human-required', variables: {} },
+        });
+        const catalog = resolveStaticApplicationErrorCatalog(locale).message;
+        const text = renderApplicationErrorText(error, catalog);
+        const markdown = renderApplicationErrorMarkdown(error, catalog);
+        const expected = locale === 'en-US' ? 'protected target-branch human roster' : 'lista protegida de revisores';
+        expect(text).toContain(expected);
+        expect(markdown).toContain(expected);
+        expect(text).toContain('COPILOT_TRUSTED_HUMAN_IDS');
+        expect(markdown).toContain('COPILOT_TRUSTED_HUMAN_IDS');
+        expect(text).not.toContain('PRIVATE_GATE_DETAIL');
+        expect(markdown).not.toContain('PRIVATE_GATE_DETAIL');
+    });
+
+    it('keeps the existing generic action for other guarded gate reasons', () => {
+        const error = new ApplicationError('workflow.guarded-review-gate-blocked', 'guarded-review-gate.writer-unconfirmed');
+        expect(buildApplicationErrorPresentation(error).action).toContain('Inspect the guarded-review-gate reason');
+        expect(renderApplicationErrorText(error)).not.toContain('human with repository write permission');
     });
 
     it('renders the exact pending-review count without alleging provider unavailability', () => {

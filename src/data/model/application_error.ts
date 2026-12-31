@@ -115,6 +115,7 @@ export const APPLICATION_ERROR_RECOVERY_IDS = Object.freeze([
     'workspace-changes-rejected',
     'closed-issue-reconciliation-failed',
     'approval-evidence-read-failed',
+    'guarded-review-human-required',
     'issue-description-read-failed',
     'bugbot-exact-head-read-failed',
 
@@ -156,6 +157,7 @@ interface ApplicationErrorRecoveryVariables extends Readonly<Record<CopilotComma
     readonly 'stored-configuration-invalid': Readonly<{ issueNumber: number; expectedVersion: number }>;
     readonly 'closed-issue-reconciliation-failed': ClosedIssueReconciliationFacts;
     readonly 'approval-evidence-read-failed': ApprovalEvidenceDiagnostic;
+    readonly 'guarded-review-human-required': Readonly<Record<string, never>>;
     readonly 'issue-description-read-failed': IssueDescriptionReadDiagnostic;
     readonly 'bugbot-exact-head-read-failed': BugbotExactHeadReadDiagnostic;
 
@@ -559,6 +561,7 @@ const RECOVERY_VARIABLE_KEYS: Readonly<Record<ApplicationErrorRecoveryId, readon
     'stored-configuration-invalid': Object.freeze(['issueNumber', 'expectedVersion']),
     'closed-issue-reconciliation-failed': Object.freeze(['resultId', 'phase', 'state', 'reason', 'changed', 'remaining']),
     'approval-evidence-read-failed': Object.freeze(['operation', 'reason', 'permission']),
+    'guarded-review-human-required': Object.freeze([]),
     'issue-description-read-failed': Object.freeze(['operation', 'reason', 'permission']),
     'bugbot-exact-head-read-failed': Object.freeze(['operation', 'reason', 'permission']),
 
