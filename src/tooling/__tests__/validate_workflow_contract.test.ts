@@ -2320,6 +2320,10 @@ describe('workflow contract validator', () => {
       step.env.COPILOT_APPROVAL_DISPATCH_TOKEN = '${{ secrets.PAT }}';
       workflow.jobs['refresh-approval-after-recheck'].env = { COPILOT_APPROVAL_DISPATCH_TOKEN: '${{ secrets.PAT }}' };
       expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      workflow.jobs['refresh-approval-after-recheck'].env = { COPILOT_APPROVAL_DISPATCH_TOKEN: "${{ secrets['PAT'] }}" };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      workflow.jobs['refresh-approval-after-recheck'].env = { SAFE_CONTEXT: 'fixed' };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
     },
   );
 

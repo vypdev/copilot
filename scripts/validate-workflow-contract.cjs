@@ -785,8 +785,7 @@ function assertAgentWorkflowPermissions(file, workflow) {
         || wakeup?.with?.['github-token'] !== '${{ github.token }}'
         || dispatchEnvironment.COPILOT_APPROVAL_DISPATCH_TOKEN !== '${{ secrets.PAT }}'
         || Object.keys(dispatchEnvironment).length !== 1
-        || Object.values(jobEnvironment).some(value => typeof value === 'string'
-          && /\$\{\{\s*secrets\.PAT\s*\}\}/u.test(value))) {
+        || Object.keys(jobEnvironment).length !== 0) {
         throw new Error(`${relativeFile} job ${jobId} must keep the Approval wakeup token route: read with the job token and scope PAT to the dispatch step.`);
       }
       continue;
