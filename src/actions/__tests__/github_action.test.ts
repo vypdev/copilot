@@ -157,6 +157,13 @@ const finishBotReviewSpy = jest.spyOn(actionCompletion, 'finishBotAuthoredPullRe
 
 describe('runGitHubAction', () => {
   const payloadRepository = (id: number) => ({ id, name: 'test-repo', owner: { login: 'test-owner' } });
+  const reviewStatePayload = () => ({
+    repository: payloadRepository(17), action: 'submitted',
+    pull_request: { number: 42, state: 'open', user: { login: 'alice' },
+      head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+      base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    review: { state: 'approved' },
+  });
   const approvalMode = (mode: 'off' | 'recommend' | 'guarded') => {
     const policy = { ...DEFAULT_PULL_REQUEST_APPROVAL_POLICY, mode,
       ...(mode !== 'off' ? { producerAttested: true,
@@ -425,6 +432,79 @@ describe('runGitHubAction', () => {
     expect(mockReviewOnly).toHaveBeenCalledTimes(1);
     expect(mockMainRun).not.toHaveBeenCalled();
     expect(finishActionSpy).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
+  it.each(['off', 'recommend'] as const)('skips configured bot review-state events in %s mode', async mode => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode(mode);
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    github.context.eventName = 'pull_request_review';
+    github.context.payload = reviewStatePayload();
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps human review-state reconciliation available in recommend mode', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'other-bot';
+    approvalMode('recommend');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    github.context.eventName = 'pull_request_review';
+    github.context.payload = reviewStatePayload();
+
+    await runGitHubAction();
+
+    expect(mockMainRun).toHaveBeenCalledTimes(1);
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+  });
+
+  it('skips a configured bot review-state event even with single-action inputs', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode('off');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
+      if (key === INPUT_KEYS.SINGLE_ACTION) return ACTIONS.CREATE_TAG;
+      if (key === INPUT_KEYS.SINGLE_ACTION_ISSUE) return '42';
+      if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
+      return '';
+    });
+    github.context.eventName = 'pull_request_review';
+    github.context.payload = reviewStatePayload();
+
+    await runGitHubAction();
+
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
+  it('retains the guarded PAT identity check before skipping a configured bot review event', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode('guarded');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    github.context.eventName = 'pull_request_review';
+    github.context.payload = reviewStatePayload();
+
+    await expect(runGitHubAction()).rejects.toThrow('COPILOT_BOT_LOGIN does not match');
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
+  });
+
+  it('skips a configured bot review-state event with a matching guarded PAT identity', async () => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode('guarded');
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'discard', tokenUser: 'test-actor' });
+    github.context.eventName = 'pull_request_review';
+    github.context.payload = reviewStatePayload();
+
+    await runGitHubAction();
+
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockMainRun).not.toHaveBeenCalled();
     expect(mockStoreInvoke).not.toHaveBeenCalled();
   });
 

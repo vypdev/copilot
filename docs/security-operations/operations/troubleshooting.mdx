@@ -24,6 +24,14 @@ If guarded PR approval is missing, run `copilot doctor` and inspect the ordered 
 
 For `compensation-policy-changed`, inspect the earlier native approval under the current `recommend` or `off` policy; the observer deliberately posted no change request or PR card. For `compensation-policy-unavailable`, restore the runtime PAT's access to `PR_APPROVAL_POLICY`, inspect native reviews, then rerun the observer. Both outcomes fail the Action run and leave the earlier approval unsettled until a person assesses it.
 
+For `guarded-review-gate.human-review-required`, obtain a review and approval
+of the current PR head from a human whose numeric GitHub ID is in the protected
+target-branch roster and effective `COPILOT_TRUSTED_HUMAN_IDS`, with repository
+write permission.
+Then rerun the complete protected PR workflow on that head and confirm the
+terminal gate succeeds. Do not treat this blocker as a bot approval or a
+passing Bugbot Review; existing findings and reviews remain visible.
+
 For `guarded-workflow-not-required`, inspect the effective organization ruleset
 on the PR target branch. It must require the pinned trusted PR workflow with
 `Copilot / Guarded Merge Gate`; a standalone `Copilot / Review` required status
@@ -875,6 +883,23 @@ An exported log proves what that job recorded, not that its workflow passed.
 Keep required failures, review findings and coverage results unchanged. No
 check deletion, permission expansion, token replacement, workflow rerun or
 blanket error suppression is needed for this read-only collection route.
+
+## Source snapshot fixture Git init timeout
+
+If coverage reports `Source snapshot fixture Git init timed out after 15 seconds`,
+the test fixture stopped its local `git init` subprocess. This is a fixture
+setup failure; it does not establish a product assertion failure or a runner
+resource cause. The bounded error names the Git phase and observed duration.
+On Linux, it also gives coarse host-wide categories for CPU idle, available
+memory, swap occupancy and I/O pressure when those samples are available.
+`unavailable` means that sample could not be collected. Swap occupancy is not
+swap activity; host-wide CPU and I/O categories do not measure the Git child.
+
+Keep the failed run and exact PR SHA in the investigation. Compare its native
+job and attempt with one same-SHA retry, then inspect private runner telemetry
+for that time window if the timeout recurs. A passing retry establishes
+intermittency only. Preserve both attempts and do not infer a host cause from
+coarse categories or publish raw host logs.
 
 ## Complete progress evidence capacity
 

@@ -1599,6 +1599,57 @@ evidence. Installation on protected targets and live author, bot and fork
 canaries remain required before production autoapproval; tests alone do not
 qualify rollout.
 
+### Configured bot review-state lifecycle exclusion — #1394 (2026-12-31)
+
+The closed 3.20.0 promotion PR #1390 retained a failed Review concerning the
+reusable Action's event guard. The observed source guard recognizes only
+`pull_request`; a configured bot's `pull_request_review` event can reach
+ordinary PR lifecycle work when the runtime PAT belongs to another account
+in `off` or `recommend` mode. The generated review-state workflow already
+filters that actor; no installed production mutation was observed. This is
+defense in depth for the reusable Action, not evidence that the generator
+failed.
+
+```mermaid
+flowchart LR
+  A[PR review-state event] --> B[Read effective policy and PAT identity]
+  B --> C{Actor is exact configured bot?}
+  C -->|yes, off or recommend| D[Skip ordinary lifecycle work]
+  C -->|yes, guarded mismatch| E[Block invalid PAT identity]
+  C -->|no, human| F[Continue normal review reconciliation]
+```
+
+Text equivalent: after existing approval-policy and PAT identity checks, an
+exact configured-bot `pull_request_review` event MUST stop before queue,
+project, model, file or PR lifecycle mutations, even when single-action inputs are present. It MUST NOT enter the
+bot-authored `pull_request` analysis-only route. An eligible human
+`pull_request_review` event continues the existing reconciliation flow.
+Configured-bot `pull_request` opened/reopened/synchronize events retain the
+existing analysis-only route, and other PR activities retain their existing
+loop guard. A guarded-mode PAT/login mismatch still fails closed before any
+skip; unavailable policy remains blocked. Only a valid, exact configured login
+matches; malformed, whitespace-padded or unrelated actors do not gain this
+exclusion. The generated workflow actor filter remains independently intact.
+
+The visible effect is a normal skipped bot review-state run with no duplicate
+lifecycle action; human review-state runs remain eligible. No new variable,
+permission, runner, model, default, token route or branch rule is introduced.
+Existing in-flight runs keep their installed Action behavior, so rollout
+requires a reviewed release and a live protected review-state canary.
+The #1390 failed Review and the absence of a demonstrated installed
+mutation remain explicit historical evidence.
+
+**Incremental test budget: eight cases.** Cover exact bot review-state
+recognition and rejection of unrelated/invalid actors; `off` and
+`recommend` bot review events with a different PAT owner skip before
+ordinary work; a human event still reconciles; a guarded PAT mismatch still
+blocks, while a matching guarded identity also skips the bot review-state event; existing configured-bot `pull_request` analysis-only events and
+other PR activities retain their route. Use an Action-level test as well as a
+pure policy test. Update the Bugbot detection guide and catalog evidence.
+Acceptance requires focused tests, specification validation, full hook,
+remote CI/coverage, exact-head native Review, and no new PR lifecycle
+mutation in the live canary. Tests do not alone qualify guarded autoapproval.
+
 ### Independent Approval wakeup token-route validation — #1384 (2026-12-30)
 
 The closed 3.20.0 promotion PR #1379 retained a failed Review concerning the
@@ -1651,3 +1702,56 @@ the named semantic error before generator comparison, then focused tests,
 workflow/specification/documentation validators, full hook, complete coverage
 and exact-head remote CI and Review. A passing static validator is not a live
 guarded autoapproval canary.
+
+### Specific human approval recovery for the guarded gate — #1393 (2026-12-31)
+
+The closed promotion PR #1390 retained a failed Review whose recovery finding
+showed that `guarded-review-gate.human-review-required` had a specific internal
+reason but a generic visible error presentation. This amendment changes the
+operator message only. The gate's eligibility, producer evidence, native review
+facts, and fail-closed decision remain the existing contract.
+
+```mermaid
+flowchart LR
+  A[Terminal gate finds no eligible current-head human approval] --> B[Blocked gate]
+  B --> C[Specific bilingual recovery]
+  C --> D[Eligible human reviews and approves current head]
+  D --> E[Complete protected PR workflow reruns]
+  E --> F[Terminal gate rechecks all current facts]
+```
+
+Text equivalent: a blocked bot or fork PR tells the maintainer to obtain a
+current-head approval from a human whose numeric GitHub ID is in the protected
+target-branch roster and effective `COPILOT_TRUSTED_HUMAN_IDS`, with repository
+write permission,
+then rerun the complete protected PR workflow and inspect its terminal gate
+before merging. This message does not claim that Bugbot Review passed or that
+the bot approved the PR. Existing findings and reviews remain visible. A stale,
+dismissed, read-only or bot-authored approval still cannot satisfy the human
+decision.
+
+The gate adapter MUST attach the typed `guarded-review-human-required`
+recovery only to `human-review-required`. The presentation catalog MUST render
+a specific action in English and Spanish in text and GitHub Markdown, without
+copying producer detail or credentials. All other guarded gate reasons retain
+their existing generic fallback. A recheck on an unchanged, unapproved head is
+still blocked; after human approval the protected workflow rereads evidence.
+No variable, permission, runner, branch rule, model, rollout setting or historical
+oracle changes. This is safe for in-flight attempts: each attempt renders from
+its own installed Action revision. It does not qualify guarded production rollout.
+
+The UI example is: **Impact:** current-head human approval is missing.
+**Action:** ask a roster-listed human repository writer to review and approve this head;
+rerun the protected PR workflow and confirm the terminal gate. **Retained:**
+reviews and findings remain; no bot approval or passing Bugbot Review is inferred.
+The same sequence is localized in Spanish. The separate error code remains
+`workflow.guarded-review-gate-blocked` for existing consumers.
+
+**Incremental test budget: seven cases.** Cover the gate's typed recovery on a
+missing or superseded human approval, an unlisted writer, unchanged fallback for another gate reason,
+English and Spanish text, English and Spanish Markdown, and no raw producer
+detail in rendered output. Catalog coverage must include the new recovery ID.
+Update the guarded approval guide, troubleshooting guidance, and catalog
+evidence. Acceptance requires focused tests, specification validation, full
+repository hook, CI/coverage, and exact-head native Review. A passing message
+test is not a live protected workflow canary.
