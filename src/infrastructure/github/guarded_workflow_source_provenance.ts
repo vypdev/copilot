@@ -1,6 +1,7 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
-import { GUARDED_REVIEW_WORKFLOW_PATH } from '../../domain/guarded_required_workflow';
+import { GUARDED_REVIEW_WORKFLOW_PATH, GUARDED_WORKFLOW_SHA_EXPRESSION,
+    isImmutableGuardedGateCheckoutRef } from '../../domain/guarded_required_workflow';
 import { GUARDED_PR_ANALYSIS_GROUP, hasNativeWorkflowCoordination } from '../../application/policies/native_workflow_coordination_policy';
 
 export const GUARDED_WORKFLOW_RUN_FILE_QUERY = `query($id: ID!) {
@@ -54,7 +55,6 @@ export async function verifyGuardedWorkflowSource(
             && new Set(types).size === 4
             && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
-            && hasNativeWorkflowCoordination(workflow, 'copilot-pull-requests', GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);
         if (!valid) return false;
         // A consumer template checks out a separate immutable gate commit. It must also
@@ -62,8 +62,10 @@ export async function verifyGuardedWorkflowSource(
         const gate = record(jobs?.['guarded-review-merge-gate']);
         const steps = gate?.steps as unknown[];
         const ref = record(record(steps[0])?.with)?.ref;
-        if (ref !== '${{ github.workflow_sha }}') {
-            const gateRelation = record(await compare(ref as string));
+        if (!isImmutableGuardedGateCheckoutRef(ref)) return false;
+        if (!hasNativeWorkflowCoordination(workflow, 'copilot-pull-requests', GUARDED_PR_ANALYSIS_GROUP)) return false;
+        if (ref !== GUARDED_WORKFLOW_SHA_EXPRESSION) {
+            const gateRelation = record(await compare(ref));
             if (gateRelation?.status !== 'ahead' && gateRelation?.status !== 'identical') return false;
         }
         return true;

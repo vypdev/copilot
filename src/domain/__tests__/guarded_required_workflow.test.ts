@@ -1,4 +1,5 @@
-import { inspectGuardedRequiredWorkflow } from '../guarded_required_workflow';
+import { GUARDED_WORKFLOW_SHA_EXPRESSION, inspectGuardedRequiredWorkflow,
+    isImmutableGuardedGateCheckoutRef } from '../guarded_required_workflow';
 
 const trusted = {
     path: '.github/workflows/copilot_pull_request.yml',
@@ -9,6 +10,14 @@ const trusted = {
 const rule = (workflows: unknown) => ({ type: 'workflows', parameters: { workflows } });
 
 describe('guarded required workflow rules', () => {
+    it('accepts only immutable checkout identities for a guarded gate', () => {
+        expect(isImmutableGuardedGateCheckoutRef(GUARDED_WORKFLOW_SHA_EXPRESSION)).toBe(true);
+        expect(isImmutableGuardedGateCheckoutRef('a'.repeat(40))).toBe(true);
+        for (const ref of ['v3', 'main', 'refs/heads/master', 'a'.repeat(12), 'a'.repeat(64),
+            '0'.repeat(40), ` ${'a'.repeat(40)}`, '${{ github.head_ref }}', undefined]) {
+            expect(isImmutableGuardedGateCheckoutRef(ref)).toBe(false);
+        }
+    });
     it('recognizes one immutable trusted source in effective branch rules', () => {
         expect(inspectGuardedRequiredWorkflow([rule([trusted])])).toEqual({
             required: true, pinnedToTrustedSource: true, sourceSha: 'a'.repeat(40),
