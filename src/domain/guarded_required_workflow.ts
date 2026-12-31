@@ -2,6 +2,13 @@
 export const GUARDED_REVIEW_WORKFLOW_PATH = '.github/workflows/copilot_pull_request.yml';
 export const GUARDED_REVIEW_SOURCE_REPOSITORY_ID = 891781467;
 export const GUARDED_REVIEW_SOURCE_REF = 'refs/heads/master';
+export const GUARDED_WORKFLOW_SHA_EXPRESSION = '${{ github.workflow_sha }}';
+
+/** A gate checkout must name the executed workflow commit or a complete immutable commit ID. */
+export function isImmutableGuardedGateCheckoutRef(value: unknown): value is string {
+    return value === GUARDED_WORKFLOW_SHA_EXPRESSION
+        || typeof value === 'string' && /^[a-f0-9]{40}$/iu.test(value) && !/^0+$/u.test(value);
+}
 
 export interface GuardedRequiredWorkflowRule {
     readonly required: boolean;

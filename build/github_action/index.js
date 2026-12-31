@@ -157689,12 +157689,19 @@ function matchesGuardedHumanRosterSnapshot(snapshot, runtime) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
-exports.GUARDED_REVIEW_SOURCE_REF = exports.GUARDED_REVIEW_SOURCE_REPOSITORY_ID = exports.GUARDED_REVIEW_WORKFLOW_PATH = void 0;
+exports.GUARDED_WORKFLOW_SHA_EXPRESSION = exports.GUARDED_REVIEW_SOURCE_REF = exports.GUARDED_REVIEW_SOURCE_REPOSITORY_ID = exports.GUARDED_REVIEW_WORKFLOW_PATH = void 0;
+exports.isImmutableGuardedGateCheckoutRef = isImmutableGuardedGateCheckoutRef;
 exports.inspectGuardedRequiredWorkflow = inspectGuardedRequiredWorkflow;
 /** The workflow source is pinned by an organization ruleset, never by PR content. */
 exports.GUARDED_REVIEW_WORKFLOW_PATH = '.github/workflows/copilot_pull_request.yml';
 exports.GUARDED_REVIEW_SOURCE_REPOSITORY_ID = 891781467;
 exports.GUARDED_REVIEW_SOURCE_REF = 'refs/heads/master';
+exports.GUARDED_WORKFLOW_SHA_EXPRESSION = '${{ github.workflow_sha }}';
+/** A gate checkout must name the executed workflow commit or a complete immutable commit ID. */
+function isImmutableGuardedGateCheckoutRef(value) {
+    return value === exports.GUARDED_WORKFLOW_SHA_EXPRESSION
+        || typeof value === 'string' && /^[a-f0-9]{40}$/iu.test(value) && !/^0+$/u.test(value);
+}
 function record(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value : undefined;
@@ -171529,7 +171536,6 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
             && new Set(types).size === 4
             && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
-            && (0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);
         if (!valid)
             return false;
@@ -171538,7 +171544,11 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
         const gate = record(jobs?.['guarded-review-merge-gate']);
         const steps = gate?.steps;
         const ref = record(record(steps[0])?.with)?.ref;
-        if (ref !== '${{ github.workflow_sha }}') {
+        if (!(0, guarded_required_workflow_1.isImmutableGuardedGateCheckoutRef)(ref))
+            return false;
+        if (!(0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP))
+            return false;
+        if (ref !== guarded_required_workflow_1.GUARDED_WORKFLOW_SHA_EXPRESSION) {
             const gateRelation = record(await compare(ref));
             if (gateRelation?.status !== 'ahead' && gateRelation?.status !== 'identical')
                 return false;

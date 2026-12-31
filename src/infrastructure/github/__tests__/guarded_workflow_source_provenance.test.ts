@@ -60,8 +60,11 @@ describe('guarded workflow source provenance', () => {
         const mutable = source.replace('repository: vypdev/copilot\n          ref: ${{ github.workflow_sha }}',
             'repository: vypdev/copilot\n          ref: v3');
         expect(mutable).not.toBe(source);
-        expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }),
+        const compare = jest.fn(async () => ({ status: 'ahead' }));
+        expect(await verifyGuardedWorkflowSource(sha, compare,
             async () => file(mutable))).toBe(false);
+        expect(compare).toHaveBeenCalledTimes(1);
+        expect(compare).toHaveBeenCalledWith(sha);
     });
 
     it('trusts only the closed-event skip, never a skip for an open PR activity', async () => {
