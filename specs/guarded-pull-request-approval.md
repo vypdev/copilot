@@ -1670,7 +1670,9 @@ flowchart LR
 ```
 
 Text equivalent: a blocked bot or fork PR tells the maintainer to obtain a
-current-head approval from an eligible human with repository write permission,
+current-head approval from a human whose numeric GitHub ID is in the protected
+target-branch roster and effective `COPILOT_TRUSTED_HUMAN_IDS`, with repository
+write permission,
 then rerun the complete protected PR workflow and inspect its terminal gate
 before merging. This message does not claim that Bugbot Review passed or that
 the bot approved the PR. Existing findings and reviews remain visible. A stale,
@@ -1688,14 +1690,14 @@ oracle changes. This is safe for in-flight attempts: each attempt renders from
 its own installed Action revision. It does not qualify guarded production rollout.
 
 The UI example is: **Impact:** current-head human approval is missing.
-**Action:** ask an eligible repository writer to review and approve this head;
+**Action:** ask a roster-listed human repository writer to review and approve this head;
 rerun the protected PR workflow and confirm the terminal gate. **Retained:**
 reviews and findings remain; no bot approval or passing Bugbot Review is inferred.
 The same sequence is localized in Spanish. The separate error code remains
 `workflow.guarded-review-gate-blocked` for existing consumers.
 
-**Incremental test budget: six cases.** Cover the gate's typed recovery on a
-missing or superseded human approval, unchanged fallback for another gate reason,
+**Incremental test budget: seven cases.** Cover the gate's typed recovery on a
+missing or superseded human approval, an unlisted writer, unchanged fallback for another gate reason,
 English and Spanish text, English and Spanish Markdown, and no raw producer
 detail in rendered output. Catalog coverage must include the new recovery ID.
 Update the guarded approval guide, troubleshooting guidance, and catalog

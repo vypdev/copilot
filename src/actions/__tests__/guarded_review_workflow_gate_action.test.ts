@@ -370,6 +370,7 @@ describe('guarded Review terminal job', () => {
     ['no human approval', [], 'write', 'human-review-required'],
     ['stale human approval', [{ ...humanApproval, commit_id: 'c'.repeat(40) }], 'write', 'human-review-required'],
     ['read-only reviewer', [humanApproval], 'read', 'human-review-required'],
+    ['unlisted writer', [{ ...humanApproval, user: { id: 26, login: 'other-writer', type: 'User' } }], 'write', 'human-review-required'],
     ['dismissed approval', [{ ...humanApproval, state: 'DISMISSED' }], 'write', 'human-review-required'],
     ['permission unavailable', [humanApproval], 'error', 'human-permission-unverified'],
   ])('blocks a same-repository bot PR with %s despite a clean Review',

@@ -478,9 +478,11 @@ describe('application error presentation policy', () => {
         const catalog = resolveStaticApplicationErrorCatalog(locale).message;
         const text = renderApplicationErrorText(error, catalog);
         const markdown = renderApplicationErrorMarkdown(error, catalog);
-        const expected = locale === 'en-US' ? 'human with repository write permission' : 'persona con permiso de escritura';
+        const expected = locale === 'en-US' ? 'protected target-branch human roster' : 'lista protegida de revisores';
         expect(text).toContain(expected);
         expect(markdown).toContain(expected);
+        expect(text).toContain('COPILOT_TRUSTED_HUMAN_IDS');
+        expect(markdown).toContain('COPILOT_TRUSTED_HUMAN_IDS');
         expect(text).not.toContain('PRIVATE_GATE_DETAIL');
         expect(markdown).not.toContain('PRIVATE_GATE_DETAIL');
     });
