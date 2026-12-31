@@ -22,7 +22,12 @@ it('reviews and confirms start, keeps each phase fact, refreshes canonical prefe
     await historyReady(() => document.querySelector('.revision code')?.textContent === '1', 'canonical revision refreshed');
     expect(document.querySelector('.history-review')?.textContent).toContain(f.copy.text.phasePreference); expect(document.querySelector('.history-review')?.textContent).toContain(f.copy.text.phasePolicy);
     button(f.copy.text.close).click(); await historyReady(() => !document.querySelector('.history-review'), 'start review closed');
-    f.history.writer.admit('diagnostics', writerFact('settled'), () => true); await f.history.writer.flush(); historyButton('diagnostics', f.copy.text.read).click();
+    f.history.writer.admit('diagnostics', writerFact('settled'), () => true); await f.history.writer.flush();
+    await historyReady(() => !historyButton('diagnostics', f.copy.text.read).disabled, 'history read action enabled');
+    const reads = f.app.port.send.mock.calls.filter(([m]) => m.method === 'center.history.read').length;
+    historyButton('diagnostics', f.copy.text.read).click();
+    await historyReady(() => f.app.port.send.mock.calls.filter(([m]) => m.method === 'center.history.read').length > reads,
+        'history read dispatched');
     await historyReady(() => document.querySelectorAll('[data-history-entry]').length === 1, 'settled history entry loaded');
     historyButton('diagnostics', f.copy.text.stop).click(); await historyReview(); button(f.copy.text.confirm).click();
     await historyReady(() => document.querySelector('.history-review')?.textContent?.includes(f.copy.reasons.done) === true, 'stop confirmation completed'); button(f.copy.text.close).click();
