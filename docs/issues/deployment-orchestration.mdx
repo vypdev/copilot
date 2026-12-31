@@ -175,7 +175,10 @@ identity marker when the current operation on the native launcher issue records
 that exact PR number and operation ID. Automatic description refresh skips
 verified PRs; `/copilot description` reports that the reviewed body is
 protected. The stored operation kind and PR record establish ownership;
-consumer issue label names can vary. A copied, stale, malformed or repeated
+the native PR must also be authored by the authenticated automation account
+with the exact same-repository head and recorded branch pair. The launcher
+body alone is editable and cannot attest PR creation. Consumer issue label
+names can vary. A copied, stale, malformed or repeated
 marker retains the PR body
 but reports a specific ownership problem. Inspect the launcher issue, correct
 or remove the marker, and retry. If the native issue read is unavailable,

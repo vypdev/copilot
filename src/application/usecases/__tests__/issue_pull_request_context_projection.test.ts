@@ -82,6 +82,13 @@ function pullRequestSource() {
 }
 
 describe('P2-E issue and pull-request context projections', () => {
+  it('passes the authenticated automation login to description ownership without exposing its token', () => {
+    const source = { ...pullRequestSource(), tokenUser: 'vypbot' };
+    const context = projectPullRequestDescriptionContext(source);
+    expect(context.botLogin).toBe('vypbot');
+    expect(JSON.stringify(context)).not.toContain('secret-value');
+    expect(projectPullRequestDescriptionContext(pullRequestSource()).botLogin).toBeUndefined();
+  });
   it('uses the native base instead of an unverified stale PR parent', () => {
     const source = { ...pullRequestSource(), currentConfiguration: { parentBranch: 'main' } };
     expect(projectLinkPullRequestIssueContext(source).originalBaseBranch).toBe('develop');

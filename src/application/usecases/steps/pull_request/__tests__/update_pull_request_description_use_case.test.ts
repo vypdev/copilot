@@ -51,6 +51,7 @@ function context(overrides: Partial<PullRequestDescriptionContext> = {}): PullRe
   return {
     eventName: 'pull_request',
     issueNumber: 42,
+    botLogin: 'vypbot',
     pullRequest: {
       number: 10,
       headBranch: 'feature/42-x',
@@ -107,8 +108,11 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
         sourceSha: 'a'.repeat(40), pullRequest: 10, status: 'pending' }],
     }) });
     const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->';
-    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
-    const results = await useCase.invoke(request({ mode }));
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0' },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ mode, pullRequest: {
+      ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'develop',
+    } }));
     expect(results[0]).toMatchObject({ success: false, executed: false });
     expect(results[0].steps[0]).toContain('managed deployment');
     expect(mockReadOperation).toHaveBeenCalledWith(355);
@@ -122,8 +126,11 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
       operationId: 'operation-12345678', promotionPullRequest: 10,
     }) });
     const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
-    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
-    const results = await useCase.invoke(request({ mode }, 'authorized-command'));
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0' },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'master' });
+    const results = await useCase.invoke(request({ mode, pullRequest: {
+      ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'master',
+    } }, 'authorized-command'));
     expect(results[0]).toMatchObject({ success: false, executed: true });
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
     expect(mockReadOperation).toHaveBeenCalledWith(355);
@@ -142,6 +149,19 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(results[0].steps[0]).toContain('does not match');
     expect(results[0].steps[0]).toContain('correct or remove');
     expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('rejects a matching launcher snapshot forged for an ordinary PR author', async () => {
+    const body = 'Ordinary PR\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, authorLogin: 'alice', body,
+      headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
+    const results = await useCase.invoke(request());
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('author or branches');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();

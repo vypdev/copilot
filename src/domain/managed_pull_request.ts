@@ -1,9 +1,20 @@
 import type { DeploymentOperationSnapshot, ManagedPullRequestPhase } from "./deployment_operation";
+import { githubUsersMatch } from './github_user_policy';
 
 export interface ManagedPullRequestIdentity {
   readonly operationId: string;
   readonly phase: ManagedPullRequestPhase;
   readonly issue: number;
+}
+
+/** Native PR facts and the independently authenticated automation principal. */
+export interface ManagedPullRequestNativeSource {
+  readonly authorLogin?: string;
+  readonly botLogin?: string;
+  readonly repository: string;
+  readonly headRepository: string;
+  readonly headRef: string;
+  readonly baseRef: string;
 }
 
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
@@ -49,4 +60,22 @@ export function isManagedPullRequestOwnedByOperation(
       || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId) return false;
   if (marker.phase === 'promotion') return operation.promotionPullRequest === pullRequestNumber;
   return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
+}
+
+/** An editable launcher snapshot cannot by itself attest who created the PR. */
+export function matchesManagedPullRequestNativeSource(
+  marker: ManagedPullRequestIdentity,
+  pullRequestNumber: number,
+  operation: DeploymentOperationSnapshot,
+  source: ManagedPullRequestNativeSource,
+): boolean {
+  if (!githubUsersMatch(source.authorLogin ?? '', source.botLogin ?? '')
+      || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase()) return false;
+  if (marker.phase === 'promotion') {
+    return operation.promotionPullRequest === pullRequestNumber
+      && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch;
+  }
+  const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
+  return targets.length === 1 && source.headRef === targets[0].sourceBranch
+    && source.baseRef === targets[0].targetBranch;
 }

@@ -34,6 +34,8 @@ export interface SyncPullRequestLabelsContext {
 export interface PullRequestDescriptionContext {
   readonly eventName: string;
   readonly issueNumber: number;
+  /** Authenticated automation principal, independently resolved from the token. */
+  readonly botLogin?: string;
   readonly pullRequest: {
     readonly number: number;
     readonly body: string;
@@ -207,6 +209,7 @@ export function projectPullRequestDescriptionContext(
   return Object.freeze({
     eventName: source.eventName,
     issueNumber: source.issueNumber,
+    ...(source.tokenUser ? { botLogin: source.tokenUser } : {}),
     pullRequest: Object.freeze({
       number: source.pullRequest.number > 0 ? source.pullRequest.number : source.issue.number,
       body: source.pullRequest.body ?? '',

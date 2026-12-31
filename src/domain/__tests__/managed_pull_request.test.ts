@@ -2,6 +2,7 @@ import {
   buildManagedPullRequestMarker,
   classifyManagedPullRequestMarker,
   isManagedPullRequestOwnedByOperation,
+  matchesManagedPullRequestNativeSource,
   isSafeOperationId,
   parseManagedPullRequestMarker,
 } from "../managed_pull_request";
@@ -97,5 +98,40 @@ describe("managed pull request identity", () => {
     expect(isManagedPullRequestOwnedByOperation(marker, 11, operation)).toBe(false);
     expect(isManagedPullRequestOwnedByOperation(marker, 10, { ...operation, reconciliationTargets: [target, target] })).toBe(false);
     expect(isManagedPullRequestOwnedByOperation(marker, 0, operation)).toBe(false);
+  });
+
+  it('requires the native promotion PR to come from the automation principal and exact source branches', () => {
+    const marker = { operationId: 'operation-12345678', phase: 'promotion' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ promotionPullRequest: 10 });
+    expect(matchesManagedPullRequestNativeSource(marker, 10, operation, {
+      authorLogin: 'vypbot', botLogin: 'VypBot', repository: 'owner/repo', headRepository: 'OWNER/REPO',
+      headRef: 'release/3.4.0', baseRef: 'master',
+    })).toBe(true);
+  });
+
+  it('requires the native reconciliation PR to match its unique target branches', () => {
+    const marker = { operationId: 'operation-12345678', phase: 'reconciliation' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ reconciliationTargets: [{ targetBranch: 'develop',
+      sourceBranch: 'release/3.4.0', sourceSha: 'a'.repeat(40), pullRequest: 10, status: 'pending' }] });
+    expect(matchesManagedPullRequestNativeSource(marker, 10, operation, {
+      authorLogin: 'vypbot', botLogin: 'vypbot', repository: 'owner/repo', headRepository: 'owner/repo',
+      headRef: 'release/3.4.0', baseRef: 'develop',
+    })).toBe(true);
+  });
+
+  it.each([
+    ['foreign PR author', { authorLogin: 'alice' }],
+    ['missing native PR author', { authorLogin: undefined }],
+    ['missing automation identity', { botLogin: undefined }],
+    ['fork source', { headRepository: 'fork/repo' }],
+    ['wrong head branch', { headRef: 'feature/ordinary' }],
+    ['wrong base branch', { baseRef: 'develop' }],
+  ])('rejects a matching editable launcher snapshot with %s', (_name, change) => {
+    const marker = { operationId: 'operation-12345678', phase: 'promotion' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ promotionPullRequest: 10 });
+    expect(matchesManagedPullRequestNativeSource(marker, 10, operation, {
+      authorLogin: 'vypbot', botLogin: 'vypbot', repository: 'owner/repo', headRepository: 'owner/repo',
+      headRef: 'release/3.4.0', baseRef: 'master', ...change,
+    })).toBe(false);
   });
 });

@@ -3144,7 +3144,7 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers only after current native launcher operation ownership of the exact PR is verified before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers only after current native launcher operation ownership and independent native PR author, repository and branch provenance are verified before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
       "owner": "Copilot maintainers",
       "lastVerified": "2026-12-31",
       "specs": [
@@ -3184,6 +3184,8 @@
         "src/infrastructure/composition/shared_capability_port_binding.ts",
         "src/domain/pull_request_description.ts",
         "src/domain/managed_pull_request.ts",
+        "src/domain/github_user_policy.ts",
+        "src/application/ports/pull_request_description_ports.ts",
         "src/data/repository/pull_request/pull_request_lifecycle_repository.ts",
         "src/application/usecases/steps/pull_request/update_pull_request_description_workflow.ts",
         "src/application/policies/agent_task_activation_policy.ts",

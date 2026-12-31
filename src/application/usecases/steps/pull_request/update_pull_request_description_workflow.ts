@@ -25,7 +25,7 @@ import {
 } from '../../../policies/agent_output_locale_policy';
 import { renderPullRequestDescriptionContent } from '../../../policies/pull_request_description_content_policy';
 import { shouldPreserveClosingReference } from '../../../../domain/pull_request_closing_reference';
-import { classifyManagedPullRequestMarker, isManagedPullRequestOwnedByOperation } from '../../../../domain/managed_pull_request';
+import { classifyManagedPullRequestMarker, isManagedPullRequestOwnedByOperation, matchesManagedPullRequestNativeSource } from '../../../../domain/managed_pull_request';
 import type {
     PullRequestDescriptionRequest,
     PullRequestDescriptionContext,
@@ -82,6 +82,14 @@ export async function runUpdatePullRequestDescriptionWorkflow(
             if (!isManagedPullRequestOwnedByOperation(managedDeployment.identity, context.pullRequest.number, state.operation)) {
                 throw new ApplicationError('workflow.stale',
                     `Deployment marker does not match the launcher operation's recorded PR. Existing body retained; correct or remove the marker, then retry.`);
+            }
+            if (!matchesManagedPullRequestNativeSource(managedDeployment.identity, context.pullRequest.number, state.operation, {
+                authorLogin: details.authorLogin, botLogin: context.botLogin,
+                repository: identity.repository, headRepository: identity.headRepository,
+                headRef: identity.headRef, baseRef: details.baseBranch,
+            })) {
+                throw new ApplicationError('workflow.stale',
+                    'Deployment PR author or branches do not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
             }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic') return skipped(taskId, retained);

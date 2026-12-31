@@ -127640,6 +127640,7 @@ function projectPullRequestDescriptionContext(source) {
     return Object.freeze({
         eventName: source.eventName,
         issueNumber: source.issueNumber,
+        ...(source.tokenUser ? { botLogin: source.tokenUser } : {}),
         pullRequest: Object.freeze({
             number: source.pullRequest.number > 0 ? source.pullRequest.number : source.issue.number,
             body: source.pullRequest.body ?? '',
@@ -140568,6 +140569,13 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
             if (!(0, managed_pull_request_1.isManagedPullRequestOwnedByOperation)(managedDeployment.identity, context.pullRequest.number, state.operation)) {
                 throw new application_error_1.ApplicationError('workflow.stale', `Deployment marker does not match the launcher operation's recorded PR. Existing body retained; correct or remove the marker, then retry.`);
             }
+            if (!(0, managed_pull_request_1.matchesManagedPullRequestNativeSource)(managedDeployment.identity, context.pullRequest.number, state.operation, {
+                authorLogin: details.authorLogin, botLogin: context.botLogin,
+                repository: identity.repository, headRepository: identity.headRepository,
+                headRef: identity.headRef, baseRef: details.baseBranch,
+            })) {
+                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author or branches do not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+            }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic')
                 return skipped(taskId, retained);
@@ -152718,6 +152726,7 @@ class PullRequestLifecycleRepository {
             }
             return {
                 body: data.body ?? '',
+                ...(typeof data.user?.login === 'string' ? { authorLogin: data.user.login } : {}),
                 headBranch: native.headRef,
                 baseBranch: data.base?.ref ?? '',
                 identity: { number: native.number, state: native.state, repository: `${owner}/${repository}`,
@@ -158804,7 +158813,7 @@ function optionalLocale(value) {
 /***/ }),
 
 /***/ 95914:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -158814,6 +158823,8 @@ exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
 exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
 exports.isManagedPullRequestOwnedByOperation = isManagedPullRequestOwnedByOperation;
+exports.matchesManagedPullRequestNativeSource = matchesManagedPullRequestNativeSource;
+const github_user_policy_1 = __nccwpck_require__(84403);
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
     if (!isSafeOperationId(identity.operationId) || !Number.isSafeInteger(identity.issue) || identity.issue < 1) {
@@ -158851,6 +158862,19 @@ function isManagedPullRequestOwnedByOperation(marker, pullRequestNumber, operati
     if (marker.phase === 'promotion')
         return operation.promotionPullRequest === pullRequestNumber;
     return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
+}
+/** An editable launcher snapshot cannot by itself attest who created the PR. */
+function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operation, source) {
+    if (!(0, github_user_policy_1.githubUsersMatch)(source.authorLogin ?? '', source.botLogin ?? '')
+        || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase())
+        return false;
+    if (marker.phase === 'promotion') {
+        return operation.promotionPullRequest === pullRequestNumber
+            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch;
+    }
+    const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
+    return targets.length === 1 && source.headRef === targets[0].sourceBranch
+        && source.baseRef === targets[0].targetBranch;
 }
 
 

@@ -101,7 +101,12 @@ skips the PR; `/copilot description` explains that its body is protected. The
 check reads the launcher issue in the same repository and verifies its native
 identity, open state, stored release/hotfix kind, current operation ID and PR
 record. Issue labels may vary between projects; their names do not establish
-deployment ownership.
+deployment ownership. Because the launcher body is editable, Copilot also
+checks the current native PR: its author must be the authenticated automation
+account, its head must be in the same repository, and its head/base branches
+must match the recorded promotion or reconciliation pair. Missing or mismatched
+PR provenance keeps the existing body and reports the source mismatch; a
+schema-valid launcher snapshot alone cannot protect an ordinary PR.
 A well-formed marker copied into an ordinary PR does not grant that protection.
 
 If the marker is copied, stale, malformed or repeated, the task keeps the body
