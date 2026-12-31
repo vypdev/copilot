@@ -4944,3 +4944,103 @@ typecheck, full hook, specification and documentation validators, exact-head
 CI, complete coverage and Review. A later live protected run must show the
 three-job inventory accepted before this fix counts toward guarded rollout.
 The five findings and failed Review on #1379 remain historical evidence.
+
+### Specific failed-writer diagnosis in the Review Check — #1408 (2026-12-31)
+
+**Status:** Proposed correction. **Owner:** Bugbot maintainers. **Scope:** Give a
+maintainer a safe, specific reason in the original `Copilot / Review` Check when
+the protected status-card writer rejects a native PR source. **Open decisions:**
+none. The failed [3.20.0 candidate #1405](https://github.com/vypdev/copilot/pull/1405)
+and [#1409](https://github.com/vypdev/copilot/pull/1409) show the current gap:
+the self-hosted writer records a specific workflow-source predicate, while the
+dependent ACK settles the Review Check with only “writer run failed.” The
+writer remains the authority for publication. The ACK's read-only diagnosis
+is an observation at acknowledgment time, not proof of the writer's earlier
+internal decision.
+
+```mermaid
+flowchart LR
+  W[Exact writer run fails] --> C[Recheck current PR comparison]
+  C -->|Moved| S[Neutral superseded Review]
+  C -->|Current native PR| F[Read base, head and default workflow bytes]
+  C -->|Current comment route| L[Link exact writer run]
+  F -->|Observed mismatch| D[Name observed predicate and link writer]
+  F -->|Unavailable or trusted| L
+  D --> X[Failed Review; prior card and receipt retained]
+  L --> X
+```
+
+Text equivalent: a failed exact writer leads to one currentness check. A moved
+PR is superseded. For a current native PR, the ACK reads the base, head and
+trusted-default workflow files at the same refs used by the writer and reuses
+the existing executable classifier. An observed mismatch names the predicate;
+an unavailable, invalid or matching read links the exact writer run without
+inventing a cause. A comment-source failure follows the latter path. Every
+failure keeps the Review failed and the prior card/receipt unchanged.
+
+| State | Review Check summary | Maintainer action | Retained evidence |
+|---|---|---|---|
+| Writer queued | Existing pending Check and bounded wait. | Wait for terminal ACK. | Progress Check and source run. |
+| Target/default mismatch | “At acknowledgment, the target branch Review workflow differs from the trusted default workflow. Inspect the exact writer run: [run].” | Reconcile protected workflow versions, then request current-head Review. | Failed native Review and prior card. |
+| Candidate workflow change | “At acknowledgment, this PR changes the protected Review workflow; its native run cannot attest itself. Inspect the exact writer run: [run].” | Use the documented trusted-default migration procedure. | Failed native Review and prior card. |
+| Published Action mismatch | The Check names the missing unique published Action step and links the writer. | Repair the trusted workflow through the reviewed release path. | Failed Review and prior card. |
+| Unobservable or unrelated writer failure | The Check says the exact writer failed and links its run; it does not claim a workflow mismatch. | Inspect that run's safe source-verification and publication result. | Failed Review and prior card. |
+| PR moved before diagnosis | Existing neutral superseded Review. | Review the new comparison. | Historical failed writer and Check. |
+| Writer succeeds | Existing terminal Review and card. | Apply the guarded approval policy independently. | Exact successful writer/ACK receipt. |
+
+This changes only the failed-writer diagnostic. The acknowledgment job MUST
+first revalidate the exact current PR head and base ref. It MUST NOT turn a
+writer failure, a matching workflow read, or an API read failure into Review
+success, an Approval receipt, a card write, or a retry. The native source
+classifier keeps its precedence: target versus default, then candidate versus
+default, then the unique published Action step. Its mismatch messages describe
+what the ACK observed **at acknowledgment**, and a direct writer-run link
+supplies the authoritative execution context. GitHub file responses are
+untrusted until the existing bounded base64 parser accepts them. The ACK uses
+its current `GITHUB_TOKEN` read capability; the writer retains PAT only on the
+self-hosted lane. No new variable, model, environment, runner, permission,
+schema, durable state, timing limit or configurable safety bypass is added.
+Existing in-flight runs retain their old Check text; deployment and rollback
+change future ACK messages only. The existing card and historical failures are
+never rewritten.
+
+The infrastructure ACK owns the read-only provider calls and Check summary;
+the existing executable classifier owns the pure provenance decision. The
+writer still owns publication admission and the application status-card
+policy still owns card currentness. The ACK must not import PR content as
+executable code. Existing typecheck, lint, workflow contract and architecture
+checks enforce the unchanged dependency and permission boundaries.
+
+**Incremental test budget: at least seven deterministic cases.** Three
+distinct native mismatches cover target/default, candidate/default and
+published Action; two fallback cases cover unavailable and malformed file
+responses; one race moves the PR comparison after writer failure; one
+comment-source case proves that no native workflow inference is made. The
+existing successful-writer case additionally asserts zero diagnostic file
+reads. Each case asserts the exact Check conclusion, safe summary and zero
+new card/receipt writes with synthetic GitHub responses. Changed branches and
+repository coverage gates, typecheck, full hook, specification/documentation
+validation, CI, Codecov and exact-head Review remain required. After a
+reviewed installation, a live failed native canary must show a specific
+observable predicate in its Check; a clean recheck must still require the
+trusted writer and ACK. Until that observation, local tests prove the code
+path but do not qualify guarded autoapproval.
+
+Update `docs/bugbot/failure-scenarios.mdx` with the exact-Check recovery path.
+The summary remains text-first, readable on narrow screens, and uses no
+untrusted model response, raw host log, token or private metric. It creates
+no extra PR comment or notification; the original Check remains the one
+primary surface.
+
+| Requirement | Owner | Acceptance evidence | Documentation |
+|---|---|---|---|
+| Name only observed workflow mismatches | ACK adapter and existing classifier | Three native mismatch cases; live failed canary | Failure scenarios |
+| Preserve fail-closed result under missing evidence and races | ACK currentness and fallback | Invalid/unavailable, moved-PR and comment cases | Failure scenarios |
+| Preserve independent publication and approval authority | Protected writer and guarded policy | Existing terminal writer/ACK and Approval tests; exact-head CI/Review | Guarded approval and failure scenarios |
+
+Implementation order: reproduce the generic failed Check; add read-only
+classification and negative controls; update this SDD, catalog and operator
+documentation; run the full local and remote gates; inspect a live installed
+canary. Done means each table row is observable, the Review never becomes green
+from an ACK-only inference, the protected writer retains publication authority,
+all seven cases and coverage gates pass, and the same-SHA Review is valid.

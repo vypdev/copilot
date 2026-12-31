@@ -3,6 +3,7 @@ import { ApplicationError, toApplicationError } from '../../application/errors/a
 import { readBugbotDeferredStatusCardHandoff } from '../../application/policies/bugbot_deferred_status_card_handoff_policy';
 import { readBugbotProgressCheckObservation } from '../../application/policies/bugbot_progress_check_observation_policy';
 import { decideDeferredWriterRun } from '../../application/policies/bugbot_deferred_status_card_transition_policy';
+import { classifyPullRequestReviewExecutable, readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
 import { canonicalGitObjectId } from '../../domain/git_object_id';
 import { parsePositiveSafeInteger } from '../../domain/positive_integer_policy';
 import { createGithubBugbotVerificationArtifacts } from './github_bugbot_verification_artifact';
@@ -55,6 +56,7 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
     const externalId = ['bugbot', handoff.pullNumber, handoff.baseSha, handoff.headSha,
         handoff.policyDigest, handoff.sourceRunId, handoff.sourceAttempt].join(':');
     const runUrl = `${repositoryUrl}/actions/runs/${handoff.sourceRunId}/attempts/${handoff.sourceAttempt}`;
+    const writerUrl = `${repositoryUrl}/actions/runs/${handoff.writerRunId}/attempts/1`;
     let checkId: number | undefined;
     let progress: string | undefined;
     let superseded = false;
@@ -96,6 +98,31 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
         });
         if (matching.length !== 1) throw fail('workflow.status-card-source-unverified', 'The exact Bugbot progress marker is unavailable.');
         progress = matching[0];
+    };
+    const failedWriterDiagnostic = async (defaultBranch: string): Promise<ApplicationError> => {
+        if (input.event === 'pull_request') {
+            try {
+                const [baseWorkflow, headWorkflow, authoritativeWorkflow] = await Promise.all(
+                    [handoff.baseSha, handoff.headSha, defaultBranch].map(async ref => {
+                        const response = await api.rest.repos.getContent({ ...scope, path: nativeBugbotAnalysisPath, ref });
+                        return readApprovalWorkflowFile(response.data);
+                    }),
+                );
+                if (baseWorkflow && headWorkflow && authoritativeWorkflow) {
+                    const provenance = classifyPullRequestReviewExecutable(baseWorkflow, headWorkflow, authoritativeWorkflow);
+                    const reason = provenance === 'base-differs-from-default'
+                        ? 'At acknowledgment, the target branch Review workflow differs from the trusted default workflow.'
+                        : provenance === 'head-changes-workflow'
+                            ? 'At acknowledgment, this PR changes the protected Review workflow; its native run cannot attest itself.'
+                            : provenance === 'published-action-unverified'
+                                ? 'At acknowledgment, the protected Review workflow does not select exactly one published Copilot Action step.'
+                                : undefined;
+                    if (reason) return fail('workflow.status-card-source-unverified', `${reason} Inspect the exact writer run: ${writerUrl}`);
+                }
+            } catch { /* The writer failure remains authoritative; this read only improves its diagnostic. */ }
+        }
+        return fail('workflow.status-card-publication-failed',
+            `The exact status card writer run failed. Inspect its source-verification result and publication step: ${writerUrl}`);
     };
     try {
         await currentCheck();
@@ -167,7 +194,8 @@ export async function runGithubBugbotDeferredStatusCardAcknowledgment(
                 break;
             }
             if (decision === 'writer-failed') {
-                throw fail('workflow.status-card-publication-failed', 'The exact status card writer run failed.');
+                await currentSource();
+                throw await failedWriterDiagnostic(repository.default_branch);
             }
             if (decision === 'writer-mismatched') {
                 throw fail('workflow.status-card-source-unverified', 'The writer run state or correlation title does not match the handoff.');
