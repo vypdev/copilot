@@ -253,7 +253,9 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
-    if (!singleAction.enabledSingleAction && !botAnalysisOnly && isConfiguredBotPullRequestActor({
+    // Review-state events from the configured bot cannot select lifecycle work even with single-action inputs.
+    if (!botAnalysisOnly && (eventInputs.eventName === 'pull_request_review' || !singleAction.enabledSingleAction)
+        && isConfiguredBotPullRequestActor({
         eventName: eventInputs.eventName, actor: eventInputs.actor,
         configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
     })) {

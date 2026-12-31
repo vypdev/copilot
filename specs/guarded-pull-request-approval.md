@@ -1599,6 +1599,57 @@ evidence. Installation on protected targets and live author, bot and fork
 canaries remain required before production autoapproval; tests alone do not
 qualify rollout.
 
+### Configured bot review-state lifecycle exclusion — #1394 (2026-12-31)
+
+The closed 3.20.0 promotion PR #1390 retained a failed Review concerning the
+reusable Action's event guard. The observed source guard recognizes only
+`pull_request`; a configured bot's `pull_request_review` event can reach
+ordinary PR lifecycle work when the runtime PAT belongs to another account
+in `off` or `recommend` mode. The generated review-state workflow already
+filters that actor; no installed production mutation was observed. This is
+defense in depth for the reusable Action, not evidence that the generator
+failed.
+
+```mermaid
+flowchart LR
+  A[PR review-state event] --> B[Read effective policy and PAT identity]
+  B --> C{Actor is exact configured bot?}
+  C -->|yes, off or recommend| D[Skip ordinary lifecycle work]
+  C -->|yes, guarded mismatch| E[Block invalid PAT identity]
+  C -->|no, human| F[Continue normal review reconciliation]
+```
+
+Text equivalent: after existing approval-policy and PAT identity checks, an
+exact configured-bot `pull_request_review` event MUST stop before queue,
+project, model, file or PR lifecycle mutations, even when single-action inputs are present. It MUST NOT enter the
+bot-authored `pull_request` analysis-only route. An eligible human
+`pull_request_review` event continues the existing reconciliation flow.
+Configured-bot `pull_request` opened/reopened/synchronize events retain the
+existing analysis-only route, and other PR activities retain their existing
+loop guard. A guarded-mode PAT/login mismatch still fails closed before any
+skip; unavailable policy remains blocked. Only a valid, exact configured login
+matches; malformed, whitespace-padded or unrelated actors do not gain this
+exclusion. The generated workflow actor filter remains independently intact.
+
+The visible effect is a normal skipped bot review-state run with no duplicate
+lifecycle action; human review-state runs remain eligible. No new variable,
+permission, runner, model, default, token route or branch rule is introduced.
+Existing in-flight runs keep their installed Action behavior, so rollout
+requires a reviewed release and a live protected review-state canary.
+The #1390 failed Review and the absence of a demonstrated installed
+mutation remain explicit historical evidence.
+
+**Incremental test budget: eight cases.** Cover exact bot review-state
+recognition and rejection of unrelated/invalid actors; `off` and
+`recommend` bot review events with a different PAT owner skip before
+ordinary work; a human event still reconciles; a guarded PAT mismatch still
+blocks, while a matching guarded identity also skips the bot review-state event; existing configured-bot `pull_request` analysis-only events and
+other PR activities retain their route. Use an Action-level test as well as a
+pure policy test. Update the Bugbot detection guide and catalog evidence.
+Acceptance requires focused tests, specification validation, full hook,
+remote CI/coverage, exact-head native Review, and no new PR lifecycle
+mutation in the live canary. Tests do not alone qualify guarded autoapproval.
+
 ### Independent Approval wakeup token-route validation — #1384 (2026-12-30)
 
 The closed 3.20.0 promotion PR #1379 retained a failed Review concerning the

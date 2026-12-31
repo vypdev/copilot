@@ -96554,10 +96554,12 @@ async function runGitHubAction(verificationAuthority) {
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
-    if (!singleAction.enabledSingleAction && !botAnalysisOnly && (0, bot_pull_request_analysis_policy_1.isConfiguredBotPullRequestActor)({
-        eventName: eventInputs.eventName, actor: eventInputs.actor,
-        configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
-    })) {
+    // Review-state events from the configured bot cannot select lifecycle work even with single-action inputs.
+    if (!botAnalysisOnly && (eventInputs.eventName === 'pull_request_review' || !singleAction.enabledSingleAction)
+        && (0, bot_pull_request_analysis_policy_1.isConfiguredBotPullRequestActor)({
+            eventName: eventInputs.eventName, actor: eventInputs.actor,
+            configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
+        })) {
         (0, logger_1.logInfo)('GitHub Action: configured bot PR event is outside the review-only route. Skipping lifecycle work.');
         return;
     }
@@ -103092,10 +103094,10 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.isConfiguredBotPullRequestActor = isConfiguredBotPullRequestActor;
 exports.isBotPullRequestAnalysisEvent = isBotPullRequestAnalysisEvent;
 const github_user_policy_1 = __nccwpck_require__(84403);
-/** A configured bot may trigger analysis, but never the ordinary PR lifecycle route. */
+/** Recognize configured bot PR and review-state events before ordinary lifecycle work. */
 function isConfiguredBotPullRequestActor(input) {
     const configuredBotLogin = input.configuredBotLogin ?? '';
-    return input.eventName === 'pull_request'
+    return (input.eventName === 'pull_request' || input.eventName === 'pull_request_review')
         && (0, github_user_policy_1.isValidGithubLogin)(configuredBotLogin)
         && (0, github_user_policy_1.githubUsersMatch)(input.actor, configuredBotLogin);
 }

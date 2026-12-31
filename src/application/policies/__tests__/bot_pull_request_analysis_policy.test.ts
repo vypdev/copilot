@@ -36,6 +36,10 @@ describe('PAT-authored pull-request analysis admission', () => {
   it('recognizes only an exact configured bot actor for PR lifecycle exclusion', () => {
     expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'Configured-Bot',
       configuredBotLogin: 'configured-bot' })).toBe(true);
+    expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request_review', actor: 'Configured-Bot',
+      configuredBotLogin: 'configured-bot' })).toBe(true);
+    expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request_review_comment', actor: 'Configured-Bot',
+      configuredBotLogin: 'configured-bot' })).toBe(false);
     expect(isConfiguredBotPullRequestActor({ eventName: 'issues', actor: 'configured-bot',
       configuredBotLogin: 'configured-bot' })).toBe(false);
     expect(isConfiguredBotPullRequestActor({ eventName: 'pull_request', actor: 'configured-bot',
