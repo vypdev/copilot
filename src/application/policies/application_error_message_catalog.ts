@@ -289,6 +289,11 @@ const ENGLISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   ...ENGLISH_PROGRESS_CAPACITY_CONTENT,
   ...ENGLISH_COMMAND_VALIDATION_CONTENT,
   ...ENGLISH_BRANCH_SYNC_PUBLICATION_CONTENT,
+  'guarded-review-human-required': Object.freeze({
+    impact: 'The guarded Review gate cannot pass this PR revision without a current-head approval from a human reviewer listed in the protected target-branch human roster.',
+    action: 'Ask a human whose numeric GitHub ID is in the protected target-branch human roster and effective {trustedHumanVariable}, with repository write permission, to review and approve the current PR head. Then run the complete protected PR workflow again on that head and confirm its terminal gate succeeds before merging.',
+    retainedState: 'Existing reviews and findings remain visible. No bot approval or passing Bugbot Review is inferred from this blocked gate.',
+  }),
   'stored-configuration-schema-missing': Object.freeze({
     impact: 'Automation stopped for issue/PR #{issueNumber}: the stored configuration has no schema version; version {expectedVersion} is required.',
     action: STORED_CONFIGURATION_ACTION_EN,
@@ -610,6 +615,11 @@ const SPANISH_RECOVERY_CONTENT: RecoveryContent = Object.freeze({
   ...SPANISH_PROGRESS_CAPACITY_CONTENT,
   ...SPANISH_COMMAND_VALIDATION_CONTENT,
   ...SPANISH_BRANCH_SYNC_PUBLICATION_CONTENT,
+  'guarded-review-human-required': Object.freeze({
+    impact: 'El gate de Review protegido no puede aprobar esta revisión de la PR sin la aprobación del head actual por una persona incluida en la lista protegida de revisores de la rama de destino.',
+    action: 'Pide a una persona cuyo ID numérico de GitHub figure en la lista protegida de revisores de la rama de destino y en {trustedHumanVariable}, con permiso de escritura en el repositorio, que revise y apruebe el head actual de la PR. Después ejecuta de nuevo el workflow protegido completo en ese head y confirma que su gate terminal pasa antes del merge.',
+    retainedState: 'Las revisiones y los hallazgos existentes siguen visibles. Este bloqueo no implica una aprobación del bot ni un Review de Bugbot aprobado.',
+  }),
   'stored-configuration-schema-missing': Object.freeze({
     impact: 'La automatización se detuvo para la issue/PR #{issueNumber}: la configuración almacenada no tiene versión de esquema; se requiere la versión {expectedVersion}.',
     action: STORED_CONFIGURATION_ACTION_ES,

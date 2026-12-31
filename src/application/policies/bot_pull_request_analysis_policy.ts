@@ -1,13 +1,13 @@
 import { githubUsersMatch, isValidGithubLogin } from '../../domain/github_user_policy';
 
-/** A configured bot may trigger analysis, but never the ordinary PR lifecycle route. */
+/** Recognize configured bot PR and review-state events before ordinary lifecycle work. */
 export function isConfiguredBotPullRequestActor(input: {
     readonly eventName: string;
     readonly actor: string;
     readonly configuredBotLogin?: string;
 }): boolean {
     const configuredBotLogin = input.configuredBotLogin ?? '';
-    return input.eventName === 'pull_request'
+    return (input.eventName === 'pull_request' || input.eventName === 'pull_request_review')
         && isValidGithubLogin(configuredBotLogin)
         && githubUsersMatch(input.actor, configuredBotLogin);
 }
