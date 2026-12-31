@@ -2337,6 +2337,15 @@ describe('workflow contract validator', () => {
       expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
       workflow.jobs['refresh-approval-after-recheck'].container = 'node:24';
       expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      delete workflow.jobs['refresh-approval-after-recheck'].container;
+      const reviewedScript = step.with.script;
+      step.with.script = reviewedScript.replace(
+        'github.rest.pulls.get',
+        'getOctokit(process.env.COPILOT_APPROVAL_DISPATCH_TOKEN).rest.pulls.get',
+      );
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the independently reviewed Approval wakeup script');
+      step.with.script = reviewedScript.replace('matches.length !== 1', 'matches.length < 0');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the independently reviewed Approval wakeup script');
     },
   );
 

@@ -1619,7 +1619,13 @@ or job-wide environment at all. Both levels are inherited by the wakeup step.
 This makes the scope check independent of expression spelling; the sole step
 environment remains the only PAT binding. The wakeup job MUST also have no job
 container: GitHub supports `jobs.<job_id>.container.env`, which would add a
-third inherited environment route outside the step binding.
+third inherited environment route outside the step binding. The validator MUST
+also compare the complete wakeup script with an independently reviewed SHA-256
+pin. The pin is not derived from the generator at validation time: otherwise a
+coordinated generator/caller change could move PR or Review reads onto the PAT
+client or bypass the unique exact-head Review check without a named failure.
+An intentional script edit requires a separate review of its read/dispatch
+flow, an updated pin, and mutation controls before installation.
 
 If the token route drifts, `validate:workflows` reports the named Approval
 wakeup token-route contract error for the affected source or setup caller.
@@ -1629,14 +1635,16 @@ runner choice and permissions remain as specified above. The validator owns
 the static credential route; the observer continues to own the current-head
 eligibility decision. The #1379 failed Review remains historical evidence.
 
-**Incremental test budget: eighteen mutations.** For source and setup callers,
+**Incremental test budget: twenty-two mutations.** For source and setup callers,
 independently reject a PAT read client, a missing step-scoped dispatch PAT,
 and a PAT inherited by the job through the top-level validator. Also reject a
 job-wide PAT written with bracket secret syntax and an otherwise harmless
 job-wide environment binding. Also reject a workflow-wide bracket-syntax PAT
 and a harmless workflow-wide binding, so the no-inherited-environment contract
 is tested through the public validator. Reject a job container with a secret
-environment and the container shorthand as well. The existing
+environment and the container shorthand as well. Reject a script that routes
+PR reads through the dispatch client and a script that weakens the unique Review
+check with the named script-pin error. The existing
 positive callers and generated
 equality tests remain green. Acceptance requires each mutation to fail with
 the named semantic error before generator comparison, then focused tests,
