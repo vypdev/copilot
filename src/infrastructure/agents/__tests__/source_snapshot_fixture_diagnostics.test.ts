@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cleanupSourceSnapshotFixtureDirectory, sourceSnapshotFixtureGitFailure } from './source_snapshot_fixture';
+import { summarizeSourceSnapshotFixtureHost } from './source_snapshot_fixture_host_diagnostics';
 
 describe('source snapshot fixture cleanup', () => {
     it('allows a bounded retry for a transient ENOTEMPTY and removes the real tree', () => {
@@ -65,6 +66,30 @@ describe('source snapshot fixture Git diagnostics', () => {
         const safe = sourceSnapshotFixtureGitFailure(['config', 'remote.private-value'], { code: 'ETIMEDOUT', message: 'private-value' });
         expect(safe.message).toBe('Source snapshot fixture Git config timed out after 15 seconds.');
         expect(safe.message).not.toContain('private-value');
+    });
+
+    it('reports bounded init timing and host categories without retaining subprocess output', () => {
+        const cause = { code: 'ETIMEDOUT', message: 'fixture-private-value', stdout: 'fixture-private-value' };
+        const safe = sourceSnapshotFixtureGitFailure(['init', 'fixture-private-value'], cause, {
+            elapsedMs: 15_643.7,
+            host: { cpuIdle: 'high', memoryAvailable: 'ample', swapOccupancy: 'occupied', ioPressure: 'low' },
+        });
+        expect(safe.message).toBe('Source snapshot fixture Git init timed out after 15 seconds '
+            + '(observed 15.644 seconds; host cpu-idle=high, memory-available=ample, swap-occupancy=occupied, io-pressure=low).');
+        expect(safe.message).not.toContain('fixture-private-value');
+        expect(safe).not.toHaveProperty('cause');
+    });
+
+    it('treats missing or invalid host samples as unavailable without inferring a resource cause', () => {
+        const missing = { cpuIdle: null, cpuTotal: null, memoryAvailableRatio: null, swapUsedRatio: null, ioSomeAvg10: null };
+        expect(summarizeSourceSnapshotFixtureHost(missing, missing)).toEqual({
+            cpuIdle: 'unavailable', memoryAvailable: 'unavailable', swapOccupancy: 'unavailable', ioPressure: 'unavailable',
+        });
+        const before = { ...missing, cpuIdle: 100, cpuTotal: 200 };
+        const after = { ...missing, cpuIdle: 180, cpuTotal: 300, memoryAvailableRatio: 0.4, swapUsedRatio: 0.86, ioSomeAvg10: 0.05 };
+        expect(summarizeSourceSnapshotFixtureHost(before, after)).toEqual({
+            cpuIdle: 'high', memoryAvailable: 'ample', swapOccupancy: 'occupied', ioPressure: 'low',
+        });
     });
 
     it('reports a bounded exit status while masking Git configuration values', () => {
