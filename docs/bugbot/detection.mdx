@@ -276,6 +276,15 @@ diff instead of aborting the workflow. A PR does not need to contain an issue nu
 its branch name. The reviewer role publishes one review summary and attaches
 its findings as line comments on the current diff.
 
+A `pull_request_review` state event emitted by the configured bot is excluded
+from the Action's ordinary PR lifecycle route, even when the workflow PAT
+belongs to another account or the event carries single-action inputs. It does
+not start the bot's `opened`/`reopened`/`synchronize` analysis-only route.
+Human review-state events continue their normal reconciliation. The generated
+review-state workflow also filters the configured bot actor; the Action checks
+it independently. In guarded mode, a configured bot/PAT identity mismatch
+still blocks the run before this exclusion.
+
 ### 2. On every push (commit workflow)
 
 When you push to a branch that is **linked to an issue** (e.g. a feature or bugfix branch created by Copilot), the **Commit** workflow runs. If an agent CLI is configured and there is no open PR, the action runs **DetectPotentialProblemsUseCase**: it fetches and reviews the exact event `before..after` range, loads existing finding context, and then publishes new findings and updates or marks as resolved any previous findings that no longer apply. The bounded fetch includes `after` and its parent. New-branch pushes, whose `before` value is GitHub's all-zero sentinel, and force-pushes whose previous object is no longer reachable can therefore fall back to the current commit parent without aborting the workflow or downloading full history. When an open same-repository PR exists, Commit keeps issue progress current but skips Bugbot because the paired PR `synchronize` event owns review for that head.
