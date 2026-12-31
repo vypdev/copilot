@@ -786,8 +786,9 @@ function assertAgentWorkflowPermissions(file, workflow) {
         || dispatchEnvironment.COPILOT_APPROVAL_DISPATCH_TOKEN !== '${{ secrets.PAT }}'
         || Object.keys(dispatchEnvironment).length !== 1
         || Object.keys(workflow.env ?? {}).length !== 0
-        || Object.keys(jobEnvironment).length !== 0) {
-        throw new Error(`${relativeFile} job ${jobId} must keep the Approval wakeup token route: read with the job token, leave workflow and job environment empty, and scope PAT to the dispatch step.`);
+        || Object.keys(jobEnvironment).length !== 0
+        || job.container != null) {
+        throw new Error(`${relativeFile} job ${jobId} must keep the Approval wakeup token route: read with the job token, leave workflow and job environment empty, use no job container, and scope PAT to the dispatch step.`);
       }
       continue;
     }
