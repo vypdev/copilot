@@ -6,6 +6,7 @@ import type { FindingsQueryPort } from '../../../ports/agent_findings_ports';
 import type { BoundIssueDescriptionQueryPort } from '../../../ports/issue_description_ports';
 import type { BoundOrganizationMembersPort } from '../../../ports/organization_members_ports';
 import type { BoundPullRequestDescriptionPort } from '../../../ports/pull_request_description_ports';
+import type { BoundDeploymentIssueOperationQueryPort } from '../../../ports/deployment_issue_operation_ports';
 import { getUpdatePullRequestDescriptionPrompt } from '../../../../prompts';
 import { logDebugInfo, logError, logInfo } from '../../../ports/logging_ports';
 import { PROJECT_CONTEXT_INSTRUCTION } from '../../../../utils/project_context_instruction';
@@ -24,7 +25,7 @@ import {
 } from '../../../policies/agent_output_locale_policy';
 import { renderPullRequestDescriptionContent } from '../../../policies/pull_request_description_content_policy';
 import { shouldPreserveClosingReference } from '../../../../domain/pull_request_closing_reference';
-import { classifyManagedPullRequestMarker } from '../../../../domain/managed_pull_request';
+import { classifyManagedPullRequestMarker, isManagedPullRequestOwnedByOperation } from '../../../../domain/managed_pull_request';
 import type {
     PullRequestDescriptionRequest,
     PullRequestDescriptionContext,
@@ -35,6 +36,7 @@ export interface UpdatePullRequestDescriptionWorkflowDependencies {
     issueDescriptionQueryPort: BoundIssueDescriptionQueryPort;
     organizationMembersPort: BoundOrganizationMembersPort;
     aiRepository: FindingsQueryPort;
+    deploymentIssueOperationQueryPort: BoundDeploymentIssueOperationQueryPort;
 }
 
 /** Generates and publishes a PR description from an immutable, capability-scoped request. */
@@ -72,6 +74,15 @@ export async function runUpdatePullRequestDescriptionWorkflow(
                 'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
         }
         if (managedDeployment.kind === 'valid') {
+            const state = await dependencies.deploymentIssueOperationQueryPort.readOperation(managedDeployment.identity.issue);
+            if (state.kind !== 'current') {
+                throw new ApplicationError('workflow.stale',
+                    `Deployment marker ownership could not be established: the launcher issue has ${state.kind} deployment state. Existing body retained; inspect issue #${managedDeployment.identity.issue}, correct or remove the marker, then retry.`);
+            }
+            if (!isManagedPullRequestOwnedByOperation(managedDeployment.identity, context.pullRequest.number, state.operation)) {
+                throw new ApplicationError('workflow.stale',
+                    `Deployment marker does not match the launcher operation's recorded PR. Existing body retained; correct or remove the marker, then retry.`);
+            }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic') return skipped(taskId, retained);
             throw new ApplicationError('workflow.stale', retained);

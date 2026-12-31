@@ -1,9 +1,11 @@
 import {
   buildManagedPullRequestMarker,
   classifyManagedPullRequestMarker,
+  isManagedPullRequestOwnedByOperation,
   isSafeOperationId,
   parseManagedPullRequestMarker,
 } from "../managed_pull_request";
+import { deploymentOperationFixture } from '../../testing/deployment_operation_fixture';
 
 describe("managed pull request identity", () => {
   it("round-trips a promotion marker", () => {
@@ -75,5 +77,25 @@ describe("managed pull request identity", () => {
 
   it.each(["short", " leading-123", "bad/slash-123", "bad@mention-123"])("rejects unsafe operation id %s", (value) => {
     expect(isSafeOperationId(value)).toBe(false);
+  });
+
+  it('accepts only the promotion PR recorded by the current operation', () => {
+    const marker = { operationId: 'operation-12345678', phase: 'promotion' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ promotionPullRequest: 10 });
+    expect(isManagedPullRequestOwnedByOperation(marker, 10, operation)).toBe(true);
+    expect(isManagedPullRequestOwnedByOperation(marker, 11, operation)).toBe(false);
+    expect(isManagedPullRequestOwnedByOperation({ ...marker, operationId: 'operation-stale' }, 10, operation)).toBe(false);
+    expect(isManagedPullRequestOwnedByOperation({ ...marker, issue: 10 }, 10, operation)).toBe(false);
+  });
+
+  it('accepts one exact reconciliation target but rejects a duplicated or unrelated PR', () => {
+    const marker = { operationId: 'operation-12345678', phase: 'reconciliation' as const, issue: 355 };
+    const target = { targetBranch: 'develop', sourceBranch: 'release/3.4.0', sourceSha: 'a'.repeat(40),
+      pullRequest: 10, status: 'pending' as const };
+    const operation = deploymentOperationFixture({ promotionPullRequest: 11, reconciliationTargets: [target] });
+    expect(isManagedPullRequestOwnedByOperation(marker, 10, operation)).toBe(true);
+    expect(isManagedPullRequestOwnedByOperation(marker, 11, operation)).toBe(false);
+    expect(isManagedPullRequestOwnedByOperation(marker, 10, { ...operation, reconciliationTargets: [target, target] })).toBe(false);
+    expect(isManagedPullRequestOwnedByOperation(marker, 0, operation)).toBe(false);
   });
 });

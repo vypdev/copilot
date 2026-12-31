@@ -37495,6 +37495,7 @@ exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
 exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
+exports.isManagedPullRequestOwnedByOperation = isManagedPullRequestOwnedByOperation;
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
     if (!isSafeOperationId(identity.operationId) || !Number.isSafeInteger(identity.issue) || identity.issue < 1) {
@@ -37523,6 +37524,15 @@ function classifyManagedPullRequestMarker(body) {
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
+}
+/** A marker is only a claim; the current durable operation must record this exact PR. */
+function isManagedPullRequestOwnedByOperation(marker, pullRequestNumber, operation) {
+    if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1
+        || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId)
+        return false;
+    if (marker.phase === 'promotion')
+        return operation.promotionPullRequest === pullRequestNumber;
+    return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
 }
 
 

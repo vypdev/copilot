@@ -30,7 +30,8 @@ function fixture(eventName = 'issue_comment') {
     getDiff: jest.fn(async () => ({ snapshot: { filesWithFirstDiffLine: [{ path: 'src/retry.ts', firstLine: 1 }],
       filesWithDiffLocations: [], changes: [{ filename: 'src/retry.ts', additions: 1, deletions: 0,
       patch: '+retry()', status: 'modified' as const }] }, coverage: { source: 'diff' as const, status: 'complete' as const, pagesFetched: 1, itemsFetched: 1, itemsRetained: 1, omittedItems: 0, truncatedItems: 0, limitReached: false } })) },
-    { getDescription: jest.fn(async () => 'Fix retry handling.') }, { getAllMembers: jest.fn(async () => []) }, { query });
+    { getDescription: jest.fn(async () => 'Fix retry handling.') }, { getAllMembers: jest.fn(async () => []) }, { query },
+    { readOperation: jest.fn(async () => ({ kind: 'absent' as const })) });
   const request: PullRequestDescriptionRequest = { trigger: 'authorized-command', context: { eventName, issueNumber: 42,
     pullRequest: { number: 10, body: '', headBranch: '', baseBranch: 'develop', creator: 'owner' },
     mode: 'replace', membersOnly: false, targetLocale: 'en-US',

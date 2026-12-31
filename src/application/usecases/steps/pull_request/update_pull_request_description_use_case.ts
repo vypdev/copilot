@@ -3,6 +3,7 @@ import type { FindingsQueryPort } from '../../../ports/agent_findings_ports';
 import type { BoundIssueDescriptionQueryPort } from '../../../ports/issue_description_ports';
 import type { BoundOrganizationMembersPort } from '../../../ports/organization_members_ports';
 import type { BoundPullRequestDescriptionPort } from '../../../ports/pull_request_description_ports';
+import type { BoundDeploymentIssueOperationQueryPort } from '../../../ports/deployment_issue_operation_ports';
 import type { ParamUseCase } from '../../base/param_usecase';
 import type { PullRequestDescriptionRequest } from '../../pull_request_workflow_context';
 import { runUpdatePullRequestDescriptionWorkflow } from './update_pull_request_description_workflow';
@@ -16,6 +17,7 @@ export class UpdatePullRequestDescriptionUseCase implements ParamUseCase<PullReq
         private readonly issueDescriptionQueryPort: BoundIssueDescriptionQueryPort,
         private readonly organizationMembersPort: BoundOrganizationMembersPort,
         private readonly aiRepository: FindingsQueryPort,
+        private readonly deploymentIssueOperationQueryPort: BoundDeploymentIssueOperationQueryPort,
     ) {}
 
     async invoke(request: PullRequestDescriptionRequest): Promise<Result[]> {
@@ -24,6 +26,7 @@ export class UpdatePullRequestDescriptionUseCase implements ParamUseCase<PullReq
             issueDescriptionQueryPort: this.issueDescriptionQueryPort,
             organizationMembersPort: this.organizationMembersPort,
             aiRepository: this.aiRepository,
+            deploymentIssueOperationQueryPort: this.deploymentIssueOperationQueryPort,
         });
     }
 }

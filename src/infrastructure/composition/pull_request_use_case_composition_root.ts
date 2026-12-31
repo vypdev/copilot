@@ -6,7 +6,7 @@ import { bindIssueCommentPublication, bindBranchSyncRetirementComments } from '.
 import { RetireBranchSyncUseCase } from '../../application/usecases/actions/retire_branch_sync_use_case';
 import { RetireProgressUseCase } from '../../application/usecases/actions/retire_progress_use_case';
 import { RetireClosedIssueCardsUseCase } from '../../application/usecases/actions/retire_closed_issue_cards_use_case';
-import { bindIssueCompletion, createIssueCompletionRepository, createNativeStatusReadPort } from './issue_completion_composition_root';
+import { bindIssueCompletion, createDeploymentIssueOperationQueryPort, createIssueCompletionRepository, createNativeStatusReadPort } from './issue_completion_composition_root';
 import { PullRequestChangesRepository } from '../../data/repository/pull_request/pull_request_changes_repository';
 import {
   createIssueAssignmentClient,
@@ -140,6 +140,7 @@ export function createPullRequestUseCaseCompositionRoot(binding: BugbotScmBindin
       bindIssueDescriptionQuery(issueContent, binding),
       bindOrganizationMembers(organizationMembers, binding),
       createFindingsQueryPort(),
+      createDeploymentIssueOperationQueryPort(binding),
     ),
     workflowSteps,
     composeBugbotReview({

@@ -92,6 +92,23 @@ schema and 12,000-character cap. Identity/body drift retains the current body.
 
 The mode can be set directly on the Action input or through the `AI_PULL_REQUEST_DESCRIPTION_MODE` Repository Variable written by `copilot setup`.
 
+### Deployment PR markers
+
+A promotion or reconciliation PR keeps its reviewed description and
+`copilot-deployment` marker when the native release/hotfix issue's current
+operation records **that exact PR number**. Automatic description refresh then
+skips the PR; `/copilot description` explains that its body is protected. The
+check reads the launcher issue in the same repository and verifies its native
+identity, open state, release/hotfix label, current operation ID and PR record.
+A well-formed marker copied into an ordinary PR does not grant that protection.
+
+If the marker is copied, stale, malformed or repeated, the task keeps the body
+and reports why it cannot continue. Check the linked release/hotfix issue,
+correct or remove the marker, then retry. If GitHub cannot supply the native
+issue state, restore access and retry; the task will not guess ownership or call
+the description model. Publication, dashboard and milestone markers do not
+classify an ordinary PR as a managed promotion or reconciliation PR.
+
 For an explicit update, comment `/copilot description` on the PR or its issue conversation. The command fetches the current PR body and branch metadata, so it also works from an `issue_comment` workflow.
 
 ## Enable in your workflow

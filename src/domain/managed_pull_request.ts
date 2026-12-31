@@ -1,4 +1,4 @@
-import type { ManagedPullRequestPhase } from "./deployment_operation";
+import type { DeploymentOperationSnapshot, ManagedPullRequestPhase } from "./deployment_operation";
 
 export interface ManagedPullRequestIdentity {
   readonly operationId: string;
@@ -37,4 +37,16 @@ export function classifyManagedPullRequestMarker(body: string | null | undefined
 
 export function isSafeOperationId(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
+}
+
+/** A marker is only a claim; the current durable operation must record this exact PR. */
+export function isManagedPullRequestOwnedByOperation(
+  marker: ManagedPullRequestIdentity,
+  pullRequestNumber: number,
+  operation: DeploymentOperationSnapshot,
+): boolean {
+  if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1
+      || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId) return false;
+  if (marker.phase === 'promotion') return operation.promotionPullRequest === pullRequestNumber;
+  return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
 }

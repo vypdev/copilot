@@ -101286,11 +101286,12 @@ exports.UpdatePullRequestDescriptionUseCase = void 0;
 const update_pull_request_description_workflow_1 = __nccwpck_require__(44081);
 /** Application boundary for generating a pull request description from its issue and diff. */
 class UpdatePullRequestDescriptionUseCase {
-    constructor(pullRequestDescriptionCommandPort, issueDescriptionQueryPort, organizationMembersPort, aiRepository) {
+    constructor(pullRequestDescriptionCommandPort, issueDescriptionQueryPort, organizationMembersPort, aiRepository, deploymentIssueOperationQueryPort) {
         this.pullRequestDescriptionCommandPort = pullRequestDescriptionCommandPort;
         this.issueDescriptionQueryPort = issueDescriptionQueryPort;
         this.organizationMembersPort = organizationMembersPort;
         this.aiRepository = aiRepository;
+        this.deploymentIssueOperationQueryPort = deploymentIssueOperationQueryPort;
         this.taskId = 'UpdatePullRequestDescriptionUseCase';
     }
     async invoke(request) {
@@ -101299,6 +101300,7 @@ class UpdatePullRequestDescriptionUseCase {
             issueDescriptionQueryPort: this.issueDescriptionQueryPort,
             organizationMembersPort: this.organizationMembersPort,
             aiRepository: this.aiRepository,
+            deploymentIssueOperationQueryPort: this.deploymentIssueOperationQueryPort,
         });
     }
 }
@@ -101363,6 +101365,13 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
             throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR marker is malformed or repeated. Existing body retained; inspect the managed deployment identity.');
         }
         if (managedDeployment.kind === 'valid') {
+            const state = await dependencies.deploymentIssueOperationQueryPort.readOperation(managedDeployment.identity.issue);
+            if (state.kind !== 'current') {
+                throw new application_error_1.ApplicationError('workflow.stale', `Deployment marker ownership could not be established: the launcher issue has ${state.kind} deployment state. Existing body retained; inspect issue #${managedDeployment.identity.issue}, correct or remove the marker, then retry.`);
+            }
+            if (!(0, managed_pull_request_1.isManagedPullRequestOwnedByOperation)(managedDeployment.identity, context.pullRequest.number, state.operation)) {
+                throw new application_error_1.ApplicationError('workflow.stale', `Deployment marker does not match the launcher operation's recorded PR. Existing body retained; correct or remove the marker, then retry.`);
+            }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic')
                 return skipped(taskId, retained);
@@ -115240,6 +115249,7 @@ const application_error_1 = __nccwpck_require__(75999);
 const configuration_markers_1 = __nccwpck_require__(4586);
 const deployment_issue_completion_1 = __nccwpck_require__(50574);
 const config_1 = __nccwpck_require__(90450);
+const deployment_state_fence_1 = __nccwpck_require__(72369);
 /** Exact repository/subject reads and selective writes. Never replaces a label inventory. */
 class IssueCompletionRepository {
     constructor(client, binding) {
@@ -115262,17 +115272,7 @@ class IssueCompletionRepository {
     }
     async readIssue(number) {
         try {
-            const response = await this.client.getClient(this.binding.token).rest.issues.get(this.parameters(number));
-            const data = object(response.data);
-            if (!this.exactUrl(response.url, `/issues/${number}`) || data.number !== number || 'pull_request' in data
-                || !this.exactUrl(data.repository_url, '') || !['open', 'closed'].includes(data.state)
-                || !(data.state_reason === null || ['completed', 'not_planned', 'duplicate', 'reopened'].includes(data.state_reason))
-                || !Array.isArray(data.labels) || data.labels.length > issue_completion_1.ISSUE_COMPLETION_LABEL_LIMIT)
-                throw invalid();
-            const labels = data.labels.map(value => typeof value === 'string' ? value : object(value).name);
-            if (labels.some(value => !(0, issue_completion_1.isIssueCompletionLabelName)(value))
-                || new Set(labels.map(value => value.toLowerCase())).size !== labels.length)
-                throw invalid();
+            const { data, labels } = await this.readNativeIssue(number);
             const deploymentCompletion = readDeploymentCompletion(data.body);
             return Object.freeze({ number, state: data.state,
                 reason: data.state_reason === null ? 'unknown' : data.state_reason,
@@ -115281,6 +115281,31 @@ class IssueCompletionRepository {
         catch (error) {
             throw (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Current native issue completion facts could not be verified.');
         }
+    }
+    async readDeploymentOperation(number) {
+        try {
+            const { data, labels } = await this.readNativeIssue(number);
+            if (data.state !== 'open')
+                return { kind: 'invalid', reason: 'The launcher issue is not open.' };
+            return readDeploymentOperation(data.body, labels);
+        }
+        catch (error) {
+            throw (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Current native deployment issue operation could not be verified. Existing PR body retained; retry the description task after checking GitHub access.');
+        }
+    }
+    async readNativeIssue(number) {
+        const response = await this.client.getClient(this.binding.token).rest.issues.get(this.parameters(number));
+        const data = object(response.data);
+        if (!this.exactUrl(response.url, `/issues/${number}`) || data.number !== number || 'pull_request' in data
+            || !this.exactUrl(data.repository_url, '') || !['open', 'closed'].includes(data.state)
+            || !(data.state_reason === null || ['completed', 'not_planned', 'duplicate', 'reopened'].includes(data.state_reason))
+            || !Array.isArray(data.labels) || data.labels.length > issue_completion_1.ISSUE_COMPLETION_LABEL_LIMIT)
+            throw invalid();
+        const labels = data.labels.map(value => typeof value === 'string' ? value : object(value).name);
+        if (labels.some(value => !(0, issue_completion_1.isIssueCompletionLabelName)(value))
+            || new Set(labels.map(value => value.toLowerCase())).size !== labels.length)
+            throw invalid();
+        return { data, labels: labels };
     }
     async readPullRequest(number) {
         try {
@@ -115366,6 +115391,37 @@ function readDeploymentCompletion(body) {
     catch {
         throw invalid();
     }
+}
+function readDeploymentOperation(body, labels) {
+    if (body === undefined || body === null)
+        return { kind: 'absent' };
+    if (typeof body !== 'string')
+        throw invalid();
+    const block = (0, configuration_markers_1.readConfigurationBlock)(body);
+    if (block.kind === 'absent')
+        return { kind: 'absent' };
+    if (block.kind === 'invalid')
+        return { kind: 'invalid', reason: 'Issue configuration markers are malformed or repeated.' };
+    let payload;
+    try {
+        payload = object(JSON.parse(block.content));
+    }
+    catch {
+        return { kind: 'invalid', reason: 'Issue configuration is not valid JSON.' };
+    }
+    if (payload.schemaVersion !== config_1.CONFIG_SCHEMA_VERSION) {
+        return { kind: 'unsupported', stateVersion: `configuration-schema-${String(payload.schemaVersion)}` };
+    }
+    if (payload.branchType !== 'release' && payload.branchType !== 'hotfix') {
+        return { kind: 'invalid', reason: 'The launcher issue is not a release or hotfix.' };
+    }
+    if (labels.includes('release') === labels.includes('hotfix') || !labels.includes(payload.branchType)) {
+        return { kind: 'invalid', reason: 'The native launcher label does not match the stored deployment kind.' };
+    }
+    const state = (0, deployment_state_fence_1.readDeploymentOperationState)(payload.deploymentOrchestration);
+    return state.kind === 'current' && state.operation.kind !== payload.branchType
+        ? { kind: 'invalid', reason: 'The current deployment kind does not match its launcher issue.' }
+        : state;
 }
 
 
@@ -124926,6 +124982,7 @@ exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
 exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
+exports.isManagedPullRequestOwnedByOperation = isManagedPullRequestOwnedByOperation;
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
     if (!isSafeOperationId(identity.operationId) || !Number.isSafeInteger(identity.issue) || identity.issue < 1) {
@@ -124954,6 +125011,15 @@ function classifyManagedPullRequestMarker(body) {
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
+}
+/** A marker is only a claim; the current durable operation must record this exact PR. */
+function isManagedPullRequestOwnedByOperation(marker, pullRequestNumber, operation) {
+    if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1
+        || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId)
+        return false;
+    if (marker.phase === 'promotion')
+        return operation.promotionPullRequest === pullRequestNumber;
+    return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
 }
 
 
@@ -132826,6 +132892,7 @@ exports.bindNativeStatusRead = bindNativeStatusRead;
 exports.bindIssueCompletionMetadata = bindIssueCompletionMetadata;
 exports.createIssueCompletionRepository = createIssueCompletionRepository;
 exports.createNativeStatusReadPort = createNativeStatusReadPort;
+exports.createDeploymentIssueOperationQueryPort = createDeploymentIssueOperationQueryPort;
 const issue_completion_repository_1 = __nccwpck_require__(70791);
 const octokit_client_resolver_1 = __nccwpck_require__(54047);
 function bindIssueCompletion(repository) {
@@ -132857,6 +132924,10 @@ function createIssueCompletionRepository(binding) {
 }
 function createNativeStatusReadPort(binding) {
     return bindNativeStatusRead(createIssueCompletionRepository(binding));
+}
+function createDeploymentIssueOperationQueryPort(binding) {
+    const repository = createIssueCompletionRepository(binding);
+    return Object.freeze({ readOperation: (number) => repository.readDeploymentOperation(number) });
 }
 
 
@@ -133388,7 +133459,7 @@ function createIssueCommentUseCaseCompositionRoot(binding, setup = verification_
     const gitCommit = new git_commit_adapter_1.GitCommitAdapter(undefined, undefined, setup);
     const authenticatedUser = (0, authenticated_user_composition_root_1.createAuthenticatedUserCompositionRoot)();
     const bugbotGit = new bound_bugbot_git_mutation_adapter_1.BoundBugbotGitMutationAdapter(gitCommit, authenticatedUser, binding.token);
-    const pullRequestDescription = new update_pull_request_description_use_case_1.UpdatePullRequestDescriptionUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestDescription)(new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)()), binding, new pull_request_changes_repository_1.PullRequestChangesRepository((0, github_pull_request_client_factory_1.createPullRequestChangesClient)())), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)((0, issue_content_composition_root_1.createIssueContentCompositionRoot)(), binding), (0, shared_capability_port_binding_1.bindOrganizationMembers)((0, organization_members_composition_root_1.createOrganizationMembersCompositionRoot)(), binding), (0, agent_capability_composition_root_1.createFindingsQueryPort)());
+    const pullRequestDescription = new update_pull_request_description_use_case_1.UpdatePullRequestDescriptionUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestDescription)(new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)()), binding, new pull_request_changes_repository_1.PullRequestChangesRepository((0, github_pull_request_client_factory_1.createPullRequestChangesClient)())), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)((0, issue_content_composition_root_1.createIssueContentCompositionRoot)(), binding), (0, shared_capability_port_binding_1.bindOrganizationMembers)((0, organization_members_composition_root_1.createOrganizationMembersCompositionRoot)(), binding), (0, agent_capability_composition_root_1.createFindingsQueryPort)(), (0, issue_completion_composition_root_1.createDeploymentIssueOperationQueryPort)(binding));
     const branchSync = new sync_branch_use_case_1.SyncBranchUseCase((0, push_single_action_capability_port_binding_1.bindBranchDependencies)(new branch_dependency_repository_1.BranchDependencyRepository((0, github_project_client_factory_1.createGraphqlTransportClient)()), binding), (0, push_single_action_capability_port_binding_1.bindBranchSyncWorkspace)(new branch_sync_workspace_adapter_1.BranchSyncWorkspaceAdapter(gitCommit), binding), fixer, (0, push_single_action_capability_port_binding_1.bindAuthenticatedUser)(authenticatedUser, binding), bugbotGit);
     return new issue_comment_use_case_1.IssueCommentUseCase(new check_issue_comment_language_use_case_1.CheckIssueCommentLanguageUseCase(new comment_language_translation_workflow_1.CommentLanguageTranslationWorkflow(language)), new detect_bugbot_fix_intent_use_case_1.DetectBugbotFixIntentUseCase(findings, bugbot.scm.context), new think_use_case_1.ThinkUseCase((0, shared_capability_port_binding_1.bindIssueDescriptionQuery)((0, issue_content_composition_root_1.createIssueContentCompositionRoot)(), binding), findings), new bugbot_autofix_use_case_1.BugbotAutofixUseCase(fixer, bugbot.scm.context, bugbotGit), new user_request_use_case_1.DoUserRequestUseCase(fixer, bugbotGit), (0, actor_authorization_composition_root_1.createActorAuthorizationRepository)(), bugbotGit, new dismiss_bugbot_findings_use_case_1.DismissBugbotFindingsUseCase({
         contextPorts: bugbot.scm.context,
@@ -133404,7 +133475,7 @@ function createPullRequestReviewCommentUseCaseCompositionRoot(binding, setup = v
     const gitCommit = new git_commit_adapter_1.GitCommitAdapter(undefined, undefined, setup);
     const authenticatedUser = (0, authenticated_user_composition_root_1.createAuthenticatedUserCompositionRoot)();
     const bugbotGit = new bound_bugbot_git_mutation_adapter_1.BoundBugbotGitMutationAdapter(gitCommit, authenticatedUser, binding.token);
-    const pullRequestDescription = new update_pull_request_description_use_case_1.UpdatePullRequestDescriptionUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestDescription)(new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)()), binding, new pull_request_changes_repository_1.PullRequestChangesRepository((0, github_pull_request_client_factory_1.createPullRequestChangesClient)())), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)((0, issue_content_composition_root_1.createIssueContentCompositionRoot)(), binding), (0, shared_capability_port_binding_1.bindOrganizationMembers)((0, organization_members_composition_root_1.createOrganizationMembersCompositionRoot)(), binding), (0, agent_capability_composition_root_1.createFindingsQueryPort)());
+    const pullRequestDescription = new update_pull_request_description_use_case_1.UpdatePullRequestDescriptionUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestDescription)(new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)()), binding, new pull_request_changes_repository_1.PullRequestChangesRepository((0, github_pull_request_client_factory_1.createPullRequestChangesClient)())), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)((0, issue_content_composition_root_1.createIssueContentCompositionRoot)(), binding), (0, shared_capability_port_binding_1.bindOrganizationMembers)((0, organization_members_composition_root_1.createOrganizationMembersCompositionRoot)(), binding), (0, agent_capability_composition_root_1.createFindingsQueryPort)(), (0, issue_completion_composition_root_1.createDeploymentIssueOperationQueryPort)(binding));
     const branchSync = new sync_branch_use_case_1.SyncBranchUseCase((0, push_single_action_capability_port_binding_1.bindBranchDependencies)(new branch_dependency_repository_1.BranchDependencyRepository((0, github_project_client_factory_1.createGraphqlTransportClient)()), binding), (0, push_single_action_capability_port_binding_1.bindBranchSyncWorkspace)(new branch_sync_workspace_adapter_1.BranchSyncWorkspaceAdapter(gitCommit), binding), fixer, (0, push_single_action_capability_port_binding_1.bindAuthenticatedUser)(authenticatedUser, binding), bugbotGit);
     return new pull_request_review_comment_use_case_1.PullRequestReviewCommentUseCase(new check_pull_request_comment_language_use_case_1.CheckPullRequestCommentLanguageUseCase(new comment_language_translation_workflow_1.CommentLanguageTranslationWorkflow(language)), new detect_bugbot_fix_intent_use_case_1.DetectBugbotFixIntentUseCase(findings, bugbot.scm.context), new think_use_case_1.ThinkUseCase((0, shared_capability_port_binding_1.bindIssueDescriptionQuery)((0, issue_content_composition_root_1.createIssueContentCompositionRoot)(), binding), findings), new bugbot_autofix_use_case_1.BugbotAutofixUseCase(fixer, bugbot.scm.context, bugbotGit), new user_request_use_case_1.DoUserRequestUseCase(fixer, bugbotGit), (0, actor_authorization_composition_root_1.createActorAuthorizationRepository)(), bugbotGit, new dismiss_bugbot_findings_use_case_1.DismissBugbotFindingsUseCase({
         contextPorts: bugbot.scm.context,
@@ -133686,7 +133757,7 @@ function createPullRequestUseCaseCompositionRoot(binding) {
             comments: (0, push_single_action_capability_port_binding_1.bindIssueCommentPublication)(issueContent, binding),
         }),
     };
-    return (0, pull_request_use_case_composition_1.composePullRequestUseCase)(new update_pull_request_description_use_case_1.UpdatePullRequestDescriptionUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestDescription)(pullRequestLifecycle, binding, new pull_request_changes_repository_1.PullRequestChangesRepository((0, github_pull_request_client_factory_1.createPullRequestChangesClient)())), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)(issueContent, binding), (0, shared_capability_port_binding_1.bindOrganizationMembers)(organizationMembers, binding), (0, agent_capability_composition_root_1.createFindingsQueryPort)()), workflowSteps, (0, bugbot_review_composition_1.composeBugbotReview)({
+    return (0, pull_request_use_case_composition_1.composePullRequestUseCase)(new update_pull_request_description_use_case_1.UpdatePullRequestDescriptionUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestDescription)(pullRequestLifecycle, binding, new pull_request_changes_repository_1.PullRequestChangesRepository((0, github_pull_request_client_factory_1.createPullRequestChangesClient)())), (0, shared_capability_port_binding_1.bindIssueDescriptionQuery)(issueContent, binding), (0, shared_capability_port_binding_1.bindOrganizationMembers)(organizationMembers, binding), (0, agent_capability_composition_root_1.createFindingsQueryPort)(), (0, issue_completion_composition_root_1.createDeploymentIssueOperationQueryPort)(binding)), workflowSteps, (0, bugbot_review_composition_1.composeBugbotReview)({
         findings: (0, agent_capability_composition_root_1.createFindingsQueryPort)(), scm: bugbot.scm, telemetry: bugbot.telemetry,
         catalog: new resolve_message_catalog_use_case_1.ResolveMessageCatalogUseCase((0, agent_capability_composition_root_1.createLanguageQueryPort)()),
         shadowVerification: bugbot.shadowVerification,

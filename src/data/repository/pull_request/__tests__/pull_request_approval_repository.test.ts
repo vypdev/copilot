@@ -1436,10 +1436,12 @@ describe('description publication and actual approval evidence agree', () => {
     const nativeBefore = await readNative();
     expect((await repository.loadEvidence(target)).linkedIssue).toBe(scenario.linked);
     let firstPublished = '';
+    const readDeploymentOperation = jest.fn(async () => ({ kind: 'absent' as const }));
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const result = await runUpdatePullRequestDescriptionWorkflow(request, 'update-description', {
         pullRequestDescriptionCommandPort: port, issueDescriptionQueryPort: { getDescription: async () => 'Owned issue.' },
         organizationMembersPort: { getAllMembers: async () => [] }, aiRepository: { query },
+        deploymentIssueOperationQueryPort: { readOperation: readDeploymentOperation },
       });
       if (scenario.foreign) {
         expect(result[0].errors[0].code).toBe('workflow.stale');
@@ -1464,6 +1466,7 @@ describe('description publication and actual approval evidence agree', () => {
       if (attempt === 0) firstPublished = body;
       else expect(body).toBe(firstPublished);
     }
+    expect(readDeploymentOperation).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledTimes(scenario.foreign ? 0 : 4);
     expect(query).toHaveBeenCalledTimes(scenario.foreign ? 0 : 2);
     expect(JSON.stringify(query.mock.calls)).not.toContain('fixture-no-authority');
