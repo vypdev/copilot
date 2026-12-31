@@ -55,7 +55,6 @@ export async function verifyGuardedWorkflowSource(
             && new Set(types).size === 4
             && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
-            && hasNativeWorkflowCoordination(workflow, 'copilot-pull-requests', GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);
         if (!valid) return false;
         // A consumer template checks out a separate immutable gate commit. It must also
@@ -64,6 +63,7 @@ export async function verifyGuardedWorkflowSource(
         const steps = gate?.steps as unknown[];
         const ref = record(record(steps[0])?.with)?.ref;
         if (!isImmutableGuardedGateCheckoutRef(ref)) return false;
+        if (!hasNativeWorkflowCoordination(workflow, 'copilot-pull-requests', GUARDED_PR_ANALYSIS_GROUP)) return false;
         if (ref !== GUARDED_WORKFLOW_SHA_EXPRESSION) {
             const gateRelation = record(await compare(ref));
             if (gateRelation?.status !== 'ahead' && gateRelation?.status !== 'identical') return false;

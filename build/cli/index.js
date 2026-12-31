@@ -135603,7 +135603,6 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
             && new Set(types).size === 4
             && ['opened', 'reopened', 'closed', 'synchronize'].every(type => types.includes(type))
             && jobs !== undefined && Object.keys(jobs).length === 3
-            && (0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP)
             && !Object.values(jobs).some(continuesAfterFailure);
         if (!valid)
             return false;
@@ -135613,6 +135612,8 @@ async function verifyGuardedWorkflowSource(sha, compare, readFile) {
         const steps = gate?.steps;
         const ref = record(record(steps[0])?.with)?.ref;
         if (!(0, guarded_required_workflow_1.isImmutableGuardedGateCheckoutRef)(ref))
+            return false;
+        if (!(0, native_workflow_coordination_policy_1.hasNativeWorkflowCoordination)(workflow, 'copilot-pull-requests', native_workflow_coordination_policy_1.GUARDED_PR_ANALYSIS_GROUP))
             return false;
         if (ref !== guarded_required_workflow_1.GUARDED_WORKFLOW_SHA_EXPRESSION) {
             const gateRelation = record(await compare(ref));
