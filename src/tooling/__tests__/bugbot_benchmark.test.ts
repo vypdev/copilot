@@ -88,6 +88,7 @@ describe('versioned Bugbot benchmark', () => {
     expect(result.missingCases.length).toBe(corpus.cases.length - 1);
   });
 
+  // This includes real temporary-file cleanup on the runner, not a benchmark latency budget.
   it('rejects malformed prediction findings at the file boundary', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'bugbot-benchmark-'));
     const path = join(directory, 'predictions.json');
@@ -100,7 +101,7 @@ describe('versioned Bugbot benchmark', () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   const validCase = {
     id: 'case-1', language: 'typescript', category: 'correctness', description: 'Detect the defect',
