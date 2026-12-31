@@ -876,6 +876,23 @@ Keep required failures, review findings and coverage results unchanged. No
 check deletion, permission expansion, token replacement, workflow rerun or
 blanket error suppression is needed for this read-only collection route.
 
+## Source snapshot fixture Git init timeout
+
+If coverage reports `Source snapshot fixture Git init timed out after 15 seconds`,
+the test fixture stopped its local `git init` subprocess. This is a fixture
+setup failure; it does not establish a product assertion failure or a runner
+resource cause. The bounded error names the Git phase and observed duration.
+On Linux, it also gives coarse host-wide categories for CPU idle, available
+memory, swap occupancy and I/O pressure when those samples are available.
+`unavailable` means that sample could not be collected. Swap occupancy is not
+swap activity; host-wide CPU and I/O categories do not measure the Git child.
+
+Keep the failed run and exact PR SHA in the investigation. Compare its native
+job and attempt with one same-SHA retry, then inspect private runner telemetry
+for that time window if the timeout recurs. A passing retry establishes
+intermittency only. Preserve both attempts and do not infer a host cause from
+coarse categories or publish raw host logs.
+
 ## Complete progress evidence capacity
 
 For `progress-evidence-capacity-exceeded`, inspect the dimension and phase
