@@ -1598,3 +1598,56 @@ and to preserve the human decision for bot and fork PRs. Update
 evidence. Installation on protected targets and live author, bot and fork
 canaries remain required before production autoapproval; tests alone do not
 qualify rollout.
+
+### Independent Approval wakeup token-route validation — #1384 (2026-12-30)
+
+The closed 3.20.0 promotion PR #1379 retained a failed Review concerning the
+recheck wakeup's token assertion. The checked-in source and setup workflows
+currently use the required route from #1346: job `GITHUB_TOKEN` for PR and
+Review reads, and step-scoped `PAT` for the observer dispatch. The workflow
+contract validator also compares both callers with the generator, but that
+equality alone cannot detect an unsafe change made to the generator itself.
+The `refresh-approval-after-recheck` job MUST therefore receive an independent
+semantic check before generated equality: exactly one `actions/github-script`
+step uses `github.token` as its client token, its sole step environment binding
+is the existing dispatch PAT, and the PAT is absent from job-wide environment.
+The top-level `validateWorkflow` callback path MUST invoke that semantic check;
+a direct helper test alone does not prove that `validate:workflows` applies it.
+Because GitHub expressions can address the same secret through more than one
+syntax, the single-purpose wakeup workflow and job MUST have no workflow-wide
+or job-wide environment at all. Both levels are inherited by the wakeup step.
+This makes the scope check independent of expression spelling; the sole step
+environment remains the only PAT binding. The wakeup job MUST also have no job
+container: GitHub supports `jobs.<job_id>.container.env`, which would add a
+third inherited environment route outside the step binding. The validator MUST
+also compare the complete wakeup script with an independently reviewed SHA-256
+pin. The pin is not derived from the generator at validation time: otherwise a
+coordinated generator/caller change could move PR or Review reads onto the PAT
+client or bypass the unique exact-head Review check without a named failure.
+An intentional script edit requires a separate review of its read/dispatch
+flow, an updated pin, and mutation controls before installation.
+
+If the token route drifts, `validate:workflows` reports the named Approval
+wakeup token-route contract error for the affected source or setup caller.
+The operator repairs the workflow or generator and reruns the validator before
+installation. The existing recheck, Review and Approval user flow, settings,
+runner choice and permissions remain as specified above. The validator owns
+the static credential route; the observer continues to own the current-head
+eligibility decision. The #1379 failed Review remains historical evidence.
+
+**Incremental test budget: twenty-two mutations.** For source and setup callers,
+independently reject a PAT read client, a missing step-scoped dispatch PAT,
+and a PAT inherited by the job through the top-level validator. Also reject a
+job-wide PAT written with bracket secret syntax and an otherwise harmless
+job-wide environment binding. Also reject a workflow-wide bracket-syntax PAT
+and a harmless workflow-wide binding, so the no-inherited-environment contract
+is tested through the public validator. Reject a job container with a secret
+environment and the container shorthand as well. Reject a script that routes
+PR reads through the dispatch client and a script that weakens the unique Review
+check with the named script-pin error. The existing
+positive callers and generated
+equality tests remain green. Acceptance requires each mutation to fail with
+the named semantic error before generator comparison, then focused tests,
+workflow/specification/documentation validators, full hook, complete coverage
+and exact-head remote CI and Review. A passing static validator is not a live
+guarded autoapproval canary.

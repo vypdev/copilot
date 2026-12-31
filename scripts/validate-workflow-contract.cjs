@@ -4,11 +4,14 @@ const replacementContract = require('./deployment-replacement-contract.cjs');
 
 const { readFileSync, readdirSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const yaml = require('js-yaml');
 const commentContract = require('./generate-native-verification-workflows.cjs');
 const { assertCommentWorkflowCaller, assertCommentWorkflowRuntime } = require('./validate-comment-workflows.cjs');
+// Review this pin independently of the generator when the Approval read/dispatch script changes.
+const APPROVAL_RECHECK_WAKEUP_SCRIPT_SHA256 = '51c6aa99a28222f226dcd1cec527f22fbe05a3869c283e85f55b9d17b5b95d99';
 const TRUSTED_BUGBOT_ACK_ACTION = require('../src/application/policies/trusted_bugbot_ack_action.json').action;
 const TRUSTED_GUARDED_GATE_SOURCE = require('../src/application/policies/trusted_guarded_gate_source.json').sha;
 
@@ -777,6 +780,23 @@ function assertAgentWorkflowPermissions(file, workflow) {
       throw new Error(`${relativeFile} job ${jobId} must grant GITHUB_TOKEN exactly ${expectedKeys.map(key => `${key}: ${expectedPermissions[key]}`).join(', ')}; mutations use the explicit PAT.`);
     }
     if (approvalWakeup) {
+      const steps = job.steps ?? [];
+      const wakeup = steps[0];
+      const dispatchEnvironment = wakeup?.env ?? {};
+      const jobEnvironment = job.env ?? {};
+      if (steps.length !== 1 || wakeup?.uses !== 'actions/github-script@v9'
+        || wakeup?.with?.['github-token'] !== '${{ github.token }}'
+        || dispatchEnvironment.COPILOT_APPROVAL_DISPATCH_TOKEN !== '${{ secrets.PAT }}'
+        || Object.keys(dispatchEnvironment).length !== 1
+        || Object.keys(workflow.env ?? {}).length !== 0
+        || Object.keys(jobEnvironment).length !== 0
+        || job.container != null) {
+        throw new Error(`${relativeFile} job ${jobId} must keep the Approval wakeup token route: read with the job token, leave workflow and job environment empty, use no job container, and scope PAT to the dispatch step.`);
+      }
+      if (typeof wakeup.with.script !== 'string'
+        || createHash('sha256').update(wakeup.with.script).digest('hex') !== APPROVAL_RECHECK_WAKEUP_SCRIPT_SHA256) {
+        throw new Error(`${relativeFile} job ${jobId} must keep the independently reviewed Approval wakeup script SHA-256; inspect its read and dispatch flow before changing this pin.`);
+      }
       continue;
     }
     if (commentContract.CALLBACKS.includes(path.basename(file)) && job.uses) {
@@ -1914,7 +1934,8 @@ function assertDeferredBugbotAcknowledgmentWorkflow(file, workflow, isProtectedA
 function validateWorkflow(file, workflow) {
   if (!workflow || typeof workflow !== 'object') throw new Error('workflow document is empty.');
   if (commentContract.CALLBACKS.includes(path.basename(file))) {
-    assertCommentWorkflowCaller(file, workflow);
+    // Include independent token-route checks before generated caller equality.
+    assertAgentWorkflowPermissions(file, workflow);
     assertDirectEventTriggers(file, workflow);
     return;
   }
