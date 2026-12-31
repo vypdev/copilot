@@ -349,8 +349,11 @@ comment workflow. Inspect its producer, writer acknowledgment and exact
 current-head Review Check. For a guarded target, `/copilot recheck` verifies the
 protected required-workflow rule and source; only then does it request a
 complete required PR workflow attempt. Its dispatch receipt is not a passing
-Review, writer acknowledgment or terminal `Copilot / Guarded Merge Gate`;
-inspect all of those results from the new attempt. A later comment Review
+Review or writer acknowledgment. The reply distinguishes an accepted dispatch,
+an observed pending gate and a terminal successful gate on that exact attempt;
+only the last reports a passing `Copilot / Guarded Merge Gate`. Inspect the
+attempt's Review Check, writer acknowledgment, current head/base and gate
+before merge. A later comment Review
 cannot turn an earlier failed guarded gate green, and the failed attempt
 remains visible.
 
