@@ -17,6 +17,10 @@ const head = 'd'.repeat(40);
 const writerTitle = `Bugbot status · PR 9 · ${'a'.repeat(64)}`;
 const externalId = `bugbot:9:${base}:${head}:default:11:1`;
 const runUrl = 'https://github.com/org/repo/actions/runs/11/attempts/1';
+const trustedWorkflow = 'jobs:\n  copilot-pull-requests:\n    steps:\n      - id: copilot\n        uses: vypdev/copilot@v3\n';
+const unpublishedWorkflow = trustedWorkflow.replace('@v3', '@v2');
+const workflowFile = (content: string) => ({ data: { type: 'file', encoding: 'base64',
+    content: Buffer.from(content).toString('base64') } });
 const progress = buildBugbotProgressCheckMarker({
     stage: 'finished', outcome: 'no-findings', headSha: head, baseSha: base, baseRefSha: baseRef,
     pullNumber: 9, elapsedMs: 1, observedAt: '2026-12-13T00:00:00.000Z', sequence: 1,
@@ -44,7 +48,8 @@ function fixture() {
     const job = { id: 41, name: 'Publish Bugbot status card', head_sha: writer.head_sha,
         conclusion: 'success', steps: [{ name: 'Publish canonical comment', conclusion: 'success' }] };
     const api = { rest: {
-        repos: { get: jest.fn().mockResolvedValue({ data: { id: 7, default_branch: 'master' } }) },
+        repos: { get: jest.fn().mockResolvedValue({ data: { id: 7, default_branch: 'master' } }),
+            getContent: jest.fn().mockResolvedValue(workflowFile(trustedWorkflow)) },
         pulls: { get: jest.fn().mockImplementation(async () => ({ data: pull })) },
         git: { getRef: jest.fn().mockResolvedValue({ data: { ref: 'refs/heads/develop', object: { sha: baseRef, type: 'commit' } } }) },
         actions: { getWorkflowRun: jest.fn().mockImplementation(async ({ run_id }: { run_id: number }) =>
@@ -67,6 +72,7 @@ describe('deferred status card acknowledgment', () => {
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ check_run_id: 31,
             status: 'completed', conclusion: 'success', output: expect.objectContaining({ text: progress }) }));
         expect(publishArtifact).not.toHaveBeenCalled();
+        expect(f.api.rest.repos.getContent).not.toHaveBeenCalled();
     });
 
     it('keeps the Check pending while the writer is queued', async () => {
@@ -162,6 +168,77 @@ describe('deferred status card acknowledgment', () => {
             .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed' });
         expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'failure' }));
         expect(f.api.rest.actions.listJobsForWorkflowRun).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['target branch differs from default', (ref: string) => ref === base ? unpublishedWorkflow : trustedWorkflow,
+            'target branch Review workflow differs'],
+        ['candidate changes protected workflow', (ref: string) => ref === head ? unpublishedWorkflow : trustedWorkflow,
+            'PR changes the protected Review workflow'],
+        ['published Action is unavailable', () => unpublishedWorkflow,
+            'does not select exactly one published Copilot Action step'],
+    ])('names the observed native source predicate when the writer fails: %s', async (_label, content, message) => {
+        const f = fixture();
+        f.writer.conclusion = 'failure';
+        f.api.rest.repos.getContent.mockImplementation(async ({ ref }: { ref: string }) => workflowFile(content(ref)));
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment(input())).rejects.toMatchObject({
+            code: 'workflow.status-card-source-unverified', message: expect.stringContaining(message),
+        });
+        expect(f.api.rest.repos.getContent).toHaveBeenCalledTimes(3);
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'failure',
+            output: expect.objectContaining({ summary: expect.stringContaining(message) }) }));
+        expect(publishArtifact).not.toHaveBeenCalled();
+    });
+
+    it('links the exact failed writer when workflow files cannot be observed', async () => {
+        const f = fixture();
+        f.writer.conclusion = 'failure';
+        f.api.rest.repos.getContent.mockRejectedValue(new Error('read unavailable'));
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment(input())).rejects.toMatchObject({
+            code: 'workflow.status-card-publication-failed',
+            message: expect.stringContaining('/actions/runs/12/attempts/1'),
+        });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'failure' }));
+        expect(publishArtifact).not.toHaveBeenCalled();
+    });
+
+    it('does not infer a source mismatch from an invalid workflow file response', async () => {
+        const f = fixture();
+        f.writer.conclusion = 'failure';
+        f.api.rest.repos.getContent.mockResolvedValue({ data: { type: 'dir', content: trustedWorkflow } });
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment(input())).rejects.toMatchObject({
+            code: 'workflow.status-card-publication-failed',
+            message: expect.stringContaining('/actions/runs/12/attempts/1'),
+        });
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'failure' }));
+        expect(publishArtifact).not.toHaveBeenCalled();
+    });
+
+    it('links a failed comment-source writer without classifying native PR workflow bytes', async () => {
+        const f = fixture();
+        f.writer.conclusion = 'failure';
+        f.sourceRun.event = 'issue_comment';
+        f.sourceRun.path = '.github/workflows/copilot_issue_comment.yml';
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment({ ...input(), event: 'issue_comment' }))
+            .rejects.toMatchObject({ code: 'workflow.status-card-publication-failed',
+                message: expect.stringContaining('/actions/runs/12/attempts/1') });
+        expect(f.api.rest.repos.getContent).not.toHaveBeenCalled();
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'failure' }));
+        expect(publishArtifact).not.toHaveBeenCalled();
+    });
+
+    it('does not diagnose a failed writer from a PR comparison that moved afterward', async () => {
+        const f = fixture();
+        f.writer.conclusion = 'failure';
+        f.api.rest.pulls.get.mockResolvedValueOnce({ data: f.pull }).mockResolvedValueOnce({ data: {
+            ...f.pull, head: { ...f.pull.head, sha: 'e'.repeat(40) },
+        } });
+        await expect(runGithubBugbotDeferredStatusCardAcknowledgment(input())).rejects.toMatchObject({
+            code: 'workflow.status-card-source-unverified', message: expect.stringContaining('base or head changed'),
+        });
+        expect(f.api.rest.repos.getContent).not.toHaveBeenCalled();
+        expect(f.api.rest.checks.update).toHaveBeenCalledWith(expect.objectContaining({ conclusion: 'neutral' }));
+        expect(publishArtifact).not.toHaveBeenCalled();
     });
 
     it.each([
