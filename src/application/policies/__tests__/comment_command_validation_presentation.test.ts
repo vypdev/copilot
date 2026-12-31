@@ -37,6 +37,11 @@ describe('localized safe command recovery', () => {
     expect(rendered.impact).toContain('Translated ');
     expect(rendered.action).toContain('`/copilot recheck`');
     expect(rendered.action).toContain('https://docs.page/vypdev/copilot/issues/comment-commands');
+    const humanReview = new ApplicationError('workflow.guarded-review-gate-blocked', 'PRIVATE_GATE_DETAIL', {
+      recovery: { id: 'guarded-review-human-required', variables: {} },
+    });
+    expect(buildApplicationErrorPresentation(humanReview, first.message).action)
+      .toContain('COPILOT_TRUSTED_HUMAN_IDS');
     expect(buildApplicationErrorPresentation(failure, replay.message)).toEqual(rendered);
     expect(query).toHaveBeenCalledTimes(1);
   });

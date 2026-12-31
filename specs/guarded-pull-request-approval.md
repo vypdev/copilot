@@ -1651,3 +1651,56 @@ the named semantic error before generator comparison, then focused tests,
 workflow/specification/documentation validators, full hook, complete coverage
 and exact-head remote CI and Review. A passing static validator is not a live
 guarded autoapproval canary.
+
+### Specific human approval recovery for the guarded gate — #1393 (2026-12-31)
+
+The closed promotion PR #1390 retained a failed Review whose recovery finding
+showed that `guarded-review-gate.human-review-required` had a specific internal
+reason but a generic visible error presentation. This amendment changes the
+operator message only. The gate's eligibility, producer evidence, native review
+facts, and fail-closed decision remain the existing contract.
+
+```mermaid
+flowchart LR
+  A[Terminal gate finds no eligible current-head human approval] --> B[Blocked gate]
+  B --> C[Specific bilingual recovery]
+  C --> D[Eligible human reviews and approves current head]
+  D --> E[Complete protected PR workflow reruns]
+  E --> F[Terminal gate rechecks all current facts]
+```
+
+Text equivalent: a blocked bot or fork PR tells the maintainer to obtain a
+current-head approval from a human whose numeric GitHub ID is in the protected
+target-branch roster and effective `COPILOT_TRUSTED_HUMAN_IDS`, with repository
+write permission,
+then rerun the complete protected PR workflow and inspect its terminal gate
+before merging. This message does not claim that Bugbot Review passed or that
+the bot approved the PR. Existing findings and reviews remain visible. A stale,
+dismissed, read-only or bot-authored approval still cannot satisfy the human
+decision.
+
+The gate adapter MUST attach the typed `guarded-review-human-required`
+recovery only to `human-review-required`. The presentation catalog MUST render
+a specific action in English and Spanish in text and GitHub Markdown, without
+copying producer detail or credentials. All other guarded gate reasons retain
+their existing generic fallback. A recheck on an unchanged, unapproved head is
+still blocked; after human approval the protected workflow rereads evidence.
+No variable, permission, runner, branch rule, model, rollout setting or historical
+oracle changes. This is safe for in-flight attempts: each attempt renders from
+its own installed Action revision. It does not qualify guarded production rollout.
+
+The UI example is: **Impact:** current-head human approval is missing.
+**Action:** ask a roster-listed human repository writer to review and approve this head;
+rerun the protected PR workflow and confirm the terminal gate. **Retained:**
+reviews and findings remain; no bot approval or passing Bugbot Review is inferred.
+The same sequence is localized in Spanish. The separate error code remains
+`workflow.guarded-review-gate-blocked` for existing consumers.
+
+**Incremental test budget: seven cases.** Cover the gate's typed recovery on a
+missing or superseded human approval, an unlisted writer, unchanged fallback for another gate reason,
+English and Spanish text, English and Spanish Markdown, and no raw producer
+detail in rendered output. Catalog coverage must include the new recovery ID.
+Update the guarded approval guide, troubleshooting guidance, and catalog
+evidence. Acceptance requires focused tests, specification validation, full
+repository hook, CI/coverage, and exact-head native Review. A passing message
+test is not a live protected workflow canary.

@@ -47,7 +47,9 @@ export function buildApplicationErrorPresentation(
     const descriptor = error.recovery
         ? `error.recovery.${error.recovery.id}` as const
         : `error.${error.code}` as const;
-    const variables = error.recovery?.id === 'progress-evidence-capacity-exceeded'
+    const variables = error.recovery?.id === 'guarded-review-human-required'
+        ? { trustedHumanVariable: 'COPILOT_TRUSTED_HUMAN_IDS' }
+        : error.recovery?.id === 'progress-evidence-capacity-exceeded'
         ? progressCapacityPresentation(error.recovery.variables, message)
         : error.recovery?.id === 'issue-description-read-failed'
         ? { ...error.recovery.variables, codeAction: message(`error.${error.recovery.variables.reason === 'no-http-status'
