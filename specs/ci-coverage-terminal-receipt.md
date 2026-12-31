@@ -1,6 +1,6 @@
 # CI coverage can fail without a terminal test receipt
 
-- Status: Implemented baseline via #1310; #1348 host-link correction merged via #1350, without a claimed live GHES receipt; #1366 signal-test portability pending exact-head checks
+- Status: Implemented baseline via #1310; #1348 host-link correction merged via #1350, without a claimed live GHES receipt; #1366 signal-test portability merged via #1377, without a claimed live Windows run
 - Catalog capability: execution-lifecycle
 
 ## 1. Executive summary
@@ -51,7 +51,7 @@ The **maintainer** inspects the GitHub Actions run and its Job Summary to unders
 
 | Requirement | Behavior |
 | --- | --- |
-| SDD-I1307-U1-R1 | A failed coverage command produces a truthful, bounded terminal receipt that identifies the directly observed command exit or signal and phase while preserving the original failure. |
+| SDD-I1307-U1-R1 | The coverage job produces a bounded same-job receipt with exact run, attempt, head, safe phase and native-log link, recording only a directly observed exit or signal. It preserves the command's original success, failure or cancellation even if receipt writing fails, without an automatic retry. |
 | SDD-I1307-U1-R2 | When child exit or signal evidence is unavailable, the receipt reports the result as unknown. |
 | SDD-I1307-U1-R3 | Diagnostic artifacts exclude raw output, environment, tokens, private cases, and model responses. |
 
@@ -148,9 +148,9 @@ The selected repository declares `pnpm run test:coverage`, `pnpm run validate:wo
 | inventory3-C01 | execution-lifecycle | SDD-I1307-U1-R1 | A successful test:coverage child produces a same-job bounded Job Summary receipt with the observed exit code and elapsed time. |
 | inventory3-C02 | execution-lifecycle | SDD-I1307-U1-R1 | A nonzero test:coverage child produces a receipt with its directly observed nonzero exit code, and the job preserves that result. |
 | inventory3-C03 | execution-lifecycle | SDD-I1307-U1-R1 | When the child process directly reports a signal, the receipt records that observed signal and the job preserves cancellation or failure behavior. |
-| inventory3-C04 | execution-lifecycle | SDD-I1307-U1-R2 | When the job is cancelled, it does not retry automatically or change the original command outcome. |
-| inventory3-C05 | execution-lifecycle | SDD-I1307-U1-R1 | When the child result was not observed, the receipt records the result as unknown. |
-| inventory3-C06 | execution-lifecycle | SDD-I1307-U1-R2 | When writing the receipt fails, the failure does not replace the command's original nonzero result or trigger an automatic retry. |
+| inventory3-C04 | execution-lifecycle | SDD-I1307-U1-R1 | When the job is cancelled, it does not retry automatically or change the original command outcome. |
+| inventory3-C05 | execution-lifecycle | SDD-I1307-U1-R2 | When the child result was not observed, the receipt records the result as unknown. |
+| inventory3-C06 | execution-lifecycle | SDD-I1307-U1-R1 | When writing the receipt fails, the failure does not replace the command's original nonzero result or trigger an automatic retry. |
 | inventory3-C07 | execution-lifecycle | SDD-I1307-U1-R1 | The receipt identifies the exact GitHub run, attempt, and head, with a safe phase and command label, and links the native archived log. |
 | inventory3-C08 | execution-lifecycle | SDD-I1307-U1-R3 | The receipt excludes raw output, environment, tokens, private cases, and model responses; abrupt worker loss is documented as able to prevent the receipt. |
 
@@ -176,12 +176,12 @@ The scenarios exercise successful completion without changing the command result
 
 ## 17. Requirements traceability
 
-The three new requirements map only to cases that demonstrate their behavior: truthful bounded terminal evidence and preservation of the command result; explicit unknown status when child evidence is unavailable; and exclusion of raw output, environment, tokens, private cases, and model responses. The success, nonzero, observed-signal, receipt-identity, and unknown-result scenarios exercise the first requirement where applicable; missing evidence also exercises the unknown-result requirement; the sensitive-data scenario exercises the exclusion requirement. Receipt-write failure and cancellation scenarios verify preservation and no-retry behavior as specified. The repository's Jest, specification, workflow, documentation and typecheck commands provide executable gates; exact-head CI and a real Job Summary remain required before this rollout is considered verified.
+The three new requirements map only to cases that demonstrate their behavior: truthful bounded terminal evidence and preservation of the command result; explicit unknown status when child evidence is unavailable; and exclusion of raw output, environment, tokens, private cases, and model responses. The success, nonzero, observed-signal and receipt-identity scenarios exercise the first requirement. Cancellation and receipt-write failure also exercise its preservation and no-retry clause. The two missing-child-result scenarios exercise only the unknown-result requirement; the sensitive-data scenario exercises the exclusion requirement. The repository's Jest, specification, workflow, documentation and typecheck commands provide executable gates; exact-head CI and a real Job Summary remain required before this rollout is considered verified.
 
 | Requirement | Cases |
 |---|---|
-| SDD-I1307-U1-R1 | inventory1-C01, inventory1-C02, inventory1-C03, inventory3-C01, inventory3-C02, inventory3-C03, inventory3-C05, inventory3-C07 |
-| SDD-I1307-U1-R2 | inventory1-C04, inventory3-C04, inventory3-C06 |
+| SDD-I1307-U1-R1 | inventory1-C01, inventory1-C02, inventory1-C03, inventory3-C01, inventory3-C02, inventory3-C03, inventory3-C04, inventory3-C06, inventory3-C07 |
+| SDD-I1307-U1-R2 | inventory1-C04, inventory3-C05 |
 | SDD-I1307-U1-R3 | inventory1-C02, inventory3-C08 |
 
 ## 18. Implementation sequence
@@ -310,3 +310,23 @@ hook, documentation and specification validators, exact-head CI, coverage and
 Review before merge. A live Windows run remains a separate validation if
 available; absence of one must be stated rather than inferred from these
 deterministic tests.
+
+## 22. Requirement traceability correction — #1383 (2026-12-30)
+
+The closed 3.20.0 promotion PR #1379 retained a failed Review that identified
+an inconsistency in this SDD's case mapping. The section 14 behavior for
+`inventory3-C04` and `inventory3-C06` concerns preservation of cancellation
+or the original nonzero result and no automatic retry. Those cases now map to
+`R1`, whose wording includes that existing invariant. `inventory3-C05` reports
+an unobserved child result as unknown and now maps to `R2`. Section 17 mirrors
+the same mapping, and `R1` also states the already documented exact receipt
+identity exercised by `inventory3-C07`. The original failed Review remains
+historical evidence; this amendment does not relabel an observed run.
+
+**Validation budget: three corrected case mappings.** Check the `C04`, `C05`
+and `C06` rows against their scenario text and the section 17 reverse table;
+run specification and documentation validators, the full hook, and exact-head
+CI and Review. Acceptance is a one-to-one semantic match between each case
+and its mapped requirement with no duplicate or missing case. This is a
+documentation correction within the existing receipt and privacy contract;
+the operator still reads the same bounded Job Summary and native log link.
