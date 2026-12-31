@@ -1,6 +1,7 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { readApprovalWorkflowFile } from '../../data/repository/pull_request/approval_review_executable_provenance';
-import { GUARDED_REVIEW_WORKFLOW_PATH } from '../../domain/guarded_required_workflow';
+import { GUARDED_REVIEW_WORKFLOW_PATH, GUARDED_WORKFLOW_SHA_EXPRESSION,
+    isImmutableGuardedGateCheckoutRef } from '../../domain/guarded_required_workflow';
 import { GUARDED_PR_ANALYSIS_GROUP, hasNativeWorkflowCoordination } from '../../application/policies/native_workflow_coordination_policy';
 
 export const GUARDED_WORKFLOW_RUN_FILE_QUERY = `query($id: ID!) {
@@ -62,8 +63,9 @@ export async function verifyGuardedWorkflowSource(
         const gate = record(jobs?.['guarded-review-merge-gate']);
         const steps = gate?.steps as unknown[];
         const ref = record(record(steps[0])?.with)?.ref;
-        if (ref !== '${{ github.workflow_sha }}') {
-            const gateRelation = record(await compare(ref as string));
+        if (!isImmutableGuardedGateCheckoutRef(ref)) return false;
+        if (ref !== GUARDED_WORKFLOW_SHA_EXPRESSION) {
+            const gateRelation = record(await compare(ref));
             if (gateRelation?.status !== 'ahead' && gateRelation?.status !== 'identical') return false;
         }
         return true;
