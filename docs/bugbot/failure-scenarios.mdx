@@ -625,11 +625,17 @@ writer. Keep the Review failed and investigate the unknown state before a
 fresh exact-head review; do not infer approval from the actionable count.
 
 A managed branch sync can leave the ordinary PR workflow `skipped` because the
-sync commit is bot-authored. A current `/copilot recheck` in the PR
-conversation can then supply the review source if its issue-comment workflow
-ran on the trusted default branch. Inspect its exact source run, producer and
-acknowledgment jobs, current PR head/base, and Review Check before retrying
-once on the same head. The older #1098 review-comment refresh is disabled by
+sync commit is bot-authored. Outside a guarded required-workflow target, a
+current `/copilot recheck` in the PR conversation can supply an ordinary
+same-head Review source if its issue-comment workflow ran on the trusted
+default branch. For a guarded target, the command verifies the protected rule
+and source and, only if they pass, requests a complete required PR workflow
+attempt instead. Its receipt does not certify a passing Review, writer
+acknowledgment or terminal `Copilot / Guarded Merge Gate`; inspect those
+results from the new attempt, along with its source run, current PR head/base
+and independent CI and coverage.
+The older failed gate remains failed; an ordinary comment Review cannot make
+that attempt pass. The older #1098 review-comment refresh is disabled by
 #1164: that workflow executes the PR merge revision, so even an exact-looking
 run and Check cannot authorize the protected card or receipt. The same guard
 blocks PR review-state and branch-push sources that execute local PR code. If the exact
