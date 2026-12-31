@@ -3,6 +3,9 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpath
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { formatSourceSnapshotFixtureHost, sampleSourceSnapshotFixtureHost, summarizeSourceSnapshotFixtureHost } from './source_snapshot_fixture_host_diagnostics';
+import type { FixtureHostSummary } from './source_snapshot_fixture_host_diagnostics';
 import { AgentExecutionPlanner } from '../agent_execution_planner';
 import { getAgentRuntimeManifestEntry } from '../agent_runtime_manifest';
 import { makeWindowsRuntimePathPrivate } from '../windows_runtime_acl';
@@ -28,13 +31,17 @@ const fixtureGitBudgetMs = (args: readonly string[]) =>
     fixtureGitOperation(args) === 'repack' ? fixtureRepackTimeoutMs : fixtureGitTimeoutMs;
 
 /** Keep subprocess errors serializable and identify only a reviewed Git operation. */
-export function sourceSnapshotFixtureGitFailure(args: readonly string[], cause: unknown): Error {
+export function sourceSnapshotFixtureGitFailure(
+    args: readonly string[], cause: unknown, diagnostics?: { elapsedMs: number; host: FixtureHostSummary },
+): Error {
     const operation = fixtureGitOperation(args);
     const details = typeof cause === 'object' && cause !== null ? cause as { code?: unknown; status?: unknown } : {};
     const timedOut = details.code === 'ETIMEDOUT';
     const status = Number.isSafeInteger(details.status) && Number(details.status) >= 0 && Number(details.status) <= 255
         ? ` (exit ${details.status})` : '';
-    return new Error(`Source snapshot fixture Git ${operation} ${timedOut ? `timed out after ${fixtureGitBudgetMs(args) / 1000} seconds` : `failed${status}`}.`);
+    const elapsed = diagnostics && Number.isFinite(diagnostics.elapsedMs)
+        ? ` (observed ${Math.min(60_000, Math.max(0, Math.round(diagnostics.elapsedMs))) / 1000} seconds; ${formatSourceSnapshotFixtureHost(diagnostics.host)})` : '';
+    return new Error(`Source snapshot fixture Git ${operation} ${timedOut ? `timed out after ${fixtureGitBudgetMs(args) / 1000} seconds${elapsed}` : `failed${status}`}.`);
 }
 
 /** Retry short-lived fixture teardown races while surfacing exhausted or unrelated errors. */
@@ -48,13 +55,21 @@ export function sourceSnapshotFixture(withSdd = false) {
     const root = join(directory, 'anchor'), hooks = join(directory, 'hooks');
     mkdirSync(root); mkdirSync(hooks);
     const git = (...args: string[]) => {
+        const init = fixtureGitOperation(args) === 'init';
+        const before = init ? sampleSourceSnapshotFixtureHost() : null;
+        const started = performance.now();
         try {
             return execFileSync('git', ['-c', `core.hooksPath=${hooks}`, ...args], {
                 cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], timeout: fixtureGitBudgetMs(args),
                 env: { ...process.env, GIT_CONFIG_GLOBAL: join(directory, 'empty.config'), GIT_CONFIG_NOSYSTEM: '1' },
             }).trim();
         } catch (cause) {
-            throw sourceSnapshotFixtureGitFailure(args, cause);
+            const elapsedMs = performance.now() - started;
+            const timedOut = typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ETIMEDOUT';
+            const diagnostics = before && timedOut ? {
+                elapsedMs, host: summarizeSourceSnapshotFixtureHost(before, sampleSourceSnapshotFixtureHost()),
+            } : undefined;
+            throw sourceSnapshotFixtureGitFailure(args, cause, diagnostics);
         }
     };
     writeFileSync(join(directory, 'empty.config'), '');
