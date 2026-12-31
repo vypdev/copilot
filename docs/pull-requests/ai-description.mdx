@@ -109,6 +109,15 @@ PR provenance keeps the existing body and reports the source mismatch; a
 schema-valid launcher snapshot alone cannot protect an ordinary PR.
 A well-formed marker copied into an ordinary PR does not grant that protection.
 
+PR-to-issue link recovery runs before description generation. Its first native
+read now checks for a deployment marker before it can add a temporary issue
+reference or change the PR base. With a marker and no pending link, it skips
+those writes and lets the description check decide ownership. If a deployment
+marker and pending link coexist, it reports `workflow.stale` and retains both
+the body and base for inspection. This applies to automatic PR events and
+`/copilot description`; removing a marker should follow inspection of the
+launcher issue and any pending link state.
+
 If the marker is copied, stale, malformed or repeated, the task keeps the body
 and reports why it cannot continue. Check the linked release/hotfix issue,
 correct or remove the marker, then retry. If GitHub cannot supply the native

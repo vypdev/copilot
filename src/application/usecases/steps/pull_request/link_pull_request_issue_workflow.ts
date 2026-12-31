@@ -5,6 +5,7 @@ import type { BoundPullRequestIssueLinkPort, PullRequestLinkDetails } from '../.
 import type { LinkPullRequestIssueContext } from '../../pull_request_workflow_context';
 import { parsePositiveSafeInteger } from '../../../../domain/positive_integer_policy';
 import { isSafeBranchTree } from '../../../../domain/deployment_configuration';
+import { classifyManagedPullRequestMarker } from '../../../../domain/managed_pull_request';
 import { ApplicationError } from '../../../errors/application_error';
 import { attachPendingPullRequestLink, createPendingPullRequestLink, isOpenPullRequestLinkIdentity,
     readPendingPullRequestLink, removePendingPullRequestLink,
@@ -37,6 +38,13 @@ export async function runLinkPullRequestIssue(
         || (param.expectedHeadRef && param.expectedHeadRef !== identity.headRef)) throw stale();
     const state = readPendingPullRequestLink(current.body);
     if (state.kind === 'blocked') throw new PullRequestIssueLinkOperationError(true, true);
+    if (classifyManagedPullRequestMarker(current.body).kind !== 'absent') {
+        if (state.kind === 'pending') throw new ApplicationError('workflow.stale',
+            'Deployment and pending PR-issue link markers coexist. Existing base and body retained; inspect and recover the pending link before retrying.');
+        if (param.recoveryOnly) return [];
+        return [new Result({ id: taskId, success: true, executed: false,
+            steps: ['PR-issue linkage skipped because a deployment marker is present. Existing base and body retained; inspect the launcher state before changing this PR.'] })];
+    }
     if (state.kind === 'pending' && (identity.headRepository !== identity.repository
         || state.record.pullRequestNumber !== pr || state.record.issueNumber !== issue
         || (state.record.version === 2 && (state.record.headRepository !== identity.headRepository

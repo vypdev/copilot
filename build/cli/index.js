@@ -100941,6 +100941,7 @@ const node_crypto_1 = __nccwpck_require__(6005);
 const result_1 = __nccwpck_require__(73817);
 const positive_integer_policy_1 = __nccwpck_require__(19879);
 const deployment_configuration_1 = __nccwpck_require__(22495);
+const managed_pull_request_1 = __nccwpck_require__(95914);
 const application_error_1 = __nccwpck_require__(75999);
 const pull_request_issue_link_state_1 = __nccwpck_require__(96074);
 class PullRequestIssueLinkOperationError extends Error {
@@ -100974,6 +100975,14 @@ async function runLinkPullRequestIssue(param, taskId, port, delay) {
     const state = (0, pull_request_issue_link_state_1.readPendingPullRequestLink)(current.body);
     if (state.kind === 'blocked')
         throw new PullRequestIssueLinkOperationError(true, true);
+    if ((0, managed_pull_request_1.classifyManagedPullRequestMarker)(current.body).kind !== 'absent') {
+        if (state.kind === 'pending')
+            throw new application_error_1.ApplicationError('workflow.stale', 'Deployment and pending PR-issue link markers coexist. Existing base and body retained; inspect and recover the pending link before retrying.');
+        if (param.recoveryOnly)
+            return [];
+        return [new result_1.Result({ id: taskId, success: true, executed: false,
+                steps: ['PR-issue linkage skipped because a deployment marker is present. Existing base and body retained; inspect the launcher state before changing this PR.'] })];
+    }
     if (state.kind === 'pending' && (identity.headRepository !== identity.repository
         || state.record.pullRequestNumber !== pr || state.record.issueNumber !== issue
         || (state.record.version === 2 && (state.record.headRepository !== identity.headRepository

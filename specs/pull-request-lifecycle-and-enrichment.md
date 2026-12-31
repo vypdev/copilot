@@ -1187,8 +1187,13 @@ or reconciliation PR still needs its reviewed body and marker retained.
 
 ```mermaid
 flowchart LR
-  P[Read current PR identity and body] --> M{Marker?}
-  M -->|Absent| N[Normal bounded description flow]
+  L[Read PR before issue-link recovery] --> G{Deployment marker?}
+  G -->|Present with pending link| BLOCK[workflow.stale; retain base and body]
+  G -->|Present without pending link| P[Skip link writes; read PR for description]
+  G -->|Absent| LNK[Normal PR issue-link recovery]
+  LNK --> P
+  P --> M{Marker?}
+  M -->|Absent| DESC[Normal bounded description flow]
   M -->|Malformed or repeated| X[workflow.stale; retain body]
   M -->|Well formed| I[Read native launcher issue and current operation]
   I -->|Exact operation and PR number| A[Verify native PR author and branch pair]
@@ -1197,7 +1202,11 @@ flowchart LR
   I -->|Mismatch or unavailable| X
 ```
 
-Text equivalent: read the current PR; ordinary bodies continue normally;
+Text equivalent: read the current PR before a PR-to-issue link recovery or
+temporary base/body write. A deployment marker with no pending link skips that
+writer and proceeds to the description ownership check. A deployment marker
+coexisting with pending link state stops with a specific recovery reason and
+retains the native base and body. Ordinary bodies continue normally;
 invalid markers stop; valid-looking markers require an exact native issue,
 current deployment operation, recorded PR number and independently verified
 native PR source before the body is protected. The launcher body is editable:
@@ -1239,7 +1248,15 @@ The native-source failure says “Deployment PR author or branches do not match
 the authenticated automation and launcher operation. Existing body retained;
 inspect the PR source and launcher state.”
 The task has no irreversible partial-success state: all marker decisions occur
-before diff fetch, model call and body write. If a normal description later sees
+before diff fetch, model call and description body write. The preceding
+PR-to-issue link use case MUST also inspect the native body before its first
+temporary base or body write. It skips new linkage for any deployment marker;
+with a coexisting pending-link marker it stops for operator inspection rather
+than altering the base or attempting cleanup. An absent marker keeps the
+existing linkage and recovery behavior. This applies to opened/synchronized
+PR events and authorized description commands, which prepare link recovery
+before invoking the description use case. No new setting or provider read is
+needed. If a normal description later sees
 head, base or body drift, the existing stale-write guard retains the latest body.
 
 The domain owns the pure exact-operation/PR and native-source decisions. The application use case
@@ -1257,13 +1274,16 @@ the fixed identity check applies whenever an enabled mode encounters a marker.
 Existing in-flight PRs are read under this rule on their next description task;
 the release continuation and close-event ownership checks are unchanged.
 
-The incremental **36-case** minimum is ten pure ownership/source decisions,
+The incremental **42-case** minimum is ten pure ownership/source decisions,
 18 native adapter cases (release/hotfix, absent/unrelated, non-text body,
 malformed/future state, closed, two current operations without type labels, contradictory kind,
 wrong subject/repository/redirect, denied read, omitted native PR author), and eight
 application cases (two copied-marker triggers, three invalid-state kinds, one
 unavailable read, one forged matching snapshot and one authenticated-principal
-context projection). The eight added pure cases
+context projection), plus six link-boundary cases: valid and malformed markers
+before initial linkage, a recovery-only no-op, coexisting deployment and
+pending-link markers, and two prepared-description command paths that prove
+no earlier body/base write. The eight added pure cases
 cover genuine promotion/reconciliation source and foreign or missing native
 author, missing token identity, fork head, wrong head and wrong base. Retain the
 five genuine managed PR, four malformed/duplicate
@@ -1283,8 +1303,13 @@ recoverable reason; malformed/repeated PR markers remain blocked; ordinary PRs
 without deployment markers do not incur the new native read; an editable,
 schema-valid launcher snapshot naming an ordinary PR cannot suppress its
 description without independent native PR provenance; a valid durable
-operation remains readable when a consumer's issue labels omit the type. Update
-`docs/pull-requests/ai-description.mdx`, `docs/issues/deployment-orchestration.mdx`
-and the `pull-request-lifecycle` catalog evidence in the same change. The normal
+operation remains readable when a consumer's issue labels omit the type.
+The link-recovery step must leave a deployment-marked PR's body and base
+untouched before description ownership is checked; combined deployment and
+pending-link markers block with a specific retained-state reason.
+Update `docs/pull-requests/ai-description.mdx`,
+`docs/issues/deployment-orchestration.mdx`
+and revalidate the `pull-request-lifecycle` catalog evidence in the same change;
+its existing paths already include the link use case and both test files. The normal
 versioned rollout and rollback apply; no retrospective oracle or threshold is
 changed.

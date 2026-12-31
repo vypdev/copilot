@@ -185,6 +185,13 @@ or remove the marker, and retry. If the native issue read is unavailable,
 restore GitHub access first; no description model call or body write occurs.
 Publication, dashboard and milestone markers have separate purposes and do not
 turn an ordinary PR into a managed promotion or reconciliation PR.
+Before a PR event or description command can start PR-to-issue link recovery,
+the link step checks the native body for a deployment marker. A marked PR with
+no pending link skips temporary body/base writes; description ownership is
+then checked independently. If both deployment and pending-link markers are
+present, the step stops with `workflow.stale` and leaves the current body and
+base for maintainer inspection. Do not remove the pending marker or change the
+base without first confirming the launcher operation and native PR state.
 
 New operations snapshot the complete canonical locale profile when they start,
 so a later Variable change cannot switch an in-flight release between languages.

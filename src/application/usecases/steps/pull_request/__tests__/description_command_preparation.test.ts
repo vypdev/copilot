@@ -63,6 +63,30 @@ it('stops description and stale persistence if pending repair cannot verify nati
   expect(shouldPersistConfiguration({ isSingleAction: false, isPullRequest: true,
     singleAction: { isRecommendStepsAction: false }, currentConfiguration: { results } })).toBe(false);
 });
+it('does not mutate PR linkage before rejecting an unverified deployment marker in a description command', async () => {
+  const value = fixture();
+  const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+  value.setNative({ body, baseBranch: 'develop' });
+  const results = await runPreparedDescriptionCommand(value.request, value.description, value.prepare);
+  expect(value.prepare).toHaveBeenCalledTimes(1);
+  expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+  expect(value.updateBaseBranch).not.toHaveBeenCalled();
+  expect(value.updateDescription).not.toHaveBeenCalled();
+  expect(value.query).not.toHaveBeenCalled();
+  expect(value.native()).toMatchObject({ body, baseBranch: 'develop' });
+});
+it('blocks pending-link recovery before changing a PR that also has a deployment marker', async () => {
+  const value = fixture();
+  const body = `${value.native().body}\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->`;
+  value.setNative({ body });
+  const results = await runPreparedDescriptionCommand(value.request, value.description, value.prepare);
+  expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+  expect(results[0].steps[0]).toContain('pending PR-issue link markers coexist');
+  expect(value.updateBaseBranch).not.toHaveBeenCalled();
+  expect(value.updateDescription).not.toHaveBeenCalled();
+  expect(value.query).not.toHaveBeenCalled();
+  expect(value.native()).toMatchObject({ body, baseBranch: 'main' });
+});
 it('keeps disabled descriptions free of pending-repair mutations', async () => {
   const value = fixture();
   const request = { ...value.request, context: { ...value.request.context, mode: 'disabled' as const } };
