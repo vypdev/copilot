@@ -678,12 +678,13 @@ describe('guarded Review terminal job', () => {
     process.env.COPILOT_GUARDED_ACK_JOB = 'skipped';
     process.env.COPILOT_BOT_LOGIN = 'vypbot';
     delete process.env.COPILOT_GUARDED_HANDOFF;
+    const readOnlyReviewers = Array.from({ length: 16 }, (_, index) => ({ ...humanApproval, id: 73 + index,
+      user: { id: 100 + index, login: `reader-${index + 1}`, type: 'User' } }));
+    process.env.COPILOT_TRUSTED_HUMAN_IDS = [24, 25, 31, ...readOnlyReviewers.map(review => review.user.id)].join(',');
     const api = client();
     const pull = (await api.rest.pulls.get()).data;
     api.rest.pulls.get.mockResolvedValue({ data: { ...pull, head: { ...pull.head, repo: { id: 18 } } } });
-    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval,
-      ...Array.from({ length: 16 }, (_, index) => ({ ...humanApproval, id: 73 + index,
-        user: { id: 100 + index, login: `reader-${index + 1}`, type: 'User' } }))] });
+    api.rest.pulls.listReviews.mockResolvedValue({ data: [humanApproval, ...readOnlyReviewers] });
     api.rest.repos.getCollaboratorPermissionLevel.mockImplementation(({ username }: { username: string }) =>
       Promise.resolve({ data: { permission: username === 'reviewer' ? 'write' : 'read' } }));
     const event = github.context.payload.pull_request as unknown as { head: { repo?: { id: number } } };
@@ -691,7 +692,11 @@ describe('guarded Review terminal job', () => {
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     try {
       await runGuardedReviewWorkflowGate('job-token');
-      expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', username: 'reviewer' });
+      expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenCalledTimes(17);
+      expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenNthCalledWith(1,
+        { owner: 'vypdev', repo: 'copilot', username: 'reader-16' });
+      expect(api.rest.repos.getCollaboratorPermissionLevel).toHaveBeenNthCalledWith(17,
+        { owner: 'vypdev', repo: 'copilot', username: 'reviewer' });
       expect(core.summary.write).toHaveBeenCalled();
     } finally { delete event.head.repo; }
   });
