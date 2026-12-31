@@ -2311,12 +2311,41 @@ describe('workflow contract validator', () => {
       const file = path.join(process.cwd(), directory, 'copilot_issue_comment.yml');
       const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
       const step = workflow.jobs['refresh-approval-after-recheck'].steps[0];
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).not.toThrow();
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
       step.with['github-token'] = '${{ secrets.PAT }}';
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must pass consistent policy');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
       step.with['github-token'] = '${{ github.token }}';
       delete step.env.COPILOT_APPROVAL_DISPATCH_TOKEN;
-      expect(() => assertAgentWorkflowPermissions(file, workflow)).toThrow('must pass consistent policy');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      step.env.COPILOT_APPROVAL_DISPATCH_TOKEN = '${{ secrets.PAT }}';
+      workflow.jobs['refresh-approval-after-recheck'].env = { COPILOT_APPROVAL_DISPATCH_TOKEN: '${{ secrets.PAT }}' };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      workflow.jobs['refresh-approval-after-recheck'].env = { COPILOT_APPROVAL_DISPATCH_TOKEN: "${{ secrets['PAT'] }}" };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      workflow.jobs['refresh-approval-after-recheck'].env = { SAFE_CONTEXT: 'fixed' };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      delete workflow.jobs['refresh-approval-after-recheck'].env;
+      workflow.env = { COPILOT_APPROVAL_DISPATCH_TOKEN: "${{ secrets['PAT'] }}" };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      workflow.env = { SAFE_CONTEXT: 'fixed' };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      delete workflow.env;
+      workflow.jobs['refresh-approval-after-recheck'].container = {
+        image: 'node:24',
+        env: { COPILOT_APPROVAL_DISPATCH_TOKEN: "${{ secrets['PAT'] }}" },
+      };
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      workflow.jobs['refresh-approval-after-recheck'].container = 'node:24';
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      delete workflow.jobs['refresh-approval-after-recheck'].container;
+      const reviewedScript = step.with.script;
+      step.with.script = reviewedScript.replace(
+        'github.rest.pulls.get',
+        'getOctokit(process.env.COPILOT_APPROVAL_DISPATCH_TOKEN).rest.pulls.get',
+      );
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the independently reviewed Approval wakeup script');
+      step.with.script = reviewedScript.replace('matches.length !== 1', 'matches.length < 0');
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the independently reviewed Approval wakeup script');
     },
   );
 
