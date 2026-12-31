@@ -63,7 +63,10 @@ function stop(reason: string): never {
                             ? 'The current workflow run could not be bound to the pinned source file. Inspect its source revision and rerun the trusted workflow.'
             : 'The required Review workflow cannot authorize this revision.';
     throw new ApplicationError('workflow.guarded-review-gate-blocked',
-        `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`);
+        `guarded-review-gate.${reason}: ${cause} Inspect the analysis and acknowledgment jobs, then rerun the complete workflow on the current head.`,
+        reason === 'human-review-required'
+            ? { recovery: { id: 'guarded-review-human-required', variables: {} } }
+            : undefined);
 }
 
 type GateApi = ReturnType<typeof github.getOctokit>;

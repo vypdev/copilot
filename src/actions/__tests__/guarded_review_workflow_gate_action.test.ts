@@ -290,7 +290,11 @@ describe('guarded Review terminal job', () => {
       user: { id: 99, login: 'other-automation', type: 'User' } } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(runGuardedReviewWorkflowGate('job-token'))
-      .rejects.toThrow('guarded-review-gate.human-review-required');
+      .rejects.toMatchObject({
+        code: 'workflow.guarded-review-gate-blocked',
+        message: expect.stringContaining('guarded-review-gate.human-review-required'),
+        recovery: { id: 'guarded-review-human-required', variables: {} },
+      });
     expect(api.rest.pulls.listReviews).toHaveBeenCalled();
   });
 

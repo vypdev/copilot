@@ -24,6 +24,12 @@ If guarded PR approval is missing, run `copilot doctor` and inspect the ordered 
 
 For `compensation-policy-changed`, inspect the earlier native approval under the current `recommend` or `off` policy; the observer deliberately posted no change request or PR card. For `compensation-policy-unavailable`, restore the runtime PAT's access to `PR_APPROVAL_POLICY`, inspect native reviews, then rerun the observer. Both outcomes fail the Action run and leave the earlier approval unsettled until a person assesses it.
 
+For `guarded-review-gate.human-review-required`, obtain a review and approval
+of the current PR head from an eligible human with repository write permission.
+Then rerun the complete protected PR workflow on that head and confirm the
+terminal gate succeeds. Do not treat this blocker as a bot approval or a
+passing Bugbot Review; existing findings and reviews remain visible.
+
 For `guarded-workflow-not-required`, inspect the effective organization ruleset
 on the PR target branch. It must require the pinned trusted PR workflow with
 `Copilot / Guarded Merge Gate`; a standalone `Copilot / Review` required status
