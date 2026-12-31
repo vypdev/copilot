@@ -1614,7 +1614,8 @@ is the existing dispatch PAT, and the PAT is absent from job-wide environment.
 The top-level `validateWorkflow` callback path MUST invoke that semantic check;
 a direct helper test alone does not prove that `validate:workflows` applies it.
 Because GitHub expressions can address the same secret through more than one
-syntax, the single-purpose wakeup job MUST have no job-wide environment at all.
+syntax, the single-purpose wakeup workflow and job MUST have no workflow-wide
+or job-wide environment at all. Both levels are inherited by the wakeup step.
 This makes the scope check independent of expression spelling; the sole step
 environment remains the only PAT binding.
 
@@ -1626,12 +1627,13 @@ runner choice and permissions remain as specified above. The validator owns
 the static credential route; the observer continues to own the current-head
 eligibility decision. The #1379 failed Review remains historical evidence.
 
-**Incremental test budget: ten mutations.** For source and setup callers,
+**Incremental test budget: fourteen mutations.** For source and setup callers,
 independently reject a PAT read client, a missing step-scoped dispatch PAT,
 and a PAT inherited by the job through the top-level validator. Also reject a
 job-wide PAT written with bracket secret syntax and an otherwise harmless
-job-wide environment binding, so the no-job-environment contract is tested
-through the public validator. The existing
+job-wide environment binding. Also reject a workflow-wide bracket-syntax PAT
+and a harmless workflow-wide binding, so the no-inherited-environment contract
+is tested through the public validator. The existing
 positive callers and generated
 equality tests remain green. Acceptance requires each mutation to fail with
 the named semantic error before generator comparison, then focused tests,
