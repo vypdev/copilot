@@ -99,7 +99,9 @@ A promotion or reconciliation PR keeps its reviewed description and
 operation records **that exact PR number**. Automatic description refresh then
 skips the PR; `/copilot description` explains that its body is protected. The
 check reads the launcher issue in the same repository and verifies its native
-identity, open state, release/hotfix label, current operation ID and PR record.
+identity, open state, stored release/hotfix kind, current operation ID and PR
+record. Issue labels may vary between projects; their names do not establish
+deployment ownership.
 A well-formed marker copied into an ordinary PR does not grant that protection.
 
 If the marker is copied, stale, malformed or repeated, the task keeps the body

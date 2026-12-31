@@ -174,7 +174,9 @@ Managed promotion and reconciliation PR descriptions retain their deployment
 identity marker when the current operation on the native launcher issue records
 that exact PR number and operation ID. Automatic description refresh skips
 verified PRs; `/copilot description` reports that the reviewed body is
-protected. A copied, stale, malformed or repeated marker retains the PR body
+protected. The stored operation kind and PR record establish ownership;
+consumer issue label names can vary. A copied, stale, malformed or repeated
+marker retains the PR body
 but reports a specific ownership problem. Inspect the launcher issue, correct
 or remove the marker, and retry. If the native issue read is unavailable,
 restore GitHub access first; no description model call or body write occurs.

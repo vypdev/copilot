@@ -115284,10 +115284,10 @@ class IssueCompletionRepository {
     }
     async readDeploymentOperation(number) {
         try {
-            const { data, labels } = await this.readNativeIssue(number);
+            const { data } = await this.readNativeIssue(number);
             if (data.state !== 'open')
                 return { kind: 'invalid', reason: 'The launcher issue is not open.' };
-            return readDeploymentOperation(data.body, labels);
+            return readDeploymentOperation(data.body);
         }
         catch (error) {
             throw (0, application_error_1.toApplicationError)(error, 'provider.unavailable', 'Current native deployment issue operation could not be verified. Existing PR body retained; retry the description task after checking GitHub access.');
@@ -115392,7 +115392,7 @@ function readDeploymentCompletion(body) {
         throw invalid();
     }
 }
-function readDeploymentOperation(body, labels) {
+function readDeploymentOperation(body) {
     if (body === undefined || body === null)
         return { kind: 'absent' };
     if (typeof body !== 'string')
@@ -115414,9 +115414,6 @@ function readDeploymentOperation(body, labels) {
     }
     if (payload.branchType !== 'release' && payload.branchType !== 'hotfix') {
         return { kind: 'invalid', reason: 'The launcher issue is not a release or hotfix.' };
-    }
-    if (labels.includes('release') === labels.includes('hotfix') || !labels.includes(payload.branchType)) {
-        return { kind: 'invalid', reason: 'The native launcher label does not match the stored deployment kind.' };
     }
     const state = (0, deployment_state_fence_1.readDeploymentOperationState)(payload.deploymentOrchestration);
     return state.kind === 'current' && state.operation.kind !== payload.branchType

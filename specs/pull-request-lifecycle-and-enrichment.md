@@ -1199,7 +1199,10 @@ Text equivalent: read the current PR; ordinary bodies continue normally;
 invalid markers stop; valid-looking markers require an exact native issue,
 current deployment operation and recorded PR number before the body is protected.
 The bound read MUST verify the issue number, repository URL, native issue rather
-than PR subject, open state, exclusive release/hotfix label and configuration kind. The
+than PR subject, open state and configuration kind. It validates the native label
+inventory as provider data, but release/hotfix label names are optional and
+MUST NOT be used as operation authority: installed issue forms and consumer
+workflows may have different labels. The
 current schema-3 configuration MUST contain a valid version-1 operation. Its
 kind MUST match the launcher kind and its operation ID MUST match the marker;
 a promotion marker MUST name its recorded
@@ -1228,7 +1231,7 @@ The domain owns the pure exact-operation/PR decision. The application use case
 orders PR identity, marker classification, semantic operation read and the
 description path. A narrow, credential-bound query port exposes the validated
 state outcome, not provider DTOs. The repository adapter reads one native issue
-snapshot, validates its repository/subject/labels and parses the durable state;
+snapshot, validates its repository/subject/label inventory and parses the durable state;
 composition supplies the port to PR and command entrypoints. Dependency checks
 MUST keep provider types out of domain/application code. This adds no setting,
 permission, runner, credential, state migration or configurable safety bypass.
@@ -1237,9 +1240,9 @@ the fixed identity check applies whenever an enabled mode encounters a marker.
 Existing in-flight PRs are read under this rule on their next description task;
 the release continuation and close-event ownership checks are unchanged.
 
-The incremental **23-case** minimum is two pure ownership decisions, 15 native
+The incremental **25-case** minimum is two pure ownership decisions, 17 native
 adapter cases (release/hotfix, absent/unrelated, non-text body,
-malformed/future state, closed, contradictory-kind or wrong-label issue,
+malformed/future state, closed, two current operations without type labels, contradictory kind,
 wrong subject/repository/redirect, denied read), and six
 workflow cases (two copied-marker triggers, three invalid-state kinds, one
 unavailable read). Retain the five genuine managed PR, four malformed/duplicate
@@ -1256,7 +1259,8 @@ Acceptance: a real promotion and reconciliation PR retain their marker; a
 copied or superseded marker never reports a managed skip; missing, malformed,
 future or unavailable launcher state retains the PR body with a specific
 recoverable reason; malformed/repeated PR markers remain blocked; ordinary PRs
-without deployment markers do not incur the new native read. Update
+without deployment markers do not incur the new native read; a valid durable
+operation remains readable when a consumer's issue labels omit the type. Update
 `docs/pull-requests/ai-description.mdx`, `docs/issues/deployment-orchestration.mdx`
 and the `pull-request-lifecycle` catalog evidence in the same change. The normal
 versioned rollout and rollback apply; no retrospective oracle or threshold is

@@ -51,17 +51,21 @@ describe('native issue completion repository', () => {
             state: 'open', state_reason: null, labels: ['release'] } } as never);
         await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind });
     });
-    it('rejects a closed launcher or a release-shaped state without its native release label', async () => {
+    it('rejects a closed launcher even when its durable operation is current', async () => {
         const f = fixture(); const operation = deploymentOperationFixture({ promotionPullRequest: 10 });
         const body = `<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, branchType: 'release', deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
         f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body, labels: ['release'] } } as never);
         await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind: 'invalid', reason: 'The launcher issue is not open.' });
+    });
+    it.each([
+        { branchType: 'release', labels: [] },
+        { branchType: 'hotfix', labels: ['deploy'] },
+    ] as const)('reads a current $branchType operation without a type label', async ({ branchType, labels }) => {
+        const f = fixture(); const operation = deploymentOperationFixture({ kind: branchType, promotionPullRequest: 10 });
+        const body = `<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, branchType, deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
         f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
-            state: 'open', state_reason: null, labels: ['bugfix'] } } as never);
-        await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind: 'invalid', reason: 'The native launcher label does not match the stored deployment kind.' });
-        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
-            state: 'open', state_reason: null, labels: ['release', 'hotfix'] } } as never);
-        await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind: 'invalid', reason: 'The native launcher label does not match the stored deployment kind.' });
+            state: 'open', state_reason: null, labels } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toEqual({ kind: 'current', operation });
     });
     it('rejects a deployment operation whose kind contradicts the release launcher', async () => {
         const f = fixture(); const operation = deploymentOperationFixture({ kind: 'hotfix', promotionPullRequest: 10 });
