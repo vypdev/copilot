@@ -82,6 +82,11 @@ export function matchesManagedPullRequestNativeSource(
       && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
   }
   const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
-  return targets.length === 1 && source.headRef === (targets[0].syncBranch ?? targets[0].sourceBranch)
-    && source.baseRef === targets[0].targetBranch;
+  if (targets.length !== 1) return false;
+  const target = targets[0];
+  const expectedHeadSha = target.syncBranch ? target.syncSha : target.sourceSha;
+  if (!expectedHeadSha || !source.headSha) return false;
+  return source.headRef === (target.syncBranch ?? target.sourceBranch)
+    && source.baseRef === target.targetBranch
+    && source.headSha.toLowerCase() === expectedHeadSha.toLowerCase();
 }

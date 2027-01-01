@@ -1222,6 +1222,10 @@ prepared SHA, author or token-user evidence fails closed. Neither event creator
 nor PR/issue body may replace the
 native author. This check also applies when a forged launcher snapshot records
 the exact ordinary PR number.
+For reconciliation, the native head SHA MUST equal the unique target's recorded
+`syncSha` when a separate sync branch exists, or its recorded `sourceSha`
+otherwise. A matching branch name with a moved or missing head SHA does not
+protect the body, even when the editable launcher snapshot names that PR.
 The bound read MUST verify the issue number, repository URL, native issue rather
 than PR subject, open state and configuration kind. It validates the native label
 inventory as provider data, but release/hotfix label names are optional and
@@ -1249,7 +1253,7 @@ description task after checking GitHub access.” The success/skip message for a
 genuine managed PR remains the #1281 message. These are sanitized operator
 messages; neither the issue body nor provider response is copied into them.
 The native-source failure says “Deployment PR author, configured source branch,
-or prepared head SHA does not match the authenticated automation and launcher
+or recorded head SHA does not match the authenticated automation and launcher
 operation. Existing body retained; inspect the PR source and launcher state.”
 The task has no irreversible partial-success state: all marker decisions occur
 before diff fetch, model call and description body write. The preceding
@@ -1278,7 +1282,7 @@ the fixed identity check applies whenever an enabled mode encounters a marker.
 Existing in-flight PRs are read under this rule on their next description task;
 the release continuation and close-event ownership checks are unchanged.
 
-The incremental **53-case** minimum is 17 pure ownership/source decisions,
+The incremental **65-case** minimum is 17 pure ownership/source decisions,
 18 native adapter cases (release/hotfix, absent/unrelated, non-text body,
 malformed/future state, closed, two current operations without type labels, contradictory kind,
 wrong subject/repository/redirect, denied read, omitted native PR author), and eight
@@ -1291,13 +1295,18 @@ no earlier body/base write. Eleven additional regressions cover two effective
 sync-branch decisions, two native SHA decisions, two configured-prefix rejections,
 one configured hotfix acceptance, one sync-branch application acceptance,
 one SHA mismatch, one bot-authored ordinary branch with a forged snapshot,
-and one branch-configuration projection. The eight original added pure cases
+and one branch-configuration projection. Five further regressions reject moved
+source and sync reconciliation heads and a missing native head in the pure
+policy, then assert the application stops before diff, model and write for both
+source and sync head changes. The eight original added pure cases
 cover genuine promotion/reconciliation source and foreign or missing native
-author, missing token identity, fork head, wrong head and wrong base. Retain the
-five genuine managed PR, four malformed/duplicate
-marker and ordinary `replace`/`append` regression cases. Each count is a
-distinct `it`/parameterized behavior, with no row counted twice. Require full
-changed-line coverage and complete branches of the new pure policy, deterministic
+author, missing token identity, fork head, wrong head and wrong base; they are
+included in the 17 pure ownership/source decisions rather than added again.
+Retain the five genuine managed PR, four malformed/duplicate
+marker and ordinary `replace`/`append` regression cases as preexisting evidence
+outside the incremental minimum. The six incremental groups sum to 65;
+each case is a distinct `it`/parameterized behavior, with no row counted twice.
+Require full changed-line coverage and complete branches of the new pure policy, deterministic
 provider fakes, zero diff/model/write assertions on blocked paths, and no live
 deployment. Validate architecture, SDD/catalog and docs; run the full hook,
 exact-head CI, complete Codecov patch coverage and Bugbot Review with no open

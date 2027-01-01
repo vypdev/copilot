@@ -142,8 +142,9 @@ confirmed a 403 and no selectable Checks permission in GitHub's fine-grained
 PAT form, consistent with its [documented limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations).
 The intent link and final permission audit MUST permit the manual exact-producer
 path with Actions read, preserving unverified discovery/readiness diagnostics.
-Guarded setup MUST still require Checks read; the runtime bot's evidence grants
-in both active modes remain unchanged. No new setting or stored schema is added.
+Guarded setup MUST still require the **setup PAT** to have Checks read for
+CI-producer discovery. The **workflow PAT** omits Checks in both active modes;
+the runtime job-local `GITHUB_TOKEN` reads Check Runs. No new setting or stored schema is added.
 The pure permission policy owns this distinction; the final audit continues to
 block missing required grants and never accepts a manual permission bypass.
 

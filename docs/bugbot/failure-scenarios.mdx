@@ -473,6 +473,11 @@ A native PR run may also list its declared guarded merge gate; that third job
 does not replace the ACK or confer approval. If the gate appears before the
 ACK, the writer keeps its bounded missing-ACK observation. A foreign,
 duplicated or differently bound job still fails source verification.
+A completed Review Check can also appear before GitHub settles the exact
+producer job's status or conclusion. The writer waits within the same bounded
+read window, then either verifies the expected producer outcome or reports
+`workflow.status-card-observation-unavailable` without publishing a card or
+receipt. A contradictory terminal producer conclusion remains a source error.
 A successful producer may publish its verified clean result. A failed producer
 may publish a blocked result only when its exact completed failed Review Check
 contains the authenticated actionable-finding marker. The Check stays failed;

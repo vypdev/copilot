@@ -158,7 +158,8 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                 base: sha, head: 'master' })).data,
             async sha => (await this.api.rest.repos.getContent({ owner: 'vypdev', repo: 'copilot',
                 path: GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data)) throw fail('required-workflow-unverified');
-        let identity: { readonly runId: number; readonly attempt: number; readonly gateJobId?: number };
+        let identity: { readonly runId: number; readonly attempt: number; readonly gateJobId?: number } | undefined;
+        let observedNativeRun: Awaited<ReturnType<typeof this.api.rest.actions.getWorkflowRun>>['data'] | undefined;
         if (headRepositoryId !== repositoryId) {
             identity = await this.readForkGateIdentity(scope, target, head, base, pull.base.ref);
         } else {
@@ -168,16 +169,37 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                 return { total: data.total_count, items: data.check_runs };
             });
             if (!checks) throw fail('review-inventory-incomplete');
-            const latest = checks.filter(check => check.name === 'Copilot / Review'
+            const candidates = checks.filter(check => check.name === 'Copilot / Review'
                 && !isApprovalReviewCheckForOtherPull(check.external_id, check.app?.slug,
-                    check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id)[0];
-            const review = readApprovalReviewCheckIdentity(latest?.external_id ?? '');
-            if (!latest || !review || latest.app?.slug !== 'github-actions' || latest.head_sha !== head
-                || latest.status !== 'completed' || review.pullNumber !== target.pullNumber
-                || review.headSha !== head || review.baseSha !== base) throw fail('review-source-unverified');
-            identity = review;
+                    check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id);
+            // A newer comment Review Check can share this PR head. Inspect its
+            // authenticated source before choosing the newest native PR attempt.
+            // readCompleteNativeList already caps the complete inventory.
+            // Do not add a smaller comment-count cutoff that hides an older native run.
+            for (const candidate of candidates) {
+                const review = readApprovalReviewCheckIdentity(candidate.external_id ?? '');
+                if (!review || candidate.app?.slug !== 'github-actions' || candidate.head_sha !== head
+                    || review.pullNumber !== target.pullNumber || review.headSha !== head
+                    || review.baseSha !== base) throw fail('review-source-unverified');
+                let sourceRun: Awaited<ReturnType<typeof this.api.rest.actions.getWorkflowRun>>['data'];
+                try { ({ data: sourceRun } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: review.runId })); }
+                catch { throw fail('source-run-unverified'); }
+                if (sourceRun.id !== review.runId || sourceRun.run_attempt !== review.attempt
+                    || sourceRun.repository?.id !== repositoryId) throw fail('source-run-unverified');
+                const sourcePath = sourceRun.path?.split('@', 1)[0];
+                if (sourceRun.event === 'issue_comment' && sourcePath === '.github/workflows/copilot_issue_comment.yml'
+                    || sourceRun.event === 'pull_request_review_comment'
+                        && sourcePath === '.github/workflows/copilot_pull_request_comment.yml') continue;
+                if (candidate.status !== 'completed') throw fail('review-source-unverified');
+                identity = review;
+                observedNativeRun = sourceRun;
+                break;
+            }
+            if (!identity) throw fail('review-source-unverified');
         }
-        const { data: run } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId });
+        if (!identity) throw fail('review-source-unverified');
+        const run = observedNativeRun
+            ?? (await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId })).data;
         if (run.id !== identity.runId || run.repository.id !== repositoryId
             || run.head_repository?.id !== headRepositoryId || run.event !== 'pull_request'
             || typeof run.path !== 'string' || run.path.split('@', 1)[0] !== GUARDED_REVIEW_WORKFLOW_PATH

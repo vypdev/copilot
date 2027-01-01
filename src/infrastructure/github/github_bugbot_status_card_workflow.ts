@@ -72,6 +72,12 @@ interface NativeGithubJob {
     readonly conclusion: string | null;
 }
 
+/** GitHub can expose a terminal Review Check before its job conclusion settles. */
+function nativeProducerMaySettle(job: NativeGithubJob): boolean {
+    return job.conclusion === null
+        && ['requested', 'waiting', 'pending', 'queued', 'in_progress', 'completed'].includes(job.status);
+}
+
 function compareNativeRunOrder(left: NativeGithubRun, right: NativeGithubRun): number {
     return (Date.parse(left.created_at ?? '') || 0) - (Date.parse(right.created_at ?? '') || 0)
         || left.id - right.id;
@@ -296,13 +302,21 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 && origin.conclusion === 'success' && jobs?.length === 1) {
                 const [producer] = jobs;
                 if (!jobHead || producer.name !== jobNames.producer
-                    || producer.head_sha !== jobHead || producer.run_attempt !== attempt
-                    || producer.status !== 'completed' || producer.conclusion !== 'success') {
+                    || producer.head_sha !== jobHead || producer.run_attempt !== attempt) {
                     return { reason: 'The single native PR job does not match this successful source attempt.', retryable: false };
+                }
+                if (producer.status !== 'completed' || producer.conclusion !== 'success') {
+                    return { reason: nativeProducerMaySettle(producer)
+                        ? 'The native producer job has not settled for this Review Check.'
+                        : 'The single native PR job does not match this successful source attempt.',
+                    retryable: nativeProducerMaySettle(producer) };
                 }
                 observedOrigin = { ...origin, status: 'in_progress' };
             } else if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
+                // A producer-only inventory is an eventual-consistency observation:
+                // readReview retries it while the PR source stays current. This flag
+                // identifies the diagnostic only if the bounded wait is exhausted.
                 const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
                     && producer.head_sha === jobHead && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');
@@ -314,10 +328,15 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 && jobs.some(job => job.name === jobNames.producer)
                 && jobs.some(job => job.name === jobNames.optionalGuardedGate)) {
                 const [producer] = jobs.filter(job => job.name === jobNames.producer);
-                if (!jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
-                    || producer.status !== 'completed'
-                    || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                if (!jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)) {
                     return { reason: 'The native producer or guarded gate does not match this source attempt.', retryable: false };
+                }
+                if (producer.status !== 'completed'
+                    || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: nativeProducerMaySettle(producer)
+                        ? 'The native producer job has not settled for this Review Check.'
+                        : 'The native producer or guarded gate does not match this source attempt.',
+                    retryable: nativeProducerMaySettle(producer) };
                 }
                 return { reason: missingAcknowledgmentReason, retryable: true, missingAcknowledgment: true };
             } else {
@@ -329,11 +348,19 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                     || jobs.filter(job => job.name === jobNames.producer).length !== 1
                     || jobs.filter(job => job.name === jobNames.acknowledgment).length !== 1
                     || !producer || !acknowledgment
-                    || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)
-                    || producer.status !== 'completed' || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    || !jobHead || jobs.some(job => job.run_attempt !== attempt || job.head_sha !== jobHead)) {
                     return { reason: completedFinding
                         ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
                         : 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
+                }
+                if (producer.status !== 'completed'
+                    || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: nativeProducerMaySettle(producer)
+                        ? 'The native producer job has not settled for this Review Check.'
+                        : completedFinding
+                            ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
+                            : 'The native producer or acknowledgment job does not match this successful source attempt.',
+                    retryable: nativeProducerMaySettle(producer) };
                 }
                 if (acknowledgment.status !== 'in_progress' || acknowledgment.conclusion !== null) {
                     return { reason: acknowledgment.status === 'completed'

@@ -393,6 +393,13 @@ or changes the native approval state.
 If the rerun was accepted but workflow-run reads failed during the bounded poll,
 `new-attempt-poll-unavailable` includes the accepted attempt URL. Inspect that
 attempt before sending another recheck; the error does not mean dispatch failed.
+When a comment Review Check is newer than the protected PR Review Check on the
+same head, the guarded recheck selects the latest authenticated native PR run.
+It does not rerun the comment workflow. A newer native PR Check with invalid
+provenance still blocks the recheck; inspect that source and its gate rather
+than relying on an older passing Check. The adapter searches the complete
+bounded Check inventory, including when more than 50 comment Checks precede
+the native run; a missing native source still blocks dispatch.
 
 When a trusted rollout policy requires a receipt after a Bugbot rollback,
 approval waits for a complete ordinary review under the new policy generation.

@@ -141,6 +141,27 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['source', 'release/3.4.0', undefined],
+    ['sync', 'sync/release-to-develop', 'c'.repeat(40)],
+  ] as const)('rejects a managed reconciliation PR with a moved %s head', async (_case, headRef, syncSha) => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'release/3.4.0', sourceSha: 'a'.repeat(40),
+        ...(syncSha ? { syncBranch: headRef, syncSha } : {}), pullRequest: 10, status: 'pending' }],
+    }) });
+    const body = 'Reviewed reconciliation\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef, headSha: 'b'.repeat(40) },
+      authorLogin: 'vypbot', body, headBranch: headRef, baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ pullRequest: {
+      ...context().pullRequest, headBranch: headRef, baseBranch: 'develop',
+    } }));
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('recorded head SHA');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
   it('does not protect a promotion marker when the native PR head differs from the prepared source', async () => {
     mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
     const body = 'Unverified promotion\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
@@ -150,7 +171,7 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
       ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'master',
     } }));
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
-    expect(results[0].steps[0]).toContain('prepared head SHA');
+    expect(results[0].steps[0]).toContain('recorded head SHA');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();

@@ -654,8 +654,10 @@ The domain owns the closed fact shape; the repository adapter reduces the
 untrusted GitHub exception; application presentation renders English and
 Spanish impact, cause, action and retained state. The workflow entrypoint
 keeps its existing terminal failure path. The provider adapter cannot decide
-whether to publish a finding or approve a PR. The catalog's dependency and
-schema validators enforce these boundaries.
+whether to publish a finding or approve a PR. The specification catalog
+validator checks registered paths, ownership and schema; typecheck and the
+targeted adapter, domain and application tests check these layer contracts.
+No general dependency-direction validator is claimed for this amendment.
 
 The additional budget is **13 distinct deterministic cases**, distributed as
 follows. Existing canonical-selection tests remain in force.

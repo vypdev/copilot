@@ -510,22 +510,87 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
   });
 
-  it('does not rerun an unrelated later Review on the same head', async () => {
+  it.each([
+    ['issue_comment', '.github/workflows/copilot_issue_comment.yml'],
+    ['pull_request_review_comment', '.github/workflows/copilot_pull_request_comment.yml'],
+  ])('does not rerun a %s Review alone on the same head', async (event, path) => {
     const api = client(); api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1,
       check_runs: [{ id: 91, name: 'Copilot / Review', app: { slug: 'github-actions' },
         head_sha: head, status: 'completed', conclusion: 'success',
         external_id: `bugbot:42:${base}:${head}:default:51:1` }],
     } });
-    api.rest.actions.getWorkflowRun.mockResolvedValue({ data: { id: 51, repository: { id: 17 },
-      head_repository: { id: 17 }, event: 'issue_comment',
-      path: '.github/workflows/copilot_issue_comment.yml', head_sha: head,
+    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValue({ data: { id: 51, repository: { id: 17 },
+      head_repository: { id: 17 }, event, path, head_sha: head,
       head_branch: 'feature/42-example', run_attempt: 1, status: 'completed',
       created_at: new Date().toISOString(),
     } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(createAdapter('pat').rerun(target))
-      .rejects.toThrow('source-run-unverified');
+      .rejects.toThrow('review-source-unverified');
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['issue_comment', '.github/workflows/copilot_issue_comment.yml'],
+    ['pull_request_review_comment', '.github/workflows/copilot_pull_request_comment.yml'],
+  ])('selects the native PR Review behind a newer %s Review', async (event, path) => {
+    const api = client();
+    const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
+    const nativeRun = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [
+      { ...nativeCheck, id: 91, external_id: `bugbot:42:${base}:${head}:default:51:1` },
+      nativeCheck,
+    ] } });
+    api.rest.actions.getWorkflowRun.mockReset().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data:
+      run_id === 51 ? { ...nativeRun, id: 51, event, path }
+        : { ...nativeRun, run_attempt: api.rest.actions.reRunWorkflow.mock.calls.length > 0 ? 2 : 1,
+          status: api.rest.actions.reRunWorkflow.mock.calls.length > 0 ? 'in_progress' : 'completed' },
+    }));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).resolves.toEqual({
+      runUrl: 'https://github.com/vypdev/copilot/actions/runs/50/attempts/2', gateObserved: true,
+    });
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
+  });
+
+  it('does not fall back to an older native Review when the newest native source is invalid', async () => {
+    const api = client();
+    const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
+    const nativeRun = (await api.rest.actions.getWorkflowRun()).data;
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [
+      { ...nativeCheck, id: 91, external_id: `bugbot:42:${base}:${head}:default:51:1` },
+      nativeCheck,
+    ] } });
+    api.rest.actions.getWorkflowRun.mockReset().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data:
+      run_id === 51 ? { ...nativeRun, id: 51, path: '.github/workflows/copilot_issue_comment.yml' }
+        : nativeRun,
+    }));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('source-run-unverified');
+    expect(api.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('finds the native PR source behind more than fifty newer comment Checks', async () => {
+    const api = client();
+    const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
+    const nativeRun = (await api.rest.actions.getWorkflowRun()).data;
+    const commentChecks = Array.from({ length: 51 }, (_, index) => ({ ...nativeCheck,
+      id: 91 + index, external_id: `bugbot:42:${base}:${head}:default:${51 + index}:1`,
+    }));
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 52,
+      check_runs: [nativeCheck, ...commentChecks],
+    } });
+    api.rest.actions.getWorkflowRun.mockReset().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data:
+      run_id === 50 ? { ...nativeRun, run_attempt: api.rest.actions.reRunWorkflow.mock.calls.length > 0 ? 2 : 1,
+        status: api.rest.actions.reRunWorkflow.mock.calls.length > 0 ? 'in_progress' : 'completed' }
+        : { ...nativeRun, id: run_id, event: 'issue_comment',
+          path: '.github/workflows/copilot_issue_comment.yml' },
+    }));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).resolves.toMatchObject({ gateObserved: true });
+    expect(api.rest.actions.getWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
   });
 
   it('rejects a PR-controlled workflow with the trusted path and job names', async () => {
