@@ -34,6 +34,10 @@ export interface SyncPullRequestLabelsContext {
 export interface PullRequestDescriptionContext {
   readonly eventName: string;
   readonly issueNumber: number;
+  /** Authenticated automation principal, independently resolved from the token. */
+  readonly botLogin?: string;
+  /** Repository branch policy from the admitted Action configuration. */
+  readonly deploymentBranchTrees?: { readonly release: string; readonly hotfix: string };
   readonly pullRequest: {
     readonly number: number;
     readonly body: string;
@@ -101,6 +105,8 @@ export interface PullRequestWorkflowContextSource {
   };
   readonly branches: {
     readonly defaultBranch: string;
+    readonly releaseTree?: string;
+    readonly hotfixTree?: string;
     readonly development?: string;
     readonly featureTree?: string;
     readonly bugfixTree?: string;
@@ -207,6 +213,8 @@ export function projectPullRequestDescriptionContext(
   return Object.freeze({
     eventName: source.eventName,
     issueNumber: source.issueNumber,
+    ...(source.tokenUser ? { botLogin: source.tokenUser } : {}),
+    deploymentBranchTrees: Object.freeze({ release: source.branches.releaseTree ?? '', hotfix: source.branches.hotfixTree ?? '' }),
     pullRequest: Object.freeze({
       number: source.pullRequest.number > 0 ? source.pullRequest.number : source.issue.number,
       body: source.pullRequest.body ?? '',

@@ -272,6 +272,7 @@ export class PullRequestLifecycleRepository implements PullRequestHeadShaPort {
         }
         return {
             body: data.body ?? '',
+            ...(typeof data.user?.login === 'string' ? { authorLogin: data.user.login } : {}),
             headBranch: native.headRef,
             baseBranch: data.base?.ref ?? '',
             identity: { number: native.number, state: native.state, repository: `${owner}/${repository}`,

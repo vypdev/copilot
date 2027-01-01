@@ -178,6 +178,7 @@ describe("createPullRequestUseCaseCompositionRoot", () => {
       expect.objectContaining({ getDescription: expect.any(Function) }),
       expect.objectContaining({ getAllMembers: expect.any(Function) }),
       mockFindingsQuery,
+      expect.objectContaining({ readOperation: expect.any(Function) }),
     );
     const descriptionArguments = mockUpdatePullRequestDescriptionUseCase.mock.calls[0] as unknown[];
     expect(Object.isFrozen(descriptionArguments[0])).toBe(true);

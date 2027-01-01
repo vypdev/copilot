@@ -1094,6 +1094,10 @@ description and operation marker. Existing body retained.” The existing
 base/head/body race check still protects ordinary PRs. This adds no setting,
 permission, runner, credential or migration.
 
+The ownership refinement in #1407 below replaces the syntactic-validity-only
+branch of this 2026-12-20 baseline. A marker alone no longer establishes a
+managed deployment PR.
+
 The **18-case** incremental budget covers eleven pure marker classifications
 (one valid, four malformed/duplicate, one absent, and three distinct deployment
 marker types that remain outside this PR guard, including coexistence with a
@@ -1173,3 +1177,147 @@ control remains required. Existing
 malformed/ambiguous/injected controls and public diagnostic tests remain
 required. Verify the full hook, exact-head CI and coverage, and Review before
 merge. Update the PR configuration guide and catalog evidence with this change.
+
+## Native deployment marker ownership before description suppression — #1407 (2026-12-31)
+
+The failed exact-head Review of release candidate #1405 found that a copied,
+well-formed `copilot-deployment` marker could suppress the normal AI description
+of an ordinary PR. Syntax is a claim in a PR author's body. A genuine promotion
+or reconciliation PR still needs its reviewed body and marker retained.
+
+```mermaid
+flowchart LR
+  L[Read PR before issue-link recovery] --> G{Deployment marker?}
+  G -->|Present with pending link| BLOCK[workflow.stale; retain base and body]
+  G -->|Present without pending link| P[Skip link writes; read PR for description]
+  G -->|Absent| LNK[Normal PR issue-link recovery]
+  LNK --> P
+  P --> M{Marker?}
+  M -->|Absent| DESC[Normal bounded description flow]
+  M -->|Malformed or repeated| X[workflow.stale; retain body]
+  M -->|Well formed| I[Read native launcher issue and current operation]
+  I -->|Exact operation and PR number| A[Verify native PR author, configured branch and prepared SHA]
+  A -->|Automation principal and exact source| R[Retain managed body]
+  A -->|Missing or mismatched| X
+  I -->|Mismatch or unavailable| X
+```
+
+Text equivalent: read the current PR before a PR-to-issue link recovery or
+temporary base/body write. A deployment marker with no pending link skips that
+writer and proceeds to the description ownership check. A deployment marker
+coexisting with pending link state stops with a specific recovery reason and
+retains the native base and body. Ordinary bodies continue normally;
+invalid markers stop; valid-looking markers require an exact native issue,
+current deployment operation, recorded PR number and independently verified
+native PR source before the body is protected. The launcher body is editable:
+a schema-valid operation that names a PR is still only a claim. The current
+native PR author MUST match the authenticated automation token user from
+execution admission; its head MUST be in the bound repository, and its head/base
+branches MUST match the current operation's source/production pair or the
+unique reconciliation target's effective sync/source branch and target pair.
+For promotion, the native head SHA MUST equal the frozen operation source SHA,
+and the native head ref MUST equal the Action-configured release/hotfix branch
+tree plus the validated operation version. Missing branch configuration,
+prepared SHA, author or token-user evidence fails closed. Neither event creator
+nor PR/issue body may replace the
+native author. This check also applies when a forged launcher snapshot records
+the exact ordinary PR number.
+The bound read MUST verify the issue number, repository URL, native issue rather
+than PR subject, open state and configuration kind. It validates the native label
+inventory as provider data, but release/hotfix label names are optional and
+MUST NOT be used as operation authority: installed issue forms and consumer
+workflows may have different labels. The
+current schema-3 configuration MUST contain a valid version-1 operation. Its
+kind MUST match the launcher kind and its operation ID MUST match the marker;
+a promotion marker MUST name its recorded
+promotion PR, and a reconciliation marker MUST match exactly one recorded
+reconciliation PR. A superseded or other PR number does not inherit ownership.
+
+| Observation | Automatic description | Authorized `/copilot description` | Body and next action |
+| --- | --- | --- | --- |
+| No deployment marker | Normal configured mode | Normal configured mode | Existing identity, diff and race checks apply. |
+| Exact native ownership | Skip with managed-PR reason | `workflow.stale` with protected-body reason | Reviewed body and marker stay intact; no action. |
+| Copied, stale, malformed or repeated marker | `workflow.stale` with specific mismatch/shape reason | Same | Body retained; inspect launcher state and correct or remove marker, then retry. |
+| Matching launcher snapshot but foreign PR author, fork head, wrong configured branch or prepared SHA | `workflow.stale` with native-source reason | Same | Body retained; inspect PR source and launcher state; no managed skip. |
+| Native issue read unavailable | Provider read error with recovery text | Same | Body retained; restore GitHub access and retry. |
+
+Example Job Summary for a copied marker: “Deployment marker does not match the
+launcher operation's recorded PR. Existing body retained; correct or remove the
+marker, then retry.” For unavailable native evidence: “Current native deployment
+issue operation could not be verified. Existing PR body retained; retry the
+description task after checking GitHub access.” The success/skip message for a
+genuine managed PR remains the #1281 message. These are sanitized operator
+messages; neither the issue body nor provider response is copied into them.
+The native-source failure says “Deployment PR author, configured source branch,
+or prepared head SHA does not match the authenticated automation and launcher
+operation. Existing body retained; inspect the PR source and launcher state.”
+The task has no irreversible partial-success state: all marker decisions occur
+before diff fetch, model call and description body write. The preceding
+PR-to-issue link use case MUST also inspect the native body before its first
+temporary base or body write. It skips new linkage for any deployment marker;
+with a coexisting pending-link marker it stops for operator inspection rather
+than altering the base or attempting cleanup. An absent marker keeps the
+existing linkage and recovery behavior. This applies to opened/synchronized
+PR events and authorized description commands, which prepare link recovery
+before invoking the description use case. No new setting or provider read is
+needed. If a normal description later sees
+head, base or body drift, the existing stale-write guard retains the latest body.
+
+The domain owns the pure exact-operation/PR and native-source decisions. The application use case
+orders PR identity, marker classification, semantic operation read and the
+description path. A narrow, credential-bound query port exposes the validated
+state outcome, not provider DTOs. The PR details adapter supplies the immutable
+native author in its existing read; the context carries the authenticated token
+user already established by execution admission. The repository adapter reads
+one native issue snapshot, validates its repository/subject/label inventory and parses the durable state;
+composition supplies the port to PR and command entrypoints. Dependency checks
+MUST keep provider types out of domain/application code. This adds no setting,
+permission, runner, credential, state migration or configurable safety bypass.
+The ordinary `replace`, `append`, `preserve` and `disabled` defaults are unchanged;
+the fixed identity check applies whenever an enabled mode encounters a marker.
+Existing in-flight PRs are read under this rule on their next description task;
+the release continuation and close-event ownership checks are unchanged.
+
+The incremental **53-case** minimum is 17 pure ownership/source decisions,
+18 native adapter cases (release/hotfix, absent/unrelated, non-text body,
+malformed/future state, closed, two current operations without type labels, contradictory kind,
+wrong subject/repository/redirect, denied read, omitted native PR author), and eight
+application cases (two copied-marker triggers, three invalid-state kinds, one
+unavailable read, one forged matching snapshot and one authenticated-principal
+context projection), plus six link-boundary cases: valid and malformed markers
+before initial linkage, a recovery-only no-op, coexisting deployment and
+pending-link markers, and two prepared-description command paths that prove
+no earlier body/base write. Eleven additional regressions cover two effective
+sync-branch decisions, two native SHA decisions, two configured-prefix rejections,
+one configured hotfix acceptance, one sync-branch application acceptance,
+one SHA mismatch, one bot-authored ordinary branch with a forged snapshot,
+and one branch-configuration projection. The eight original added pure cases
+cover genuine promotion/reconciliation source and foreign or missing native
+author, missing token identity, fork head, wrong head and wrong base. Retain the
+five genuine managed PR, four malformed/duplicate
+marker and ordinary `replace`/`append` regression cases. Each count is a
+distinct `it`/parameterized behavior, with no row counted twice. Require full
+changed-line coverage and complete branches of the new pure policy, deterministic
+provider fakes, zero diff/model/write assertions on blocked paths, and no live
+deployment. Validate architecture, SDD/catalog and docs; run the full hook,
+exact-head CI, complete Codecov patch coverage and Bugbot Review with no open
+findings before merge. A maintainer checks the Job Summary wording and linked
+recovery action; CLI and GitHub use the same result text.
+
+Acceptance: a real promotion and reconciliation PR retain their marker; a
+copied or superseded marker never reports a managed skip; missing, malformed,
+future or unavailable launcher state retains the PR body with a specific
+recoverable reason; malformed/repeated PR markers remain blocked; ordinary PRs
+without deployment markers do not incur the new native read; an editable,
+schema-valid launcher snapshot naming an ordinary PR cannot suppress its
+description without independent native PR provenance; a valid durable
+operation remains readable when a consumer's issue labels omit the type.
+The link-recovery step must leave a deployment-marked PR's body and base
+untouched before description ownership is checked; combined deployment and
+pending-link markers block with a specific retained-state reason.
+Update `docs/pull-requests/ai-description.mdx`,
+`docs/issues/deployment-orchestration.mdx`
+and revalidate the `pull-request-lifecycle` catalog evidence in the same change;
+its existing paths already include the link use case and both test files. The normal
+versioned rollout and rollback apply; no retrospective oracle or threshold is
+changed.

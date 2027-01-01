@@ -1,9 +1,23 @@
-import type { ManagedPullRequestPhase } from "./deployment_operation";
+import type { DeploymentOperationSnapshot, ManagedPullRequestPhase } from "./deployment_operation";
+import { githubUsersMatch } from './github_user_policy';
 
 export interface ManagedPullRequestIdentity {
   readonly operationId: string;
   readonly phase: ManagedPullRequestPhase;
   readonly issue: number;
+}
+
+/** Native PR facts and the independently authenticated automation principal. */
+export interface ManagedPullRequestNativeSource {
+  readonly authorLogin?: string;
+  readonly botLogin?: string;
+  readonly repository: string;
+  readonly headRepository: string;
+  readonly headRef: string;
+  readonly headSha: string;
+  readonly baseRef: string;
+  readonly releaseTree?: string;
+  readonly hotfixTree?: string;
 }
 
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
@@ -37,4 +51,37 @@ export function classifyManagedPullRequestMarker(body: string | null | undefined
 
 export function isSafeOperationId(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
+}
+
+/** A marker is only a claim; the current durable operation must record this exact PR. */
+export function isManagedPullRequestOwnedByOperation(
+  marker: ManagedPullRequestIdentity,
+  pullRequestNumber: number,
+  operation: DeploymentOperationSnapshot,
+): boolean {
+  if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1
+      || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId) return false;
+  if (marker.phase === 'promotion') return operation.promotionPullRequest === pullRequestNumber;
+  return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
+}
+
+/** An editable launcher snapshot cannot by itself attest who created the PR. */
+export function matchesManagedPullRequestNativeSource(
+  marker: ManagedPullRequestIdentity,
+  pullRequestNumber: number,
+  operation: DeploymentOperationSnapshot,
+  source: ManagedPullRequestNativeSource,
+): boolean {
+  if (!githubUsersMatch(source.authorLogin ?? '', source.botLogin ?? '')
+      || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase()) return false;
+  if (marker.phase === 'promotion') {
+    const tree = operation.kind === 'release' ? source.releaseTree : source.hotfixTree;
+    return operation.promotionPullRequest === pullRequestNumber
+      && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
+      && Boolean(tree) && source.headRef === `${tree}/${operation.version}`
+      && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
+  }
+  const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
+  return targets.length === 1 && source.headRef === (targets[0].syncBranch ?? targets[0].sourceBranch)
+    && source.baseRef === targets[0].targetBranch;
 }

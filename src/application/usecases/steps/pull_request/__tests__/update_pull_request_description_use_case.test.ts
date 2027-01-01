@@ -7,6 +7,8 @@ import type {
   PullRequestDescriptionRequest,
 } from '../../../pull_request_workflow_context';
 import type { AgentQueryResult } from '../../../../ports/agent_query_ports';
+import { deploymentOperationFixture } from '../../../../../testing/deployment_operation_fixture';
+import { ApplicationError } from '../../../../errors/application_error';
 
 jest.mock('../../../../../utils/logger', () => ({
   logInfo: jest.fn(), logDebugInfo: jest.fn(), logError: jest.fn(),
@@ -18,6 +20,7 @@ const mockAskAgent = jest.fn();
 const mockUpdateDescription = jest.fn();
 const mockGetDetails = jest.fn();
 const mockGetDiff = jest.fn();
+const mockReadOperation = jest.fn();
 const nativeIdentity = { number: 10, state: 'open' as const, repository: 'owner/repo', headRepository: 'owner/repo', headRef: 'feature/42-x', headSha: 'a'.repeat(40) };
 
 
@@ -48,6 +51,8 @@ function context(overrides: Partial<PullRequestDescriptionContext> = {}): PullRe
   return {
     eventName: 'pull_request',
     issueNumber: 42,
+    botLogin: 'vypbot',
+    deploymentBranchTrees: { release: 'release', hotfix: 'hotfix' },
     pullRequest: {
       number: 10,
       headBranch: 'feature/42-x',
@@ -80,6 +85,7 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
       { getDescription: mockGetIssueDescription },
       { getAllMembers: mockGetAllMembers },
       { query: localizedDescription },
+      { readOperation: mockReadOperation },
     );
     mockGetIssueDescription.mockResolvedValue('Issue description');
     mockGetAllMembers.mockResolvedValue(['alice', 'bob']);
@@ -87,6 +93,7 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body: 'Remote human context', headBranch: 'feature/42-x', baseBranch: 'develop' });
     mockUpdateDescription.mockResolvedValue(undefined);
     mockGetDiff.mockResolvedValue({ snapshot: { changes: [{ filename: 'src/login.ts', additions: 1, deletions: 0, patch: '+login()', status: 'modified' }] }, coverage: { status: 'complete' } });
+    mockReadOperation.mockResolvedValue({ kind: 'absent' });
   });
 
   it.each(['replace', 'append'] as const)('runs %s automatically', async (mode) => {
@@ -97,22 +104,140 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
   });
 
   it.each(['replace', 'append'] as const)('retains a managed deployment PR body for automatic %s', async mode => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      operationId: 'operation-12345678', reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'release/3.4.0',
+        sourceSha: 'a'.repeat(40), pullRequest: 10, status: 'pending' }],
+    }) });
     const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->';
-    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
-    const results = await useCase.invoke(request({ mode }));
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0' },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ mode, pullRequest: {
+      ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'develop',
+    } }));
     expect(results[0]).toMatchObject({ success: false, executed: false });
     expect(results[0].steps[0]).toContain('managed deployment');
+    expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('retains a managed reconciliation PR on its recorded sync branch', async () => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master', sourceSha: 'a'.repeat(40),
+        syncBranch: 'sync/release-to-develop', syncSha: 'c'.repeat(40), pullRequest: 10, status: 'pending' }],
+    }) });
+    const body = 'Reviewed reconciliation\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'sync/release-to-develop', headSha: 'c'.repeat(40) },
+      authorLogin: 'vypbot', body, headBranch: 'sync/release-to-develop', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ pullRequest: {
+      ...context().pullRequest, headBranch: 'sync/release-to-develop', baseBranch: 'develop',
+    } }));
+    expect(results[0]).toMatchObject({ success: false, executed: false });
+    expect(results[0].steps[0]).toContain('managed deployment');
+    expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('does not protect a promotion marker when the native PR head differs from the prepared source', async () => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
+    const body = 'Unverified promotion\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0', headSha: 'b'.repeat(40) },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'master' });
+    const results = await useCase.invoke(request({ pullRequest: {
+      ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'master',
+    } }));
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('prepared head SHA');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });
 
   it.each(['replace', 'append', 'preserve'] as const)('rejects explicit %s generation for a managed deployment PR', async mode => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      operationId: 'operation-12345678', promotionPullRequest: 10,
+    }) });
     const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
-    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
-    const results = await useCase.invoke(request({ mode }, 'authorized-command'));
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0' },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'master' });
+    const results = await useCase.invoke(request({ mode, pullRequest: {
+      ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'master',
+    } }, 'authorized-command'));
     expect(results[0]).toMatchObject({ success: false, executed: true });
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it.each(['automatic', 'authorized-command'] as const)('does not classify a copied marker as managed for %s', async trigger => {
+    const body = 'Ordinary PR\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 11 }) });
+    const results = await useCase.invoke(request({}, trigger));
+    expect(results[0]).toMatchObject({ success: false, executed: true });
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('does not match');
+    expect(results[0].steps[0]).toContain('correct or remove');
+    expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('rejects a matching launcher snapshot forged for an ordinary PR author', async () => {
+    const body = 'Ordinary PR\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, authorLogin: 'alice', body,
+      headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
+    const results = await useCase.invoke(request());
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('configured source branch');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('rejects a matching launcher snapshot forged for a bot-authored ordinary branch', async () => {
+    const body = 'Ordinary PR\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, authorLogin: 'vypbot', body,
+      headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      promotionPullRequest: 10, sourceBranch: 'feature/42-x', sourceSha: nativeIdentity.headSha,
+      productionBranch: 'develop',
+    }) });
+    const results = await useCase.invoke(request());
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('configured source branch');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it.each(['absent', 'invalid', 'unsupported'] as const)('retains a valid-looking marker with %s launcher state', async kind => {
+    const body = '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockResolvedValue({ kind });
+    const results = await useCase.invoke(request());
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain(`${kind} deployment state`);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('reports an unavailable launcher read and preserves the PR body', async () => {
+    const body = '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body, headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockRejectedValue(new ApplicationError('provider.unavailable',
+      'Current native deployment issue operation could not be verified. Existing PR body retained; retry after checking GitHub access.'));
+    const results = await useCase.invoke(request());
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'provider.unavailable' })]);
+    expect(results[0].steps[0]).toContain('retry after checking GitHub access');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();
@@ -125,6 +250,7 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(results[0]).toMatchObject({ success: false, executed: true });
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
     expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockReadOperation).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });

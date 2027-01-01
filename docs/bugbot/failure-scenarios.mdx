@@ -543,6 +543,19 @@ on the current head while the native workflow versions are reconciled. A
 missing authoritative workflow read is an observation failure; it must not
 produce a clean card or an Approval receipt.
 
+When the exact status-card writer fails, its dependent ACK checks that the PR
+comparison is still current. For a native PR source, it then reads the target,
+candidate and trusted-default workflow files. If those files prove a mismatch,
+the failed `Copilot / Review` Check names the observed predicate **at ACK time**
+and links the exact writer run. The writer run remains the authoritative source
+for why publication failed. If the file read is unavailable or invalid, or the
+files match, the Check reports publication failure with that run link without
+guessing a cause. A comment-source failure also uses the run link rather than
+classifying an unrelated native workflow. A moved PR is marked superseded.
+None of these paths publishes a card, grants an Approval receipt, or erases an
+earlier failed Review. Read the Check summary first, inspect the linked writer
+run, correct the source condition, then request one current-head Review.
+
 If the PR itself changes `.github/workflows/copilot_pull_request.yml`, its
 native run reports that it cannot attest itself. This is a workflow migration
 blocker, not an ordinary model finding. Before installing a guarded required

@@ -3,6 +3,7 @@ import { IssueCompletionRepository } from '../../data/repository/issue/issue_com
 import type { GithubIssueCompletionClient } from '../github/ports/github_issue_completion_client';
 import { getOctokitClient } from '../github/octokit_client_resolver';
 import type { RepositoryCredentialBinding } from './shared_capability_port_binding';
+import type { BoundDeploymentIssueOperationQueryPort } from '../../application/ports/deployment_issue_operation_ports';
 
 export function bindIssueCompletion(repository: IssueCompletionRepository): BoundIssueCompletionPort {
     return Object.freeze({ readPullRequest: (number: number) => repository.readPullRequest(number), forIssue: (number: number) => {
@@ -32,4 +33,9 @@ export function createIssueCompletionRepository(binding: RepositoryCredentialBin
 }
 export function createNativeStatusReadPort(binding: RepositoryCredentialBinding): BoundNativeStatusReadPort {
     return bindNativeStatusRead(createIssueCompletionRepository(binding));
+}
+
+export function createDeploymentIssueOperationQueryPort(binding: RepositoryCredentialBinding): BoundDeploymentIssueOperationQueryPort {
+    const repository = createIssueCompletionRepository(binding);
+    return Object.freeze({ readOperation: (number: number) => repository.readDeploymentOperation(number) });
 }
