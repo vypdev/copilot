@@ -924,6 +924,52 @@ it('waits for the ACK after the exact failed actionable producer finishes', asyn
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
 });
 
+it('waits for an unsettled failed producer before its actionable ACK is active', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], status: 'queued', conclusion: null },
+        { ...nativeJobs[1], status: 'queued' },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
+});
+
+it('waits for an unsettled failed producer when the guarded gate appears before the ACK', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], status: 'in_progress', conclusion: null }, guardedGateJob,
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+});
+
+it('fails closed after the bounded wait if the exact producer never settles', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], status: 'completed', conclusion: null }, nativeJobs[1],
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The native producer job has not settled for this Review Check.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
+it('rejects a queued producer with a contradictory terminal conclusion without retrying', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+        { ...nativeJobs[0], status: 'queued', conclusion: 'failure' }, nativeJobs[1],
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('retries a producer-only failed actionable inventory through the full visibility budget', async () => {
     configureFailedActionableReview();
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [
@@ -1132,6 +1178,16 @@ it('publishes the terminal card and exact receipt for the staged completed one-j
     await expect(invoke(terminal)).resolves.toBe('updated');
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
     expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+it('waits for the staged one-job producer conclusion after its Review Check completes', async () => {
+    mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValueOnce({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], status: 'pending', conclusion: null },
+    ] } }).mockResolvedValue({ data: { total_count: 1, jobs: [nativeJobs[0]] } });
+    await expect(invoke(terminal)).resolves.toBe('updated');
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(4);
+    expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
 });
 
 it.each([

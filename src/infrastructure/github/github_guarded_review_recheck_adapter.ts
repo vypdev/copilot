@@ -174,7 +174,9 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
                     check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id);
             // A newer comment Review Check can share this PR head. Inspect its
             // authenticated source before choosing the newest native PR attempt.
-            for (const candidate of candidates.slice(0, 50)) {
+            // readCompleteNativeList already caps the complete inventory.
+            // Do not add a smaller comment-count cutoff that hides an older native run.
+            for (const candidate of candidates) {
                 const review = readApprovalReviewCheckIdentity(candidate.external_id ?? '');
                 if (!review || candidate.app?.slug !== 'github-actions' || candidate.head_sha !== head
                     || review.pullNumber !== target.pullNumber || review.headSha !== head

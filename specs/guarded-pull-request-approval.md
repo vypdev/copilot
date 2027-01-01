@@ -1794,11 +1794,15 @@ workflow source are verified. No state migration is needed because each
 recheck reads current provider facts. Rollback restores the prior bounded
 selection but does not modify existing reviews or approvals.
 
-**Incremental test budget: five distinct adapter cases.** A newer authenticated
+**Incremental test budget: seven distinct adapter cases.** A newer authenticated
 issue or inline-review comment Check must lead to the latest native PR run;
 either comment-only inventory must block without dispatch; a newer invalid
-native candidate must block
-without falling back to an older native run. Retain all existing provenance,
+native candidate must block without falling back to an older native run. A
+separate regression MUST find an exact native source behind 51 newer comment
+Checks in the complete bounded inventory, and the invalid-newer-native test
+MUST return a valid older run if queried so it can prove that no fallback
+occurred. These two cases address the failed #1415 Review; they do not erase
+that result. Retain all existing provenance,
 fork, gate and revision tests, repository coverage thresholds and full hook.
 The user guide must explain the newer-comment and invalid-native recovery.
 Acceptance additionally requires exact-head CI/coverage, native Review with

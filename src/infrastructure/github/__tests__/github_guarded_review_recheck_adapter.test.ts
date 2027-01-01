@@ -561,11 +561,36 @@ describe('guarded Review comment rerun', () => {
       { ...nativeCheck, id: 91, external_id: `bugbot:42:${base}:${head}:default:51:1` },
       nativeCheck,
     ] } });
-    api.rest.actions.getWorkflowRun.mockReset().mockResolvedValue({ data: { ...nativeRun, id: 51,
-      path: '.github/workflows/copilot_issue_comment.yml' } });
+    api.rest.actions.getWorkflowRun.mockReset().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data:
+      run_id === 51 ? { ...nativeRun, id: 51, path: '.github/workflows/copilot_issue_comment.yml' }
+        : nativeRun,
+    }));
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     await expect(createAdapter('pat').rerun(target)).rejects.toThrow('source-run-unverified');
+    expect(api.rest.actions.getWorkflowRun).toHaveBeenCalledTimes(1);
     expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('finds the native PR source behind more than fifty newer comment Checks', async () => {
+    const api = client();
+    const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
+    const nativeRun = (await api.rest.actions.getWorkflowRun()).data;
+    const commentChecks = Array.from({ length: 51 }, (_, index) => ({ ...nativeCheck,
+      id: 91 + index, external_id: `bugbot:42:${base}:${head}:default:${51 + index}:1`,
+    }));
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 52,
+      check_runs: [nativeCheck, ...commentChecks],
+    } });
+    api.rest.actions.getWorkflowRun.mockReset().mockImplementation(async ({ run_id }: { run_id: number }) => ({ data:
+      run_id === 50 ? { ...nativeRun, run_attempt: api.rest.actions.reRunWorkflow.mock.calls.length > 0 ? 2 : 1,
+        status: api.rest.actions.reRunWorkflow.mock.calls.length > 0 ? 'in_progress' : 'completed' }
+        : { ...nativeRun, id: run_id, event: 'issue_comment',
+          path: '.github/workflows/copilot_issue_comment.yml' },
+    }));
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).resolves.toMatchObject({ gateObserved: true });
+    expect(api.rest.actions.getWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
   });
 
   it('rejects a PR-controlled workflow with the trusted path and job names', async () => {

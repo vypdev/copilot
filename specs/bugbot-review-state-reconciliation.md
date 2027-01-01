@@ -4951,9 +4951,12 @@ The five findings and failed Review on #1379 remain historical evidence.
 maintainer a safe, specific reason in the original `Copilot / Review` Check when
 the protected status-card writer rejects a native PR source. **Open decisions:**
 none. The failed [3.20.0 candidate #1405](https://github.com/vypdev/copilot/pull/1405)
-and [#1409](https://github.com/vypdev/copilot/pull/1409) show the current gap:
-the self-hosted writer records a specific workflow-source predicate, while the
-dependent ACK settles the Review Check with only “writer run failed.” The
+and [#1409](https://github.com/vypdev/copilot/pull/1409) show the historical gap
+in those failed candidates: the self-hosted writer recorded a specific
+workflow-source predicate, while their dependent ACK settled the Review Check
+with only “writer run failed.” The correction specified below gives later
+attempts a read-only, time-qualified diagnosis; it does not change those
+historical results. The
 writer remains the authority for publication. The ACK's read-only diagnosis
 is an observation at acknowledgment time, not proof of the writer's earlier
 internal decision.
@@ -5048,3 +5051,54 @@ documentation; run the full local and remote gates; inspect a live installed
 canary. Done means each table row is observable, the Review never becomes green
 from an ACK-only inference, the protected writer retains publication authority,
 all seven cases and coverage gates pass, and the same-SHA Review is valid.
+
+### Settling the producer after a completed Review Check — #1415 (2027-01-01)
+
+The failed promotion candidate [#1415](https://github.com/vypdev/copilot/pull/1415)
+identified an eventual-consistency gap: the exact Review Check can be
+completed while GitHub still lists its producer job as queued, running, or
+completed without a conclusion. The writer previously treated that temporary
+job projection as a final source mismatch even when the producer, ACK and
+optional gate identities matched. The failed Review and gate of #1415 remain
+negative evidence; this correction applies only to later attempts.
+
+The protected writer MUST keep its existing complete job inventory, exact
+run/attempt/head/job names, authenticated actionable marker, current PR and
+Review Check guards. If only the exact producer status or conclusion has not
+settled, it MUST repeat read-only observation within the existing eight-read
+window while rechecking source currentness. It MAY publish a terminal card
+and receipt only after the producer has the expected completed conclusion and
+the required ACK is active. The same rule applies to the two-job handoff,
+the declared gate-before-ACK projection and the historical completed one-job
+PR handoff. A producer with a conflicting non-null conclusion, foreign
+identity, or a terminal ACK remains blocked immediately. Exhaustion reports
+the specific unsettled-producer observation without a card or receipt.
+
+```mermaid
+flowchart LR
+  C[Completed exact Review Check] --> J[Read exact producer and ACK inventory]
+  J -->|Producer unsettled| W[Bounded read-only retry and source reread]
+  W --> J
+  J -->|Expected producer and active ACK| P[Publish guarded card and receipt]
+  J -->|Contradiction or exhausted wait| B[Failed observation; prior evidence retained]
+```
+
+Text equivalent: a completed Check alone cannot authorize publication. The
+writer waits for the exact producer outcome, preserves currentness, and either
+publishes after the active ACK is verified or fails with the prior card and
+receipt retained. The provider adapter owns transient job classification;
+application and domain approval decisions do not change. There is no new
+setting, timeout, model call, runner, permission, retry of the producer, or
+approval mutation. Existing in-flight writers keep their installed behavior;
+rollback preserves all checks and receipts already written.
+
+**Incremental test budget: five distinct writer cases.** Cover an unsettled
+failed producer with queued ACK, a gate-before-ACK projection, a never-settling
+producer that exhausts the fixed window without writes, a contradictory
+non-null producer conclusion that fails immediately, and the historical
+one-job producer projection. Retain the existing exact-identity, failed
+actionable marker, ACK and currentness controls. Update the operator failure
+guide and catalog evidence. Acceptance requires focused tests, the complete
+repository hook, specification/documentation validators, exact-head CI and
+public diff coverage, then a Review without open actionable findings. This
+does not qualify guarded autoapproval or Luna → Sol verification.
