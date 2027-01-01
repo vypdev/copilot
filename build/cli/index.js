@@ -77270,9 +77270,11 @@ function buildWorkflowPatPermissionRequirements(configuration, remote) {
     const hasRuntimeRoute = issues || pullRequests || commits || issueComments
         || pullRequestComments || releaseOrHotfix
         || configuration.features.inactiveIssueClosure === true || approvalEnabled;
-    const organizationVariables = (approvalEnabled || commentReviewRoute)
-        && organization
-        && (0, setup_configuration_storage_policy_1.resolveSetupResourceTarget)(configuration, 'variable', 'PR_APPROVAL_POLICY', remote).scope === 'organization';
+    // Runtime reads the repository policy first, then the organization policy
+    // on a repository 404. The storage choice at setup is not a runtime fence:
+    // a repository variable may be removed after installation. Keep the PAT
+    // able to read that fallback whenever an organization route reads policy.
+    const organizationVariables = organization && (approvalEnabled || commentReviewRoute);
     return normalizePermissionRequirements([
         requirement({ role: 'workflow', scope: 'repository', permission: 'Metadata', level: 'read', reason: 'Resolve repository and collaborator metadata.', probe: 'metadata' }),
         ...(hasRuntimeRoute ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Actions', level: releaseOrHotfix || commentReviewRoute ? 'write' : 'read', reason: releaseOrHotfix
@@ -77296,7 +77298,7 @@ function buildWorkflowPatPermissionRequirements(configuration, remote) {
         ...(organizationMembers ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Members', level: 'read', reason: 'Select or authorize organization members for enabled workflows.', probe: 'members' })] : []),
         ...(organization && issueTypes ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Issue Types', level: 'write', reason: 'Assign configured organization issue types.', probe: 'issue-types' })] : []),
         ...(organization && hasProjects ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Projects', level: 'write', reason: 'Update selected organization Projects.', probe: 'projects' })] : []),
-        ...(organization && organizationVariables ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Variables', level: 'read', reason: 'Load the organization-scoped approval policy.', probe: 'variables' })] : []),
+        ...(organizationVariables ? [requirement({ role: 'workflow', scope: 'organization', permission: 'Variables', level: 'read', reason: 'Load the organization-scoped approval policy.', probe: 'variables' })] : []),
     ]);
 }
 function requiresWorkflowOrganizationMembers(configuration) {

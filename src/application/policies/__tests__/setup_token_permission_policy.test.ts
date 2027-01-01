@@ -24,7 +24,7 @@ describe('approval configuration to guided bot PAT link', () => {
         ['recommend', 'preserved-organization'], ['guarded', 'preserved-organization'],
         ['recommend', 'repository-shadow'], ['off', 'organization-override'],
     ] as const;
-    it.each(cases)('prefills only the required Variables read scopes for %s with %s storage', (mode, storage) => {
+    it.each(cases)('prefills repository and fallback organization Variables reads for %s with %s storage', (mode, storage) => {
         const configuration = disabledRuntimeConfiguration();
         configuration.pullRequestApproval = { ...configuration.pullRequestApproval, mode };
         const remote = { ...organization };
@@ -42,8 +42,7 @@ describe('approval configuration to guided bot PAT link', () => {
             requirements: buildWorkflowPatPermissionRequirements(configuration, remote),
         }));
         expect(url.searchParams.getAll('actions_variables')).toEqual(mode === 'off' ? [] : ['read']);
-        const needsOrganization = mode !== 'off' && (storage === 'organization-override' || storage === 'preserved-organization');
-        expect(url.searchParams.getAll('organization_actions_variables')).toEqual(needsOrganization ? ['read'] : []);
+        expect(url.searchParams.getAll('organization_actions_variables')).toEqual(mode === 'off' ? [] : ['read']);
         expect(url.searchParams.get('secrets')).toBeNull();
         expect(url.searchParams.get('organization_secrets')).toBeNull();
         expect(url.searchParams.get('name')).toBe('Copilot bot copilot');
@@ -388,6 +387,24 @@ describe('setup token permission policy', () => {
             expect(requirements.find(item => item.permission === 'Actions')?.level).toBe('write');
         },
     );
+
+    it.each(['issueComments', 'pullRequestComments'] as const)(
+        'requires organization Variables read for %s policy fallback with repository storage and approval off', feature => {
+            const configuration = disabledRuntimeConfiguration();
+            configuration.features[feature] = true;
+            configuration.storage.variables.defaultScope = 'repository';
+            const requirements = buildWorkflowPatPermissionRequirements(configuration, organization);
+            expect(requirements).toEqual(expect.arrayContaining([
+                expect.objectContaining({ scope: 'repository', permission: 'Variables', level: 'read' }),
+                expect.objectContaining({ scope: 'organization', permission: 'Variables', level: 'read' }),
+            ]));
+        },
+    );
+
+    it('does not request Variables reads when no approval or comment route is installed', () => {
+        const requirements = buildWorkflowPatPermissionRequirements(disabledRuntimeConfiguration(), organization);
+        expect(requirements.some(item => item.permission === 'Variables')).toBe(false);
+    });
 
     it('retains shared write grants when one of several consuming routes is disabled', () => {
         const configuration = disabledRuntimeConfiguration();
