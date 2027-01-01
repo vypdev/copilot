@@ -4346,7 +4346,7 @@ this incident. Update [the operator failure guide](../docs/bugbot/failure-scenar
 and the capability catalog alongside this SDD. The earlier failed run and
 the #975 negative qualification remain historical evidence.
 
-## Proposed change: Terminal Bugbot writer rejects a complete Review with actionable findings
+## Proposed change: Terminal Bugbot writer publishes a complete failed Review with actionable findings
 
 - Status: Draft
 - Catalog capability: bugbot-review-state-reconciliation
@@ -4976,7 +4976,10 @@ trusted-default workflow files at the same refs used by the writer and reuses
 the existing executable classifier. An observed mismatch names the predicate;
 an unavailable, invalid or matching read links the exact writer run without
 inventing a cause. A comment-source failure follows the latter path. Every
-failure keeps the Review failed and the prior card/receipt unchanged.
+failure keeps the Review failed. A failure before card publication leaves the
+prior card and receipt unchanged. If artifact upload fails after the writer
+updates the card, the updated card can remain visible without a matching
+receipt; neither the card nor the failed writer authorizes Approval or merge.
 
 | State | Review Check summary | Maintainer action | Retained evidence |
 |---|---|---|---|
@@ -4984,15 +4987,16 @@ failure keeps the Review failed and the prior card/receipt unchanged.
 | Target/default mismatch | “At acknowledgment, the target branch Review workflow differs from the trusted default workflow. Inspect the exact writer run: [run].” | Reconcile protected workflow versions, then request current-head Review. | Failed native Review and prior card. |
 | Candidate workflow change | “At acknowledgment, this PR changes the protected Review workflow; its native run cannot attest itself. Inspect the exact writer run: [run].” | Use the documented trusted-default migration procedure. | Failed native Review and prior card. |
 | Published Action mismatch | The Check names the missing unique published Action step and links the writer. | Repair the trusted workflow through the reviewed release path. | Failed Review and prior card. |
-| Unobservable or unrelated writer failure | The Check says the exact writer failed and links its run; it does not claim a workflow mismatch. | Inspect that run's safe source-verification and publication result. | Failed Review and prior card. |
+| Unobservable or unrelated writer failure | The Check says the exact writer failed and links its run; it does not claim a workflow mismatch. | Inspect that run's safe source-verification and publication result, including receipt upload. | Failed Review; the prior card survives a pre-publication failure, while a post-publication receipt failure may leave an updated card without a matching receipt. |
 | PR moved before diagnosis | Existing neutral superseded Review. | Review the new comparison. | Historical failed writer and Check. |
 | Writer succeeds | Existing terminal Review and card. | Apply the guarded approval policy independently. | Exact successful writer/ACK receipt. |
 
 This changes only the failed-writer diagnostic. The acknowledgment job MUST
 first revalidate the exact current PR head and base ref. It MUST NOT turn a
 writer failure, a matching workflow read, or an API read failure into Review
-success, an Approval receipt, a card write, or a retry. The native source
-classifier keeps its precedence: target versus default, then candidate versus
+success, an Approval receipt, or a retry. The ACK does not write a card; a
+writer that fails after its card write can leave a card without a receipt. The
+native source classifier keeps its precedence: target versus default, then candidate versus
 default, then the unique published Action step. Its mismatch messages describe
 what the ACK observed **at acknowledgment**, and a direct writer-run link
 supplies the authoritative execution context. GitHub file responses are
@@ -5001,8 +5005,8 @@ its current `GITHUB_TOKEN` read capability; the writer retains PAT only on the
 self-hosted lane. No new variable, model, environment, runner, permission,
 schema, durable state, timing limit or configurable safety bypass is added.
 Existing in-flight runs retain their old Check text; deployment and rollback
-change future ACK messages only. The existing card and historical failures are
-never rewritten.
+change future ACK messages only. The ACK never rewrites the card or historical
+failures.
 
 The infrastructure ACK owns the read-only provider calls and Check summary;
 the existing executable classifier owns the pure provenance decision. The

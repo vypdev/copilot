@@ -140585,7 +140585,7 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
                 headRef: identity.headRef, headSha: identity.headSha, baseRef: details.baseBranch,
                 releaseTree: context.deploymentBranchTrees?.release, hotfixTree: context.deploymentBranchTrees?.hotfix,
             })) {
-                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author, configured source branch, or prepared head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author, configured source branch, or recorded head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
             }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic')
@@ -158887,8 +158887,15 @@ function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operat
             && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
     }
     const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
-    return targets.length === 1 && source.headRef === (targets[0].syncBranch ?? targets[0].sourceBranch)
-        && source.baseRef === targets[0].targetBranch;
+    if (targets.length !== 1)
+        return false;
+    const target = targets[0];
+    const expectedHeadSha = target.syncBranch ? target.syncSha : target.sourceSha;
+    if (!expectedHeadSha || !source.headSha)
+        return false;
+    return source.headRef === (target.syncBranch ?? target.sourceBranch)
+        && source.baseRef === target.targetBranch
+        && source.headSha.toLowerCase() === expectedHeadSha.toLowerCase();
 }
 
 

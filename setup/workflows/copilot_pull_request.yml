@@ -3,6 +3,8 @@ run-name: Copilot PR · ${{ github.event_name }}:${{ github.event.action }}
 
 on:
   pull_request:
+    # Ruleset-required workflows do not run on ready_for_review. A draft-to-ready
+    # transition needs a fresh synchronize or reopened attempt before guarded merge.
     types: [opened, reopened, closed, synchronize]
 
 jobs:

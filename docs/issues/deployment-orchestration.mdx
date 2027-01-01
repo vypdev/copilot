@@ -293,7 +293,9 @@ deployment credential or mutation adapter.
 
 Retries inspect provider receipts before repeating effects:
 
-- managed PRs use an exact operation/issue/phase marker and frozen head SHA;
+- managed PRs use an exact operation/issue/phase marker and frozen head SHA:
+  promotion uses the recorded source SHA; reconciliation uses the target's
+  recorded sync SHA when present, otherwise its source SHA;
 - auto-merge and merge queue operations are skipped when GitHub already
   confirms the intended state;
 - version tags must resolve, including through annotated tags, to the accepted

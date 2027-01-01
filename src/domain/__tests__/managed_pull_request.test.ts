@@ -139,6 +139,22 @@ describe("managed pull request identity", () => {
     })).toBe(true);
   });
 
+  it.each([
+    ['source head moved', undefined, 'a', 'b'],
+    ['sync head moved', 'sync/release-to-develop', 'c', 'b'],
+    ['native head missing', 'sync/release-to-develop', 'c', ''],
+  ] as const)('rejects a reconciliation PR when its %s', (_case, syncBranch, recorded, actual) => {
+    const marker = { operationId: 'operation-12345678', phase: 'reconciliation' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ reconciliationTargets: [{ targetBranch: 'develop',
+      sourceBranch: 'release/3.4.0', sourceSha: 'a'.repeat(40),
+      ...(syncBranch ? { syncBranch, syncSha: recorded.repeat(40) } : {}),
+      pullRequest: 10, status: 'pending' }] });
+    expect(matchesManagedPullRequestNativeSource(marker, 10, operation, {
+      authorLogin: 'vypbot', botLogin: 'vypbot', repository: 'owner/repo', headRepository: 'owner/repo',
+      headRef: syncBranch ?? 'release/3.4.0', headSha: actual.repeat(40), baseRef: 'develop',
+    })).toBe(false);
+  });
+
   it('rejects the original source branch when reconciliation owns a separate sync head', () => {
     const marker = { operationId: 'operation-12345678', phase: 'reconciliation' as const, issue: 355 };
     const operation = deploymentOperationFixture({ reconciliationTargets: [{ targetBranch: 'develop',
