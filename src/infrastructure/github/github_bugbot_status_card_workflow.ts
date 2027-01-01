@@ -314,11 +314,18 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 observedOrigin = { ...origin, status: 'in_progress' };
             } else if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
+                if (producer && (!jobHead || producer.name !== jobNames.producer
+                    || producer.head_sha !== jobHead || producer.run_attempt !== attempt)) {
+                    return { reason: 'The native producer job does not match this source attempt.', retryable: false };
+                }
+                if (producer && producer.conclusion !== null
+                    && producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: 'The native producer job contradicts this Review Check.', retryable: false };
+                }
                 // A producer-only inventory is an eventual-consistency observation:
                 // readReview retries it while the PR source stays current. This flag
                 // identifies the diagnostic only if the bounded wait is exhausted.
-                const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
-                    && producer.head_sha === jobHead && producer.run_attempt === attempt
+                const missingAcknowledgment = jobs?.length === 1
                     && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');
                 return { reason: missingAcknowledgment
                     ? missingAcknowledgmentReason

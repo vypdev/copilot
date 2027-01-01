@@ -553,6 +553,28 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
   });
 
+  it('ignores a newer foreign-App Check before selecting the native PR Review', async () => {
+    const api = client();
+    const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 2, check_runs: [
+      { ...nativeCheck, id: 91, app: { slug: 'untrusted-app' } }, nativeCheck,
+    ] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).resolves.toMatchObject({ gateObserved: true });
+    expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith(expect.objectContaining({ run_id: 50 }));
+  });
+
+  it('does not use a foreign-App Check as the only Review source', async () => {
+    const api = client();
+    const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
+      { ...nativeCheck, app: { slug: 'untrusted-app' } },
+    ] } });
+    (github.getOctokit as jest.Mock).mockReturnValue(api);
+    await expect(createAdapter('pat').rerun(target)).rejects.toThrow('review-source-unverified');
+    expect(api.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+  });
+
   it('does not fall back to an older native Review when the newest native source is invalid', async () => {
     const api = client();
     const nativeCheck = (await api.rest.checks.listForRef()).data.check_runs[0];

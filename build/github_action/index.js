@@ -170868,11 +170868,18 @@ async function runGithubBugbotStatusCardWorkflow(binding, pause = ms => new Prom
             }
             else if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
+                if (producer && (!jobHead || producer.name !== jobNames.producer
+                    || producer.head_sha !== jobHead || producer.run_attempt !== attempt)) {
+                    return { reason: 'The native producer job does not match this source attempt.', retryable: false };
+                }
+                if (producer && producer.conclusion !== null
+                    && producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
+                    return { reason: 'The native producer job contradicts this Review Check.', retryable: false };
+                }
                 // A producer-only inventory is an eventual-consistency observation:
                 // readReview retries it while the PR source stays current. This flag
                 // identifies the diagnostic only if the bounded wait is exhausted.
-                const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
-                    && producer.head_sha === jobHead && producer.run_attempt === attempt
+                const missingAcknowledgment = jobs?.length === 1
                     && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');
                 return { reason: missingAcknowledgment
                         ? missingAcknowledgmentReason
@@ -171503,6 +171510,7 @@ class GithubGuardedReviewRecheckAdapter {
             if (!checks)
                 throw fail('review-inventory-incomplete');
             const candidates = checks.filter(check => check.name === 'Copilot / Review'
+                && check.app?.slug === 'github-actions'
                 && !(0, pull_request_approval_1.isApprovalReviewCheckForOtherPull)(check.external_id, check.app?.slug, check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id);
             // A newer comment Review Check can share this PR head. Inspect its
             // authenticated source before choosing the newest native PR attempt.

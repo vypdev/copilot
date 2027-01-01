@@ -984,6 +984,22 @@ it('retries a producer-only failed actionable inventory through the full visibil
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
+it.each([
+    ['foreign name', { ...nativeJobs[0], name: 'Other producer', conclusion: 'failure' }],
+    ['foreign head', { ...nativeJobs[0], head_sha: 'd'.repeat(40), conclusion: 'failure' }],
+    ['foreign attempt', { ...nativeJobs[0], run_attempt: 3, conclusion: 'failure' }],
+    ['contradictory conclusion', { ...nativeJobs[0], conclusion: 'success' }],
+] as const)('rejects a complete producer-only inventory with %s immediately', async (_label, producer) => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [producer] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('rejects a completed finding from an earlier attempt of the same native run', async () => {
     configureFailedActionableReview();
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1,

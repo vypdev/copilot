@@ -5068,7 +5068,11 @@ Review Check guards. If only the exact producer status or conclusion has not
 settled, it MUST repeat read-only observation within the existing eight-read
 window while rechecking source currentness. It MAY publish a terminal card
 and receipt only after the producer has the expected completed conclusion and
-the required ACK is active. The same rule applies to the two-job handoff,
+the required ACK is active. A complete one-job inventory with a foreign producer
+name, head, or attempt, or a non-null conclusion contrary to the Review Check,
+MUST fail immediately. An empty or incomplete inventory and an exact producer
+whose dependent ACK has not appeared remain bounded retryable observations.
+The same rule applies to the two-job handoff,
 the declared gate-before-ACK projection and the historical completed one-job
 PR handoff. A producer with a conflicting non-null conclusion, foreign
 identity, or a terminal ACK remains blocked immediately. Exhaustion reports

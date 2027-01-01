@@ -1137,13 +1137,14 @@ describe("DeploymentOrchestrationUseCase", () => {
   it("retains publication with a retryable diagnostic when merged-head ancestry cannot be read", async () => {
     const value = harness();
     const reviewedHead = "9".repeat(40);
+    const mergeCommitSha = "f".repeat(40);
     value.pullRequests.getPullRequest.mockResolvedValue(pr({
       number: 41, headBranch: "sync/recovery", headSha: reviewedHead, baseBranch: "develop",
       body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
-      merged: true, state: "closed", mergeCommitSha: "f".repeat(40),
+      merged: true, state: "closed", mergeCommitSha,
     }));
-    value.git.isCommitReachable.mockImplementation(async (head: string) => {
-      if (head === reviewedHead) throw new Error("private provider response");
+    value.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) => {
+      if (head === mergeCommitSha && ancestor === reviewedHead) throw new Error("private provider response");
       return true;
     });
     const input = execution("published", operation("reconciliation_pending", {
@@ -1152,6 +1153,7 @@ describe("DeploymentOrchestrationUseCase", () => {
     }));
     const result = await value.useCase.invoke(input);
     expect(result[0].success).toBe(false);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(mergeCommitSha, reviewedHead);
     expect(result[0].errors[0]).toMatchObject({ code: "provider.unavailable", retryable: true });
     expect(result[0].errors[0].message).not.toContain("private provider response");
     expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({

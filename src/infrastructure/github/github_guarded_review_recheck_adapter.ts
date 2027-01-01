@@ -170,6 +170,7 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
             });
             if (!checks) throw fail('review-inventory-incomplete');
             const candidates = checks.filter(check => check.name === 'Copilot / Review'
+                && check.app?.slug === 'github-actions'
                 && !isApprovalReviewCheckForOtherPull(check.external_id, check.app?.slug,
                     check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id);
             // A newer comment Review Check can share this PR head. Inspect its

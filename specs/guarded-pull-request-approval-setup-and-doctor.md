@@ -161,10 +161,12 @@ evidence, branch rules, attestations and approval authorization are unchanged.
 
 The setup plan MUST display, in order: configured mode; PR scope and fixed exclusions; selected test/coverage producer names and source IDs; Bugbot review floor and path exclusions; effective branch-rule/stale-dismissal readiness for each selected target; workflow files and event names; runtime PAT identity/permission status; Secret/Variable names only; and a one-line outcome (`can approve after installation`, `installed but recommendation only`, or `setup blocked`). In `guarded`, setup MUST block if the pinned organization PR workflow with `Copilot / Guarded Merge Gate` is absent or untrusted, or if a separate `Copilot / Review` status is still required; it names the rule to repair. `--dry-run` performs no writes and needs no token for local-only preview, marking remote facts `unverified` rather than passing them. `--non-interactive --yes` approves only the complete plan and cannot choose an ambiguous producer or credential.
 
-Both `recommend` and `guarded` MUST include runtime Actions, Contents,
-Administration, Checks and repository Variables read, plus Pull requests write
-for the assessment card. Organization Variables read is required only when the
-effective approval policy is organization-scoped, including a selected override
+Both `recommend` and `guarded` MUST include workflow PAT runtime Actions,
+Contents, Administration and repository Variables read, plus Pull requests
+write for the assessment card. The observer's job-local `GITHUB_TOKEN` reads
+Check Runs; the workflow PAT does not need Checks access. Organization Variables
+read is required only when the effective approval policy is organization-scoped,
+including a selected override
 or preserved inherited Variable. An approval-only installation MUST NOT request
 Actions, Contents or Issues write. `off` contributes no approval permissions.
 These grants enable the observer's reads and card; only the runtime policy can
