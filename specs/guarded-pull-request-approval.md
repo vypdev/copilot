@@ -1639,6 +1639,35 @@ requires a reviewed release and a live protected review-state canary.
 The #1390 failed Review and the absence of a demonstrated installed
 mutation remain explicit historical evidence.
 
+**3.20.1 release correction (2027-01-01).** A configured bot's
+`pull_request` event with an explicit single-action input previously made
+`botAnalysisOnly` false and escaped the configured-bot guard in `off` or
+`recommend` when the PAT owner differed. That route could reach `mainRun`.
+The configured-bot exclusion MUST apply to all PR and PR review-state events
+that are not admitted to the narrow review-only route, regardless of
+single-action inputs. This leaves human single-action events eligible under
+their existing admission and authorization checks. It does not change the
+guarded PAT/login mismatch blocker or the review-only route for supported
+bot-triggered PR events without a single action.
+
+```mermaid
+flowchart LR
+  E[PR event from configured bot] --> I{Single action requested?}
+  I -->|No; supported PR event| R[Review only]
+  I -->|Yes| S[Skip ordinary work]
+  I -->|No; other event| S
+```
+
+Text equivalent: a supported bot-triggered PR event with no single action
+enters read-only review; every other configured-bot PR event stops before
+ordinary lifecycle or single-action work. Four Action-level controls cover
+`opened` and `closed` events in both `off` and `recommend` modes with a
+different authenticated PAT owner and a configured single action. Existing
+review-state, human, guarded-mismatch and supported review-only controls
+remain required. The Action-level guard acts after a workflow job starts; it
+does not prevent runner allocation. The generated issue workflow still starts
+its `issue-admission` job on `ubuntu-latest` before choosing its main job.
+
 **Incremental test budget: eight cases.** Cover exact bot review-state
 recognition and rejection of unrelated/invalid actors; `off` and
 `recommend` bot review events with a different PAT owner skip before

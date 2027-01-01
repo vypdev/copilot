@@ -482,6 +482,33 @@ describe('runGitHubAction', () => {
     expect(mockStoreInvoke).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['off', 'opened'], ['off', 'closed'], ['recommend', 'opened'], ['recommend', 'closed'],
+  ] as const)('blocks a configured bot PR %s/%s event with explicit single-action inputs', async (mode, action) => {
+    process.env.COPILOT_BOT_LOGIN = 'test-actor';
+    approvalMode(mode);
+    mockExecutionAdmissionInvoke.mockResolvedValue({ decision: 'execute', tokenUser: 'pat-owner' });
+    (core.getInput as jest.Mock).mockImplementation((key: string, opts?: { required?: boolean }) => {
+      if (key === INPUT_KEYS.SINGLE_ACTION) return ACTIONS.CREATE_TAG;
+      if (key === INPUT_KEYS.SINGLE_ACTION_ISSUE) return '42';
+      if (opts?.required && key === INPUT_KEYS.TOKEN) return 'fake-token';
+      return '';
+    });
+    github.context.eventName = 'pull_request';
+    github.context.payload = {
+      repository: payloadRepository(17), action,
+      pull_request: { number: 42, state: action === 'closed' ? 'closed' : 'open', user: { login: 'alice' },
+        head: { ref: 'feature/42', sha: 'a'.repeat(40), repo: { id: 17, owner: { login: 'test-owner' } } },
+        base: { ref: 'develop', sha: 'b'.repeat(40) } },
+    };
+
+    await runGitHubAction();
+
+    expect(mockMainRun).not.toHaveBeenCalled();
+    expect(mockReviewOnly).not.toHaveBeenCalled();
+    expect(mockStoreInvoke).not.toHaveBeenCalled();
+  });
+
   it('retains the guarded PAT identity check before skipping a configured bot review event', async () => {
     process.env.COPILOT_BOT_LOGIN = 'test-actor';
     approvalMode('guarded');

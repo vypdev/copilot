@@ -253,9 +253,9 @@ export async function runGitHubAction(verificationAuthority?: BugbotVerification
         repositoryId: github.context.payload.repository?.id,
         pullRequest: eventInputs.pull_request,
     });
-    // Review-state events from the configured bot cannot select lifecycle work even with single-action inputs.
-    if (!botAnalysisOnly && (eventInputs.eventName === 'pull_request_review' || !singleAction.enabledSingleAction)
-        && isConfiguredBotPullRequestActor({
+    // A configured bot PR or review-state event cannot use a single-action
+    // input to bypass the review-only or loop-exclusion route.
+    if (!botAnalysisOnly && isConfiguredBotPullRequestActor({
         eventName: eventInputs.eventName, actor: eventInputs.actor,
         configuredBotLogin: process.env.COPILOT_BOT_LOGIN,
     })) {
