@@ -37563,11 +37563,14 @@ function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operat
         || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase())
         return false;
     if (marker.phase === 'promotion') {
+        const tree = operation.kind === 'release' ? source.releaseTree : source.hotfixTree;
         return operation.promotionPullRequest === pullRequestNumber
-            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch;
+            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
+            && Boolean(tree) && source.headRef === `${tree}/${operation.version}`
+            && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
     }
     const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
-    return targets.length === 1 && source.headRef === targets[0].sourceBranch
+    return targets.length === 1 && source.headRef === (targets[0].syncBranch ?? targets[0].sourceBranch)
         && source.baseRef === targets[0].targetBranch;
 }
 

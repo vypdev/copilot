@@ -86,10 +86,11 @@ export async function runUpdatePullRequestDescriptionWorkflow(
             if (!matchesManagedPullRequestNativeSource(managedDeployment.identity, context.pullRequest.number, state.operation, {
                 authorLogin: details.authorLogin, botLogin: context.botLogin,
                 repository: identity.repository, headRepository: identity.headRepository,
-                headRef: identity.headRef, baseRef: details.baseBranch,
+                headRef: identity.headRef, headSha: identity.headSha, baseRef: details.baseBranch,
+                releaseTree: context.deploymentBranchTrees?.release, hotfixTree: context.deploymentBranchTrees?.hotfix,
             })) {
                 throw new ApplicationError('workflow.stale',
-                    'Deployment PR author or branches do not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+                    'Deployment PR author, configured source branch, or prepared head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
             }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic') return skipped(taskId, retained);

@@ -85628,6 +85628,7 @@ function projectPullRequestDescriptionContext(source) {
         eventName: source.eventName,
         issueNumber: source.issueNumber,
         ...(source.tokenUser ? { botLogin: source.tokenUser } : {}),
+        deploymentBranchTrees: Object.freeze({ release: source.branches.releaseTree ?? '', hotfix: source.branches.hotfixTree ?? '' }),
         pullRequest: Object.freeze({
             number: source.pullRequest.number > 0 ? source.pullRequest.number : source.issue.number,
             body: source.pullRequest.body ?? '',
@@ -101385,9 +101386,10 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
             if (!(0, managed_pull_request_1.matchesManagedPullRequestNativeSource)(managedDeployment.identity, context.pullRequest.number, state.operation, {
                 authorLogin: details.authorLogin, botLogin: context.botLogin,
                 repository: identity.repository, headRepository: identity.headRepository,
-                headRef: identity.headRef, baseRef: details.baseBranch,
+                headRef: identity.headRef, headSha: identity.headSha, baseRef: details.baseBranch,
+                releaseTree: context.deploymentBranchTrees?.release, hotfixTree: context.deploymentBranchTrees?.hotfix,
             })) {
-                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author or branches do not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author, configured source branch, or prepared head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
             }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic')
@@ -125051,11 +125053,14 @@ function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operat
         || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase())
         return false;
     if (marker.phase === 'promotion') {
+        const tree = operation.kind === 'release' ? source.releaseTree : source.hotfixTree;
         return operation.promotionPullRequest === pullRequestNumber
-            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch;
+            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
+            && Boolean(tree) && source.headRef === `${tree}/${operation.version}`
+            && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
     }
     const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
-    return targets.length === 1 && source.headRef === targets[0].sourceBranch
+    return targets.length === 1 && source.headRef === (targets[0].syncBranch ?? targets[0].sourceBranch)
         && source.baseRef === targets[0].targetBranch;
 }
 

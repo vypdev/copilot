@@ -877,6 +877,7 @@ reconciliation state. Secrets and OIDC claims are never persisted.
 
 Continuation inputs are wake-up hints. Before mutation, Copilot reloads issue
 state and requires the submitted `operation-id`, expected phase, same-repository
-managed marker, exact branch pair, stored source SHA, and production
+managed marker, exact branch pair, configured release/hotfix branch pattern,
+native prepared head SHA, stored source SHA, and production
 reachability to agree. A fork event, forged marker, stale dispatch, or reordered
 delivery cannot authorize publication.

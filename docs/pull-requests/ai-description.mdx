@@ -104,7 +104,10 @@ record. Issue labels may vary between projects; their names do not establish
 deployment ownership. Because the launcher body is editable, Copilot also
 checks the current native PR: its author must be the authenticated automation
 account, its head must be in the same repository, and its head/base branches
-must match the recorded promotion or reconciliation pair. Missing or mismatched
+must match the recorded promotion or reconciliation pair. Promotion also
+requires the native head SHA to match the prepared source and its head branch
+to match the configured release or hotfix prefix plus version. Reconciliation
+uses the recorded sync branch when one was prepared. Missing or mismatched
 PR provenance keeps the existing body and reports the source mismatch; a
 schema-valid launcher snapshot alone cannot protect an ordinary PR.
 A well-formed marker copied into an ordinary PR does not grant that protection.

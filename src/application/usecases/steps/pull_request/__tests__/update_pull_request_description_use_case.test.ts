@@ -52,6 +52,7 @@ function context(overrides: Partial<PullRequestDescriptionContext> = {}): PullRe
     eventName: 'pull_request',
     issueNumber: 42,
     botLogin: 'vypbot',
+    deploymentBranchTrees: { release: 'release', hotfix: 'hotfix' },
     pullRequest: {
       number: 10,
       headBranch: 'feature/42-x',
@@ -121,6 +122,40 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });
 
+  it('retains a managed reconciliation PR on its recorded sync branch', async () => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master', sourceSha: 'a'.repeat(40),
+        syncBranch: 'sync/release-to-develop', syncSha: 'c'.repeat(40), pullRequest: 10, status: 'pending' }],
+    }) });
+    const body = 'Reviewed reconciliation\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'sync/release-to-develop', headSha: 'c'.repeat(40) },
+      authorLogin: 'vypbot', body, headBranch: 'sync/release-to-develop', baseBranch: 'develop' });
+    const results = await useCase.invoke(request({ pullRequest: {
+      ...context().pullRequest, headBranch: 'sync/release-to-develop', baseBranch: 'develop',
+    } }));
+    expect(results[0]).toMatchObject({ success: false, executed: false });
+    expect(results[0].steps[0]).toContain('managed deployment');
+    expect(mockReadOperation).toHaveBeenCalledWith(355);
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('does not protect a promotion marker when the native PR head differs from the prepared source', async () => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
+    const body = 'Unverified promotion\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0', headSha: 'b'.repeat(40) },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'master' });
+    const results = await useCase.invoke(request({ pullRequest: {
+      ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'master',
+    } }));
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('prepared head SHA');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
   it.each(['replace', 'append', 'preserve'] as const)('rejects explicit %s generation for a managed deployment PR', async mode => {
     mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
       operationId: 'operation-12345678', promotionPullRequest: 10,
@@ -161,7 +196,23 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
     const results = await useCase.invoke(request());
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
-    expect(results[0].steps[0]).toContain('author or branches');
+    expect(results[0].steps[0]).toContain('configured source branch');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
+  it('rejects a matching launcher snapshot forged for a bot-authored ordinary branch', async () => {
+    const body = 'Ordinary PR\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: nativeIdentity, authorLogin: 'vypbot', body,
+      headBranch: 'feature/42-x', baseBranch: 'develop' });
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      promotionPullRequest: 10, sourceBranch: 'feature/42-x', sourceSha: nativeIdentity.headSha,
+      productionBranch: 'develop',
+    }) });
+    const results = await useCase.invoke(request());
+    expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(results[0].steps[0]).toContain('configured source branch');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();
