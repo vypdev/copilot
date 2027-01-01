@@ -685,6 +685,9 @@ protected writer uses that recheck for the current card and receipt. An absent
 or mismatched recheck Check, or a newer native run that superseded it, still
 blocks publication and preserves the prior card. Inspect the two run and Check
 links before retrying; the earlier failed run remains failed.
+The same exact recheck Check is required when the older native run succeeded:
+its completed Check cannot authorize the new comment run's terminal card or
+receipt. A missing recheck Check leaves the prior card unchanged.
 
 Optional progress for that recheck also uses its own exact active Review
 Check. A finished marker on the older native Check cannot describe the new

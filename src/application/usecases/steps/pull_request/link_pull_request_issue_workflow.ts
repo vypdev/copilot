@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Result } from '../../../../data/model/result';
 import type { EventualConsistencyDelayPort } from '../../../ports/eventual_consistency_ports';
 import type { BoundPullRequestIssueLinkPort, PullRequestLinkDetails } from '../../../ports/pull_request_issue_link_ports';
+import type { BoundDeploymentIssueOperationQueryPort } from '../../../ports/deployment_issue_operation_ports';
 import type { LinkPullRequestIssueContext } from '../../pull_request_workflow_context';
 import { parsePositiveSafeInteger } from '../../../../domain/positive_integer_policy';
 import { isSafeBranchTree } from '../../../../domain/deployment_configuration';
-import { classifyManagedPullRequestMarker } from '../../../../domain/managed_pull_request';
+import { classifyManagedPullRequestMarker, isManagedPullRequestOwnedByOperation,
+    matchesManagedPullRequestNativeSource } from '../../../../domain/managed_pull_request';
 import { ApplicationError } from '../../../errors/application_error';
 import { attachPendingPullRequestLink, createPendingPullRequestLink, isOpenPullRequestLinkIdentity,
     readPendingPullRequestLink, removePendingPullRequestLink,
@@ -22,6 +24,7 @@ export class PullRequestIssueLinkOperationError extends Error {
 export async function runLinkPullRequestIssue(
     param: LinkPullRequestIssueContext, taskId: string,
     port: BoundPullRequestIssueLinkPort, delay: EventualConsistencyDelayPort,
+    deploymentOperations: BoundDeploymentIssueOperationQueryPort,
 ): Promise<Result[]> {
     const pr = parsePositiveSafeInteger(param.pullRequestNumber);
     const issue = parsePositiveSafeInteger(param.issueNumber);
@@ -38,12 +41,25 @@ export async function runLinkPullRequestIssue(
         || (param.expectedHeadRef && param.expectedHeadRef !== identity.headRef)) throw stale();
     const state = readPendingPullRequestLink(current.body);
     if (state.kind === 'blocked') throw new PullRequestIssueLinkOperationError(true, true);
-    if (classifyManagedPullRequestMarker(current.body).kind !== 'absent') {
+    const deployment = classifyManagedPullRequestMarker(current.body);
+    if (deployment.kind !== 'absent') {
         if (state.kind === 'pending') throw new ApplicationError('workflow.stale',
             'Deployment and pending PR-issue link markers coexist. Existing base and body retained; inspect and recover the pending link before retrying.');
+        if (deployment.kind === 'invalid') throw new ApplicationError('workflow.stale',
+            'Deployment PR marker is malformed or repeated. Existing base and body retained; correct or remove the marker before retrying.');
+        const operation = await deploymentOperations.readOperation(deployment.identity.issue);
+        if (operation.kind !== 'current'
+            || !isManagedPullRequestOwnedByOperation(deployment.identity, pr, operation.operation)
+            || !matchesManagedPullRequestNativeSource(deployment.identity, pr, operation.operation, {
+                authorLogin: current.authorLogin, botLogin: param.botLogin,
+                repository: identity.repository, headRepository: identity.headRepository,
+                headRef: identity.headRef, headSha: identity.headSha, baseRef: current.baseBranch,
+                releaseTree: param.deploymentBranchTrees?.release, hotfixTree: param.deploymentBranchTrees?.hotfix,
+            })) throw new ApplicationError('workflow.stale',
+                'Deployment marker ownership could not be verified against the native launcher and PR source. Existing base and body retained; correct or remove the marker before retrying.');
         if (param.recoveryOnly) return [];
         return [new Result({ id: taskId, success: true, executed: false,
-            steps: ['PR-issue linkage skipped because a deployment marker is present. Existing base and body retained; inspect the launcher state before changing this PR.'] })];
+            steps: ['PR-issue linkage skipped for a verified managed deployment PR. Existing base and body retained.'] })];
     }
     if (state.kind === 'pending' && (identity.headRepository !== identity.repository
         || state.record.pullRequestNumber !== pr || state.record.issueNumber !== issue

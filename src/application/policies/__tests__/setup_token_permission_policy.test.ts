@@ -348,9 +348,9 @@ describe('setup token permission policy', () => {
 
     it.each([
         ['managed issues', 'issues', ['Metadata', 'Actions', 'Contents', 'Issues']],
-        ['issue comments', 'issueComments', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests', 'Variables']],
+        ['issue comments', 'issueComments', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests', 'Administration', 'Variables']],
         ['pull requests', 'pullRequests', ['Metadata', 'Actions', 'Contents', 'Pull requests']],
-        ['PR comments', 'pullRequestComments', ['Metadata', 'Actions', 'Contents', 'Pull requests', 'Variables']],
+        ['PR comments', 'pullRequestComments', ['Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Variables']],
         ['commit progress and Bugbot', 'commits', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests']],
         ['release dispatch', 'release', ['Metadata', 'Actions', 'Contents', 'Issues', 'Pull requests', 'Administration']],
         ['inactive issue closure', 'inactiveIssueClosure', ['Metadata', 'Actions', 'Contents', 'Issues']],
@@ -412,7 +412,7 @@ describe('setup token permission policy', () => {
         configuration.features.pullRequestComments = true;
         configuration.features.issueComments = false;
         expect(buildWorkflowPatPermissionRequirements(configuration).map(item => item.permission)).toEqual([
-            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Variables',
+            'Metadata', 'Actions', 'Contents', 'Pull requests', 'Administration', 'Variables',
         ]);
     });
 
@@ -608,10 +608,10 @@ describe('setup token permission policy', () => {
             const requirements = buildWorkflowPatPermissionRequirements(configuration, organization);
             expect(requirements).toEqual(expect.arrayContaining([
                 expect.objectContaining({ scope: 'repository', permission: 'Actions', level: 'write' }),
+                expect.objectContaining({ scope: 'repository', permission: 'Administration', level: 'read' }),
                 expect.objectContaining({ scope: 'repository', permission: 'Variables', level: 'read' }),
                 expect.objectContaining({ scope: 'organization', permission: 'Variables', level: 'read' }),
             ]));
-            expect(requirements.some(item => item.permission === 'Administration')).toBe(false);
             expect(requirements.some(item => item.permission === 'Checks')).toBe(false);
         },
     );

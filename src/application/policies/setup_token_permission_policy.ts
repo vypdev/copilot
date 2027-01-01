@@ -343,10 +343,10 @@ export function buildWorkflowPatPermissionRequirements(
         ...(writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'write', reason: 'Create managed branches, edit files, or merge selected release/hotfix changes.', probe: 'contents' })] : []),
         ...(writesIssues ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Issues', level: 'write', reason: 'Manage selected issue lifecycles, comments, and progress.', probe: 'issues' })] : []),
         ...(writesPullRequests ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Pull requests', level: 'write', reason: 'Manage selected pull request workflows, reviews, or autofix.', probe: 'pull-requests' })] : []),
-        // Comment-only guarded routing reads effective rules through the branch
-        // rules endpoint, which needs Metadata read already granted above. Classic
-        // branch-protection inspection for approval/release still needs Administration.
-        ...(releaseOrHotfix || approvalEnabled ? [requirement({
+        // A comment route can activate guarded approval from the live organization
+        // policy. Its observer also reads classic branch protection through the
+        // credential-bound PAT, even when setup currently selects `off`.
+        ...(releaseOrHotfix || approvalEnabled || commentReviewRoute ? [requirement({
             role: 'workflow', scope: 'repository', permission: 'Administration', level: 'read',
             reason: 'Inspect branch protection and effective rulesets.', probe: 'administration',
         })] : []),

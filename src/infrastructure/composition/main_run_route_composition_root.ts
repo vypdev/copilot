@@ -478,5 +478,6 @@ function createDescriptionLinkRecovery(binding: BugbotScmBinding): LinkPullReque
   return new LinkPullRequestIssueUseCase(
     bindPullRequestIssueLink(new PullRequestLifecycleRepository(createPullRequestLifecycleClient()), binding),
     new TimerDelayAdapter(),
+    createDeploymentIssueOperationQueryPort(binding),
   );
 }

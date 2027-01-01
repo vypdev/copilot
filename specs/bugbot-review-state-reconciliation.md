@@ -4793,8 +4793,11 @@ issue-comment Check. These are structural facts and synthetic fixtures; no
 finding text or model response is part of the evidence.
 
 The protected writer MUST use the Check of the authenticated source run and
-attempt for optional issue-comment progress. An earlier native PR Check, even
-on the same head, cannot supply its stage, sequence or card source. If the
+attempt for optional issue-comment progress and terminal state refresh. A
+comment recheck with no exact current Review Check cannot publish a terminal
+card or receipt, even when an older native PR run completed successfully. An
+earlier native PR Check, even on the same head, cannot supply its stage,
+sequence or card source. If the
 source recheck has finished, its Check has reached a clean terminal stage, or
 a newer native review supersedes it, the optional wake MUST end as `obsolete`
 without a card write or Review receipt. A missing, foreign, incomplete or
@@ -4802,6 +4805,9 @@ invalid exact recheck Check MUST leave the card unchanged and report
 `workflow.status-card-observation-unavailable`, naming the exact missing
 recheck evidence. A failed stage from the exact active recheck MAY show an
 interrupted progress card; only the terminal writer can issue a receipt.
+The release 3.20.1 increment tests missing exact comment Checks against
+completed successful and still active native PR runs, with no card or receipt,
+plus the existing matching-Check publication control (three controls).
 
 ```mermaid
 flowchart LR

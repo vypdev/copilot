@@ -114,8 +114,11 @@ A well-formed marker copied into an ordinary PR does not grant that protection.
 
 PR-to-issue link recovery runs before description generation. Its first native
 read now checks for a deployment marker before it can add a temporary issue
-reference or change the PR base. With a marker and no pending link, it skips
-those writes and lets the description check decide ownership. If a deployment
+reference or change the PR base. With a marker and no pending link, it verifies
+the native launcher operation and PR author, branch and SHA before skipping
+those writes. A copied or unverifiable marker leaves the base and body intact
+and reports `workflow.stale`. The description check independently verifies
+ownership. If a deployment
 marker and pending link coexist, it reports `workflow.stale` and retains both
 the body and base for inspection. This applies to automatic PR events and
 `/copilot description`; removing a marker should follow inspection of the

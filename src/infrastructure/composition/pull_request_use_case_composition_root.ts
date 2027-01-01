@@ -109,6 +109,7 @@ export function createPullRequestUseCaseCompositionRoot(binding: BugbotScmBindin
     linkPullRequestIssue: new LinkPullRequestIssueUseCase(
       boundPullRequestLifecycle,
       eventualConsistencyDelay,
+      createDeploymentIssueOperationQueryPort(binding),
     ),
     syncSizeAndProgressLabels: new SyncSizeAndProgressLabelsFromIssueToPrUseCase(
       bindIssueLabels(pullRequestLabels, binding),

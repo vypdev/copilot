@@ -77285,10 +77285,10 @@ function buildWorkflowPatPermissionRequirements(configuration, remote) {
         ...(writesContents ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Contents', level: 'write', reason: 'Create managed branches, edit files, or merge selected release/hotfix changes.', probe: 'contents' })] : []),
         ...(writesIssues ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Issues', level: 'write', reason: 'Manage selected issue lifecycles, comments, and progress.', probe: 'issues' })] : []),
         ...(writesPullRequests ? [requirement({ role: 'workflow', scope: 'repository', permission: 'Pull requests', level: 'write', reason: 'Manage selected pull request workflows, reviews, or autofix.', probe: 'pull-requests' })] : []),
-        // Comment-only guarded routing reads effective rules through the branch
-        // rules endpoint, which needs Metadata read already granted above. Classic
-        // branch-protection inspection for approval/release still needs Administration.
-        ...(releaseOrHotfix || approvalEnabled ? [requirement({
+        // A comment route can activate guarded approval from the live organization
+        // policy. Its observer also reads classic branch protection through the
+        // credential-bound PAT, even when setup currently selects `off`.
+        ...(releaseOrHotfix || approvalEnabled || commentReviewRoute ? [requirement({
                 role: 'workflow', scope: 'repository', permission: 'Administration', level: 'read',
                 reason: 'Inspect branch protection and effective rulesets.', probe: 'administration',
             })] : []),
@@ -85570,6 +85570,8 @@ function projectLinkPullRequestIssueContext(source) {
         expectedHeadRepository: source.pullRequest.headRepository,
         expectedHeadRef: source.pullRequest.head || source.currentConfiguration?.workingBranch,
         defaultBranch: source.branches.defaultBranch,
+        ...(source.tokenUser ? { botLogin: source.tokenUser } : {}),
+        deploymentBranchTrees: Object.freeze({ release: source.branches.releaseTree ?? '', hotfix: source.branches.hotfixTree ?? '' }),
     });
 }
 function projectPullRequestWorkflowStepContexts(source) {
@@ -100875,15 +100877,16 @@ const task_emoji_1 = __nccwpck_require__(46103);
 const link_pull_request_issue_workflow_1 = __nccwpck_require__(19033);
 const application_error_1 = __nccwpck_require__(75999);
 class LinkPullRequestIssueUseCase {
-    constructor(pullRequestIssueLinkPort, eventualConsistencyDelayPort) {
+    constructor(pullRequestIssueLinkPort, eventualConsistencyDelayPort, deploymentIssueOperationQueryPort) {
         this.pullRequestIssueLinkPort = pullRequestIssueLinkPort;
         this.eventualConsistencyDelayPort = eventualConsistencyDelayPort;
+        this.deploymentIssueOperationQueryPort = deploymentIssueOperationQueryPort;
         this.taskId = 'LinkPullRequestIssueUseCase';
     }
     async invoke(param) {
         (0, logging_ports_1.logInfo)(`${(0, task_emoji_1.getTaskEmoji)(this.taskId)} Executing ${this.taskId}.`);
         try {
-            return await (0, link_pull_request_issue_workflow_1.runLinkPullRequestIssue)(param, this.taskId, this.pullRequestIssueLinkPort, this.eventualConsistencyDelayPort);
+            return await (0, link_pull_request_issue_workflow_1.runLinkPullRequestIssue)(param, this.taskId, this.pullRequestIssueLinkPort, this.eventualConsistencyDelayPort, this.deploymentIssueOperationQueryPort);
         }
         catch (error) {
             const semanticError = (0, application_error_1.toApplicationError)(error, error instanceof link_pull_request_issue_workflow_1.PullRequestIssueLinkOperationError && error.primaryError instanceof application_error_1.ApplicationError
@@ -100958,7 +100961,7 @@ class PullRequestIssueLinkOperationError extends Error {
 }
 exports.PullRequestIssueLinkOperationError = PullRequestIssueLinkOperationError;
 /** Recover metadata first, including after process death and a newer head. */
-async function runLinkPullRequestIssue(param, taskId, port, delay) {
+async function runLinkPullRequestIssue(param, taskId, port, delay, deploymentOperations) {
     const pr = (0, positive_integer_policy_1.parsePositiveSafeInteger)(param.pullRequestNumber);
     const issue = (0, positive_integer_policy_1.parsePositiveSafeInteger)(param.issueNumber);
     if (!pr)
@@ -100978,13 +100981,26 @@ async function runLinkPullRequestIssue(param, taskId, port, delay) {
     const state = (0, pull_request_issue_link_state_1.readPendingPullRequestLink)(current.body);
     if (state.kind === 'blocked')
         throw new PullRequestIssueLinkOperationError(true, true);
-    if ((0, managed_pull_request_1.classifyManagedPullRequestMarker)(current.body).kind !== 'absent') {
+    const deployment = (0, managed_pull_request_1.classifyManagedPullRequestMarker)(current.body);
+    if (deployment.kind !== 'absent') {
         if (state.kind === 'pending')
             throw new application_error_1.ApplicationError('workflow.stale', 'Deployment and pending PR-issue link markers coexist. Existing base and body retained; inspect and recover the pending link before retrying.');
+        if (deployment.kind === 'invalid')
+            throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR marker is malformed or repeated. Existing base and body retained; correct or remove the marker before retrying.');
+        const operation = await deploymentOperations.readOperation(deployment.identity.issue);
+        if (operation.kind !== 'current'
+            || !(0, managed_pull_request_1.isManagedPullRequestOwnedByOperation)(deployment.identity, pr, operation.operation)
+            || !(0, managed_pull_request_1.matchesManagedPullRequestNativeSource)(deployment.identity, pr, operation.operation, {
+                authorLogin: current.authorLogin, botLogin: param.botLogin,
+                repository: identity.repository, headRepository: identity.headRepository,
+                headRef: identity.headRef, headSha: identity.headSha, baseRef: current.baseBranch,
+                releaseTree: param.deploymentBranchTrees?.release, hotfixTree: param.deploymentBranchTrees?.hotfix,
+            }))
+            throw new application_error_1.ApplicationError('workflow.stale', 'Deployment marker ownership could not be verified against the native launcher and PR source. Existing base and body retained; correct or remove the marker before retrying.');
         if (param.recoveryOnly)
             return [];
         return [new result_1.Result({ id: taskId, success: true, executed: false,
-                steps: ['PR-issue linkage skipped because a deployment marker is present. Existing base and body retained; inspect the launcher state before changing this PR.'] })];
+                steps: ['PR-issue linkage skipped for a verified managed deployment PR. Existing base and body retained.'] })];
     }
     if (state.kind === 'pending' && (identity.headRepository !== identity.repository
         || state.record.pullRequestNumber !== pr || state.record.issueNumber !== issue
@@ -133612,7 +133628,7 @@ function createClosedIssueRetirementUseCase(binding) {
     return new reconcile_closed_issue_use_case_1.ReconcileClosedIssueUseCase(new reconcile_closed_issue_metadata_use_case_1.ReconcileClosedIssueMetadataUseCase((0, issue_completion_composition_root_1.bindIssueCompletionMetadata)((0, issue_completion_composition_root_1.createIssueCompletionRepository)(binding))), new retire_closed_issue_cards_use_case_1.RetireClosedIssueCardsUseCase(new retire_branch_sync_use_case_1.RetireBranchSyncUseCase(native, cards, freshness), new retire_progress_use_case_1.RetireProgressUseCase(native, cards, freshness)));
 }
 function createDescriptionLinkRecovery(binding) {
-    return new link_pull_request_issue_use_case_1.LinkPullRequestIssueUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestIssueLink)(new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)()), binding), new timer_delay_adapter_1.TimerDelayAdapter());
+    return new link_pull_request_issue_use_case_1.LinkPullRequestIssueUseCase((0, lifecycle_capability_port_binding_1.bindPullRequestIssueLink)(new pull_request_lifecycle_repository_1.PullRequestLifecycleRepository((0, github_pull_request_client_factory_1.createPullRequestLifecycleClient)()), binding), new timer_delay_adapter_1.TimerDelayAdapter(), (0, issue_completion_composition_root_1.createDeploymentIssueOperationQueryPort)(binding));
 }
 
 
@@ -133792,7 +133808,7 @@ function createPullRequestUseCaseCompositionRoot(binding) {
         assignMemberToIssue: new assign_members_to_issue_use_case_1.AssignMemberToIssueUseCase(boundIssueAssignee, boundOrganizationSelection),
         assignReviewersToIssue: new assign_reviewers_to_issue_use_case_1.AssignReviewersToIssueUseCase(boundIssueAssignee, (0, lifecycle_capability_port_binding_1.bindPullRequestReviewer)(pullRequestReviewer, binding), boundOrganizationSelection),
         linkPullRequestProject: new link_pull_request_project_use_case_1.LinkPullRequestProjectUseCase(projectContent),
-        linkPullRequestIssue: new link_pull_request_issue_use_case_1.LinkPullRequestIssueUseCase(boundPullRequestLifecycle, eventualConsistencyDelay),
+        linkPullRequestIssue: new link_pull_request_issue_use_case_1.LinkPullRequestIssueUseCase(boundPullRequestLifecycle, eventualConsistencyDelay, (0, issue_completion_composition_root_1.createDeploymentIssueOperationQueryPort)(binding)),
         syncSizeAndProgressLabels: new sync_size_and_progress_labels_from_issue_to_pr_use_case_1.SyncSizeAndProgressLabelsFromIssueToPrUseCase((0, lifecycle_capability_port_binding_1.bindIssueLabels)(pullRequestLabels, binding), Object.freeze({ setTaskSize: boundProjectBoard.setTaskSize }), (0, change_size_project_membership_composition_root_1.createChangeSizeProjectMembershipQueryPort)(binding)),
         checkPriorityPullRequestSize: new check_priority_pull_request_size_use_case_1.CheckPriorityPullRequestSizeUseCase(boundProjectBoard),
         retireBranchSync: new retire_closed_issue_cards_use_case_1.RetireClosedIssueCardsUseCase(new retire_branch_sync_use_case_1.RetireBranchSyncUseCase((0, issue_completion_composition_root_1.createNativeStatusReadPort)(binding), (0, push_single_action_capability_port_binding_1.bindBranchSyncRetirementComments)((0, push_single_action_capability_port_binding_1.bindIssueCommentPublication)(issueContent, binding)), (0, reply_request_composition_root_1.createReplyRequestReadPort)(binding)), new retire_progress_use_case_1.RetireProgressUseCase((0, issue_completion_composition_root_1.createNativeStatusReadPort)(binding), (0, push_single_action_capability_port_binding_1.bindBranchSyncRetirementComments)((0, push_single_action_capability_port_binding_1.bindIssueCommentPublication)(issueContent, binding)), (0, reply_request_composition_root_1.createReplyRequestReadPort)(binding))),

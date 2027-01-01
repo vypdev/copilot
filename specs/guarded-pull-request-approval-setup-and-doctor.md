@@ -177,13 +177,17 @@ approval policy and effective target rules. The branch-rules read uses the
 existing repository Metadata grant; the workflow PAT therefore needs
 repository Variables read and, for a possible guarded
 rerun, Actions write even if setup currently selects `off` or `recommend`.
+The approval observer also reads classic branch protection through the
+workflow PAT when the live policy permits guarded approval; therefore each
+comment route requires repository Administration read for that policy switch.
 Organization Variables read is needed when the effective policy is stored at
 organization scope. With both comment routes disabled, recommendation mode
 retains Actions read and `off` adds no approval grants. Setup audits these
 conditional grants before installation; a denied rerun names Actions write.
-Administration read remains conditional on release/hotfix orchestration or
-approval assessment, which may inspect classic branch protection. Comment-only
-routing does not inspect that endpoint.
+Administration read remains conditional on release/hotfix orchestration,
+approval assessment, or a comment route that can activate guarded approval.
+The release 3.20.1 increment verifies both comment routes with setup mode
+`off` and the no-route baseline (three permission controls).
 
 ### 6.2 Doctor sequence
 

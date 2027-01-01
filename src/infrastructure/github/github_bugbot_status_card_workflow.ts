@@ -434,10 +434,8 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         const sourceCheckRunId = kind === 'state-refresh'
             ? readNativeBugbotSourceReviewCheckId({ source, runId, attempt, dryRun: false }, repositoryUrl,
                 observedOrigin, { total_count: checks.length, check_runs: checks }) : undefined;
-        if (commentRefresh && !sourceCheckRunId && active?.status === 'completed'
-            && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
-            return { reason: 'The exact current recheck Review Check is unavailable after a failed native PR run.',
-                retryable: true };
+        if (commentRefresh && !sourceCheckRunId) {
+            return { reason: 'The exact current recheck Review Check is unavailable for terminal publication.', retryable: true };
         }
         if (commentRefresh && sourceCheckRunId && active?.status === 'completed'
             && ['failure', 'cancelled', 'timed_out'].includes(active.conclusion ?? '')) {
@@ -480,9 +478,6 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
         const skippedAfterRecheck = active.conclusion === 'skipped'
             && (origin.path === '.github/workflows/copilot_issue_comment.yml'
                 || origin.path === '.github/workflows/copilot_pull_request_comment.yml');
-        if (kind === 'state-refresh' && active.status === 'completed' && skippedAfterRecheck && !sourceCheckRunId) {
-            return { reason: 'The exact current recheck Review Check is unavailable after the skipped native PR run.', retryable: true };
-        }
         return kind === 'state-refresh' && active.status === 'completed'
             && (active.conclusion === 'success' || skippedAfterRecheck)
             ? { review: { runId, attempt, state: 'complete',

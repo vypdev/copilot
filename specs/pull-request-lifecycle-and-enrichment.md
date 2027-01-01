@@ -1189,7 +1189,9 @@ or reconciliation PR still needs its reviewed body and marker retained.
 flowchart LR
   L[Read PR before issue-link recovery] --> G{Deployment marker?}
   G -->|Present with pending link| BLOCK[workflow.stale; retain base and body]
-  G -->|Present without pending link| P[Skip link writes; read PR for description]
+  G -->|Present without pending link| V[Verify native launcher and PR ownership]
+  V -->|Owned| P[Skip link writes; read PR for description]
+  V -->|Unverified| X
   G -->|Absent| LNK[Normal PR issue-link recovery]
   LNK --> P
   P --> M{Marker?}
@@ -1204,7 +1206,9 @@ flowchart LR
 
 Text equivalent: read the current PR before a PR-to-issue link recovery or
 temporary base/body write. A deployment marker with no pending link skips that
-writer and proceeds to the description ownership check. A deployment marker
+writer only after native launcher and PR ownership are verified, then proceeds
+to the description ownership check. An unverified marker stops with a specific
+recovery reason and retains the native base and body. A deployment marker
 coexisting with pending link state stops with a specific recovery reason and
 retains the native base and body. Ordinary bodies continue normally;
 invalid markers stop; valid-looking markers require an exact native issue,
@@ -1258,14 +1262,21 @@ operation. Existing body retained; inspect the PR source and launcher state.”
 The task has no irreversible partial-success state: all marker decisions occur
 before diff fetch, model call and description body write. The preceding
 PR-to-issue link use case MUST also inspect the native body before its first
-temporary base or body write. It skips new linkage for any deployment marker;
+temporary base or body write. It skips new linkage only for a deployment marker
+whose current native launcher operation and PR author, branch and SHA prove
+ownership; copied, malformed or unavailable marker evidence fails closed;
 with a coexisting pending-link marker it stops for operator inspection rather
 than altering the base or attempting cleanup. An absent marker keeps the
 existing linkage and recovery behavior. This applies to opened/synchronized
 PR events and authorized description commands, which prepare link recovery
-before invoking the description use case. No new setting or provider read is
-needed. If a normal description later sees
+before invoking the description use case. The bound launcher query is shared
+with the description workflow; no new setting is needed. If a normal description later sees
 head, base or body drift, the existing stale-write guard retains the latest body.
+The release 3.20.1 correction has a four-control incremental budget: owned
+promotion skip, copied marker without launcher ownership, matching launcher
+record with an ordinary PR author, and projection of the authenticated bot
+login plus configured branch trees. Existing malformed/coexisting marker and
+pending-link recovery controls continue to run.
 
 The domain owns the pure exact-operation/PR and native-source decisions. The application use case
 orders PR identity, marker classification, semantic operation read and the

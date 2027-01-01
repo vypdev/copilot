@@ -190,6 +190,10 @@ describe('P2-E issue and pull-request context projections', () => {
       body: 'Human\n\nResolves #42\n\n<!-- copilot:pr-issue-link:v1;pr=84;issue=42;base=develop;state=pending -->' } };
     expect(projectPullRequestWorkflowStepContexts(pending).linkIssue).toMatchObject({ originalBaseBranch: 'develop',
       expectedHeadSha: 'a'.repeat(40), expectedHeadRepository: 'owner/repo', expectedHeadRef: source.pullRequest.head });
+    expect(projectLinkPullRequestIssueContext({ ...source, tokenUser: 'vypbot',
+      branches: { ...source.branches, releaseTree: 'release', hotfixTree: 'hotfix' } })).toMatchObject({
+      botLogin: 'vypbot', deploymentBranchTrees: { release: 'release', hotfix: 'hotfix' },
+    });
     expect(projectPullRequestDescriptionContext(pending).pullRequest.baseBranch).toBe('develop');
     expect(projectPullRequestWorkflowStepContexts({ ...source, pullRequestParentBranch: 'release/2.0', currentConfiguration: { parentBranch: 'release/2.0' } }).linkIssue.originalBaseBranch).toBe('release/2.0');
     expect(contexts.syncLabels.sizeLabels).toEqual(['size: S', 'size: M']);

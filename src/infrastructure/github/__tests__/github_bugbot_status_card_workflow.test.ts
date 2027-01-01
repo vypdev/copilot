@@ -326,10 +326,13 @@ it('explains a missing exact recheck Check for optional comment progress', async
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
-it('refreshes a completed native review card without inventing a missing receipt ID', async () => {
+it('preserves a completed native review card when the comment recheck has no exact Check', async () => {
     configureCommentReview([], [{ ...run, status: 'completed', conclusion: 'success' }]);
-    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
-    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+        message: 'The exact current recheck Review Check is unavailable for terminal publication.',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
@@ -345,7 +348,7 @@ it.each([
     ] } });
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
         code: 'workflow.status-card-observation-unavailable',
-        message: 'The exact source Review Check is unavailable while no native PR run matches this head.',
+        message: 'The exact current recheck Review Check is unavailable for terminal publication.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
@@ -627,18 +630,24 @@ it.each([
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
-it('refreshes a successful native card without assigning its Check to a comment source', async () => {
+it('preserves a successful native card without borrowing its Check for a comment source', async () => {
     const completed = { ...run, status: 'completed', conclusion: 'success' };
     configureCommentReview([nativeReviewCheck], [completed]);
 
-    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
 it('does not assign an active native Check to a comment-only card refresh', async () => {
     configureCommentReview([nativeReviewCheck], [run]);
 
-    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).resolves.toBe('updated');
+    await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-observation-unavailable',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();
 });
 
@@ -1571,6 +1580,7 @@ it('never creates a status card when the provider cannot attest complete convers
 it('preserves active native progress when an independent authorized recheck refreshes the verified card', async () => {
     const recheck = { ...run, id: 24, run_attempt: 1, path: '.github/workflows/copilot_issue_comment.yml',
         event: 'issue_comment', head_branch: 'develop', head_sha: 'f'.repeat(40) };
+    configureCommentReview([nativeReviewCheck, commentCheck], [run]);
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: recheck });
     const verifiedBody = renderBugbotStatusCard(buildBugbotReviewProjection({
         pullRequestNumber: source.pullNumber, analyzedHeadSha: source.head, verifiedHeadSha: source.head,
@@ -1703,7 +1713,7 @@ it('keeps a skipped-PR recheck pending without its exact live Review Check', asy
         check_runs: [{ ...commentCheck, external_id: commentExternalId + ':other' }] } });
     await expect(invoke({ source, runId: 24, attempt: 1, kind: 'state-refresh', verifiedBody })).rejects.toMatchObject({
         code: 'workflow.status-card-observation-unavailable',
-        message: 'The exact current recheck Review Check is unavailable after the skipped native PR run.',
+        message: 'The exact current recheck Review Check is unavailable for terminal publication.',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPublishReceipt).not.toHaveBeenCalled();

@@ -21,6 +21,8 @@ export interface LinkPullRequestIssueContext {
   readonly expectedHeadRepository?: string;
   readonly expectedHeadRef?: string;
   readonly recoveryOnly?: boolean;
+  readonly botLogin?: string;
+  readonly deploymentBranchTrees?: { readonly release: string; readonly hotfix: string };
 }
 
 export interface SyncPullRequestLabelsContext {
@@ -148,6 +150,8 @@ export function projectLinkPullRequestIssueContext(source: PullRequestWorkflowCo
     expectedHeadRepository: source.pullRequest.headRepository,
     expectedHeadRef: source.pullRequest.head || source.currentConfiguration?.workingBranch,
     defaultBranch: source.branches.defaultBranch,
+    ...(source.tokenUser ? { botLogin: source.tokenUser } : {}),
+    deploymentBranchTrees: Object.freeze({ release: source.branches.releaseTree ?? '', hotfix: source.branches.hotfixTree ?? '' }),
   });
 }
 

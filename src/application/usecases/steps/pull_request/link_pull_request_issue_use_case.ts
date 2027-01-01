@@ -1,6 +1,7 @@
 import { Result } from '../../../../data/model/result';
 import type { EventualConsistencyDelayPort } from '../../../ports/eventual_consistency_ports';
 import type { BoundPullRequestIssueLinkPort } from '../../../ports/pull_request_issue_link_ports';
+import type { BoundDeploymentIssueOperationQueryPort } from '../../../ports/deployment_issue_operation_ports';
 import { logError, logInfo } from '../../../ports/logging_ports';
 import { getTaskEmoji } from '../../../../utils/task_emoji';
 import type { ParamUseCase } from '../../base/param_usecase';
@@ -21,6 +22,7 @@ export class LinkPullRequestIssueUseCase implements ParamUseCase<LinkPullRequest
     constructor(
         private readonly pullRequestIssueLinkPort: BoundPullRequestIssueLinkPort,
         private readonly eventualConsistencyDelayPort: EventualConsistencyDelayPort,
+        private readonly deploymentIssueOperationQueryPort: BoundDeploymentIssueOperationQueryPort,
     ) {}
 
     async invoke(param: LinkPullRequestIssueContext): Promise<Result[]> {
@@ -31,6 +33,7 @@ export class LinkPullRequestIssueUseCase implements ParamUseCase<LinkPullRequest
                 this.taskId,
                 this.pullRequestIssueLinkPort,
                 this.eventualConsistencyDelayPort,
+                this.deploymentIssueOperationQueryPort,
             );
         } catch (error) {
             const semanticError = toApplicationError(

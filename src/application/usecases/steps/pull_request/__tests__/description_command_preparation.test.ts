@@ -18,7 +18,7 @@ function fixture(eventName = 'issue_comment') {
   const updateBaseBranch = jest.fn(async (_number: number, baseBranch: string) => { native = { ...native, baseBranch }; });
   const wait = jest.fn();
   const link = new LinkPullRequestIssueUseCase({ getDetails, updateDescription, updateBaseBranch,
-    isLinked: jest.fn(async () => true) }, { wait });
+    isLinked: jest.fn(async () => true) }, { wait }, { readOperation: jest.fn(async () => ({ kind: 'absent' as const })) });
   const query = jest.fn(async () => {
     expect(native.baseBranch).toBe('develop');
     expect(native.body).not.toContain('copilot:pr-issue-link:');
