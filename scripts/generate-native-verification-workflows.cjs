@@ -46,9 +46,10 @@ function renderSteps(action, alias = 'copilot-inputs', id = 'copilot') {
 /** A completed comment run is only a wakeup. Approval rereads all current evidence. */
 const APPROVAL_RECHECK_WAKEUP_SCRIPT = [
   "if (!/^\\s*\\/copilot\\s+recheck(?:\\s|$)/iu.test(context.payload.comment?.body ?? '')) return;",
-  'const pullNumber = context.payload.issue?.number;',
+  "const inline = context.eventName === 'pull_request_review_comment';",
+  'const pullNumber = inline ? context.payload.pull_request?.number : context.payload.issue?.number;',
   'const repositoryId = context.payload.repository?.id;',
-  'if (!Number.isSafeInteger(pullNumber) || !Number.isSafeInteger(repositoryId) || !context.payload.issue?.pull_request) return;',
+  'if (!Number.isSafeInteger(pullNumber) || !Number.isSafeInteger(repositoryId) || !(inline ? context.payload.pull_request : context.payload.issue?.pull_request)) return;',
   'const { data: pull } = await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pullNumber });',
   "if (pull.state !== 'open' || pull.head.repo?.id !== repositoryId || pull.base.repo?.id !== repositoryId) return;",
   "const checks = await github.paginate(github.rest.checks.listForRef, { owner: context.repo.owner, repo: context.repo.repo, ref: pull.head.sha, check_name: 'Copilot / Review', filter: 'all', per_page: 100 });",
@@ -89,12 +90,12 @@ function commentWorkflow(file, source = false) {
       with: { 'runs-on': JSON.stringify(source ? ['self-hosted', 'codex', 'Linux'] : 'ubuntu-latest'),
         ...(source ? { 'issue-managed-branches': 'true', 'pre-branch-sdd': 'true', 'ai-ignore-files': 'build/*,specs/CATALOG.md,quality/bugbot/evidence/issue-*/*.jsonl,quality/bugbot/evidence/issue-*/*.log.gz', 'prepare-source-verification': true } : {}) },
       secrets: Object.fromEntries(SECRET_NAMES.map(name => [name, name === 'CURSOR_API_KEY' ? CURSOR_SECRET : expr(`secrets.${name}`)])),
-    }, ...(!pr ? { 'refresh-approval-after-recheck': {
+    }, 'refresh-approval-after-recheck': {
       name: 'Refresh Approval after current-head recheck',
-      needs: 'copilot-issues',
+      needs: pr ? 'copilot-pull-requests' : 'copilot-issues',
       // The command parser accepts whitespace between /copilot and recheck.
       // Keep this expression a coarse filter; the trusted script checks the exact command.
-      if: expr("needs.copilot-issues.result == 'success' && github.event.issue.pull_request && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot')"),
+      if: expr(`needs.${pr ? 'copilot-pull-requests' : 'copilot-issues'}.result == 'success' && ${pr ? 'github.event.pull_request' : 'github.event.issue.pull_request'} && vars.BUGBOT_VERIFICATION_MODE != 'enforced' && contains(github.event.comment.body, '/copilot')`),
       'runs-on': source ? ['self-hosted', 'codex', 'Linux'] : 'ubuntu-latest',
       'timeout-minutes': 5,
       permissions: { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' },
@@ -102,7 +103,7 @@ function commentWorkflow(file, source = false) {
         uses: 'actions/github-script@v9',
         env: { COPILOT_APPROVAL_DISPATCH_TOKEN: expr('secrets.PAT') },
         with: { 'github-token': expr('github.token'), script: APPROVAL_RECHECK_WAKEUP_SCRIPT } }],
-    } } : {}) },
+    } },
   };
 }
 

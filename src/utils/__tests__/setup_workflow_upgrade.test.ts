@@ -40,6 +40,29 @@ describe('comment workflow coordination upgrade', () => {
       .toThrow('Approval refresh job differs');
   });
 
+  const inlineApprovalTemplate = readFileSync(join(__dirname, '..', '..', '..', 'setup', 'workflows', 'copilot_pull_request_comment.yml'), 'utf8');
+  const oldInlineCaller = dump({ on: { pull_request_review_comment: { types: ['created', 'edited'] } }, jobs: { 'copilot-pull-requests': {
+    uses: COPILOT_COMMENT_REMOTE_WORKFLOW, with: { 'runs-on': JSON.stringify(['self-hosted', 'codex', 'Linux']) },
+    secrets: { PAT: '${{ secrets.PAT }}' },
+  } } });
+
+  it.each([undefined, { file: 'copilot_pull_request_comment.yml' }])(
+    'adds only the reviewed inline Approval helper with selection %j', selection => {
+      const upgraded = renderSetupWorkflowUpgrade(inlineApprovalTemplate, oldInlineCaller, selection);
+      const parsed = load(upgraded) as any;
+      expect(copilotCommentRunner(parsed.jobs['copilot-pull-requests'])).toEqual(['self-hosted', 'codex', 'Linux']);
+      expect(parsed.jobs['refresh-approval-after-recheck']).toEqual((load(inlineApprovalTemplate) as any).jobs['refresh-approval-after-recheck']);
+      expect(renderSetupWorkflowUpgrade(inlineApprovalTemplate, upgraded, selection)).toBe(upgraded);
+    },
+  );
+
+  it('rejects a changed installed inline Approval helper', () => {
+    const previous = load(inlineApprovalTemplate) as any;
+    previous.jobs['refresh-approval-after-recheck'].steps[0].with.script = 'return true';
+    expect(() => renderSetupWorkflowUpgrade(inlineApprovalTemplate, dump(previous), { file: 'copilot_pull_request_comment.yml' }))
+      .toThrow('Approval refresh job differs');
+  });
+
   it('does not admit an arbitrary helper job in a reusable comment caller', () => {
     const template = load(approvalTemplate) as any;
     template.jobs['unreviewed-helper'] = { 'runs-on': 'ubuntu-latest', steps: [{ run: 'echo unsafe' }] };

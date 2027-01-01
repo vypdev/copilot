@@ -1287,6 +1287,8 @@ The **PR analysis workflow** is the existing bot-authored analysis path subject 
 | SDD-I1317-U2-R1 | After a successful current-head recheck, the Approval observer wakes and performs the existing authorization, idempotency, exact-head evidence, and native approval checks. |
 | SDD-I1317-U2-R2 | The Review producer contract links to the Approval observer behavior without duplicating Approval policy. |
 
+Both accepted PR conversation comments (`issue_comment`) and inline review comments (`pull_request_review_comment`) follow this wakeup contract. Their distinct caller jobs wait for the corresponding Review producer, then use the same independently pinned script to verify the exact run, attempt, PR, base, head, and successful Review Check. The script reads only with the job token; a step-scoped PAT dispatches the observer after that proof. A fork or configured-bot event cannot reach the wakeup through a skipped Review caller. This restores the previously missing inline route without changing the observer decision or `enforced` producer boundary.
+
 ### 5. Current versus proposed product journey
 
 Issue #1317 adds a wakeup to the retained approval journey in `specs/guarded-pull-request-approval.md`. Today, an accepted `/copilot recheck` can finish a successful Review for the current PR head after the Approval observer has already recorded a neutral “review missing” result; the Approval observation does not follow automatically. Proposed: after an accepted recheck completes Review, trigger one bounded Approval observation. The observer rereads and verifies the exact PR and head plus producer evidence, then follows the retained authorization and approval flow. A mismatched PR/head or invalid producer evidence must not authorize an observation. The bot-authored analysis event loop guard remains in force. A prior neutral Approval result remains historical evidence; it is not rewritten as though it assessed the later Review.
@@ -1334,7 +1336,7 @@ This is an additive wakeup for the existing approval observer after a successful
 
 ### 14. Testing strategy and numeric budget
 
-This update adds a minimum of **26 distinct cases**; the retained owner’s existing budget and controls remain in force. One positive case proves exactly one dispatch and two more prove valid whitespace variants. Twelve independent rejection cases cover irrelevant comments, missing PR identity, closed/fork PRs, stale head/base, wrong run/attempt, failed/missing/ambiguous Review. One case checks a named dispatch failure without exposing provider text. Two workflow cases verify the source and consumer contracts, including the enforced-mode exclusion and read-only job permissions; one cross-boundary case verifies that every parser-accepted recheck spelling passes the coarse workflow prefilter. Two validator mutation cases reject a Check-write token on the new job. Four setup cases cover configured and default migration, changed installed helper, and foreign helper rejection; one role case keeps the helper out of agent runner routing. The observer's existing integration and idempotency tests continue to prove that a wakeup cannot itself approve and that repeated observations do not post duplicate reviews. Count each case once; no real waits or live provider are used.
+This update adds a minimum of **31 distinct cases**, including five inline-route cases beyond the original 26; the retained owner’s existing budget and controls remain in force. One positive case proves exactly one dispatch and two more prove valid whitespace variants. Twelve independent rejection cases cover irrelevant comments, missing PR identity, closed/fork PRs, stale head/base, wrong run/attempt, failed/missing/ambiguous Review. One case checks a named dispatch failure without exposing provider text. Two workflow cases verify the source and consumer contracts, including the enforced-mode exclusion and read-only job permissions; one cross-boundary case verifies that every parser-accepted recheck spelling passes the coarse workflow prefilter. Two validator mutation cases reject a Check-write token on the new job. Four setup cases cover configured and default migration, changed installed helper, and foreign helper rejection; one role case keeps the helper out of agent runner routing. The observer's existing integration and idempotency tests continue to prove that a wakeup cannot itself approve and that repeated observations do not post duplicate reviews. Count each case once; no real waits or live provider are used.
 
 The global coverage thresholds and changed-module expectations remain those in the Approval owner. Use deterministic event and provider evidence, with assertions on dispatch and check outcomes; do not rely on sleeps or live services. Run `pnpm test -- --runInBand src/tooling/__tests__/approval_recheck_wakeup.test.ts`, `pnpm run validate:workflows`, `pnpm run validate:specifications`, and the repository full hook and coverage gate. The observer's existing tests cover the later authorization decision.
 
@@ -1345,13 +1347,15 @@ The global coverage thresholds and changed-module expectations remain those in t
 | Workflow contracts | 3 | Source and consumer boundaries plus parser-to-prefilter coverage. |
 | Validator mutations | 2 | Reject Check-write permission on source and consumer wakeup jobs. |
 | Setup migration and runner role | 5 | Configured and default upgrades, tampering and foreign-helper rejection, observer routing. |
-| **Total** | **26** | Distinct executable cases; existing observer coverage remains required. |
+| Inline review-comment route | 5 | Successful exact-head wakeup; missing PR identity, fork identity, stale run and failed Review all withhold dispatch. Both installed and source callers retain the token route and pinned script. |
+| **Total** | **31** | Distinct executable cases; existing observer coverage remains required. |
 
 | Case ID | Area | Requirements | Scenario |
 | --- | --- | --- | --- |
 | inventory1-C01 | application/state | SDD-I1317-U1-R1, SDD-I1317-U1-R2 | A successful accepted recheck for the same PR and head completes Review; exactly one bounded Approval observation follows, verifies the PR/head and producer evidence, and does not repeat the bot-authored analysis event. |
 | inventory1-C02 | adapters/provider contracts | SDD-I1317-U1-R1 | A recheck completion with a different PR, different head, or invalid producer evidence causes no authorizing Approval observation. |
 | inventory1-C03 | application/state | SDD-I1317-U1-R2 | When the current-head Review is missing, unsuccessful, or otherwise invalid, the observation does not issue native approval and the earlier neutral Approval result remains available as historical evidence. |
+| inventory1-C04 | workflow/adapters | SDD-I1317-U1-R1 | An inline review-comment recheck on an open same-repository PR wakes the observer once only after the exact successful current-head Review; missing or foreign PR identity, stale run or failed Review withhold dispatch, and source/installed workflows pin the same least-privilege script. |
 | inventory2-C01 | Approval observer | SDD-I1317-U2-R1 | Given a successful current-head recheck, the Approval observer wakes; its authorization, idempotency, exact-head evidence, and native approval behavior is observed. |
 | inventory2-C02 | Review producer contract | SDD-I1317-U2-R2 | Given the Review producer contract, it links to the Approval behavior and does not restate its policy. |
 
@@ -1371,6 +1375,8 @@ Add a reciprocal reference from the Review producer contract in `specs/bugbot-re
 | src/application/policies/setup_runner_policy.ts | classify the helper as an observer job |
 | .github/workflows/copilot_issue_comment.yml | source caller generated from the contract |
 | setup/workflows/copilot_issue_comment.yml | consumer caller generated from the contract |
+| .github/workflows/copilot_pull_request_comment.yml | source inline caller generated from the contract |
+| setup/workflows/copilot_pull_request_comment.yml | consumer inline caller generated from the contract |
 | src/tooling/__tests__/approval_recheck_wakeup.test.ts | exact-head, invalid and workflow-contract cases |
 | src/tooling/__tests__/validate_workflow_contract.test.ts | source and consumer permission mutations |
 | src/infrastructure/__tests__/native_verification_workflow.test.ts | bounded caller shape and credential scope |

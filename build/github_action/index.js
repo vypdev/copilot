@@ -118778,7 +118778,8 @@ function setupRunnerRole(file, job) {
         return 'isolated';
     if (agentJobs[file] === job)
         return 'agent';
-    if (file === 'copilot_issue_comment.yml' && job === 'refresh-approval-after-recheck')
+    if ((file === 'copilot_issue_comment.yml' || file === 'copilot_pull_request_comment.yml')
+        && job === 'refresh-approval-after-recheck')
         return 'observer';
     if (file === 'copilot_pull_request_approval.yml' && ['observe-approval', 'observe-approval-enforced'].includes(job))
         return 'observer';
@@ -177297,15 +177298,18 @@ function renderSetupWorkflowUpgrade(template, existing, selection) {
         const parsed = document(template);
         const jobs = object(parsed.jobs);
         let changed = false;
+        const refreshCaller = Object.prototype.hasOwnProperty.call(jobs, 'copilot-pull-requests') ? 'copilot-pull-requests' : 'copilot-issues';
+        const refreshFile = refreshCaller === 'copilot-pull-requests'
+            ? 'copilot_pull_request_comment.yml' : 'copilot_issue_comment.yml';
         for (const [name, value] of Object.entries(jobs)) {
             const job = object(value);
             // Default setup also invokes this upgrader without an explicit selection.
             if (name === 'refresh-approval-after-recheck'
-                && (selection === undefined || selection.file === 'copilot_issue_comment.yml')) {
+                && (selection === undefined || selection.file === refreshFile)) {
                 const steps = job.steps;
                 const step = Array.isArray(steps) && steps.length === 1 ? object(steps[0]) : undefined;
                 const previousRefresh = previousJobs[name];
-                if (job.uses !== undefined || job.needs !== 'copilot-issues'
+                if (job.uses !== undefined || job.needs !== refreshCaller
                     || step?.uses !== 'actions/github-script@v9'
                     || !(0, node_util_1.isDeepStrictEqual)(job.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
                     || previousRefresh !== undefined && !(0, node_util_1.isDeepStrictEqual)(previousRefresh, job)) {

@@ -711,7 +711,11 @@ sync SHA and published source are ancestors of that head, that the head is in
 the merge commit, and that the merge and published source reached the target.
 For an already merged **direct** reconciliation PR, Copilot likewise proves
 that the final reviewed head contains the stored release SHA and that the PR
-merge commit contains that head. Finding the published source and a merge
+merge commit contains that head. A descendant final head is accepted for an
+already merged reconciliation PR only after those ancestry checks and the
+target-branch reachability checks; the promotion itself still requires the
+exact prepared source SHA. Review and check the final reconciliation head
+before merging it. Finding the published source and a merge
 commit separately on the target branch is insufficient. A missing proof blocks
 completion with a `Merged direct reconciliation PR` explanation while keeping
 the publication receipt intact. An unavailable ancestry read is retryable:

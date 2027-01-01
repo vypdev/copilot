@@ -13,7 +13,7 @@ PR revision → CI and Bugbot complete → trusted observer rereads current fact
 new push     → previous assessment is stale → fresh evidence is required
 ```
 
-After an accepted `/copilot recheck` on an open same-repository PR, the comment workflow waits for its terminal Review acknowledgment. If the Review Check is successful and belongs to that exact comment run, attempt, PR, base and head, it wakes the installed Approval observer once. The observer rereads current evidence and may approve only if every normal gate still passes. The wakeup does not itself approve. In `BUGBOT_VERIFICATION_MODE=enforced`, the protected signed producer remains the sole Approval wakeup route.
+After an accepted `/copilot recheck` on an open same-repository PR, either the PR conversation comment workflow or the inline review comment workflow waits for its terminal Review acknowledgment. If the Review Check is successful and belongs to that exact comment run, attempt, PR, base and head, it wakes the installed Approval observer once. The observer rereads current evidence and may approve only if every normal gate still passes. The wakeup does not itself approve. In `BUGBOT_VERIFICATION_MODE=enforced`, the protected signed producer remains the sole Approval wakeup route.
 
 The command parser accepts extra whitespace between `/copilot` and `recheck`. The workflow uses a broad `/copilot` prefilter so those valid comments reach the helper; the helper checks the full command before it reads Review evidence or dispatches Approval. A quoted or unrelated mention does not trigger an Approval observation.
 

@@ -13,7 +13,7 @@ const repositoryId = 17;
 function fixture(overrides: {
   body?: string; head?: string; base?: string; checkHead?: string; checkBase?: string;
   checkRun?: number; checkAttempt?: number; conclusion?: string; checkCount?: number;
-  pullState?: string; headRepositoryId?: number; pullRequest?: boolean;
+  pullState?: string; headRepositoryId?: number; pullRequest?: boolean; inline?: boolean;
 } = {}) {
   const dispatch = jest.fn().mockResolvedValue(undefined);
   const getPull = jest.fn().mockResolvedValue({ data: {
@@ -30,9 +30,13 @@ function fixture(overrides: {
   const paginate = jest.fn().mockResolvedValue(checks);
   const github = { rest: { pulls: { get: getPull }, checks: { listForRef: jest.fn() } }, paginate };
   const getOctokit = jest.fn().mockReturnValue({ rest: { actions: { createWorkflowDispatch: dispatch } } });
-  const context = { payload: { comment: { body: overrides.body ?? '/copilot recheck' },
-    issue: { number: 42, ...(overrides.pullRequest === false ? {} : { pull_request: {} }) },
-    repository: { id: repositoryId, default_branch: 'master' } },
+  const payload = { comment: { body: overrides.body ?? '/copilot recheck' },
+    repository: { id: repositoryId, default_branch: 'master' },
+    ...(overrides.inline
+      ? { ...(overrides.pullRequest === false ? {} : { pull_request: { number: 42 } }) }
+      : { issue: { number: 42, ...(overrides.pullRequest === false ? {} : { pull_request: {} }) } }),
+  };
+  const context = { payload, eventName: overrides.inline ? 'pull_request_review_comment' : 'issue_comment',
     repo: { owner: 'vypdev', repo: 'copilot' }, runId: 57 };
   const process = { env: { GITHUB_RUN_ATTEMPT: '2', COPILOT_APPROVAL_DISPATCH_TOKEN: 'synthetic-dispatch-token' } };
   const core = { info: jest.fn() };
@@ -57,6 +61,34 @@ describe('accepted current-head recheck approval wakeup', () => {
     expect(input.getPull).toHaveBeenCalledTimes(1);
     expect(input.paginate).toHaveBeenCalledWith(input.github.rest.checks.listForRef,
       expect.objectContaining({ ref: head, check_name: 'Copilot / Review', filter: 'all' }));
+  });
+
+  it('dispatches once after an inline PR review comment rechecks the exact head', async () => {
+    const input = fixture({ inline: true });
+    await wake(input);
+    expect(input.dispatch).toHaveBeenCalledTimes(1);
+    expect(input.getPull).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', pull_number: 42 });
+  });
+
+  it.each([
+    { inline: true, pullRequest: false },
+    { inline: true, headRepositoryId: 99 },
+    { inline: true, checkRun: 58 },
+    { inline: true, conclusion: 'failure' },
+  ])('does not wake Approval from invalid inline evidence: %j', async overrides => {
+    const input = fixture(overrides);
+    await wake(input);
+    expect(input.dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each(['.github/workflows', 'setup/workflows'])('binds the inline recheck wakeup in %s', directory => {
+    const workflow = yaml.load(readFileSync(join(__dirname, '..', '..', '..', directory,
+      'copilot_pull_request_comment.yml'), 'utf8')) as Record<string, any>;
+    const job = workflow.jobs['refresh-approval-after-recheck'];
+    expect(job.needs).toBe('copilot-pull-requests');
+    expect(job.if).toContain("needs.copilot-pull-requests.result == 'success'");
+    expect(job.if).toContain('github.event.pull_request');
+    expect(job.steps[0].with.script).toBe(APPROVAL_RECHECK_WAKEUP_SCRIPT);
   });
 
   it.each(['/copilot  recheck', '\t/copilot\nrecheck'])(

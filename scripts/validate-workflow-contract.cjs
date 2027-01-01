@@ -11,7 +11,7 @@ const yaml = require('js-yaml');
 const commentContract = require('./generate-native-verification-workflows.cjs');
 const { assertCommentWorkflowCaller, assertCommentWorkflowRuntime } = require('./validate-comment-workflows.cjs');
 // Review this pin independently of the generator when the Approval read/dispatch script changes.
-const APPROVAL_RECHECK_WAKEUP_SCRIPT_SHA256 = '51c6aa99a28222f226dcd1cec527f22fbe05a3869c283e85f55b9d17b5b95d99';
+const APPROVAL_RECHECK_WAKEUP_SCRIPT_SHA256 = 'fbbdeba5a7506371d46182c6e536084d39dec5cf0a070e25a90490aa47a9e56f';
 const TRUSTED_BUGBOT_ACK_ACTION = require('../src/application/policies/trusted_bugbot_ack_action.json').action;
 const TRUSTED_GUARDED_GATE_SOURCE = require('../src/application/policies/trusted_guarded_gate_source.json').sha;
 
@@ -761,7 +761,7 @@ function assertAgentWorkflowPermissions(file, workflow) {
     ? { actions: 'read', checks: 'write', contents: 'read' }
     : { contents: 'read' };
   for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
-    const approvalWakeup = path.basename(file) === 'copilot_issue_comment.yml'
+    const approvalWakeup = commentContract.CALLBACKS.includes(path.basename(file))
       && jobId === 'refresh-approval-after-recheck';
     const expectedPermissions = isGuardedReviewGateJob(relativeFile, jobId) || approvalWakeup
       ? { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' }

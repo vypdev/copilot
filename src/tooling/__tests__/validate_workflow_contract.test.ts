@@ -2349,6 +2349,23 @@ describe('workflow contract validator', () => {
     },
   );
 
+  it.each(['.github/workflows', 'setup/workflows'])(
+    'keeps the inline recheck wakeup token route and reviewed script in %s', directory => {
+      const file = path.join(process.cwd(), directory, 'copilot_pull_request_comment.yml');
+      const workflow = yaml.load(readFileSync(file, 'utf8')) as MutationWorkflow;
+      const job = workflow.jobs['refresh-approval-after-recheck'];
+      expect(() => validateWorkflow(file, workflow)).not.toThrow();
+      job.permissions.checks = 'write';
+      expect(() => validateWorkflow(file, workflow)).toThrow('must grant GITHUB_TOKEN exactly');
+      job.permissions.checks = 'read';
+      job.steps[0].with['github-token'] = '${{ secrets.PAT }}';
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the Approval wakeup token route');
+      job.steps[0].with['github-token'] = '${{ github.token }}';
+      job.steps[0].with.script += '\ncore.info("unreviewed script change");';
+      expect(() => validateWorkflow(file, workflow)).toThrow('must keep the independently reviewed Approval wakeup script');
+    },
+  );
+
   it.each(['copilot_issue_comment.yml', 'copilot_pull_request_comment.yml'])(
     'requires exact-head Check permissions and a step-scoped evidence token for %s', (name) => {
       for (const directory of ['.github/workflows', 'setup/workflows']) {

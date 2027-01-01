@@ -59,9 +59,10 @@ jobs:
           github-token: ${{ github.token }}
           script: |-
             if (!/^\s*\/copilot\s+recheck(?:\s|$)/iu.test(context.payload.comment?.body ?? '')) return;
-            const pullNumber = context.payload.issue?.number;
+            const inline = context.eventName === 'pull_request_review_comment';
+            const pullNumber = inline ? context.payload.pull_request?.number : context.payload.issue?.number;
             const repositoryId = context.payload.repository?.id;
-            if (!Number.isSafeInteger(pullNumber) || !Number.isSafeInteger(repositoryId) || !context.payload.issue?.pull_request) return;
+            if (!Number.isSafeInteger(pullNumber) || !Number.isSafeInteger(repositoryId) || !(inline ? context.payload.pull_request : context.payload.issue?.pull_request)) return;
             const { data: pull } = await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pullNumber });
             if (pull.state !== 'open' || pull.head.repo?.id !== repositoryId || pull.base.repo?.id !== repositoryId) return;
             const checks = await github.paginate(github.rest.checks.listForRef, { owner: context.repo.owner, repo: context.repo.repo, ref: pull.head.sha, check_name: 'Copilot / Review', filter: 'all', per_page: 100 });
