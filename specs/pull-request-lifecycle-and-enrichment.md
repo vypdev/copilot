@@ -1282,7 +1282,7 @@ the fixed identity check applies whenever an enabled mode encounters a marker.
 Existing in-flight PRs are read under this rule on their next description task;
 the release continuation and close-event ownership checks are unchanged.
 
-The incremental **58-case** minimum is 17 pure ownership/source decisions,
+The incremental **65-case** minimum is 17 pure ownership/source decisions,
 18 native adapter cases (release/hotfix, absent/unrelated, non-text body,
 malformed/future state, closed, two current operations without type labels, contradictory kind,
 wrong subject/repository/redirect, denied read, omitted native PR author), and eight
@@ -1300,11 +1300,13 @@ source and sync reconciliation heads and a missing native head in the pure
 policy, then assert the application stops before diff, model and write for both
 source and sync head changes. The eight original added pure cases
 cover genuine promotion/reconciliation source and foreign or missing native
-author, missing token identity, fork head, wrong head and wrong base. Retain the
-five genuine managed PR, four malformed/duplicate
-marker and ordinary `replace`/`append` regression cases. Each count is a
-distinct `it`/parameterized behavior, with no row counted twice. Require full
-changed-line coverage and complete branches of the new pure policy, deterministic
+author, missing token identity, fork head, wrong head and wrong base; they are
+included in the 17 pure ownership/source decisions rather than added again.
+Retain the five genuine managed PR, four malformed/duplicate
+marker and ordinary `replace`/`append` regression cases as preexisting evidence
+outside the incremental minimum. The six incremental groups sum to 65;
+each case is a distinct `it`/parameterized behavior, with no row counted twice.
+Require full changed-line coverage and complete branches of the new pure policy, deterministic
 provider fakes, zero diff/model/write assertions on blocked paths, and no live
 deployment. Validate architecture, SDD/catalog and docs; run the full hook,
 exact-head CI, complete Codecov patch coverage and Bugbot Review with no open

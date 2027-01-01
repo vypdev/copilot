@@ -303,6 +303,9 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                 observedOrigin = { ...origin, status: 'in_progress' };
             } else if (!jobs || jobs.length < 2) {
                 const [producer] = jobs ?? [];
+                // A producer-only inventory is an eventual-consistency observation:
+                // readReview retries it while the PR source stays current. This flag
+                // identifies the diagnostic only if the bounded wait is exhausted.
                 const missingAcknowledgment = jobs?.length === 1 && producer.name === jobNames.producer
                     && producer.head_sha === jobHead && producer.run_attempt === attempt
                     && producer.status === 'completed' && producer.conclusion === (completedFinding ? 'failure' : 'success');

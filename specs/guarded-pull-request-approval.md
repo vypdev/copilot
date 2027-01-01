@@ -1755,3 +1755,52 @@ Update the guarded approval guide, troubleshooting guidance, and catalog
 evidence. Acceptance requires focused tests, specification validation, full
 repository hook, CI/coverage, and exact-head native Review. A passing message
 test is not a live protected workflow canary.
+
+### Native Review selection behind comment Checks — release 3.20.0 correction (2027-01-01)
+
+An accepted `/copilot recheck` on a guarded same-repository PR may leave a
+comment-sourced Review Check newer than the protected PR Review Check at the
+same head. Selecting the newest Check without inspecting its run source makes
+the recheck fail even when the native PR attempt remains available. The Review
+Check external identity alone does not establish a native event or trusted
+workflow. This correction changes only the guarded recheck adapter; it adds no
+setting, permission, runner, model call, approval decision or rollout claim.
+
+```mermaid
+flowchart LR
+  A[Guarded recheck on current PR] --> B[Complete current-head Review Check inventory]
+  B --> C[Authenticate newer comment source and skip it]
+  C --> D[Select latest native PR source]
+  D --> E[Verify exact source, PR revision and gate]
+  E --> F[Rerun that protected workflow]
+```
+
+Text equivalent: the adapter reads the complete bounded Check inventory for
+the current PR/head, authenticates the run behind each newer Check, ignores
+only a source whose event and workflow path both identify the supported
+comment workflow, then selects the latest native candidate. A malformed or
+unreadable Check/run remains blocked. A newer native candidate with invalid
+source, PR association, executed file, revision or terminal gate MUST block
+the rerun; an older passing attempt MUST NOT replace it. The existing
+post-dispatch attempt and gate observation remains unchanged. Fork gate
+selection remains unchanged. The visible blocked state names
+`review-source-unverified` or `source-run-unverified`; the operator inspects
+the source run and current PR checks before requesting another recheck.
+
+The provider adapter owns Check/run inventory and event classification; the
+application port, pure approval policy and presentation retain their existing
+boundaries. Public Check identities are untrusted until their run and pinned
+workflow source are verified. No state migration is needed because each
+recheck reads current provider facts. Rollback restores the prior bounded
+selection but does not modify existing reviews or approvals.
+
+**Incremental test budget: five distinct adapter cases.** A newer authenticated
+issue or inline-review comment Check must lead to the latest native PR run;
+either comment-only inventory must block without dispatch; a newer invalid
+native candidate must block
+without falling back to an older native run. Retain all existing provenance,
+fork, gate and revision tests, repository coverage thresholds and full hook.
+The user guide must explain the newer-comment and invalid-native recovery.
+Acceptance additionally requires exact-head CI/coverage, native Review with
+no actionable findings and a protected live canary after publication before
+qualifying autoapproval. These tests do not qualify Luna → Sol verification.

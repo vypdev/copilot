@@ -924,6 +924,20 @@ it('waits for the ACK after the exact failed actionable producer finishes', asyn
     expect(mockPublishReceipt).toHaveBeenCalledWith(source, 23, 2, 38);
 });
 
+it('retries a producer-only failed actionable inventory through the full visibility budget', async () => {
+    configureFailedActionableReview();
+    mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 1, jobs: [
+        { ...nativeJobs[0], conclusion: 'failure' },
+    ] } });
+    await expect(invoke({ ...terminal, verifiedBody: findingBody })).rejects.toMatchObject({
+        code: 'workflow.status-card-source-unverified',
+        message: 'The completed actionable Review has no visible dependent acknowledgment job for this handoff.',
+    });
+    expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(8);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPublishReceipt).not.toHaveBeenCalled();
+});
+
 it('rejects a completed finding from an earlier attempt of the same native run', async () => {
     configureFailedActionableReview();
     mockApi.rest.actions.listWorkflowRuns.mockResolvedValue({ data: { total_count: 1,

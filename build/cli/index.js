@@ -135531,6 +135531,7 @@ class GithubGuardedReviewRecheckAdapter {
             path: guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH, ref: sha })).data))
             throw fail('required-workflow-unverified');
         let identity;
+        let observedNativeRun;
         if (headRepositoryId !== repositoryId) {
             identity = await this.readForkGateIdentity(scope, target, head, base, pull.base.ref);
         }
@@ -135542,16 +135543,44 @@ class GithubGuardedReviewRecheckAdapter {
             });
             if (!checks)
                 throw fail('review-inventory-incomplete');
-            const latest = checks.filter(check => check.name === 'Copilot / Review'
-                && !(0, pull_request_approval_1.isApprovalReviewCheckForOtherPull)(check.external_id, check.app?.slug, check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id)[0];
-            const review = (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(latest?.external_id ?? '');
-            if (!latest || !review || latest.app?.slug !== 'github-actions' || latest.head_sha !== head
-                || latest.status !== 'completed' || review.pullNumber !== target.pullNumber
-                || review.headSha !== head || review.baseSha !== base)
+            const candidates = checks.filter(check => check.name === 'Copilot / Review'
+                && !(0, pull_request_approval_1.isApprovalReviewCheckForOtherPull)(check.external_id, check.app?.slug, check.head_sha, target.pullNumber, head)).sort((a, b) => b.id - a.id);
+            // A newer comment Review Check can share this PR head. Inspect its
+            // authenticated source before choosing the newest native PR attempt.
+            for (const candidate of candidates.slice(0, 50)) {
+                const review = (0, pull_request_approval_1.readApprovalReviewCheckIdentity)(candidate.external_id ?? '');
+                if (!review || candidate.app?.slug !== 'github-actions' || candidate.head_sha !== head
+                    || review.pullNumber !== target.pullNumber || review.headSha !== head
+                    || review.baseSha !== base)
+                    throw fail('review-source-unverified');
+                let sourceRun;
+                try {
+                    ({ data: sourceRun } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: review.runId }));
+                }
+                catch {
+                    throw fail('source-run-unverified');
+                }
+                if (sourceRun.id !== review.runId || sourceRun.run_attempt !== review.attempt
+                    || sourceRun.repository?.id !== repositoryId)
+                    throw fail('source-run-unverified');
+                const sourcePath = sourceRun.path?.split('@', 1)[0];
+                if (sourceRun.event === 'issue_comment' && sourcePath === '.github/workflows/copilot_issue_comment.yml'
+                    || sourceRun.event === 'pull_request_review_comment'
+                        && sourcePath === '.github/workflows/copilot_pull_request_comment.yml')
+                    continue;
+                if (candidate.status !== 'completed')
+                    throw fail('review-source-unverified');
+                identity = review;
+                observedNativeRun = sourceRun;
+                break;
+            }
+            if (!identity)
                 throw fail('review-source-unverified');
-            identity = review;
         }
-        const { data: run } = await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId });
+        if (!identity)
+            throw fail('review-source-unverified');
+        const run = observedNativeRun
+            ?? (await this.api.rest.actions.getWorkflowRun({ ...scope, run_id: identity.runId })).data;
         if (run.id !== identity.runId || run.repository.id !== repositoryId
             || run.head_repository?.id !== headRepositoryId || run.event !== 'pull_request'
             || typeof run.path !== 'string' || run.path.split('@', 1)[0] !== guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH

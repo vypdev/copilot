@@ -57,8 +57,10 @@ workflow file and typed dispatch inputs. It does **not** prove which input
 failed. Before retrying any failed or ambiguous dispatch, inspect the linked
 workflow run list for the same issue and branch. A dispatch accepted by GitHub
 means only that a run was requested; inspect the run before treating preparation
-as complete. Existing issue and branch state remain intact. Manual dispatch
-and publication require their own authorization.
+as complete. For a rejected dispatch, the issue and branch remain unchanged by
+that dispatch. For an ambiguous response, GitHub may already have started the
+run: inspect the run list, issue state, and managed branch before retrying.
+Manual dispatch and publication require their own authorization.
 
 The project board move is attempted only after GitHub accepts the dispatch.
 If the board move then fails, the issue result preserves the successful
