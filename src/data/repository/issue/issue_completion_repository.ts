@@ -6,6 +6,7 @@ import { ApplicationError, toApplicationError } from '../../../application/error
 import { readConfigurationBlock } from '../../../manager/description/configuration_markers';
 import { projectDeploymentIssueCompletion } from '../../../domain/deployment_issue_completion';
 import { CONFIG_SCHEMA_VERSION } from '../../model/config';
+import { readDeploymentOperationState, type DeploymentStateLoadOutcome } from '../../../domain/deployment_state_fence';
 
 interface Binding { readonly owner: string; readonly repository: string; readonly token: string; readonly apiBaseUrl: string }
 export interface NativePullRequestState { readonly number: number; readonly state: 'open' | 'closed'; readonly merged: boolean }
@@ -28,20 +29,31 @@ export class IssueCompletionRepository {
     }
     async readIssue(number: number): Promise<NativeIssueCompletionFacts> {
         try {
-            const response = await this.client.getClient(this.binding.token).rest.issues.get(this.parameters(number));
-            const data = object(response.data);
-            if (!this.exactUrl(response.url, `/issues/${number}`) || data.number !== number || 'pull_request' in data
-                || !this.exactUrl(data.repository_url, '') || !['open', 'closed'].includes(data.state as string)
-                || !(data.state_reason === null || ['completed', 'not_planned', 'duplicate', 'reopened'].includes(data.state_reason as string))
-                || !Array.isArray(data.labels) || data.labels.length > ISSUE_COMPLETION_LABEL_LIMIT) throw invalid();
-            const labels = data.labels.map(value => typeof value === 'string' ? value : object(value).name);
-            if (labels.some(value => !isIssueCompletionLabelName(value))
-                || new Set(labels.map(value => (value as string).toLowerCase())).size !== labels.length) throw invalid();
+            const { data, labels } = await this.readNativeIssue(number);
             const deploymentCompletion = readDeploymentCompletion(data.body);
             return Object.freeze({ number, state: data.state as 'open' | 'closed',
                 reason: data.state_reason === null ? 'unknown' : data.state_reason as NativeIssueCompletionFacts['reason'],
                 labels: Object.freeze(labels as string[]), ...(deploymentCompletion ? { deploymentCompletion } : {}) });
         } catch (error) { throw toApplicationError(error, 'provider.unavailable', 'Current native issue completion facts could not be verified.'); }
+    }
+    async readDeploymentOperation(number: number): Promise<DeploymentStateLoadOutcome> {
+        try {
+            const { data } = await this.readNativeIssue(number);
+            if (data.state !== 'open') return { kind: 'invalid', reason: 'The launcher issue is not open.' };
+            return readDeploymentOperation(data.body);
+        } catch (error) { throw toApplicationError(error, 'provider.unavailable', 'Current native deployment issue operation could not be verified. Existing PR body retained; retry the description task after checking GitHub access.'); }
+    }
+    private async readNativeIssue(number: number): Promise<{ data: Record<string, unknown>; labels: string[] }> {
+        const response = await this.client.getClient(this.binding.token).rest.issues.get(this.parameters(number));
+        const data = object(response.data);
+        if (!this.exactUrl(response.url, `/issues/${number}`) || data.number !== number || 'pull_request' in data
+            || !this.exactUrl(data.repository_url, '') || !['open', 'closed'].includes(data.state as string)
+            || !(data.state_reason === null || ['completed', 'not_planned', 'duplicate', 'reopened'].includes(data.state_reason as string))
+            || !Array.isArray(data.labels) || data.labels.length > ISSUE_COMPLETION_LABEL_LIMIT) throw invalid();
+        const labels = data.labels.map(value => typeof value === 'string' ? value : object(value).name);
+        if (labels.some(value => !isIssueCompletionLabelName(value))
+            || new Set(labels.map(value => (value as string).toLowerCase())).size !== labels.length) throw invalid();
+        return { data, labels: labels as string[] };
     }
     async readPullRequest(number: number): Promise<NativePullRequestState> {
         try {
@@ -93,4 +105,25 @@ function readDeploymentCompletion(body: unknown): NativeIssueCompletionFacts['de
     if (payload.deploymentOrchestration === undefined) return undefined;
     if (payload.schemaVersion !== CONFIG_SCHEMA_VERSION) throw invalid();
     try { return projectDeploymentIssueCompletion(payload.deploymentOrchestration); } catch { throw invalid(); }
+}
+
+function readDeploymentOperation(body: unknown): DeploymentStateLoadOutcome {
+    if (body === undefined || body === null) return { kind: 'absent' };
+    if (typeof body !== 'string') throw invalid();
+    const block = readConfigurationBlock(body);
+    if (block.kind === 'absent') return { kind: 'absent' };
+    if (block.kind === 'invalid') return { kind: 'invalid', reason: 'Issue configuration markers are malformed or repeated.' };
+    let payload: Record<string, unknown>;
+    try { payload = object(JSON.parse(block.content)); }
+    catch { return { kind: 'invalid', reason: 'Issue configuration is not valid JSON.' }; }
+    if (payload.schemaVersion !== CONFIG_SCHEMA_VERSION) {
+        return { kind: 'unsupported', stateVersion: `configuration-schema-${String(payload.schemaVersion)}` };
+    }
+    if (payload.branchType !== 'release' && payload.branchType !== 'hotfix') {
+        return { kind: 'invalid', reason: 'The launcher issue is not a release or hotfix.' };
+    }
+    const state = readDeploymentOperationState(payload.deploymentOrchestration);
+    return state.kind === 'current' && state.operation.kind !== payload.branchType
+        ? { kind: 'invalid', reason: 'The current deployment kind does not match its launcher issue.' }
+        : state;
 }

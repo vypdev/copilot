@@ -74,6 +74,47 @@ describe('LinkPullRequestIssueUseCase', () => {
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['valid', '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->'],
+    ['malformed', '<!-- copilot-deployment operation-id="unfinished"'],
+  ])('does not start PR-issue linkage with a %s deployment marker', async (_shape, marker) => {
+    setDetails({ body: `Reviewed release\n\n${marker}`, baseBranch: 'develop' });
+    const result = await useCase.invoke(context());
+    expect(result[0]).toMatchObject({ success: true, executed: false });
+    expect(result[0].steps[0]).toContain('deployment marker');
+    expect(mockIsLinked).not.toHaveBeenCalled();
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+    expect(mockWait).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ body: `Reviewed release\n\n${marker}`, baseBranch: 'develop' });
+  });
+
+  it('lets the description guard inspect a deployment marker without link recovery writes', async () => {
+    const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    setDetails({ body, baseBranch: 'develop' });
+    await expect(useCase.invoke(context({ recoveryOnly: true }))).resolves.toEqual([]);
+    expect(mockIsLinked).not.toHaveBeenCalled();
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ body, baseBranch: 'develop' });
+  });
+
+  it('retains both markers and the native base when deployment and pending linkage coexist', async () => {
+    const deployment = '<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    const pending = createPendingPullRequestLink({ pullRequestNumber: 10, issueNumber: 42,
+      originalBaseBranch: 'develop', operationId: '11111111-2222-4333-8444-555555555555', headRepository: identity.headRepository,
+      headRef: identity.headRef, headSha: identity.headSha });
+    const body = attachPendingPullRequestLink(`Reviewed release\n\n${deployment}`, pending);
+    setDetails({ body, baseBranch: 'main' });
+    const result = await useCase.invoke(context({ recoveryOnly: true, originalBaseBranch: 'main' }));
+    expect(result[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
+    expect(result[0].steps[0]).toContain('pending PR-issue link markers coexist');
+    expect(mockIsLinked).not.toHaveBeenCalled();
+    expect(mockUpdateBaseBranch).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+    expect(snapshot).toMatchObject({ body, baseBranch: 'main' });
+  });
+
   it('recovers the recorded original base when a newer invocation observes the temporary default target', async () => {
     const marker = '<!-- copilot:pr-issue-link:v1;pr=10;issue=42;base=develop;state=pending -->';
     setDetails({ body: `Original\n\nResolves #42\n\n${marker}`, baseBranch: 'main' });

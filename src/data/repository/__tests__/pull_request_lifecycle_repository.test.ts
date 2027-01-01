@@ -210,16 +210,25 @@ describe("PullRequestLifecycleRepository", () => {
     });
 
     it('reads pull-request details for explicit description commands', async () => {
-        mockGet.mockResolvedValue({ data: { ...pullRequestIdentity(12), body: 'Human text', head: { ...pullRequestIdentity(12).head, repo: { name: 'fork-repo', owner: { login: 'fork-owner' } } }, base: { ...pullRequestIdentity(12).base, ref: 'develop' } } });
+        mockGet.mockResolvedValue({ data: { ...pullRequestIdentity(12), body: 'Human text', user: { login: 'vypbot' }, head: { ...pullRequestIdentity(12).head, repo: { name: 'fork-repo', owner: { login: 'fork-owner' } } }, base: { ...pullRequestIdentity(12).base, ref: 'develop' } } });
         const repository = new PullRequestLifecycleRepository(new OctokitPullRequestLifecycleClientAdapter());
 
         await expect(repository.getDetails('owner', 'repo', 12, 'token')).resolves.toEqual({
             body: 'Human text',
+            authorLogin: 'vypbot',
             identity: { number: 12, state: 'open', repository: 'owner/repo', headRepository: 'fork-owner/fork-repo', headRef: 'feature/12', headSha: 'a'.repeat(40) },
             headBranch: 'feature/12',
             baseBranch: 'develop',
         });
         expect(mockGet).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', pull_number: 12 });
+    });
+
+    it('does not invent native PR author evidence when GitHub omits it', async () => {
+        mockGet.mockResolvedValue({ data: { ...pullRequestIdentity(12), body: 'Human text',
+            head: { ...pullRequestIdentity(12).head, repo: { name: 'repo', owner: { login: 'owner' } } } } });
+        const repository = new PullRequestLifecycleRepository(new OctokitPullRequestLifecycleClientAdapter());
+        const details = await repository.getDetails('owner', 'repo', 12, 'token');
+        expect(details.authorLogin).toBeUndefined();
     });
 
     it('reads the current pull-request head SHA for lifecycle reconciliation', async () => {

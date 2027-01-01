@@ -3144,9 +3144,9 @@
       "id": "pull-request-lifecycle",
       "title": "Pull request lifecycle and enrichment",
       "status": "implemented",
-      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
+      "scope": "Enrich linked and unlinked pull requests with safe issue linkage, metadata, concise descriptions preserving validated closing intent, and distinct workflow evidence; retain reviewed managed deployment PR bodies and markers only after current native launcher operation ownership and independent native PR author, repository and branch provenance are verified before any description model call or write while ignoring distinct publication, dashboard and milestone markers; describe missing PR resources with credential-visibility recovery; admit marker-free long PR prose without weakening bounded pending-link recovery",
       "owner": "Copilot maintainers",
-      "lastVerified": "2026-12-28",
+      "lastVerified": "2026-12-31",
       "specs": [
         "specs/pull-request-lifecycle-and-enrichment.md"
       ],
@@ -3184,6 +3184,8 @@
         "src/infrastructure/composition/shared_capability_port_binding.ts",
         "src/domain/pull_request_description.ts",
         "src/domain/managed_pull_request.ts",
+        "src/domain/github_user_policy.ts",
+        "src/application/ports/pull_request_description_ports.ts",
         "src/data/repository/pull_request/pull_request_lifecycle_repository.ts",
         "src/application/usecases/steps/pull_request/update_pull_request_description_workflow.ts",
         "src/application/policies/agent_task_activation_policy.ts",
@@ -3206,7 +3208,11 @@
         "src/manager/description/base/issue_content_interface.ts",
         "src/application/usecases/steps/pull_request/description_command_preparation.ts",
         "src/infrastructure/composition/main_run_route_composition_root.ts",
-        "src/domain/pull_request_closing_reference.ts"
+        "src/domain/pull_request_closing_reference.ts",
+        "src/application/ports/deployment_issue_operation_ports.ts",
+        "src/data/repository/issue/issue_completion_repository.ts",
+        "src/infrastructure/composition/issue_completion_composition_root.ts",
+        "src/infrastructure/composition/pull_request_use_case_composition_root.ts"
       ],
       "tests": [
         "src/application/usecases/execution/__tests__/execution_issue_number_policy.test.ts",
@@ -3246,7 +3252,9 @@
         "src/application/usecases/steps/pull_request/__tests__/description_command_preparation.test.ts",
         "src/infrastructure/composition/__tests__/main_run_route_composition_root.test.ts",
         "src/domain/__tests__/pull_request_closing_reference.test.ts",
-        "src/data/repository/pull_request/__tests__/pull_request_approval_repository.test.ts"
+        "src/data/repository/pull_request/__tests__/pull_request_approval_repository.test.ts",
+        "src/data/repository/issue/__tests__/issue_completion_repository.test.ts",
+        "src/infrastructure/composition/__tests__/pull_request_use_case_composition_root.test.ts"
       ],
       "documentation": [
         "docs/pull-requests/capabilities.mdx",

@@ -36883,6 +36883,27 @@ function isGithubReadFailureReason(value) {
 
 /***/ }),
 
+/***/ 4403:
+/***/ ((__unused_webpack_module, exports) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.githubUsersMatch = githubUsersMatch;
+exports.isValidGithubLogin = isValidGithubLogin;
+function githubUsersMatch(left, right) {
+    const normalizedLeft = left.trim().toLocaleLowerCase('en-US');
+    const normalizedRight = right.trim().toLocaleLowerCase('en-US');
+    return normalizedLeft.length > 0 && normalizedLeft === normalizedRight;
+}
+/** GitHub user login accepted by the guarded workflow's identity lookup. */
+function isValidGithubLogin(value) {
+    return value.length <= 39 && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u.exec(value)?.[0] === value;
+}
+
+
+/***/ }),
+
 /***/ 7001:
 /***/ ((__unused_webpack_module, exports) => {
 
@@ -37486,7 +37507,7 @@ function optionalLocale(value) {
 /***/ }),
 
 /***/ 5914:
-/***/ ((__unused_webpack_module, exports) => {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
@@ -37495,6 +37516,9 @@ exports.buildManagedPullRequestMarker = buildManagedPullRequestMarker;
 exports.parseManagedPullRequestMarker = parseManagedPullRequestMarker;
 exports.classifyManagedPullRequestMarker = classifyManagedPullRequestMarker;
 exports.isSafeOperationId = isSafeOperationId;
+exports.isManagedPullRequestOwnedByOperation = isManagedPullRequestOwnedByOperation;
+exports.matchesManagedPullRequestNativeSource = matchesManagedPullRequestNativeSource;
+const github_user_policy_1 = __nccwpck_require__(4403);
 const MANAGED_PULL_REQUEST_PATTERN = /<!-- copilot-deployment operation-id="([A-Za-z0-9._-]+)" phase="(promotion|reconciliation)" issue="([1-9][0-9]*)" -->/;
 function buildManagedPullRequestMarker(identity) {
     if (!isSafeOperationId(identity.operationId) || !Number.isSafeInteger(identity.issue) || identity.issue < 1) {
@@ -37523,6 +37547,31 @@ function classifyManagedPullRequestMarker(body) {
 }
 function isSafeOperationId(value) {
     return /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/.test(value);
+}
+/** A marker is only a claim; the current durable operation must record this exact PR. */
+function isManagedPullRequestOwnedByOperation(marker, pullRequestNumber, operation) {
+    if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1
+        || marker.issue === pullRequestNumber || marker.operationId !== operation.operationId)
+        return false;
+    if (marker.phase === 'promotion')
+        return operation.promotionPullRequest === pullRequestNumber;
+    return operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber).length === 1;
+}
+/** An editable launcher snapshot cannot by itself attest who created the PR. */
+function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operation, source) {
+    if (!(0, github_user_policy_1.githubUsersMatch)(source.authorLogin ?? '', source.botLogin ?? '')
+        || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase())
+        return false;
+    if (marker.phase === 'promotion') {
+        const tree = operation.kind === 'release' ? source.releaseTree : source.hotfixTree;
+        return operation.promotionPullRequest === pullRequestNumber
+            && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
+            && Boolean(tree) && source.headRef === `${tree}/${operation.version}`
+            && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
+    }
+    const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
+    return targets.length === 1 && source.headRef === (targets[0].syncBranch ?? targets[0].sourceBranch)
+        && source.baseRef === targets[0].targetBranch;
 }
 
 

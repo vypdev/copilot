@@ -14,6 +14,78 @@ function fixture() {
         repository: new IssueCompletionRepository({ getClient: () => client }, binding) };
 }
 describe('native issue completion repository', () => {
+    it.each(['release', 'hotfix'] as const)('reads the current %s operation only from an exact native issue', async branchType => {
+        const f = fixture(); const operation = deploymentOperationFixture({ kind: branchType, promotionPullRequest: 10 });
+        const body = `<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, branchType, deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
+        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
+            state: 'open', state_reason: null, labels: [branchType] } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toEqual({ kind: 'current', operation });
+        expect(f.get).toHaveBeenCalledWith({ owner: 'o', repo: 'r', issue_number: 42, request: { redirect: 'error' } });
+    });
+    it('does not infer deployment ownership from prose or an unrelated issue configuration', async () => {
+        const f = fixture();
+        for (const body of [undefined, null, 'Human description']) {
+            f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
+                state: 'open', state_reason: null, labels: ['release'] } } as never);
+            await expect(f.repository.readDeploymentOperation(42)).resolves.toEqual({ kind: 'absent' });
+        }
+        const body = '<!-- copilot-configuration-start\n{"schemaVersion":3,"branchType":"bugfix"}\ncopilot-configuration-end -->';
+        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
+            state: 'open', state_reason: null, labels: ['release'] } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind: 'invalid' });
+    });
+    it('rejects a non-text native issue body before parsing deployment state', async () => {
+        const f = fixture();
+        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body: 42,
+            state: 'open', state_reason: null, labels: ['release'] } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).rejects.toMatchObject({ code: 'provider.contract-invalid' });
+    });
+    it.each([
+        { name: 'malformed marker', body: '<!-- copilot-configuration-start', kind: 'invalid' },
+        { name: 'malformed JSON', body: '<!-- copilot-configuration-start\n{bad}\ncopilot-configuration-end -->', kind: 'invalid' },
+        { name: 'future configuration', body: '<!-- copilot-configuration-start\n{"schemaVersion":99,"branchType":"release"}\ncopilot-configuration-end -->', kind: 'unsupported' },
+        { name: 'missing operation', body: '<!-- copilot-configuration-start\n{"schemaVersion":3,"branchType":"release"}\ncopilot-configuration-end -->', kind: 'absent' },
+        { name: 'future operation', body: '<!-- copilot-configuration-start\n{"schemaVersion":3,"branchType":"release","deploymentOrchestration":{"stateVersion":99}}\ncopilot-configuration-end -->', kind: 'unsupported' },
+    ])('reports $name as unverified, without treating it as ownership', async ({ body, kind }) => {
+        const f = fixture(); f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
+            state: 'open', state_reason: null, labels: ['release'] } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind });
+    });
+    it('rejects a closed launcher even when its durable operation is current', async () => {
+        const f = fixture(); const operation = deploymentOperationFixture({ promotionPullRequest: 10 });
+        const body = `<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, branchType: 'release', deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
+        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body, labels: ['release'] } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind: 'invalid', reason: 'The launcher issue is not open.' });
+    });
+    it.each([
+        { branchType: 'release', labels: [] },
+        { branchType: 'hotfix', labels: ['deploy'] },
+    ] as const)('reads a current $branchType operation without a type label', async ({ branchType, labels }) => {
+        const f = fixture(); const operation = deploymentOperationFixture({ kind: branchType, promotionPullRequest: 10 });
+        const body = `<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, branchType, deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
+        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
+            state: 'open', state_reason: null, labels } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toEqual({ kind: 'current', operation });
+    });
+    it('rejects a deployment operation whose kind contradicts the release launcher', async () => {
+        const f = fixture(); const operation = deploymentOperationFixture({ kind: 'hotfix', promotionPullRequest: 10 });
+        const body = `<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, branchType: 'release', deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
+        f.get.mockResolvedValue({ url: `${repositoryUrl}/issues/42`, data: { ...f.issue, body,
+            state: 'open', state_reason: null, labels: ['release'] } } as never);
+        await expect(f.repository.readDeploymentOperation(42)).resolves.toMatchObject({ kind: 'invalid', reason: 'The current deployment kind does not match its launcher issue.' });
+    });
+    it.each(['PR subject', 'foreign repository', 'redirect'] as const)('rejects a %s as a trusted launcher', async failure => {
+        const f = fixture(); const data: Record<string, unknown> = { ...f.issue };
+        if (failure === 'PR subject') data.pull_request = {};
+        if (failure === 'foreign repository') data.repository_url = 'https://api.github.com/repos/o/other';
+        f.get.mockResolvedValue({ data, url: failure === 'redirect' ? 'https://foreign.invalid/repos/o/r/issues/42' : `${repositoryUrl}/issues/42` });
+        await expect(f.repository.readDeploymentOperation(42)).rejects.toMatchObject({ code: 'provider.contract-invalid' });
+    });
+    it('reports an unavailable native read without exposing provider diagnostics', async () => {
+        const f = fixture(); f.get.mockRejectedValue(new Error('private-token / provider response'));
+        await expect(f.repository.readDeploymentOperation(42)).rejects.toMatchObject({ code: 'provider.unavailable',
+            message: expect.not.stringContaining('private-token') });
+    });
     it.each(['pending', 'complete'] as const)('reads the validated %s deployment completion boundary and fences closure', async expected => {
         const f = fixture(); const operation = expected === 'pending' ? deploymentOperationFixture({ phase: 'publishing' }) : completedDeploymentFixture();
         const body = `Human\n\n<!-- copilot-configuration-start\n${JSON.stringify({ schemaVersion: 3, deploymentOrchestration: operation })}\ncopilot-configuration-end -->`;
