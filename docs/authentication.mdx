@@ -293,10 +293,15 @@ for initial inspection are required; later write and organization permissions
 state the feature/storage condition that makes them applicable. The workflow-PAT
 table is calculated from the final setup configuration, so guarded approval,
 release/hotfix, organization issue types, Projects, and organization Variables
-appear only when selected. That calculation uses the effective remote scope,
-including a preserved organization-level `PR_APPROVAL_POLICY`; leaving an
-existing organization Variable in place therefore still requires organization
-Variables read access for the workflow PAT.
+appear when their runtime routes need them. For an organization repository,
+approval assessment and issue or PR comment review require **both** repository and
+organization Actions Variables read on the workflow PAT, even when setup stores
+`PR_APPROVAL_POLICY` in the repository. Runtime falls back to the organization
+Variable if the repository Variable is absent or later removed. If that read is
+unavailable, assessment fails closed with `policy-unavailable`; a repository
+Variable that currently shadows the organization Variable does not remove this
+fallback permission requirement. User-owned repositories and installations with
+neither assessment nor comment review do not need organization Variables read.
 
 The repository Contents read check uses the read-only commit-list endpoint. A
 documented empty-repository response is accepted as proof only after repository

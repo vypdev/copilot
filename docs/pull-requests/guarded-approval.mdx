@@ -431,8 +431,11 @@ Run `copilot doctor` for ordered `approval.policy`, `approval.workflow`, `approv
 
 Both `recommend` and `guarded` need the runtime `PAT` to read the effective
 `PR_APPROVAL_POLICY` through GitHub's Actions Variables API. For a fine-grained
-token, this requires repository **Variables: read**; an inherited organization
-policy also needs organization Variables read. If the Job Summary says
+token, this requires repository **Variables: read**. For an organization-owned
+repository, assessment and issue or PR comment review also require organization
+**Variables: read**: if the repository Variable is absent or later removed,
+runtime reads the organization policy, regardless of where setup stored the
+current value. If the Job Summary says
 `policy-unavailable`, verify that access and rerun the observer. A network failure
 can also prevent the read. This state leaves existing PRs and reviews unchanged
 and publishes no assessment. `invalid-policy` instead means the value was read

@@ -1755,3 +1755,38 @@ Update the guarded approval guide, troubleshooting guidance, and catalog
 evidence. Acceptance requires focused tests, specification validation, full
 repository hook, CI/coverage, and exact-head native Review. A passing message
 test is not a live protected workflow canary.
+
+### Setup credential must cover the organization policy fallback — #1417 (2027-01-01)
+
+The runtime reads repository `PR_APPROVAL_POLICY` first and reads the
+organization Variable on a repository 404. Setup's storage choice does not
+restrict that later fallback. For an organization-owned repository with an
+approval assessment or issue/PR comment review route, the workflow PAT planner MUST
+request repository and organization Actions Variables read regardless of the
+current storage scope or presence of a repository Variable. A user-owned
+repository MUST NOT request organization Variables; an installation with neither
+route MUST NOT request either policy-read grant. Existing repository-over-
+organization precedence, missing-policy `off` behavior, invalid-policy and
+unreadable-policy fail-closed outcomes remain unchanged.
+
+The setup permission preview and PAT creation link are the user-facing result:
+they must name both read scopes before credential verification. If the
+organization permission cannot be verified, setup remains blocked with its
+existing permission recovery instead of claiming approval readiness. The
+operator grants the missing scope, verifies it, and retries; a current Review,
+Check or native approval is never inferred from setup. No new Variable, policy
+value, schema, rollout mode, workflow runner or privileged token is introduced.
+
+The pure application permission planner owns this requirement. The runtime
+adapter retains repository-first reads and provider error mapping; setup and
+presentation consume the planner output without duplicating fallback rules.
+This changes only setup-time credential planning, so in-flight observations and
+existing approvals keep their current state. Documentation must state the
+fallback and repair for already installed PATs. **Incremental test budget:
+11 distinct cases:** eight PAT-link combinations of assessment mode and storage,
+two comment routes with approval off and repository storage, and one no-route
+negative control. These cases supplement existing runtime precedence and
+unreadable-policy tests. Acceptance requires both read scopes for every
+organization policy-reading route, no organization grant for user repositories,
+no grant without a route, unchanged fail-closed runtime behavior, full hook,
+specification validation, and exact-head CI, coverage and Review before merge.
