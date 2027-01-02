@@ -1322,6 +1322,74 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect(value.git.mergeCommitIntoBranch).toHaveBeenCalled();
   });
 
+  it("recovers a discovered merged sync PR only after pinning its branch-contained reviewed head", async () => {
+    const value = harness();
+    const syncBranch = "sync/release-3.4.0-to-develop-operatio";
+    const reviewedHead = "e".repeat(40);
+    value.pullRequests.findManagedPullRequests.mockResolvedValue([pr({
+      number: 41, body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      headBranch: syncBranch, headSha: reviewedHead, baseBranch: "develop",
+      state: "closed", merged: true, mergeCommitSha: "f".repeat(40),
+    })]);
+    const input = execution("published", operation("reconciliation_pending", {
+      backmergeMode: "sync-branch",
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(input))[0].success).toBe(true);
+    expect(value.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, reviewedHead);
+    expect(value.pullRequests.createManagedPullRequest).not.toHaveBeenCalled();
+    expect(input.currentConfiguration.deploymentOrchestration?.reconciliationTargets[0].syncSha).toBe(reviewedHead);
+    expect(input.currentConfiguration.deploymentOrchestration?.phase).toBe("completed");
+  });
+
+  it("blocks a discovered merged sync PR whose reviewed head is absent from the sync branch", async () => {
+    const value = harness();
+    const syncBranch = "sync/release-3.4.0-to-develop-operatio";
+    const reviewedHead = "b".repeat(40);
+    value.git.isCommitReachable.mockImplementation(async (head, sha) =>
+      !(head === "e".repeat(40) && sha === reviewedHead));
+    value.pullRequests.findManagedPullRequests.mockResolvedValue([pr({
+      number: 41, body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      headBranch: syncBranch, headSha: reviewedHead, baseBranch: "develop",
+      state: "closed", merged: true, mergeCommitSha: "f".repeat(40),
+    })]);
+    const input = execution("published", operation("reconciliation_pending", {
+      backmergeMode: "sync-branch",
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(input))[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure?.message)
+      .toContain("head is not contained in its recorded sync branch");
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
+  it("retains publication when the discovered merged sync branch cannot be read", async () => {
+    const value = harness();
+    const syncBranch = "sync/release-3.4.0-to-develop-operatio";
+    value.git.getBranchSha.mockImplementation(async branch => {
+      if (branch === syncBranch) throw new Error("private provider response");
+      if (branch === "master") return productionSha;
+      return "d".repeat(40);
+    });
+    value.pullRequests.findManagedPullRequests.mockResolvedValue([pr({
+      number: 41, body: '<!-- copilot-deployment operation-id="operation-12345678" phase="reconciliation" issue="355" -->',
+      headBranch: syncBranch, headSha: "e".repeat(40), baseBranch: "develop",
+      state: "closed", merged: true, mergeCommitSha: "f".repeat(40),
+    })]);
+    const input = execution("published", operation("reconciliation_pending", {
+      backmergeMode: "sync-branch",
+      reconciliationTargets: [{ targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending" }],
+    }));
+    expect((await value.useCase.invoke(input))[0].success).toBe(false);
+    expect(input.currentConfiguration.deploymentOrchestration).toEqual(expect.objectContaining({
+      publicationVerified: true, phase: "blocked",
+      lastFailure: expect.objectContaining({ category: "reconciliation", retryable: true }),
+    }));
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure?.message)
+      .not.toContain("private provider response");
+    expect(value.issues.closeIssue).not.toHaveBeenCalled();
+  });
+
   it("retains publication and records a specific retryable sync conflict", async () => {
     const value = harness();
     value.targetRules.getTargetCapabilities.mockResolvedValue(capabilities({ requiresStrictStatusChecks: true }));

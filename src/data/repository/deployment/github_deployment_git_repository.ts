@@ -78,16 +78,31 @@ export class GithubDeploymentGitRepository implements DeploymentGitPort {
       return observedHead;
     }
     try {
-      const { data } = await client.rest.repos.merge({
+      const response = await client.rest.repos.merge({
         owner,
         repo: repository,
         base: branch,
         head: sourceSha,
         commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
       });
-      if (!data.sha) throw new ApplicationError("provider.contract-invalid",
+      if (response.data?.sha) return response.data.sha;
+      if (response.status === 204) {
+        // A concurrent writer may include the source after our immutable-head
+        // comparison. GitHub then returns no merge commit for the mutable ref.
+        const currentHead = await this.getBranchSha(owner, repository, branch, token);
+        const { data: currentComparison } = await client.rest.repos.compareCommits({
+          owner, repo: repository, base: sourceSha, head: currentHead,
+        });
+        const confirmedHead = await this.getBranchSha(owner, repository, branch, token);
+        if (confirmedHead !== currentHead || currentComparison.merge_base_commit?.sha !== sourceSha) {
+          throw new ApplicationError("provider.conflict",
+            `GitHub returned an already-merged response for ${branch}, but the current branch head does not stably contain ${sourceSha}. Retry after checking the branch history.`,
+            { retryable: true });
+        }
+        return currentHead;
+      }
+      throw new ApplicationError("provider.contract-invalid",
         `Could not reconcile ${sourceSha} into ${branch}: GitHub returned no merge commit SHA.`);
-      return data.sha;
     } catch (cause) {
       if (cause instanceof ApplicationError) throw cause;
       const status = providerHttpStatus(cause);

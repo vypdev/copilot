@@ -1915,3 +1915,23 @@ pagination and provenance negatives. Acceptance requires focused tests, the
 full hook, specification/documentation validation, exact-head CI, coverage,
 native Review without actionable findings and a protected post-release
 canary. Luna → Sol remains disabled pending independent qualification.
+
+## 2027-01-02 amendment: fork recheck guidance and comment-route permission evidence (#1420, #1430, #1431)
+
+A successful fork recheck can yield a terminal protected gate without a successful model
+Review Check because fork analysis is skipped. Operator guidance MUST direct
+maintainers to the terminal gate and current-head human-review evidence for
+forks; the instruction to inspect a Review Check applies only to
+same-repository analysis. This changes documentation, not the gate policy.
+
+The catalog MUST reflect the current workflow PAT contract from the setup and
+doctor SDD: either enabled PR comment Review route can wake the Approval
+observer after a successful exact-head recheck. That observer may inspect
+classic branch protection under a live guarded organization policy even when
+setup mode is `off`, so the route retains repository Administration read.
+The comment command's own effective-rules lookup still uses Metadata read.
+The older comment-only grant discussion records its failed historical Review;
+it does not override the later observer-wakeup contract. The existing
+permission matrix and runtime guide already cover this behavior. Regenerate
+catalog evidence and validate specifications and documentation; no credential,
+workflow permission, branch rule or policy is changed by this correction.

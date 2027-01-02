@@ -121294,10 +121294,10 @@ class ReconciliationHandler {
         if (pullRequest.state === "closed" && !pullRequest.merged) {
             return await this.runtime.block(context, operationWithMode, "reconciliation", `Reconciliation PR #${pullRequest.number} was closed without merge.`, true);
         }
-        // A merged PR is proved against its reviewed final head in accept(). The
-        // pre-merge exact-head check would reject a valid merged descendant first.
+        // A discovered merged sync PR still needs a durable head. Its current
+        // branch must contain the reviewed head before accept() proves the merge.
         const verifiedTarget = pullRequest.merged
-            ? { kind: "verified", syncSha: undefined }
+            ? await this.verifyDiscoveredMergedHead(context, operationWithMode, target, pullRequest)
             : await this.verifyPullRequestHead(context, operationWithMode, target, pullRequest);
         if (verifiedTarget.kind === "blocked")
             return verifiedTarget.result;
@@ -121417,6 +121417,22 @@ class ReconciliationHandler {
                 ? `Reconciliation PR #${pullRequest.number} head does not contain the published source commit. Inspect and repair its sync-branch history, then resume this operation.`
                 : `Reconciliation PR #${pullRequest.number} head does not match the current sync-branch head. Inspect and repair the branch or PR, then resume this operation.`, true),
         };
+    }
+    async verifyDiscoveredMergedHead(context, operation, target, pullRequest) {
+        if (!target.syncBranch)
+            return { kind: "verified" };
+        let contained;
+        try {
+            const currentSyncHead = await this.runtime.dependencies.git.getBranchSha(target.syncBranch);
+            contained = await this.runtime.dependencies.git.isCommitReachable(currentSyncHead, pullRequest.headSha);
+        }
+        catch (cause) {
+            const error = (0, application_error_1.toApplicationError)(cause, "provider.unavailable", `GitHub could not verify the discovered merged sync PR #${pullRequest.number} head against its branch. Retry after checking provider availability.`);
+            return { kind: "blocked", result: await this.runtime.block(context, operation, "reconciliation", error.message, error.retryable, error) };
+        }
+        if (!contained)
+            return { kind: "blocked", result: await this.runtime.block(context, operation, "reconciliation", `Discovered merged sync PR #${pullRequest.number} head is not contained in its recorded sync branch. Verify the branch history before resuming.`, false) };
+        return { kind: "verified", syncSha: pullRequest.headSha };
     }
     async isReconciliationReachable(context, target, pullRequest) {
         return Boolean(pullRequest.mergeCommitSha)
@@ -146216,16 +146232,29 @@ class GithubDeploymentGitRepository {
             return observedHead;
         }
         try {
-            const { data } = await client.rest.repos.merge({
+            const response = await client.rest.repos.merge({
                 owner,
                 repo: repository,
                 base: branch,
                 head: sourceSha,
                 commit_message: `chore(release): reconcile ${sourceSha.slice(0, 7)} into ${branch}`,
             });
-            if (!data.sha)
-                throw new application_error_1.ApplicationError("provider.contract-invalid", `Could not reconcile ${sourceSha} into ${branch}: GitHub returned no merge commit SHA.`);
-            return data.sha;
+            if (response.data?.sha)
+                return response.data.sha;
+            if (response.status === 204) {
+                // A concurrent writer may include the source after our immutable-head
+                // comparison. GitHub then returns no merge commit for the mutable ref.
+                const currentHead = await this.getBranchSha(owner, repository, branch, token);
+                const { data: currentComparison } = await client.rest.repos.compareCommits({
+                    owner, repo: repository, base: sourceSha, head: currentHead,
+                });
+                const confirmedHead = await this.getBranchSha(owner, repository, branch, token);
+                if (confirmedHead !== currentHead || currentComparison.merge_base_commit?.sha !== sourceSha) {
+                    throw new application_error_1.ApplicationError("provider.conflict", `GitHub returned an already-merged response for ${branch}, but the current branch head does not stably contain ${sourceSha}. Retry after checking the branch history.`, { retryable: true });
+                }
+                return currentHead;
+            }
+            throw new application_error_1.ApplicationError("provider.contract-invalid", `Could not reconcile ${sourceSha} into ${branch}: GitHub returned no merge commit SHA.`);
         }
         catch (cause) {
             if (cause instanceof application_error_1.ApplicationError)

@@ -709,6 +709,11 @@ the recorded SHA still blocks. For an already merged sync PR, a later reviewed h
 accepted only when its managed identity matches and Git proves that the stored
 sync SHA and published source are ancestors of that head, that the head is in
 the merge commit, and that the merge and published source reached the target.
+If Copilot first discovers an already merged sync PR before its number was
+recorded, it also proves that the named sync branch contains the reviewed head
+and records that head before applying the merged-PR proof. The branch may have
+advanced after merge; a missing or unreadable containment proof blocks
+completion and preserves the publication receipt.
 For an already merged **direct** reconciliation PR, Copilot likewise proves
 that the final reviewed head contains the stored release SHA and that the PR
 merge commit contains that head. This also applies if Copilot first discovers
@@ -739,6 +744,12 @@ HTTP 409 keeps the specific branch-conflict recovery, while a malformed request
 (HTTP 422) reports `provider.contract-invalid`. The public result never includes
 provider response text. Check the named cause and preserved operation before
 retrying; a generic transport failure alone cannot prove a branch conflict.
+If another writer has already included the published source and GitHub returns
+HTTP 204 without a new merge commit, Copilot accepts the current sync head only
+after proving source ancestry against that exact commit and confirming the
+branch has not moved during readback. Missing ancestry or a moving ref produces
+a specific retryable conflict; any other missing commit receipt remains a
+contract failure.
 The verified final head becomes the expected SHA for sync branch cleanup;
 this applies to both the merge event and a later resume. Cleanup still stops
 if that branch changes again.

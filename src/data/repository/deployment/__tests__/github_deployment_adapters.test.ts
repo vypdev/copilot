@@ -949,6 +949,47 @@ describe("GitHub deployment repository", () => {
       .rejects.toThrow("Could not reconcile");
   });
 
+  it("accepts a no-content merge only after a stable immutable-head source proof", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    const current = "c".repeat(40);
+    value.git.getRef.mockResolvedValueOnce({ data: { object: { sha: "e".repeat(40) } } })
+      .mockResolvedValue({ data: { object: { sha: current } } });
+    value.repos.compareCommits.mockResolvedValueOnce({ data: { merge_base_commit: { sha: "f".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { merge_base_commit: { sha: source } } });
+    value.repos.merge.mockResolvedValue({ status: 204, data: {} });
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .resolves.toBe(current);
+    expect(value.repos.compareCommits).toHaveBeenLastCalledWith({
+      owner: "owner", repo: "repo", base: source, head: current,
+    });
+    expect(value.git.getRef).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a no-content merge without stable source reachability", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    value.git.getRef.mockResolvedValueOnce({ data: { object: { sha: "e".repeat(40) } } })
+      .mockResolvedValue({ data: { object: { sha: "c".repeat(40) } } });
+    value.repos.compareCommits.mockResolvedValue({ data: { merge_base_commit: { sha: "f".repeat(40) } } });
+    value.repos.merge.mockResolvedValue({ status: 204, data: {} });
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .rejects.toMatchObject({ code: "provider.conflict", retryable: true });
+  });
+
+  it("refuses a no-content merge when the sync ref moves during readback", async () => {
+    const value = harness();
+    const source = "a".repeat(40);
+    value.git.getRef.mockResolvedValueOnce({ data: { object: { sha: "e".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { object: { sha: "c".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { object: { sha: "d".repeat(40) } } });
+    value.repos.compareCommits.mockResolvedValueOnce({ data: { merge_base_commit: { sha: "f".repeat(40) } } })
+      .mockResolvedValueOnce({ data: { merge_base_commit: { sha: source } } });
+    value.repos.merge.mockResolvedValue({ status: 204, data: {} });
+    await expect(value.gitRepository.mergeCommitIntoBranch("owner", "repo", "sync/release", source, "token"))
+      .rejects.toMatchObject({ code: "provider.conflict", retryable: true });
+  });
+
   it("reuses an advanced sync branch that still contains its target base", async () => {
     const value = harness();
     value.git.getRef.mockResolvedValue({ data: { object: { sha: "e".repeat(40) } } });

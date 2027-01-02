@@ -229,3 +229,15 @@ manual or corrected dispatch is new evidence, not a rewrite of their results.
 
 These deterministic checks close the direct-mode gap without reclassifying the
 failed 3.20.0 promotion Review. No live release or merge is claimed by them.
+
+## Discovered merged sync proof and no-content merge recovery (#1420)
+
+| Requirement | Implementation | Evidence | Documentation |
+|---|---|---|---|
+| Record a discovered merged sync PR only after its reviewed head is contained in the named sync branch | Reconciliation handler and Git reachability port | discovered-merge success, missing-containment and unavailable-branch application cases | Deployment orchestration recovery guide |
+| Resolve a no-content sync merge only after exact-head source ancestry and stable ref readback | Git deployment adapter | HTTP 204 stable-ancestry case | Deployment orchestration recovery guide |
+| Preserve retryable failure when no-content ancestry is missing or the ref moves | Git deployment adapter and existing semantic error boundary | HTTP 204 missing-ancestry and ref-drift cases | Deployment orchestration recovery guide |
+
+These six deterministic controls supplement the existing merged-head,
+publication-once and provider-failure matrix. They do not turn the ninth
+candidate's failed Review into a passing result.

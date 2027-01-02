@@ -2829,3 +2829,33 @@ proof and one missing stored-source ancestor; existing event, resume, sync
 and provider-failure controls remain mandatory. Acceptance requires the
 focused suite, full hook, specification/docs validators, final-SHA CI,
 coverage and Review.
+
+## 2027-01-02 amendment: discovered merged sync proof and no-content merge recovery (#1420, #1428, #1429)
+
+The ninth candidate Review found two reconciliation gaps. A publication
+continuation that discovers an already merged sync PR may have no durable
+`syncSha` yet. The planner MUST verify that the current named sync branch
+contains that PR's reviewed head, then persist that exact head with the managed
+PR identity before running the existing final-head, published-source,
+merge-inclusion and target-reachability proof. It MUST NOT substitute an
+undefined head or treat a matching branch name alone as proof. Missing or
+unreadable branch ancestry blocks completion while retaining publication.
+After a merge, the branch may have advanced, so containment is required;
+equality with the current branch head is reserved for an open PR.
+
+A second writer may include the published source after the adapter compares
+its earlier immutable sync head. GitHub may then answer the source merge with
+HTTP 204 and no new commit SHA. On that exact response only, the adapter MUST
+read the current sync ref, compare source ancestry against the resulting
+immutable commit, reread the ref and return the commit only if the ref is
+stable and ancestry is proven. Missing ancestry or a moving ref produces a
+specific retryable conflict. A response without a commit SHA on any other
+status remains a contract failure. No response body may enter public output.
+
+The incremental budget is six controls: discovered merged sync success,
+missing-head containment and unavailable branch read, plus HTTP 204 with
+stable ancestry, without ancestry and with ref drift. Retain the existing direct/sync event,
+resume, publication-once and provider-failure controls. Update the recovery
+guide and traceability ledger; require the full hook, SDD/docs validation,
+exact-head CI, Codecov and Bugbot Review before release. Earlier failed
+candidate Reviews remain negative evidence.

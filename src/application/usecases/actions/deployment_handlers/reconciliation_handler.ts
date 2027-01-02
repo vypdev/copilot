@@ -195,10 +195,10 @@ export class ReconciliationHandler {
         true,
       );
     }
-    // A merged PR is proved against its reviewed final head in accept(). The
-    // pre-merge exact-head check would reject a valid merged descendant first.
+    // A discovered merged sync PR still needs a durable head. Its current
+    // branch must contain the reviewed head before accept() proves the merge.
     const verifiedTarget = pullRequest.merged
-      ? { kind: "verified" as const, syncSha: undefined }
+      ? await this.verifyDiscoveredMergedHead(context, operationWithMode, target, pullRequest)
       : await this.verifyPullRequestHead(context, operationWithMode, target, pullRequest);
     if (verifiedTarget.kind === "blocked") return verifiedTarget.result;
     const withPullRequest = replaceReconciliationTarget(operationWithMode, index, {
@@ -380,6 +380,36 @@ export class ReconciliationHandler {
         true,
       ),
     };
+  }
+
+  private async verifyDiscoveredMergedHead(
+    context: DeploymentOrchestrationContext,
+    operation: DeploymentOperationSnapshot,
+    target: DeploymentOperationSnapshot["reconciliationTargets"][number],
+    pullRequest: ManagedPullRequestRecord,
+  ): Promise<
+    | { readonly kind: "verified"; readonly syncSha?: string }
+    | { readonly kind: "blocked"; readonly result: Result }
+  > {
+    if (!target.syncBranch) return { kind: "verified" };
+    let contained: boolean;
+    try {
+      const currentSyncHead = await this.runtime.dependencies.git.getBranchSha(target.syncBranch);
+      contained = await this.runtime.dependencies.git.isCommitReachable(
+        currentSyncHead, pullRequest.headSha,
+      );
+    } catch (cause) {
+      const error = toApplicationError(cause, "provider.unavailable",
+        `GitHub could not verify the discovered merged sync PR #${pullRequest.number} head against its branch. Retry after checking provider availability.`);
+      return { kind: "blocked", result: await this.runtime.block(
+        context, operation, "reconciliation", error.message, error.retryable, error,
+      ) };
+    }
+    if (!contained) return { kind: "blocked", result: await this.runtime.block(
+      context, operation, "reconciliation",
+      `Discovered merged sync PR #${pullRequest.number} head is not contained in its recorded sync branch. Verify the branch history before resuming.`, false,
+    ) };
+    return { kind: "verified", syncSha: pullRequest.headSha };
   }
 
   private async isReconciliationReachable(
