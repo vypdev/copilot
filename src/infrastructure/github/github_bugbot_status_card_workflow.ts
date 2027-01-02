@@ -360,14 +360,11 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                         ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
                         : 'The native producer or acknowledgment job does not match this successful source attempt.', retryable: false };
                 }
-                if (producer.status !== 'completed'
-                    || producer.conclusion !== (completedFinding ? 'failure' : 'success')) {
-                    return { reason: nativeProducerMaySettle(producer)
-                        ? 'The native producer job has not settled for this Review Check.'
-                        : completedFinding
-                            ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
-                            : 'The native producer or acknowledgment job does not match this successful source attempt.',
-                    retryable: nativeProducerMaySettle(producer) };
+                const expectedProducerConclusion = completedFinding ? 'failure' : 'success';
+                // A contradictory producer and a terminal ACK are final observations,
+                // even while the other job's conclusion has not settled.
+                if (producer.conclusion !== null && producer.conclusion !== expectedProducerConclusion) {
+                    return { reason: 'The native producer job contradicts this Review Check.', retryable: false };
                 }
                 if (acknowledgment.status !== 'in_progress' || acknowledgment.conclusion !== null) {
                     return { reason: acknowledgment.status === 'completed'
@@ -375,6 +372,14 @@ export async function runGithubBugbotStatusCardWorkflow(binding: {
                         : 'The native acknowledgment job is not yet active for this status card publication.',
                     retryable: acknowledgment.conclusion === null
                         && ['queued', 'waiting', 'pending', 'requested'].includes(acknowledgment.status) };
+                }
+                if (producer.status !== 'completed' || producer.conclusion !== expectedProducerConclusion) {
+                    return { reason: nativeProducerMaySettle(producer)
+                        ? 'The native producer job has not settled for this Review Check.'
+                        : completedFinding
+                            ? 'The failed native producer or acknowledgment does not match the documented actionable Review attempt.'
+                            : 'The native producer or acknowledgment job does not match this successful source attempt.',
+                    retryable: nativeProducerMaySettle(producer) };
                 }
                 observedOrigin = { ...origin, status: 'in_progress' };
             }

@@ -1160,6 +1160,29 @@ it('waits when the producer appears before its dependent acknowledgment job', as
     expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
+it.each(['completed', 'in_progress'])(
+    'rejects a terminal acknowledgment immediately while its producer is %s but unsettled', async producerStatus => {
+        jest.useFakeTimers();
+        try {
+            mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
+            mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [
+                { ...nativeJobs[0], status: producerStatus, conclusion: null },
+                { ...nativeJobs[1], status: 'completed', conclusion: 'failure' },
+            ] } });
+            const rejection = expect(invoke(terminal)).rejects.toMatchObject({
+                code: 'workflow.status-card-source-unverified',
+                message: 'The native acknowledgment job has already ended before this status card publication.',
+            });
+            await jest.runAllTimersAsync();
+            await rejection;
+            expect(mockApi.rest.actions.listJobsForWorkflowRun).toHaveBeenCalledTimes(1);
+            expect(mockUpdate).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    },
+);
+
 it('fails closed when the dependent acknowledgment already failed', async () => {
     mockApi.rest.actions.getWorkflowRun.mockResolvedValue({ data: { ...run, status: 'completed', conclusion: 'success' } });
     mockApi.rest.actions.listJobsForWorkflowRun.mockResolvedValue({ data: { total_count: 2, jobs: [

@@ -592,10 +592,12 @@ failed `prepareBranches` result remains visible and identifies the deploy block
 as `branch-preparation` when exact linked-branch readiness is unavailable. The
 operator sees branch preparation recovery without a fabricated branch name or
 deployment dispatch. A successful preparation followed by unverified issue
-linkage remains a separate `link-unverified` block. The same branch preparation
-recovery wording applies with and without an SDD; it does not imply that an SDD
-exists. This correction does not change branch ownership, readiness evidence,
-or deployment authorization.
+linkage remains a separate `link-unverified` block. This
+`branch-preparation` recovery applies only when no pre-branch SDD gate is
+required. An issue that requires that gate follows its separate
+`sdd-gate-unready` or `sdd-unpublished` recovery path; branch preparation is
+not invoked on that path. This correction does not change branch ownership,
+readiness evidence, or deployment authorization.
 
 Test budget: two focused controls in `issue_use_case.test.ts` (failed preparation
 and prepared but unverified link), plus the existing SDD failure and ready-link

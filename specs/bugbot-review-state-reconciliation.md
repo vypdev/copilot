@@ -5102,10 +5102,11 @@ setting, timeout, model call, runner, permission, retry of the producer, or
 approval mutation. Existing in-flight writers keep their installed behavior;
 rollback preserves all checks and receipts already written.
 
-**Incremental test budget: five distinct writer cases.** Cover an unsettled
+**Incremental test budget: six distinct writer cases.** Cover an unsettled
 failed producer with queued ACK, a gate-before-ACK projection, a never-settling
 producer that exhausts the fixed window without writes, a contradictory
-non-null producer conclusion that fails immediately, and the historical
+non-null producer conclusion that fails immediately, a terminal ACK that fails
+immediately even while the exact producer is unsettled, and the historical
 one-job producer projection. Retain the existing exact-identity, failed
 actionable marker, ACK and currentness controls. Update the operator failure
 guide and catalog evidence. Acceptance requires focused tests, the complete

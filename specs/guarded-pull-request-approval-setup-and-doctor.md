@@ -576,7 +576,7 @@ new findings despite CI and coverage success. The consumer template and its
 trusted-source manifest still selected `987deb5609c01d1c65cc46003e6093247c55f9bd`,
 which predates the protected human-roster check. That negative Review remains
 part of the history. The replacement immutable source
-`f917c34f2b09818ac5bf26251043535d24b8ecfb` includes the roster check;
+`572f0ed0463dc915f3c24dcebdae7b0d9ff9f5d1` includes the roster check and the later reviewed gate-source provenance fixes;
 the template and manifest MUST select the same exact revision. The source
 still is not a reviewed `master` ancestor, so setup and Doctor MUST remain
 blocked until normal release promotion verifies its ancestry and the current

@@ -581,9 +581,9 @@ this audit or by the ordinary Review executable check above. A cryptographic
 attestation of the verifier executable or model finding truth remains outside
 this change and needs its own SDD review. Production verification remains disabled.
 
-The consumer workflow's immutable guarded-gate source must include the same
-protected human-roster checks as the current setup contract. The candidate
-pin is `f917c34f2b09818ac5bf26251043535d24b8ecfb`; setup and Doctor must
+The consumer workflow's immutable guarded-gate source must include the
+protected human-roster and trusted workflow-source checks in the current setup contract. The candidate
+pin is `572f0ed0463dc915f3c24dcebdae7b0d9ff9f5d1`; setup and Doctor must
 remain blocked until that revision reaches reviewed `master` and the required
 workflow rule is checked again. An explicit `off` or `recommend` approval
 policy still requires a successful current Review and writer acknowledgment

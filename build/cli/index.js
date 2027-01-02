@@ -174904,7 +174904,7 @@ module.exports = JSON.parse('{"action":"vypdev/copilot@ade819ebd780e49226faa7b1b
 /***/ ((module) => {
 
 "use strict";
-module.exports = JSON.parse('{"sha":"f917c34f2b09818ac5bf26251043535d24b8ecfb"}');
+module.exports = JSON.parse('{"sha":"572f0ed0463dc915f3c24dcebdae7b0d9ff9f5d1"}');
 
 /***/ }),
 

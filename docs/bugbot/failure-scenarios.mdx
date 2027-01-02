@@ -477,7 +477,9 @@ A completed Review Check can also appear before GitHub settles the exact
 producer job's status or conclusion. The writer waits within the same bounded
 read window, then either verifies the expected producer outcome or reports
 `workflow.status-card-observation-unavailable` without publishing a card or
-receipt. A contradictory terminal producer conclusion remains a source error.
+receipt. A contradictory terminal producer conclusion remains a source error. A
+terminal ACK is rejected immediately even if the producer conclusion is still
+unsettled; waiting cannot restore an active ACK for that publication.
 A successful producer may publish its verified clean result. A failed producer
 may publish a blocked result only when its exact completed failed Review Check
 contains the authenticated actionable-finding marker. The Check stays failed;
