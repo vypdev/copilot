@@ -157,6 +157,11 @@ gate Check's web job link and reverse Check API link to the installation's
 `GITHUB_SERVER_URL` and `GITHUB_API_URL`. A link to another host,
 run, job, or Check ID blocks dispatch; a valid Enterprise URL does not require
 GitHub.com.
+The same trusted server URL anchors the executed required-workflow file link
+for the protected terminal gate and a same-repository guarded recheck. The source repository, workflow path,
+immutable SHA, and run ID must still match. An Enterprise link from the
+installation is valid; a link from another host or an invalid server URL
+blocks the gate or recheck with a named source-run diagnostic.
 Inspect the exact-head protected run or request a new one, and require its
 terminal gate before merge.
 If policy inspection fails after that push, the fix receipt remains visible and

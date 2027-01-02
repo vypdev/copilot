@@ -117,7 +117,7 @@ async function requireTrustedWorkflowSource(api: GateApi, scope: RepositoryScope
     const runFile = typeof runNodeId === 'string' && runNodeId.length > 0
         ? await api.graphql(GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: runNodeId }).catch(() => undefined)
         : undefined;
-    if (!verifyGuardedWorkflowRunSource(runFile, runId, required.sourceSha)) {
+    if (!verifyGuardedWorkflowRunSource(runFile, runId, required.sourceSha, github.context.serverUrl)) {
         stop('trusted-workflow-run-unverified');
     }
 }

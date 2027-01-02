@@ -1961,3 +1961,29 @@ ancestry or merge-inclusion proofs. The specific discovered-sync diagnosis
 states that automatic resume is unavailable. The already executed regression
 for that case asserts the nonretryable state. No historical failed Review,
 publication receipt, approval threshold or branch rule is rewritten.
+
+## 2027-01-02 amendment: executed-workflow Enterprise origin (#1420, #1434)
+
+The eleventh candidate Review found that the guarded comment recheck compared
+GraphQL's executed-workflow file link with a fixed `github.com` URL. The
+[WorkflowRunFile contract](https://docs.github.com/en/graphql/reference/actions#workflowrunfile)
+identifies that link as the file in the repository storing the workflow. A
+valid GitHub Enterprise Server installation therefore uses its own web
+origin. The recheck and terminal gate MUST derive the expected origin from the trusted Action
+server context, not from the returned file URL, while still binding the exact
+source repository, path, immutable source SHA and run ID. A malformed or
+non-HTTPS trusted origin, an unexpected URL host, or changed source identity
+MUST fail closed with their named source-run diagnostics; the recheck MUST NOT dispatch.
+This aligns same-repository provenance with the existing Enterprise fork-link
+boundary without changing repository permissions, policy or branch rules.
+
+The incremental budget is three distinct integration scenarios: a valid
+Enterprise executed-file link permits the guarded rerun, a mismatched
+host with otherwise matching source evidence blocks before dispatch, and a
+valid Enterprise file permits the protected terminal gate. Pure
+provenance tests additionally cover the public GitHub origin, wrong source
+SHA/repository/path/run ID, malformed trusted origins and Enterprise matching.
+Acceptance requires those focused tests, the complete hook, validated SDD and
+catalog, generated bundles, and exact-head CI, coverage and Review. The
+eleventh Review failure remains recorded; this correction does not qualify
+the pending C86–C87 guarded canaries or Luna → Sol verification.

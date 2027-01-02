@@ -8,24 +8,38 @@ const file = (text: string) => ({ type: 'file', encoding: 'base64', content: Buf
 const sha = 'a'.repeat(40);
 const workflowFile = { path: '.github/workflows/copilot_pull_request.yml', repositoryName: 'vypdev/copilot',
     repositoryFileUrl: `https://github.com/vypdev/copilot/blob/${sha}/.github/workflows/copilot_pull_request.yml` };
+const verifyRun = (value: unknown, runId: number, revision: string, serverUrl = 'https://github.com') =>
+    verifyGuardedWorkflowRunSource(value, runId, revision, serverUrl);
 
 describe('guarded workflow source provenance', () => {
     it('binds a rerun to the executed ruleset file, not a PR-controlled file at the same path', () => {
         const run = { node: { databaseId: 50, file: workflowFile } };
-        expect(verifyGuardedWorkflowRunSource(run, 50, sha)).toBe(true);
-        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 50, file: {
+        expect(verifyRun(run, 50, sha)).toBe(true);
+        expect(verifyRun({ node: { databaseId: 50, file: {
             ...workflowFile, repositoryFileUrl: workflowFile.repositoryFileUrl.replace(sha, 'b'.repeat(40)),
         } } }, 50, sha)).toBe(false);
-        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 51, file: workflowFile } }, 50, sha)).toBe(false);
-        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 50, file: {
+        expect(verifyRun({ node: { databaseId: 51, file: workflowFile } }, 50, sha)).toBe(false);
+        expect(verifyRun({ node: { databaseId: 50, file: {
             ...workflowFile, repositoryName: 'foreign/copilot',
         } } }, 50, sha)).toBe(false);
-        expect(verifyGuardedWorkflowRunSource({ node: { databaseId: 50, file: {
+        expect(verifyRun({ node: { databaseId: 50, file: {
             ...workflowFile, path: '.github/workflows/other.yml',
         } } }, 50, sha)).toBe(false);
-        expect(verifyGuardedWorkflowRunSource({ node: null }, 50, sha)).toBe(false);
-        expect(verifyGuardedWorkflowRunSource(run, 0, sha)).toBe(false);
-        expect(verifyGuardedWorkflowRunSource(run, 50, 'invalid')).toBe(false);
+        expect(verifyRun({ node: null }, 50, sha)).toBe(false);
+        expect(verifyRun(run, 0, sha)).toBe(false);
+        expect(verifyRun(run, 50, 'invalid')).toBe(false);
+    });
+    it('binds Enterprise executed-file URLs to the trusted installation origin', () => {
+        const enterprise = 'https://ghe.example.test';
+        const run = { node: { databaseId: 50, file: { ...workflowFile,
+            repositoryFileUrl: `${enterprise}/vypdev/copilot/blob/${sha}/.github/workflows/copilot_pull_request.yml`,
+        } } };
+        expect(verifyRun(run, 50, sha, enterprise)).toBe(true);
+        expect(verifyRun(run, 50, sha)).toBe(false);
+        expect(verifyRun({ node: { databaseId: 50, file: workflowFile } }, 50, sha, enterprise)).toBe(false);
+        expect(verifyRun(run, 50, sha, `${enterprise}/other`)).toBe(false);
+        expect(verifyRun(run, 50, sha, 'http://ghe.example.test')).toBe(false);
+        expect(verifyRun(run, 50, sha, 'https://user@ghe.example.test')).toBe(false);
     });
     it('requires an ancestor of master with the actual terminal gate', async () => {
         expect(await verifyGuardedWorkflowSource(sha, async () => ({ status: 'ahead' }), async () => file(source))).toBe(true);

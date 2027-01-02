@@ -162,6 +162,26 @@ describe('guarded Review terminal job', () => {
       .rejects.toThrow('guarded-review-gate.trusted-workflow-run-unverified');
   });
 
+  it('accepts a source-bound executed workflow file from the trusted Enterprise origin', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const context = github.context as { serverUrl: string };
+    const previous = context.serverUrl;
+    const enterprise = 'https://ghe.example.test';
+    context.serverUrl = enterprise;
+    api.graphql.mockResolvedValue({ node: { databaseId: 50, file: {
+      path: '.github/workflows/copilot_pull_request.yml', repositoryName: 'vypdev/copilot',
+      repositoryFileUrl: `${enterprise}/vypdev/copilot/blob/${trustedSource}/.github/workflows/copilot_pull_request.yml`,
+    } } });
+    const checks = (await api.rest.checks.listForRef()).data.check_runs;
+    api.rest.checks.listForRef.mockResolvedValue({ data: { total_count: 1, check_runs: [
+      { ...checks[0], details_url: `${enterprise}/vypdev/copilot/actions/runs/50/attempts/1` },
+    ] } });
+    try {
+      await runGuardedReviewWorkflowGate('job-token');
+      expect(api.rest.checks.listForRef).toHaveBeenCalled();
+    } finally { context.serverUrl = previous; }
+  });
+
   it('blocks a pinned source whose reviewed code cannot be verified', async () => {
     const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
     (verifyGuardedWorkflowSource as jest.Mock).mockResolvedValueOnce(false);

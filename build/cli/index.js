@@ -135686,7 +135686,7 @@ class GithubGuardedReviewRecheckAdapter {
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
             ? await this.api.graphql(guarded_workflow_source_provenance_1.GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: run.node_id }).catch(() => undefined)
             : undefined;
-        if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, run.id, rule.sourceSha))
+        if (!(0, guarded_workflow_source_provenance_1.verifyGuardedWorkflowRunSource)(runFile, run.id, rule.sourceSha, github.context.serverUrl))
             throw fail('source-run-unverified');
         const jobs = await (0, native_list_pagination_1.readCompleteNativeList)(async (page) => {
             const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
@@ -135806,14 +135806,27 @@ function continuesAfterFailure(job) {
         || Array.isArray(definition?.steps) && definition.steps.some(step => unsafe(record(step)?.['continue-on-error']));
 }
 /** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
-function verifyGuardedWorkflowRunSource(value, runId, sourceSha) {
+function verifyGuardedWorkflowRunSource(value, runId, sourceSha, trustedServerUrl) {
+    if (typeof trustedServerUrl !== 'string')
+        return false;
+    let serverOrigin;
+    try {
+        const url = new URL(trustedServerUrl);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password
+            || url.pathname !== '/' || url.search || url.hash)
+            return false;
+        serverOrigin = url.origin;
+    }
+    catch {
+        return false;
+    }
     const run = record(record(value)?.node);
     const file = record(run?.file);
     return Number.isSafeInteger(runId) && runId > 0 && /^[a-f0-9]{40}$/iu.test(sourceSha)
         && run?.databaseId === runId
         && file?.path === guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH
         && file?.repositoryName === 'vypdev/copilot'
-        && file?.repositoryFileUrl === `https://github.com/vypdev/copilot/blob/${sourceSha}/${guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH}`;
+        && file?.repositoryFileUrl === `${serverOrigin}/vypdev/copilot/blob/${sourceSha}/${guarded_required_workflow_1.GUARDED_REVIEW_WORKFLOW_PATH}`;
 }
 /** Prove that the pinned source is on reviewed master and actually contains the terminal gate. */
 async function verifyGuardedWorkflowSource(sha, compare, readFile) {

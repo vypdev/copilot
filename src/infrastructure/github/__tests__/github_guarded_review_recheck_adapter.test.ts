@@ -109,6 +109,38 @@ describe('guarded Review comment rerun', () => {
     expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledWith({ owner: 'vypdev', repo: 'copilot', run_id: 50 });
   });
 
+  it('rejects a public-host executed workflow file on an Enterprise installation before dispatch', async () => {
+    const context = github.context as { serverUrl: string; apiUrl: string };
+    const previous = { serverUrl: context.serverUrl, apiUrl: context.apiUrl };
+    const enterprise = 'https://ghe.example.test';
+    context.serverUrl = enterprise;
+    context.apiUrl = `${enterprise}/api/v3`;
+    try {
+      const mismatched = client(); (github.getOctokit as jest.Mock).mockReturnValue(mismatched);
+      await expect(createAdapter('pat').rerun(target)).rejects.toThrow('source-run-unverified');
+      expect(mismatched.rest.actions.reRunWorkflow).not.toHaveBeenCalled();
+    } finally { Object.assign(context, previous); }
+  });
+
+  it('reruns a source-bound executed workflow file from the trusted Enterprise origin', async () => {
+    const api = client(); (github.getOctokit as jest.Mock).mockReturnValue(api);
+    const context = github.context as { serverUrl: string; apiUrl: string };
+    const previous = { serverUrl: context.serverUrl, apiUrl: context.apiUrl };
+    const enterprise = 'https://ghe.example.test';
+    context.serverUrl = enterprise;
+    context.apiUrl = `${enterprise}/api/v3`;
+    try {
+      const current = (await api.graphql()).node;
+      api.graphql.mockResolvedValue({ node: { ...current, file: { ...current.file,
+        repositoryFileUrl: `${enterprise}/vypdev/copilot/blob/${sourceSha}/.github/workflows/copilot_pull_request.yml`,
+      } } });
+      await expect(createAdapter('pat').rerun(target)).resolves.toEqual({
+        runUrl: `${enterprise}/vypdev/copilot/actions/runs/50/attempts/2`, gateObserved: true,
+      });
+      expect(api.rest.actions.reRunWorkflow).toHaveBeenCalledTimes(1);
+    } finally { Object.assign(context, previous); }
+  });
+
   it('reads native Checks with the job token while using the workflow PAT for the rerun', async () => {
     const pat = client();
     const checks = client();
@@ -251,6 +283,10 @@ describe('guarded Review comment rerun', () => {
     api.rest.actions.getJobForWorkflowRun.mockResolvedValue({ data: {
       ...job, check_run_url: apiServer + '/repos/vypdev/copilot/check-runs/9001',
     } });
+    const executed = (await api.graphql()).node;
+    api.graphql.mockResolvedValue({ node: { ...executed, file: { ...executed.file,
+      repositoryFileUrl: `${server}/vypdev/copilot/blob/${sourceSha}/.github/workflows/copilot_pull_request.yml`,
+    } } });
     (github.getOctokit as jest.Mock).mockReturnValue(api);
     try {
       await expect(createAdapter('pat').rerun(target)).resolves.toEqual({

@@ -229,7 +229,8 @@ export class GithubGuardedReviewRecheckAdapter implements GuardedReviewRecheckPo
         const runFile = typeof run.node_id === 'string' && run.node_id.length > 0
             ? await this.api.graphql(GUARDED_WORKFLOW_RUN_FILE_QUERY, { id: run.node_id }).catch(() => undefined)
             : undefined;
-        if (!verifyGuardedWorkflowRunSource(runFile, run.id, rule.sourceSha)) throw fail('source-run-unverified');
+        if (!verifyGuardedWorkflowRunSource(runFile, run.id, rule.sourceSha,
+            github.context.serverUrl)) throw fail('source-run-unverified');
         const jobs = await readCompleteNativeList(async page => {
             const { data } = await this.api.rest.actions.listJobsForWorkflowRunAttempt({ ...scope,
                 run_id: run.id, attempt_number: identity.attempt, per_page: nativePageSize, page });

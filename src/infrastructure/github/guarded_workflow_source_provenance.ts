@@ -23,14 +23,23 @@ function continuesAfterFailure(job: unknown): boolean {
 }
 
 /** GitHub's executed-file URL distinguishes the ruleset source from a PR file at the same path. */
-export function verifyGuardedWorkflowRunSource(value: unknown, runId: number, sourceSha: string): boolean {
+export function verifyGuardedWorkflowRunSource(value: unknown, runId: number, sourceSha: string,
+    trustedServerUrl: unknown): boolean {
+    if (typeof trustedServerUrl !== 'string') return false;
+    let serverOrigin: string;
+    try {
+        const url = new URL(trustedServerUrl);
+        if (url.protocol !== 'https:' || !url.hostname || url.username || url.password
+            || url.pathname !== '/' || url.search || url.hash) return false;
+        serverOrigin = url.origin;
+    } catch { return false; }
     const run = record(record(value)?.node);
     const file = record(run?.file);
     return Number.isSafeInteger(runId) && runId > 0 && /^[a-f0-9]{40}$/iu.test(sourceSha)
         && run?.databaseId === runId
         && file?.path === GUARDED_REVIEW_WORKFLOW_PATH
         && file?.repositoryName === 'vypdev/copilot'
-        && file?.repositoryFileUrl === `https://github.com/vypdev/copilot/blob/${sourceSha}/${GUARDED_REVIEW_WORKFLOW_PATH}`;
+        && file?.repositoryFileUrl === `${serverOrigin}/vypdev/copilot/blob/${sourceSha}/${GUARDED_REVIEW_WORKFLOW_PATH}`;
 }
 
 /** Prove that the pinned source is on reviewed master and actually contains the terminal gate. */
