@@ -90,7 +90,7 @@ export async function runUpdatePullRequestDescriptionWorkflow(
                 releaseTree: context.deploymentBranchTrees?.release, hotfixTree: context.deploymentBranchTrees?.hotfix,
             })) {
                 throw new ApplicationError('workflow.stale',
-                    'Deployment PR author, configured source branch, or recorded head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+                    'Deployment PR author, recorded source branch, or recorded head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
             }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic') return skipped(taskId, retained);

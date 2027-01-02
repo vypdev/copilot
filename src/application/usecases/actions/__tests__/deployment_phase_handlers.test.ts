@@ -676,6 +676,50 @@ describe("deployment phase handlers", () => {
     expect(runtime.block).toHaveBeenCalled();
   });
 
+  it("accepts a merged direct reconciliation PR discovered after its reviewed head advanced", async () => {
+    const { runtime, dependencies } = runtimeHarness();
+    const reviewedHead = "f".repeat(40);
+    const mergeHead = "e".repeat(40);
+    dependencies.git.getBranchSha.mockImplementation(async (branch: string) =>
+      branch === "master" ? productionSha : originSha);
+    runtime.createOrReusePullRequest = jest.fn().mockResolvedValue(managedPullRequest({
+      number: 41, headBranch: "master", headSha: reviewedHead, baseBranch: "develop",
+      mergeCommitSha: mergeHead, state: "closed", merged: true,
+    }));
+    const current = operation("reconciliation_pending", { reconciliationTargets: [{
+      targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending",
+    }] });
+
+    await new ReconciliationHandler(runtime).plan(context("published", current), current);
+
+    expect(dependencies.git.isCommitReachable).toHaveBeenCalledWith(reviewedHead, productionSha);
+    expect(dependencies.git.isCommitReachable).toHaveBeenCalledWith(mergeHead, reviewedHead);
+    expect(runtime.block).not.toHaveBeenCalled();
+    expect(runtime.persist).toHaveBeenCalled();
+  });
+
+  it("rejects a discovered merged direct PR whose reviewed head lacks the stored release SHA", async () => {
+    const { runtime, dependencies } = runtimeHarness();
+    const reviewedHead = "f".repeat(40);
+    dependencies.git.getBranchSha.mockImplementation(async (branch: string) =>
+      branch === "master" ? productionSha : originSha);
+    dependencies.git.isCommitReachable.mockImplementation(async (head: string, ancestor: string) =>
+      head !== reviewedHead || ancestor !== productionSha);
+    runtime.createOrReusePullRequest = jest.fn().mockResolvedValue(managedPullRequest({
+      number: 41, headBranch: "master", headSha: reviewedHead, baseBranch: "develop",
+      mergeCommitSha: "e".repeat(40), state: "closed", merged: true,
+    }));
+    const current = operation("reconciliation_pending", { reconciliationTargets: [{
+      targetBranch: "develop", sourceBranch: "master", sourceSha: productionSha, status: "pending",
+    }] });
+
+    await new ReconciliationHandler(runtime).plan(context("published", current), current);
+
+    expect(runtime.block).toHaveBeenCalledWith(expect.anything(), expect.anything(), "reconciliation",
+      expect.stringContaining("Merged direct reconciliation PR"), false);
+    expect(runtime.cleanup).not.toHaveBeenCalled();
+  });
+
   it("returns the configured block while planning reconciliation", async () => {
     const { runtime, blockedResult } = runtimeHarness();
     runtime.configureMergeBehavior = jest.fn().mockResolvedValue({ kind: "blocked", result: blockedResult });

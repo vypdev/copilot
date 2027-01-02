@@ -165,7 +165,9 @@ Administration read and Variables read even if setup currently selects approval
 every comment Review first inspects the live policy and effective target rules.
 Administration read also covers the approval observer's classic branch
 protection read if the organization later enables guarded approval.
-Organization Variables read is also needed when the policy is organization-scoped.
+In an organization repository, organization Variables read is needed for either
+comment Review route even when the policy currently lives in the repository:
+runtime can fall back to the organization policy after a repository 404.
 The comment job passes its own `GITHUB_TOKEN` as `COPILOT_EVIDENCE_TOKEN` for
 native Checks reads; the workflow PAT is used for the authorized Actions rerun.
 For fork PRs that share a commit SHA, the recheck selects the latest guarded gate

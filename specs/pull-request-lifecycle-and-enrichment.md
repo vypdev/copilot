@@ -1246,7 +1246,7 @@ reconciliation PR. A superseded or other PR number does not inherit ownership.
 | No deployment marker | Normal configured mode | Normal configured mode | Existing identity, diff and race checks apply. |
 | Exact native ownership | Skip with managed-PR reason | `workflow.stale` with protected-body reason | Reviewed body and marker stay intact; no action. |
 | Copied, stale, malformed or repeated marker | `workflow.stale` with specific mismatch/shape reason | Same | Body retained; inspect launcher state and correct or remove marker, then retry. |
-| Matching launcher snapshot but foreign PR author, fork head, wrong configured branch or prepared SHA | `workflow.stale` with native-source reason | Same | Body retained; inspect PR source and launcher state; no managed skip. |
+| Matching launcher snapshot but foreign PR author, fork head, wrong recorded branch or prepared SHA | `workflow.stale` with native-source reason | Same | Body retained; inspect PR source and launcher state; no managed skip. |
 | Native issue read unavailable | Provider read error with recovery text | Same | Body retained; restore GitHub access and retry. |
 
 Example Job Summary for a copied marker: “Deployment marker does not match the
@@ -1256,7 +1256,7 @@ issue operation could not be verified. Existing PR body retained; retry the
 description task after checking GitHub access.” The success/skip message for a
 genuine managed PR remains the #1281 message. These are sanitized operator
 messages; neither the issue body nor provider response is copied into them.
-The native-source failure says “Deployment PR author, configured source branch,
+The native-source failure says “Deployment PR author, recorded source branch,
 or recorded head SHA does not match the authenticated automation and launcher
 operation. Existing body retained; inspect the PR source and launcher state.”
 The task has no irreversible partial-success state: all marker decisions occur
@@ -1275,7 +1275,7 @@ head, base or body drift, the existing stale-write guard retains the latest body
 The release 3.20.1 correction has a four-control incremental budget: owned
 promotion skip, copied marker without launcher ownership, matching launcher
 record with an ordinary PR author, and projection of the authenticated bot
-login plus configured branch trees. Existing malformed/coexisting marker and
+login plus the recorded operation branch and version suffix. Existing malformed/coexisting marker and
 pending-link recovery controls continue to run.
 
 The domain owns the pure exact-operation/PR and native-source decisions. The application use case
@@ -1341,3 +1341,25 @@ and revalidate the `pull-request-lifecycle` catalog evidence in the same change;
 its existing paths already include the link use case and both test files. The normal
 versioned rollout and rollback apply; no retrospective oracle or threshold is
 changed.
+
+## 2027-01-02 amendment: in-flight deployment branch-tree changes (#1420)
+
+An Action-managed promotion PR may remain open while the repository's
+release/hotfix tree setting changes. Its authenticated launcher operation
+already records the exact source branch, version, prepared head SHA, target
+branch and PR number. Native ownership MUST compare those immutable operation
+facts with the bot-authored same-repository PR; a later mutable tree setting
+MUST NOT revoke ownership of that existing PR or allow its protected body to
+be rewritten. The recorded source branch must still have a nonempty prefix
+and the operation's exact version suffix. A foreign author, wrong branch,
+wrong version, fork, PR number or head SHA still fails closed.
+
+The operator sees a managed-PR skip for the unchanged native PR after a tree
+rotation; a mismatched native PR retains the existing body with a specific
+recorded-source recovery. The incremental test budget is five controls:
+three rotated/missing current-tree settings across release and hotfix, one
+recorded-version mismatch, and one description-path no-model/no-write case.
+Retain the existing negative author, branch, SHA and marker controls. No
+Variable, permission, runner or release state migration changes. Acceptance
+requires focused tests, the full hook, specification/documentation validation,
+final-SHA CI, coverage and Review; rollout remains gated by the release canary.

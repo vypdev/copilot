@@ -2809,3 +2809,23 @@ force. Run the focused deployment suites, full hook and coverage,
 specification/docs validators, then exact-head remote CI and Review. Update
 the release catalog, traceability ledger and deployment recovery guide.
 Synthetic tests do not constitute a live release acceptance claim.
+
+## 2027-01-02 amendment: discovered merged reconciliation PRs use final-head proof (#1420)
+
+A publication continuation may discover an already merged managed reconciliation
+PR before its number has been recorded in durable state. The planning route MUST
+record the exact PR identity and apply the same final reviewed-head ancestry
+and merge-inclusion proof as a merged PR event or durable resume. It MUST NOT
+apply the open-PR exact-head comparison first: that would reject a legitimate
+merged descendant before the stronger final-head proof runs. An open moved-head
+PR remains blocked. A false or unavailable merged proof keeps the publication
+receipt and target pending; no cleanup or second publication occurs.
+
+The operator sees the existing specific merged-head recovery and can retry the
+same operation after inspecting the PR and provider access. This changes no
+backmerge mode, branch protection, credential or publication effect. Two
+incremental tests cover a discovered merged direct descendant with complete
+proof and one missing stored-source ancestor; existing event, resume, sync
+and provider-failure controls remain mandatory. Acceptance requires the
+focused suite, full hook, specification/docs validators, final-SHA CI,
+coverage and Review.

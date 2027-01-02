@@ -195,7 +195,11 @@ export class ReconciliationHandler {
         true,
       );
     }
-    const verifiedTarget = await this.verifyPullRequestHead(context, operationWithMode, target, pullRequest);
+    // A merged PR is proved against its reviewed final head in accept(). The
+    // pre-merge exact-head check would reject a valid merged descendant first.
+    const verifiedTarget = pullRequest.merged
+      ? { kind: "verified" as const, syncSha: undefined }
+      : await this.verifyPullRequestHead(context, operationWithMode, target, pullRequest);
     if (verifiedTarget.kind === "blocked") return verifiedTarget.result;
     const withPullRequest = replaceReconciliationTarget(operationWithMode, index, {
       ...target,

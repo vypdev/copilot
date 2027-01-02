@@ -121287,7 +121287,11 @@ class ReconciliationHandler {
         if (pullRequest.state === "closed" && !pullRequest.merged) {
             return await this.runtime.block(context, operationWithMode, "reconciliation", `Reconciliation PR #${pullRequest.number} was closed without merge.`, true);
         }
-        const verifiedTarget = await this.verifyPullRequestHead(context, operationWithMode, target, pullRequest);
+        // A merged PR is proved against its reviewed final head in accept(). The
+        // pre-merge exact-head check would reject a valid merged descendant first.
+        const verifiedTarget = pullRequest.merged
+            ? { kind: "verified", syncSha: undefined }
+            : await this.verifyPullRequestHead(context, operationWithMode, target, pullRequest);
         if (verifiedTarget.kind === "blocked")
             return verifiedTarget.result;
         const withPullRequest = (0, deployment_orchestration_runtime_1.replaceReconciliationTarget)(operationWithMode, index, {
@@ -140602,7 +140606,7 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
                 headRef: identity.headRef, headSha: identity.headSha, baseRef: details.baseBranch,
                 releaseTree: context.deploymentBranchTrees?.release, hotfixTree: context.deploymentBranchTrees?.hotfix,
             })) {
-                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author, configured source branch, or recorded head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
+                throw new application_error_1.ApplicationError('workflow.stale', 'Deployment PR author, recorded source branch, or recorded head SHA does not match the authenticated automation and launcher operation. Existing body retained; inspect the PR source and launcher state.');
             }
             const retained = 'A managed deployment PR keeps its reviewed description and operation marker. Existing body retained.';
             if (request.trigger === 'automatic')
@@ -158900,10 +158904,13 @@ function matchesManagedPullRequestNativeSource(marker, pullRequestNumber, operat
         || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase())
         return false;
     if (marker.phase === 'promotion') {
-        const tree = operation.kind === 'release' ? source.releaseTree : source.hotfixTree;
+        // The branch was frozen in the durable operation. Current tree settings
+        // may change while this managed PR is in flight.
+        const versionSuffix = `/${operation.version}`;
         return operation.promotionPullRequest === pullRequestNumber
             && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
-            && Boolean(tree) && source.headRef === `${tree}/${operation.version}`
+            && operation.sourceBranch.length > versionSuffix.length
+            && operation.sourceBranch.endsWith(versionSuffix)
             && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
     }
     const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);

@@ -122,6 +122,24 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(mockUpdateDescription).not.toHaveBeenCalled();
   });
 
+  it('retains a recorded promotion PR when the current branch-tree setting changed', async () => {
+    mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
+      promotionPullRequest: 10,
+    }) });
+    const body = 'Reviewed release\n\n<!-- copilot-deployment operation-id="operation-12345678" phase="promotion" issue="355" -->';
+    mockGetDetails.mockResolvedValue({ identity: { ...nativeIdentity, headRef: 'release/3.4.0' },
+      authorLogin: 'vypbot', body, headBranch: 'release/3.4.0', baseBranch: 'master' });
+    const results = await useCase.invoke(request({
+      deploymentBranchTrees: { release: 'ship', hotfix: 'repair' },
+      pullRequest: { ...context().pullRequest, headBranch: 'release/3.4.0', baseBranch: 'master' },
+    }));
+    expect(results[0]).toMatchObject({ success: false, executed: false });
+    expect(results[0].steps[0]).toContain('managed deployment');
+    expect(mockGetDiff).not.toHaveBeenCalled();
+    expect(mockAskAgent).not.toHaveBeenCalled();
+    expect(mockUpdateDescription).not.toHaveBeenCalled();
+  });
+
   it('retains a managed reconciliation PR on its recorded sync branch', async () => {
     mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({
       reconciliationTargets: [{ targetBranch: 'develop', sourceBranch: 'master', sourceSha: 'a'.repeat(40),
@@ -217,7 +235,7 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     mockReadOperation.mockResolvedValue({ kind: 'current', operation: deploymentOperationFixture({ promotionPullRequest: 10 }) });
     const results = await useCase.invoke(request());
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
-    expect(results[0].steps[0]).toContain('configured source branch');
+    expect(results[0].steps[0]).toContain('recorded source branch');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();
@@ -233,7 +251,7 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     }) });
     const results = await useCase.invoke(request());
     expect(results[0].errors).toEqual([expect.objectContaining({ code: 'workflow.stale' })]);
-    expect(results[0].steps[0]).toContain('configured source branch');
+    expect(results[0].steps[0]).toContain('recorded source branch');
     expect(mockGetDiff).not.toHaveBeenCalled();
     expect(mockAskAgent).not.toHaveBeenCalled();
     expect(mockUpdateDescription).not.toHaveBeenCalled();

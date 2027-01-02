@@ -164,10 +164,12 @@ The setup plan MUST display, in order: configured mode; PR scope and fixed exclu
 Both `recommend` and `guarded` MUST include workflow PAT runtime Actions,
 Contents, Administration and repository Variables read, plus Pull requests
 write for the assessment card. The observer's job-local `GITHUB_TOKEN` reads
-Check Runs; the workflow PAT does not need Checks access. Organization Variables
-read is required only when the effective approval policy is organization-scoped,
-including a selected override
-or preserved inherited Variable. An approval-only installation MUST NOT request
+Check Runs; the workflow PAT does not need Checks access. In an organization
+repository, both repository and organization Variables read are required when
+approval assessment or either PR comment Review route is enabled. Runtime
+checks the repository Variable first and may need the organization fallback
+after a repository 404, regardless of the setup storage choice. An approval-only
+installation MUST NOT request
 Actions, Contents or Issues write. `off` contributes no approval permissions.
 These grants enable the observer's reads and card; only the runtime policy can
 authorize a native approval, and `recommend` never does so.
@@ -180,8 +182,9 @@ rerun, Actions write even if setup currently selects `off` or `recommend`.
 The approval observer also reads classic branch protection through the
 workflow PAT when the live policy permits guarded approval; therefore each
 comment route requires repository Administration read for that policy switch.
-Organization Variables read is needed when the effective policy is stored at
-organization scope. With both comment routes disabled, recommendation mode
+In an organization repository, organization Variables read is required for
+either comment route even if the current policy is repository-scoped or off.
+With both comment routes disabled, recommendation mode
 retains Actions read and `off` adds no approval grants. Setup audits these
 conditional grants before installation; a denied rerun names Actions write.
 Administration read remains conditional on release/hotfix orchestration,
@@ -470,7 +473,7 @@ Documentation must explain that `CI Check` and source App ID in examples are rep
 14. Given English, Spanish, or invalid dynamic locale, doctor emits one complete catalog with stable IDs and no mixed-language fallback or color-only signal.
 15. Given selected CI and Bugbot producer completions in either order, the observer is awakened after each, queries all current evidence, and can approve only after the final required fact; `check_run` is not relied upon.
 16. Given the approval Check is configured as required, setup and doctor report the dependency cycle and runtime posts no approval.
-17. Given recommend mode with other runtime routes disabled, setup requests the observer's evidence reads and assessment-card PR write, without Actions/Contents/Issues write. Repository policy remains repository-scoped; selected overrides and preserved inherited policy add only organization Variables read. Off mode does not request approval grants. Recommendation mode never submits a native approval.
+17. Given recommend mode with other runtime routes disabled, setup requests the observer's evidence reads and assessment-card PR write, without Actions/Contents/Issues write. In an organization repository, both repository and organization Variables read remain necessary for runtime fallback even if setup stores the policy in the repository. Off mode without comment Review routes does not request approval grants. Recommendation mode never submits a native approval.
 18. Given a fine-grained operator PAT without Checks API access and an explicitly selected valid producer tuple, recommendation setup's intent link and final audit do not request Checks; the plan retains unverified producer/readiness facts and no native approval is authorized. Guarded setup with that same missing capability is blocked. The stored bot PAT still needs all runtime evidence permissions in both active modes. Authentication documentation explains the supported manual path and compatible-credential recovery.
 
 ## 17. Requirements traceability

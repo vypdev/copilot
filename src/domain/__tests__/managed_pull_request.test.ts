@@ -118,6 +118,28 @@ describe("managed pull request identity", () => {
     })).toBe(true);
   });
 
+  it.each([
+    ['release', 'release/3.4.0', 'ship', 'hotfix'],
+    ['release', 'release/3.4.0', undefined, 'hotfix'],
+    ['hotfix', 'hotfix/3.4.0', 'release', 'repair'],
+  ] as const)('uses the recorded %s source branch when current tree settings change', (kind, sourceBranch, releaseTree, hotfixTree) => {
+    const marker = { operationId: 'operation-12345678', phase: 'promotion' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ kind, sourceBranch, promotionPullRequest: 10 });
+    expect(matchesManagedPullRequestNativeSource(marker, 10, operation, {
+      authorLogin: 'vypbot', botLogin: 'vypbot', repository: 'owner/repo', headRepository: 'owner/repo',
+      headRef: sourceBranch, headSha: 'a'.repeat(40), baseRef: 'master', releaseTree, hotfixTree,
+    })).toBe(true);
+  });
+
+  it('rejects a recorded promotion branch whose suffix does not match the operation version', () => {
+    const marker = { operationId: 'operation-12345678', phase: 'promotion' as const, issue: 355 };
+    const operation = deploymentOperationFixture({ sourceBranch: 'release/3.5.0', promotionPullRequest: 10 });
+    expect(matchesManagedPullRequestNativeSource(marker, 10, operation, {
+      authorLogin: 'vypbot', botLogin: 'vypbot', repository: 'owner/repo', headRepository: 'owner/repo',
+      headRef: 'release/3.5.0', headSha: 'a'.repeat(40), baseRef: 'master',
+    })).toBe(false);
+  });
+
   it('requires the native reconciliation PR to match its unique target branches', () => {
     const marker = { operationId: 'operation-12345678', phase: 'reconciliation' as const, issue: 355 };
     const operation = deploymentOperationFixture({ reconciliationTargets: [{ targetBranch: 'develop',
@@ -174,8 +196,6 @@ describe("managed pull request identity", () => {
     ['wrong head branch', { headRef: 'feature/ordinary' }],
     ['wrong native head SHA', { headSha: 'b'.repeat(40) }],
     ['missing native head SHA', { headSha: '' }],
-    ['wrong configured release prefix', { releaseTree: 'ship' }],
-    ['missing configured release prefix', { releaseTree: undefined }],
     ['wrong base branch', { baseRef: 'develop' }],
   ])('rejects a matching editable launcher snapshot with %s', (_name, change) => {
     const marker = { operationId: 'operation-12345678', phase: 'promotion' as const, issue: 355 };

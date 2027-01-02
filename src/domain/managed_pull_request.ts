@@ -75,10 +75,13 @@ export function matchesManagedPullRequestNativeSource(
   if (!githubUsersMatch(source.authorLogin ?? '', source.botLogin ?? '')
       || !source.repository || source.headRepository.toLowerCase() !== source.repository.toLowerCase()) return false;
   if (marker.phase === 'promotion') {
-    const tree = operation.kind === 'release' ? source.releaseTree : source.hotfixTree;
+    // The branch was frozen in the durable operation. Current tree settings
+    // may change while this managed PR is in flight.
+    const versionSuffix = `/${operation.version}`;
     return operation.promotionPullRequest === pullRequestNumber
       && source.headRef === operation.sourceBranch && source.baseRef === operation.productionBranch
-      && Boolean(tree) && source.headRef === `${tree}/${operation.version}`
+      && operation.sourceBranch.length > versionSuffix.length
+      && operation.sourceBranch.endsWith(versionSuffix)
       && Boolean(source.headSha) && source.headSha.toLowerCase() === operation.sourceSha.toLowerCase();
   }
   const targets = operation.reconciliationTargets.filter(target => target.pullRequest === pullRequestNumber);
