@@ -56,6 +56,11 @@
       "reason": "Transitions an existing Bugbot finding to its resolved state."
     },
     {
+      "file": "src/application/usecases/steps/commit/bugbot/resolve_pull_request_review_summary_finding.ts",
+      "updatePullRequestReview": 1,
+      "reason": "Marks one exact trusted Review-body finding resolved after fresh marker and author verification, retaining the original review narrative."
+    },
+    {
       "file": "src/application/usecases/steps/commit/bugbot/synchronize_bugbot_review_presentation_use_case.ts",
       "addComment": 1,
       "updateComment": 2,

@@ -62,6 +62,10 @@ function harness(resolved = false) {
     pullRequestComments: { createReviewWithComments, updatePullRequestReviewComment, unresolvePullRequestReviewThread } };
   const resolution = { issueComments: { updateComment: jest.fn() }, pullRequestComments: {
     listPullRequestReviewComments: async () => comments, updatePullRequestReviewComment,
+    listPullRequestReviews: async () => reviews,
+    updatePullRequestReview: async (_pr: number, identity: string, body: string) => {
+      reviews.find(review => review.identity === identity)!.body = body;
+    },
     unresolvePullRequestReviewThread, resolvePullRequestReviewThread } };
   const threads = () => Object.fromEntries(comments.map((comment) => [comment.identity,
     comment.identity === 'PRRC_1' ? thread : { resolved: false }]));

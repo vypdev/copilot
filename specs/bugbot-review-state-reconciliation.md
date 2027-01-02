@@ -5156,3 +5156,42 @@ focused tests, the complete hook, validated SDD/catalog and documentation,
 generated bundles, exact-head CI and coverage, and a new Review without open
 actionable findings. The twelfth failed Review remains negative evidence;
 this correction does not qualify guarded autoapproval or Luna → Sol.
+
+## 2027-01-02 amendment: resolve Review-body-only findings (#1420, #1440)
+
+An unanchored finding can be published with its durable marker only in the
+bot-owned Review body. The final state projection already counts that marker,
+but the next analysis previously loaded prior IDs only from issue and inline
+comments. A fixed Review-body-only finding could therefore remain open forever.
+The failed Reviews on #1420 remain historical evidence; a later source fix
+does not retrospectively make them pass.
+
+```mermaid
+flowchart LR
+  R[Trusted Review body marker] --> C[Complete paginated context read]
+  C --> P[Bounded previous-findings prompt]
+  P -->|Exact fixed or obsolete ID| V[Fresh trusted Review and marker check]
+  V --> U[Update that Review marker in place]
+  P -->|Still active or omitted| O[Keep marker open]
+  V -->|Mismatch or provider failure| B[Block with specific mutation failure]
+```
+
+Text equivalent: review summaries are an additional authenticated provider
+surface for existing finding IDs. Their text enters the same 100-finding and
+48,000-character prompt budget. A model omission cannot close one. A validated
+`resolved_findings` entry may update only the exact existing trusted Review
+body after a fresh read confirms one matching unresolved marker. The original
+review narrative and unrelated markers stay intact. There is no native thread
+to resolve for this surface. An active summary-only finding keeps its original
+destination instead of creating a duplicate inline comment. Missing review
+pages, a foreign author, ambiguous markers, or a failed update cannot produce
+a clean Review. The prior review's original conclusion is never rewritten.
+
+**Incremental test budget: six distinct cases.** Prove trusted summary-only
+context ingestion, exclusion of a foreign author, explicit fixed resolution
+with original text retained, active/omitted finding preservation without an
+extra comment, rejection of a fresh author or marker mismatch, and fail-closed
+provider read/update failure. Retain all existing inline-thread and issue
+marker controls. Acceptance requires the complete hook, validated SDD and
+catalog, generated bundles, exact-head CI and coverage, then a Review that
+explicitly resolves the retained #1438 marker before release merge.

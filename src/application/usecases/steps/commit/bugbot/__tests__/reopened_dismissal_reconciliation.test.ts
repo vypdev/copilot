@@ -43,6 +43,8 @@ function harness(options: { resolved?: boolean; reason?: 'fixed' | 'obsolete' | 
   const states = jest.fn(async (): Promise<Record<string, PullRequestReviewThreadState>> => ({ [identity]: { ...thread } }));
   const create = jest.fn();
   const comments = { listPullRequestReviewComments: jest.fn(async () => native),
+    listPullRequestReviews: jest.fn(async () => []),
+    updatePullRequestReview: jest.fn(async () => undefined),
     listPullRequestReviewThreadStates: states, updatePullRequestReviewComment: update,
     resolvePullRequestReviewThread: resolve, unresolvePullRequestReviewThread: unresolve,
     createReviewWithComments: create };

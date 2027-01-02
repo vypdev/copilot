@@ -4902,6 +4902,7 @@ function projectBugbotContextRequest(context, options) {
 "use strict";
 
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.parseBugbotReviewSummaryFindings = parseBugbotReviewSummaryFindings;
 exports.parseBugbotFindingComments = parseBugbotFindingComments;
 exports.collectPreviousBugbotFindings = collectPreviousBugbotFindings;
 const build_bugbot_fix_prompt_1 = __nccwpck_require__(9819);
@@ -4909,6 +4910,33 @@ const bugbot_finding_marker_policy_1 = __nccwpck_require__(8024);
 const finding_1 = __nccwpck_require__(1011);
 const github_user_policy_1 = __nccwpck_require__(4403);
 const review_state_1 = __nccwpck_require__(9200);
+/** Review-body findings have no inline thread and must retain their own destination. */
+function parseBugbotReviewSummaryFindings(reviews, pullRequestNumber, trustedAuthorLogin) {
+    const existingByFindingId = {};
+    const findingIdToBody = {};
+    for (const review of reviews) {
+        if (!isTrustedAuthor(review.authorLogin, trustedAuthorLogin) || review.body == null)
+            continue;
+        for (const marker of (0, bugbot_finding_marker_policy_1.parseMarker)(review.body)) {
+            const findingId = (0, bugbot_finding_marker_policy_1.normalizeFindingIdForMarker)(marker.findingId);
+            if (findingId == null)
+                continue;
+            existingByFindingId[findingId] = {
+                ...(existingByFindingId[findingId] ?? {}),
+                reviewSummary: {
+                    reviewIdentity: review.identity,
+                    pullRequestNumber,
+                    resolved: marker.resolved,
+                    ...(marker.fingerprint ? { fingerprint: marker.fingerprint } : {}),
+                    ...(marker.semanticFingerprint ? { semanticFingerprint: marker.semanticFingerprint } : {}),
+                    ...(marker.resolution ? { resolution: marker.resolution } : {}),
+                },
+            };
+            findingIdToBody[findingId] = (0, build_bugbot_fix_prompt_1.truncateFindingBody)(review.body, build_bugbot_fix_prompt_1.MAX_FINDING_BODY_LENGTH);
+        }
+    }
+    return { existingByFindingId, findingIdToBody };
+}
 function parseBugbotFindingComments(issueComments, pullRequestCommentsByNumber, trustedAuthorLogin, reviewThreadStatesByPullRequest = new Map()) {
     const existingByFindingId = parseIssueFindingMarkers(issueComments, trustedAuthorLogin);
     const pullRequestFindings = parsePullRequestFindingMarkers(pullRequestCommentsByNumber, trustedAuthorLogin, reviewThreadStatesByPullRequest);
@@ -4999,7 +5027,7 @@ function mergeFindingContexts(target, source) {
         target[findingId] = { ...(target[findingId] ?? {}), ...context };
     }
 }
-function collectPreviousBugbotFindings(issueComments, existingByFindingId, prFindingIdToBody) {
+function collectPreviousBugbotFindings(issueComments, existingByFindingId, prFindingIdToBody, reviewFindingIdToBody = {}) {
     return Object.entries(existingByFindingId).flatMap(([findingId, data]) => {
         if ((0, finding_1.isExistingFindingFullyResolved)(data))
             return [];
@@ -5012,14 +5040,18 @@ function collectPreviousBugbotFindings(issueComments, existingByFindingId, prFin
         const pullRequestBody = data.pullRequest != null && (!data.pullRequest.resolved || data.pullRequest.verificationRequired === true)
             ? (prFindingIdToBody[findingId] ?? null)
             : null;
-        const rawBody = (issueBody ?? pullRequestBody ?? "").trim();
+        const reviewBody = data.reviewSummary != null && !data.reviewSummary.resolved
+            ? (reviewFindingIdToBody[findingId] ?? null)
+            : null;
+        const rawBody = (issueBody ?? pullRequestBody ?? reviewBody ?? "").trim();
         return rawBody
             ? [
                 {
                     id: findingId,
                     fullBody: (0, build_bugbot_fix_prompt_1.truncateFindingBody)(rawBody, build_bugbot_fix_prompt_1.MAX_FINDING_BODY_LENGTH),
                     ...(issueComment?.createdAt ? { createdAt: issueComment.createdAt } : {}),
-                    ...(issueComment ? { providerId: `issue:${issueComment.id}` } : { providerId: `pull-request:${findingId}` }),
+                    ...(issueComment ? { providerId: `issue:${issueComment.id}` }
+                        : { providerId: data.pullRequest ? `pull-request:${findingId}` : `review:${data.reviewSummary?.reviewIdentity ?? findingId}` }),
                 },
             ]
             : [];
@@ -6038,6 +6070,9 @@ async function loadBugbotContext(request, ports, resolvedPreflight, reviewSource
             const result = await ports.listPullRequestReviewComments(selectedNumber);
             return { kind: "comments", value: [...result.value], coverage: result.coverage };
         }, async () => {
+            const result = await ports.listPullRequestReviews(selectedNumber);
+            return { kind: "reviews", value: [...result.value], coverage: result.coverage };
+        }, async () => {
             const result = await ports.listPullRequestReviewThreadStates(selectedNumber);
             return { kind: "threads", value: result.value, coverage: result.coverage };
         }, async () => {
@@ -6048,6 +6083,7 @@ async function loadBugbotContext(request, ports, resolvedPreflight, reviewSource
     const loaded = await (0, bounded_concurrency_policy_1.runWithConcurrencyLimit)(tasks, 2);
     const issueComments = sourceValue(loaded, "issue", []);
     const pullRequestComments = sourceValue(loaded, "comments", []);
+    const pullRequestReviews = sourceValue(loaded, "reviews", []);
     const reviewThreadStates = sourceValue(loaded, "threads", {});
     const diff = sourceValue(loaded, "diff", undefined);
     const pullRequestCommentsByNumber = canonicalPullRequest
@@ -6057,7 +6093,14 @@ async function loadBugbotContext(request, ports, resolvedPreflight, reviewSource
         ? new Map([[canonicalPullRequest.number, reviewThreadStates]])
         : new Map();
     const parsedComments = (0, bugbot_finding_context_1.parseBugbotFindingComments)(issueComments, pullRequestCommentsByNumber, request.trustedAuthorLogin, reviewThreadStatesByPullRequest);
-    const previousFindings = (0, bugbot_finding_context_1.collectPreviousBugbotFindings)(parsedComments.issueComments, parsedComments.existingByFindingId, parsedComments.prFindingIdToBody);
+    const parsedReviews = (0, bugbot_finding_context_1.parseBugbotReviewSummaryFindings)(pullRequestReviews, canonicalPullRequest?.number ?? 0, request.trustedAuthorLogin);
+    for (const [findingId, destinations] of Object.entries(parsedReviews.existingByFindingId)) {
+        parsedComments.existingByFindingId[findingId] = {
+            ...(parsedComments.existingByFindingId[findingId] ?? {}),
+            ...destinations,
+        };
+    }
+    const previousFindings = (0, bugbot_finding_context_1.collectPreviousBugbotFindings)(parsedComments.issueComments, parsedComments.existingByFindingId, parsedComments.prFindingIdToBody, parsedReviews.findingIdToBody);
     const previousContext = (0, bugbot_previous_findings_context_1.buildPreviousFindingsContext)(previousFindings);
     let prContext = canonicalPullRequest && diff ? toPrContext(canonicalPullRequest, diff) : null;
     let framedSource;
@@ -6362,6 +6405,7 @@ const resolve_pull_request_finding_1 = __nccwpck_require__(4567);
 const review_state_1 = __nccwpck_require__(9200);
 const bugbot_mutation_error_1 = __nccwpck_require__(2937);
 const application_error_1 = __nccwpck_require__(5999);
+const resolve_pull_request_review_summary_finding_1 = __nccwpck_require__(9897);
 async function markFindingsResolved(param) {
     const errors = [];
     for (const [findingId, existing] of Object.entries(param.context.existingByFindingId)) {
@@ -6369,9 +6413,25 @@ async function markFindingsResolved(param) {
         if (!param.resolvedFindingIds.has(findingId))
             continue;
         await resolvePullRequestIfNeeded(param, findingId, existing.pullRequest, errors);
+        await resolveReviewSummaryIfNeeded(param, findingId, existing.reviewSummary, errors);
         await resolveIssueIfNeeded(param, findingId, existing.issue, errors);
     }
     return errors;
+}
+async function resolveReviewSummaryIfNeeded(param, findingId, destination, errors) {
+    if (destination == null || destination.resolved)
+        return;
+    try {
+        await (0, resolve_pull_request_review_summary_finding_1.resolvePullRequestReviewSummaryFinding)(param.ports.pullRequestComments, {
+            findingId,
+            destination,
+            trustedAuthorLogin: param.operation.trustedAuthorLogin,
+            resolution: param.resolvedFindingResolutions?.get(findingId) ?? 'fixed',
+        }, param.catalog);
+    }
+    catch (cause) {
+        addResolutionError(errors, 'pull request', findingId, cause);
+    }
 }
 async function repairExistingPullRequestFinding(ports, operation, findingId, destination, errors, catalog) {
     if (destination == null)
@@ -6937,6 +6997,11 @@ class PullRequestReviewCommentPublisher {
     async publish(finding, existing) {
         const { prContext, openPrNumber, operation } = this.options;
         const allowSuggestedChanges = operation.analysis.reviewConfiguration.suggestedChanges;
+        // A summary-only finding already has a durable PR destination. Its review
+        // body has no inline thread to update or reopen, and must not be duplicated.
+        if (existing?.reviewSummary?.pullRequestNumber === openPrNumber
+            && (!existing.reviewSummary.resolved || existing.reviewSummary.resolution === 'dismissed'))
+            return;
         if (existing?.pullRequest != null &&
             existing.pullRequest.pullRequestNumber === openPrNumber) {
             // A human dismissal is durable. Model output alone cannot reverse it;
@@ -7323,6 +7388,47 @@ async function resolvePullRequestFinding(repository, resolution, catalog) {
         }
     }
     await repository.resolvePullRequestReviewThread(resolution.pullRequestNumber, resolution.commentIdentity);
+}
+
+
+/***/ }),
+
+/***/ 9897:
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
+
+"use strict";
+
+Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.resolvePullRequestReviewSummaryFinding = resolvePullRequestReviewSummaryFinding;
+const pull_request_review_errors_1 = __nccwpck_require__(6445);
+const github_user_policy_1 = __nccwpck_require__(4403);
+const bugbot_finding_marker_policy_1 = __nccwpck_require__(8024);
+/** Updates only an exact trusted review-summary marker after the reviewer resolved it. */
+async function resolvePullRequestReviewSummaryFinding(repository, input, catalog) {
+    const { destination, findingId } = input;
+    const reviews = await repository.listPullRequestReviews(destination.pullRequestNumber);
+    const review = reviews.find(candidate => candidate.identity === destination.reviewIdentity);
+    if (!review?.body || !input.trustedAuthorLogin?.trim()
+        || !(0, github_user_policy_1.githubUsersMatch)(review.authorLogin ?? '', input.trustedAuthorLogin)) {
+        throw new pull_request_review_errors_1.PullRequestReviewOperationError('update-review');
+    }
+    const markers = (0, bugbot_finding_marker_policy_1.parseMarker)(review.body).filter(marker => marker.findingId === findingId);
+    if (markers.length !== 1)
+        throw new pull_request_review_errors_1.PullRequestReviewOperationError('update-review');
+    const marker = markers[0];
+    if ((destination.fingerprint && marker.fingerprint !== destination.fingerprint)
+        || (destination.semanticFingerprint && marker.semanticFingerprint !== destination.semanticFingerprint)) {
+        throw new pull_request_review_errors_1.PullRequestReviewOperationError('update-review');
+    }
+    if (marker.resolved)
+        return;
+    const replacement = `${(0, bugbot_finding_marker_policy_1.buildResolvedFindingNote)(input.resolution, catalog)}${(0, bugbot_finding_marker_policy_1.buildMarker)(findingId, true, marker.fingerprint, marker.semanticFingerprint, input.resolution)}`;
+    const updated = (0, bugbot_finding_marker_policy_1.replaceMarkerInBody)(review.body, findingId, true, replacement);
+    if (!updated.found)
+        throw new pull_request_review_errors_1.PullRequestReviewOperationError('update-review');
+    if (updated.changed) {
+        await repository.updatePullRequestReview(destination.pullRequestNumber, destination.reviewIdentity, updated.updated);
+    }
 }
 
 
@@ -9835,7 +9941,7 @@ function bugbotResolutionCandidateId(id) {
     return 'resolve:' + JSON.stringify(id);
 }
 function isExistingFindingFullyResolved(finding) {
-    const destinations = [finding.issue, finding.pullRequest].filter((destination) => destination != null);
+    const destinations = [finding.issue, finding.pullRequest, finding.reviewSummary].filter((destination) => destination != null);
     return (destinations.length > 0 &&
         destinations.every((destination) => destination.resolved) &&
         finding.pullRequest?.verificationRequired !== true);
@@ -9851,14 +9957,16 @@ function findExistingFindingMatch(existingByFindingId, finding) {
     const candidates = Object.entries(existingByFindingId);
     if (finding.fingerprint) {
         const locationMatches = candidates.filter(([, candidate]) => candidate.issue?.fingerprint === finding.fingerprint
-            || candidate.pullRequest?.fingerprint === finding.fingerprint);
+            || candidate.pullRequest?.fingerprint === finding.fingerprint
+            || candidate.reviewSummary?.fingerprint === finding.fingerprint);
         if (locationMatches.length > 0)
             return uniqueFindingMatch(locationMatches);
     }
     if (!finding.semanticFingerprint)
         return undefined;
     const semanticMatches = candidates.filter(([, candidate]) => candidate.issue?.semanticFingerprint === finding.semanticFingerprint
-        || candidate.pullRequest?.semanticFingerprint === finding.semanticFingerprint);
+        || candidate.pullRequest?.semanticFingerprint === finding.semanticFingerprint
+        || candidate.reviewSummary?.semanticFingerprint === finding.semanticFingerprint);
     return uniqueFindingMatch(semanticMatches);
 }
 /**
@@ -9909,10 +10017,12 @@ function identitiesAreCompatible(existing, finding) {
     const existingFingerprints = [
         existing.issue?.fingerprint,
         existing.pullRequest?.fingerprint,
+        existing.reviewSummary?.fingerprint,
     ].filter(Boolean);
     const existingSemanticFingerprints = [
         existing.issue?.semanticFingerprint,
         existing.pullRequest?.semanticFingerprint,
+        existing.reviewSummary?.semanticFingerprint,
     ].filter(Boolean);
     return (finding.fingerprint !== undefined
         && existingFingerprints.includes(finding.fingerprint))

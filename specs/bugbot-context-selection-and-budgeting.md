@@ -676,3 +676,19 @@ Acceptance requires the 503 and authorization fixtures to produce distinct opera
 actions, the failed attempt to remain failed, full repository hooks,
 specification validation and the current-head checks. Update the operator
 error reference and Bugbot failure guide with the same recovery instructions.
+
+## 2027-01-02 amendment: Review-body finding context (#1440)
+
+For a canonical PR, context loading also reads all paginated Review summaries
+from the verified PR. This source is reported separately as
+`pull-request-reviews` in coverage. Only markers in bodies authored by the
+authenticated Bugbot identity enter the existing-finding map. The retained
+previous-finding budget remains 100 IDs and 48,000 characters; omitted IDs
+are never eligible for resolution. The new read shares the existing limit of
+two concurrent independent detail operations. A failed Review-summary read
+fails context loading, rather than treating an absent source as clean.
+
+The additional budget is **three cases**: a trusted summary-only marker is
+retained, an untrusted marker is excluded, and a failed provider read does not
+start analysis. The review-state SDD owns marker mutation and no-duplicate
+controls. Acceptance retains full source coverage and the exact-head guard.

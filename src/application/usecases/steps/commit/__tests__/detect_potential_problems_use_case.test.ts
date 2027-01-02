@@ -182,6 +182,10 @@ describe("DetectPotentialProblemsUseCase", () => {
         ),
       listPullRequestReviewComments: (pullRequestNumber: number) =>
         mockListPullRequestReviewComments('owner', 'repo', pullRequestNumber, 'token'),
+      listPullRequestReviews: (pullRequestNumber: number) =>
+        mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'token'),
+      updatePullRequestReview: (pullRequestNumber: number, reviewIdentity: string, body: string) =>
+        mockUpdatePullRequestReview('owner', 'repo', pullRequestNumber, reviewIdentity, body, 'token'),
     };
     const readIdentity = async (pullRequestNumber: number) => ({
         number: pullRequestNumber,
@@ -230,6 +234,10 @@ describe("DetectPotentialProblemsUseCase", () => {
           value,
           coverage: completeCoverage('pull-request-comments', value.length),
         };
+      },
+      listPullRequestReviews: async (pullRequestNumber: number) => {
+        const value = await mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'token');
+        return { value, coverage: completeCoverage('pull-request-reviews', value.length) };
       },
       listPullRequestReviewThreadStates: async (pullRequestNumber: number) => {
         const value = await mockListPullRequestReviewThreadStates(
@@ -1626,6 +1634,10 @@ describe("DetectPotentialProblemsUseCase", () => {
       unresolvePullRequestReviewThread: jest.fn().mockResolvedValue(undefined),
       listPullRequestReviewComments: (pullRequestNumber: number) =>
         mockListPullRequestReviewComments('owner', 'repo', pullRequestNumber, 'secret-token'),
+      listPullRequestReviews: (pullRequestNumber: number) =>
+        mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'secret-token'),
+      updatePullRequestReview: (pullRequestNumber: number, reviewIdentity: string, body: string) =>
+        mockUpdatePullRequestReview('owner', 'repo', pullRequestNumber, reviewIdentity, body, 'secret-token'),
     };
     const context = {
       getPullRequest: async (pullRequestNumber: number) => ({
@@ -1664,6 +1676,10 @@ describe("DetectPotentialProblemsUseCase", () => {
           value,
           coverage: completeCoverage('pull-request-comments', value.length),
         };
+      },
+      listPullRequestReviews: async (pullRequestNumber: number) => {
+        const value = await mockListPullRequestReviews('owner', 'repo', pullRequestNumber, 'secret-token');
+        return { value, coverage: completeCoverage('pull-request-reviews', value.length) };
       },
       listPullRequestReviewThreadStates: async (pullRequestNumber: number) => {
         const value = await listReviewThreadStates(pullRequestNumber);

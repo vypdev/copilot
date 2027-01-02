@@ -1,4 +1,5 @@
 import type { PullRequestReviewComment } from "../../../../ports/pull_request_review_comment_ports";
+import type { PullRequestReviewSummary } from "../../../../ports/pull_request_review_comment_ports";
 import type { PullRequestReviewThreadState } from "../../../../ports/pull_request_review_comment_ports";
 import type { BugbotIssueComment } from '../../../../ports/bugbot_issue_read_ports';
 import {
@@ -18,6 +19,36 @@ import { isHumanResolver } from '../../../../../domain/bugbot/review_state';
 import type { PreviousBugbotFinding } from './bugbot_previous_findings_context';
 
 export type BugbotComment = BugbotIssueComment;
+
+/** Review-body findings have no inline thread and must retain their own destination. */
+export function parseBugbotReviewSummaryFindings(
+  reviews: readonly PullRequestReviewSummary[],
+  pullRequestNumber: number,
+  trustedAuthorLogin?: string,
+): { existingByFindingId: ExistingByFindingId; findingIdToBody: Record<string, string> } {
+  const existingByFindingId: ExistingByFindingId = {};
+  const findingIdToBody: Record<string, string> = {};
+  for (const review of reviews) {
+    if (!isTrustedAuthor(review.authorLogin, trustedAuthorLogin) || review.body == null) continue;
+    for (const marker of parseMarker(review.body)) {
+      const findingId = normalizeFindingIdForMarker(marker.findingId);
+      if (findingId == null) continue;
+      existingByFindingId[findingId] = {
+        ...(existingByFindingId[findingId] ?? {}),
+        reviewSummary: {
+          reviewIdentity: review.identity,
+          pullRequestNumber,
+          resolved: marker.resolved,
+          ...(marker.fingerprint ? { fingerprint: marker.fingerprint } : {}),
+          ...(marker.semanticFingerprint ? { semanticFingerprint: marker.semanticFingerprint } : {}),
+          ...(marker.resolution ? { resolution: marker.resolution } : {}),
+        },
+      };
+      findingIdToBody[findingId] = truncateFindingBody(review.body, MAX_FINDING_BODY_LENGTH);
+    }
+  }
+  return { existingByFindingId, findingIdToBody };
+}
 
 export interface ParsedBugbotFindingComments {
   /** Full bodies for issue-comment read-modify-write operations. */
@@ -152,6 +183,7 @@ export function collectPreviousBugbotFindings(
   issueComments: BugbotComment[],
   existingByFindingId: ExistingByFindingId,
   prFindingIdToBody: Record<string, string>,
+  reviewFindingIdToBody: Readonly<Record<string, string>> = {},
 ): PreviousBugbotFinding[] {
   return Object.entries(existingByFindingId).flatMap(([findingId, data]) => {
     if (isExistingFindingFullyResolved(data)) return [];
@@ -166,14 +198,18 @@ export function collectPreviousBugbotFindings(
       data.pullRequest != null && (!data.pullRequest.resolved || data.pullRequest.verificationRequired === true)
         ? (prFindingIdToBody[findingId] ?? null)
         : null;
-    const rawBody = (issueBody ?? pullRequestBody ?? "").trim();
+    const reviewBody = data.reviewSummary != null && !data.reviewSummary.resolved
+      ? (reviewFindingIdToBody[findingId] ?? null)
+      : null;
+    const rawBody = (issueBody ?? pullRequestBody ?? reviewBody ?? "").trim();
     return rawBody
       ? [
           {
             id: findingId,
             fullBody: truncateFindingBody(rawBody, MAX_FINDING_BODY_LENGTH),
             ...(issueComment?.createdAt ? { createdAt: issueComment.createdAt } : {}),
-            ...(issueComment ? { providerId: `issue:${issueComment.id}` } : { providerId: `pull-request:${findingId}` }),
+            ...(issueComment ? { providerId: `issue:${issueComment.id}` }
+              : { providerId: data.pullRequest ? `pull-request:${findingId}` : `review:${data.reviewSummary?.reviewIdentity ?? findingId}` }),
           },
         ]
       : [];

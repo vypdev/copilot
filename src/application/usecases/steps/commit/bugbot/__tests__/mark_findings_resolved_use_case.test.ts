@@ -6,7 +6,7 @@ import type {
   BugbotContext,
 } from "../types";
 import type { ExistingByFindingId } from '../../../../../../domain/bugbot/finding';
-import { buildMarker } from '../../../../../policies/bugbot_finding_marker_policy';
+import { buildMarker, parseMarker } from '../../../../../policies/bugbot_finding_marker_policy';
 import type { BugbotContextSelectionContext } from '../bugbot_review_operation_context';
 
 jest.mock("../../../../../ports/logging_ports", () => ({
@@ -17,7 +17,9 @@ jest.mock("../../../../../ports/logging_ports", () => ({
 
 const mockUpdateComment = jest.fn();
 const mockListPrReviewComments = jest.fn();
+const mockListPrReviews = jest.fn();
 const mockUpdatePrReviewComment = jest.fn();
+const mockUpdatePrReview = jest.fn();
 const mockResolveThread = jest.fn();
 const mockUnresolveThread = jest.fn();
 const marker = (resolved: boolean) => buildMarker('f1', resolved, 'fp-11111111', 'sf-11111111');
@@ -29,7 +31,9 @@ function markFindingsResolved(param: Omit<MarkFindingsResolvedParam, "ports">) {
       issueComments: { updateComment: mockUpdateComment },
       pullRequestComments: {
         listPullRequestReviewComments: mockListPrReviewComments,
+        listPullRequestReviews: mockListPrReviews,
         updatePullRequestReviewComment: mockUpdatePrReviewComment,
+        updatePullRequestReview: mockUpdatePrReview,
         resolvePullRequestReviewThread: mockResolveThread,
         unresolvePullRequestReviewThread: mockUnresolveThread,
       },
@@ -109,9 +113,61 @@ describe("markFindingsResolved", () => {
     logError.mockReset();
     mockUpdateComment.mockReset().mockResolvedValue(undefined);
     mockListPrReviewComments.mockReset().mockResolvedValue([]);
+    mockListPrReviews.mockReset().mockResolvedValue([]);
     mockUpdatePrReviewComment.mockReset().mockResolvedValue(undefined);
+    mockUpdatePrReview.mockReset().mockResolvedValue(undefined);
     mockResolveThread.mockReset().mockResolvedValue(undefined);
     mockUnresolveThread.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('marks only the trusted review-summary finding fixed and preserves the original review text', async () => {
+    const body = `Original evidence.\n${marker(false)}`;
+    mockListPrReviews.mockResolvedValue([{ identity: '77', authorLogin: 'bugbot', body }]);
+    const context = baseContext({ existingByFindingId: {
+      f1: { reviewSummary: { reviewIdentity: '77', pullRequestNumber: 5, resolved: false } },
+    } });
+
+    const errors = await markFindingsResolved({
+      operation: baseOperation(), context, resolvedFindingIds: new Set(['f1']),
+    });
+
+    expect(errors).toEqual([]);
+    expect(mockUpdatePrReview).toHaveBeenCalledTimes(1);
+    const [number, identity, updated] = mockUpdatePrReview.mock.calls[0];
+    expect([number, identity]).toEqual([5, '77']);
+    expect(updated).toContain('Original evidence.');
+    expect(parseMarker(updated)).toEqual([expect.objectContaining({ findingId: 'f1', resolved: true, resolution: 'fixed' })]);
+    expect(mockUpdatePrReviewComment).not.toHaveBeenCalled();
+    expect(mockResolveThread).not.toHaveBeenCalled();
+  });
+
+  it('leaves an active or untrusted review-summary finding unchanged', async () => {
+    const context = baseContext({ existingByFindingId: {
+      f1: { reviewSummary: { reviewIdentity: '77', pullRequestNumber: 5, resolved: false } },
+    } });
+    mockListPrReviews.mockResolvedValue([{ identity: '77', authorLogin: 'outside-user', body: marker(false) }]);
+    expect(await markFindingsResolved({ operation: baseOperation(), context, resolvedFindingIds: new Set() })).toEqual([]);
+    expect(mockListPrReviews).not.toHaveBeenCalled();
+    const errors = await markFindingsResolved({ operation: baseOperation(), context, resolvedFindingIds: new Set(['f1']) });
+    expect(errors).toHaveLength(1);
+    expect(mockUpdatePrReview).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on a changed Review-summary marker or a rejected update', async () => {
+    const context = baseContext({ existingByFindingId: {
+      f1: { reviewSummary: { reviewIdentity: '77', pullRequestNumber: 5, resolved: false,
+        fingerprint: 'fp-11111111', semanticFingerprint: 'sf-11111111' } },
+    } });
+    const input = { operation: baseOperation(), context, resolvedFindingIds: new Set(['f1']) };
+    mockListPrReviews.mockResolvedValue([{ identity: '77', authorLogin: 'bugbot',
+      body: `Changed finding.\n${buildMarker('f1', false, 'fp-22222222', 'sf-22222222')}` }]);
+    expect(await markFindingsResolved(input)).toHaveLength(1);
+    expect(mockUpdatePrReview).not.toHaveBeenCalled();
+
+    mockListPrReviews.mockResolvedValue([{ identity: '77', authorLogin: 'bugbot', body: unresolvedBody }]);
+    mockUpdatePrReview.mockRejectedValue(new Error('provider update unavailable'));
+    expect(await markFindingsResolved(input)).toHaveLength(1);
+    expect(mockUpdatePrReview).toHaveBeenCalledTimes(1);
   });
 
   it("does not mutate an issue destination that is already resolved", async () => {

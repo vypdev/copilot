@@ -446,6 +446,20 @@ describe("publishFindings", () => {
         expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
     });
 
+    it('does not duplicate an active finding already stored in a Review summary', async () => {
+        await publishFindings({
+            operation: baseOperation,
+            context: baseContext({ existingByFindingId: {
+                f1: { reviewSummary: { reviewIdentity: '77', pullRequestNumber: 50, resolved: false,
+                    fingerprint: 'fp-11111111', semanticFingerprint: 'sf-11111111' } },
+            } }),
+            findings: [finding({ file: 'src/foo.ts', line: 12 })],
+        });
+
+        expect(mockCreateReviewWithComments).not.toHaveBeenCalled();
+        expect(mockUpdatePullRequestReviewComment).not.toHaveBeenCalled();
+    });
+
     it("persists the open marker before reopening a finding that is active again", async () => {
         await publishFindings({
             operation: baseOperation,

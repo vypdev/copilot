@@ -32,6 +32,7 @@ it('retains a native review after resolution failure and retries without duplica
       unresolvePullRequestReviewThread: jest.fn() } };
   const resolution = { issueComments: { updateComment: jest.fn() }, pullRequestComments: {
     listPullRequestReviewComments: jest.fn(async () => native), updatePullRequestReviewComment: updateReviewComment,
+    listPullRequestReviews: jest.fn(async () => []), updatePullRequestReview: jest.fn(async () => undefined),
     resolvePullRequestReviewThread: resolveThread, unresolvePullRequestReviewThread: jest.fn() } };
   const prepared = { toPublish: [{ id: 'new', title: 'New finding', description: 'Body', file: 'src/a.ts', line: 1,
     fingerprint: 'fp-22222222', semanticFingerprint: 'sf-22222222' }], resolvedFindingIds: new Set<string>(), overflowCount: 0, overflowTitles: [] };

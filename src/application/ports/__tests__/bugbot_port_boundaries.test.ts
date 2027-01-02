@@ -19,6 +19,7 @@ type ContextKeysAreExact = Assert<
     | 'findOpenPullRequestsByExactHead'
     | 'listIssueComments'
     | 'listPullRequestReviewComments'
+    | 'listPullRequestReviews'
     | 'listPullRequestReviewThreadStates'
     | 'getReviewDiffSnapshot'
     | 'getPullRequestHeadSha'
@@ -38,6 +39,8 @@ type PullRequestWriteKeysAreExact = Assert<
 >;
 type PullRequestResolutionKeys =
   | "listPullRequestReviewComments"
+  | "listPullRequestReviews"
+  | "updatePullRequestReview"
   | "updatePullRequestReviewComment"
   | "resolvePullRequestReviewThread"
   | "unresolvePullRequestReviewThread"

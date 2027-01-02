@@ -48,6 +48,10 @@ export class PullRequestReviewCommentPublisher {
   ): Promise<void> {
     const { prContext, openPrNumber, operation } = this.options;
     const allowSuggestedChanges = operation.analysis.reviewConfiguration.suggestedChanges;
+    // A summary-only finding already has a durable PR destination. Its review
+    // body has no inline thread to update or reopen, and must not be duplicated.
+    if (existing?.reviewSummary?.pullRequestNumber === openPrNumber
+      && (!existing.reviewSummary.resolved || existing.reviewSummary.resolution === 'dismissed')) return;
     if (
       existing?.pullRequest != null &&
       existing.pullRequest.pullRequestNumber === openPrNumber

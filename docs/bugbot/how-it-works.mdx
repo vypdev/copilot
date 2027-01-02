@@ -52,12 +52,13 @@ records these outcomes without changing ordinary publication. See
    is canonical; zero means issue-only analysis where supported, and two is an
    ambiguity that stops the review. Bugbot never picks the first PR from an
    unordered list. It then fetches **issue comments**, **PR review comments**,
-   review-thread state, and the diff only for that canonical identity. Markers
+   paginated **Review summaries**, review-thread state, and the diff only for
+   that canonical identity. Markers
    are trusted only when their author matches the authenticated workflow
    identity. A thread resolved by a person is persisted as dismissed on the next
    supported reconciliation; a manually reopened resolved thread requires
    verification before it can be considered clean. The action builds:
-   - A map of **existing findings** (id → issue comment id, PR comment id, resolved).
+   - A map of **existing findings** (id → issue comment, inline comment or Review-body marker, resolved).
    - A **previous findings block** (id, title, description) to send to the configured agent so it can report which are now **resolved**.
    - For the target PR: one canonical GitHub diff snapshot containing the changed-file manifest, provider patches, and every addressable left/right diff location. All projections come from one paginated file traversal. Bugbot converts every non-ignored file into a deterministic, lossless partition plan: patches over 12,000 characters are split at line boundaries (or a hard character boundary for a single oversized line), and bounded fragments are packed into diff blocks of at most 64,000 characters. Ordinary plans retain independent 4,096,000-UTF-16-unit raw and normalized ceilings and at most 64 partitions. An eligible workload beyond that envelope selects the closed source-bound framed profile described below; it does not raise the ordinary cap. A file whose provider patch is absent still receives an explicit assignment to inspect its exact local diff and current workspace.
    - A bounded block of human review discussion. It is treated as untrusted context and every claim must be verified against code.
@@ -68,6 +69,11 @@ records these outcomes without changing ordinary publication. See
    are not eligible for resolution in that response; this prevents an old,
    unbounded comment history from exhausting the prompt or causing unsafe
    guesses about resolution.
+   A finding that exists only in a trusted Review body uses this same budget
+   and can be marked fixed or obsolete only when the agent returns its exact
+   retained ID. Bugbot rereads that Review before updating its marker and
+   preserves the original review text; an active finding is not republished as
+   a duplicate inline comment. A failed Review-summary read blocks the review.
 
    Provider work is fixed as well: selection uses one request; issue comments,
    PR review comments, and review threads use at most two pages of 100; the diff
