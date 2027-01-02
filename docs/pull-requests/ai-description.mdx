@@ -89,6 +89,11 @@ closing intent. `Refs #45` remains nonclosing; a retained native link does not
 promote it to a closing reference. Original intent must match the current branch
 issue and a distinct PR identity. The generated body still has the same strict
 schema and 12,000-character cap. Identity/body drift retains the current body.
+If the existing description exceeds the fixed 65,536 UTF-16-unit inspection
+budget, Copilot retains it before querying the model or replacing the body.
+The automatic update is skipped; an explicit request explains that the body
+must be shortened before retrying. This prevents a closing reference near the
+end of a long description from being removed without inspection.
 
 The mode can be set directly on the Action input or through the `AI_PULL_REQUEST_DESCRIPTION_MODE` Repository Variable written by `copilot setup`.
 

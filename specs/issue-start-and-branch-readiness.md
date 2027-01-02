@@ -608,3 +608,20 @@ and prepared but unverified link), plus the existing SDD-waiting, publication
 failure and ready-link controls. Acceptance requires the distinct recovery
 IDs, no deploy dispatch on blocked paths, no invented working branch after
 failed preparation, and the ready-link path dispatching only after verification.
+
+## 22. As-built correction: readiness cannot erase a preparation failure
+
+A positive linked-branch reconciliation is an independent fact about the
+branch. It does not turn a failed `prepareBranches` operation into a successful
+one during the same issue event. The issue workflow retains the preparation
+failure, reports `deploy-dispatch-branch-preparation-blocked` for a `deploy`
+event, and withholds obsolete-branch cleanup, deployment dispatch and
+implementation guidance. A later event may retry preparation and reconcile
+the branch from current evidence. This does not change branch ownership or
+the separate deployment authorization.
+
+Test budget: two focused issue-workflow controls, one for a failed release
+preparation followed by positive readiness and one for the same ordering on
+implementation guidance, alongside the existing positive ready-link control.
+Acceptance: neither blocked path dispatches or recommends; the deploy result
+names the preparation recovery even though the linked branch is ready.

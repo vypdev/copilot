@@ -130,6 +130,14 @@ export async function runUpdatePullRequestDescriptionWorkflow(
         }
 
         const currentBody = details.body;
+        const preserveClosingReference = shouldPreserveClosingReference(
+            currentBody, context.mode, identity, linkedIssueNumber,
+        );
+        if (preserveClosingReference === 'source-too-large') {
+            const retained = 'PR description exceeds the closing-reference inspection budget. Existing body retained. Shorten it before requesting a replacement.';
+            if (request.trigger === 'automatic') return skipped(taskId, retained);
+            throw new ApplicationError('workflow.stale', retained);
+        }
         const diff = await dependencies.pullRequestDescriptionCommandPort.getDiff(context.pullRequest.number);
         const changes = diff.snapshot.changes;
         const diffEvidence = JSON.stringify(changes);
@@ -171,7 +179,7 @@ export async function runUpdatePullRequestDescriptionWorkflow(
             ),
         });
         const generatedDescription = extractDescription(response, context.targetLocale, linkedIssueNumber,
-            shouldPreserveClosingReference(currentBody, context.mode, identity, linkedIssueNumber));
+            preserveClosingReference);
 
         const latest = await dependencies.pullRequestDescriptionCommandPort.getDetails(context.pullRequest.number);
         if (!isOpenPullRequestLinkIdentity(latest.identity, context.pullRequest.number)

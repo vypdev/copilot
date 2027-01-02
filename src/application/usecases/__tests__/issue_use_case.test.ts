@@ -580,6 +580,47 @@ describe("IssueUseCase", () => {
     })]));
   });
 
+  it('retains the preparation failure even when branch reconciliation independently reports ready', async () => {
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: false, executed: true })],
+      configurationPatch: { workingBranch: 'release/3.20.1' },
+    });
+    mockReconcileBranchReadinessInvoke.mockResolvedValue([new Result({
+      id: 'ReconcileBranchReadinessUseCase', success: true, executed: false,
+      payload: { branchName: 'release/3.20.1', branchSha: 'a'.repeat(40) },
+    })]);
+    const results = await createUseCase().invoke(minimalExecution({
+      issue: { labeled: true, labelAdded: 'deploy' },
+      labels: { isRelease: true },
+      release: { active: true, version: '3.20.1', branch: 'release/3.20.1' },
+    }));
+
+    expect(mockReconcileBranchReadinessInvoke).toHaveBeenCalledTimes(1);
+    expect(mockRemoveNotNeededInvoke).not.toHaveBeenCalled();
+    expect(mockDeployAddedInvoke).not.toHaveBeenCalled();
+    expect(results).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: 'DeployAddedUseCase', success: false,
+      errors: [expect.objectContaining({
+        recovery: expect.objectContaining({ id: 'deploy-dispatch-branch-preparation-blocked' }),
+      })],
+    })]));
+  });
+
+  it('withholds implementation guidance when a failed preparation is followed by ready reconciliation', async () => {
+    mockPrepareBranchesInvoke.mockResolvedValue({
+      results: [new Result({ id: 'PrepareBranchesUseCase', success: false, executed: true })],
+      configurationPatch: { workingBranch: 'feature/8-issue' },
+    });
+    mockReconcileBranchReadinessInvoke.mockResolvedValue([new Result({
+      id: 'ReconcileBranchReadinessUseCase', success: true, executed: false,
+      payload: { branchName: 'feature/8-issue', branchSha: 'a'.repeat(40) },
+    })]);
+
+    await createUseCase().invoke(minimalExecution({ issue: { labeled: true, labelAdded: 'in-progress' } }));
+
+    expect(mockRecommendStepsInvoke).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['invalid', { status: 'invalid', kind: 'release', missingHeadings: ['Version'] }],
     ['disabled', { status: 'disabled', kind: 'release' }],

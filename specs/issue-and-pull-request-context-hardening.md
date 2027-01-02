@@ -770,3 +770,21 @@ SDDs, catalog metadata, generated catalog, and bundles are updated together.
 - Provider reference: [GitHub Actions workflow concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
 - Follow-up outside P2-E: P2-F removes the remaining push/single-action leaf
   aggregate inputs; P2-G performs the final exact 16-file audit.
+
+## 21. As-built correction: oversized closing-reference source
+
+The description workflow must determine whether the existing body contains
+closing intent before a model request or a body replacement. If an otherwise
+eligible PR body exceeds the fixed 65,536 UTF-16-unit closing-reference
+inspection budget, `replace`, `append` and authorized `preserve` retain the
+existing body. Automatic updates report a skipped description; explicit
+requests report `workflow.stale` with a specific shortening instruction. The
+workflow does not infer a missing closing reference from an uninspected body.
+Disabled mode and ineligible branch/issue identities do not gain closing
+intent from this correction. The budget and closing-reference grammar remain
+unchanged.
+
+Test budget: one domain control covering Unicode, all ownership modes and
+foreign identity, plus two application controls for automatic and explicit
+requests. Acceptance: an oversized eligible body makes no diff, model or PR
+write call; the original description and any closing intent remain intact.

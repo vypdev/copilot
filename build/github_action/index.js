@@ -126587,7 +126587,7 @@ async function runIssueWorkflow(context, taskId, ports) {
         }
         : titleContext;
     results.push(...(await ports.workflowSteps.updateTitle.invoke(reconciledTitle)));
-    if (context.started && context.branchRequired && !sddWaiting && branchReady) {
+    if (context.started && context.branchRequired && !sddWaiting && !branchPreparationBlocked && branchReady) {
         results.push(...(await ports.workflowSteps.removeNotNeededBranches.invoke(ports.sharedContexts.steps.removeObsoleteBranches)));
         results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
     }
@@ -126612,7 +126612,8 @@ async function runIssueWorkflow(context, taskId, ports) {
     }
     const agentAllowed = !context.membersOnly || Boolean(ports.actorAuthorizationPort
         && await ports.actorAuthorizationPort.isActorAllowedToUseMemberOnlyAutomation(context.actor));
-    const recommendation = context.started && !sddWaiting && (!context.branchRequired || branchReady) && agentAllowed
+    const recommendation = context.started && !sddWaiting && !branchPreparationBlocked
+        && (!context.branchRequired || branchReady) && agentAllowed
         ? context.recommendation : undefined;
     if (recommendation) {
         const recommendationOutcome = recommendation === 'answer-help'
@@ -140662,6 +140663,13 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
             }
         }
         const currentBody = details.body;
+        const preserveClosingReference = (0, pull_request_closing_reference_1.shouldPreserveClosingReference)(currentBody, context.mode, identity, linkedIssueNumber);
+        if (preserveClosingReference === 'source-too-large') {
+            const retained = 'PR description exceeds the closing-reference inspection budget. Existing body retained. Shorten it before requesting a replacement.';
+            if (request.trigger === 'automatic')
+                return skipped(taskId, retained);
+            throw new application_error_1.ApplicationError('workflow.stale', retained);
+        }
         const diff = await dependencies.pullRequestDescriptionCommandPort.getDiff(context.pullRequest.number);
         const changes = diff.snapshot.changes;
         const diffEvidence = JSON.stringify(changes);
@@ -140700,7 +140708,7 @@ async function runUpdatePullRequestDescriptionWorkflow(request, taskId, dependen
             prompt,
             options: (0, agent_output_locale_policy_1.productFacingAgentQueryOptions)('pull-request-description', agent_response_schemas_1.PULL_REQUEST_DESCRIPTION_RESPONSE_SCHEMA),
         });
-        const generatedDescription = extractDescription(response, context.targetLocale, linkedIssueNumber, (0, pull_request_closing_reference_1.shouldPreserveClosingReference)(currentBody, context.mode, identity, linkedIssueNumber));
+        const generatedDescription = extractDescription(response, context.targetLocale, linkedIssueNumber, preserveClosingReference);
         const latest = await dependencies.pullRequestDescriptionCommandPort.getDetails(context.pullRequest.number);
         if (!(0, pull_request_issue_link_state_1.isOpenPullRequestLinkIdentity)(latest.identity, context.pullRequest.number)
             || latest.identity.headRepository !== identity.headRepository || latest.identity.headRef !== identity.headRef
@@ -161093,12 +161101,15 @@ function shouldPreserveClosingReference(body, mode, identity, issueNumber) {
         || !identity.headRef.includes('/')
         || !identity.headRef.slice(identity.headRef.lastIndexOf('/') + 1).startsWith(`${issueNumber}-`))
         return false;
+    if (mode === 'disabled')
+        return false;
+    if (body.length > MAX_CLOSING_REFERENCE_SOURCE)
+        return 'source-too-large';
     const presence = referencePresence(body, identity.repository, issueNumber);
     switch (mode) {
         case 'replace': return presence.managed || presence.outside;
         case 'append':
         case 'preserve': return presence.managed && !presence.outside;
-        case 'disabled': return false;
     }
 }
 

@@ -646,6 +646,23 @@ describe('UpdatePullRequestDescriptionUseCase', () => {
     expect(results[0].success).toBe(true);
     expect(mockUpdateDescription.mock.calls[0][1]).toContain('Closes #42');
   });
+  it.each(['automatic', 'authorized-command'] as const)(
+    'retains an oversized closing-reference body before model or write for %s', async trigger => {
+      const body = `${'😀'.repeat(32_769)}\n\nCloses #42`;
+      mockGetDetails.mockResolvedValue({ identity: nativeIdentity, body,
+        headBranch: nativeIdentity.headRef, baseBranch: 'develop' });
+
+      const results = await useCase.invoke(request({}, trigger));
+
+      expect(results[0].steps).toEqual([expect.stringContaining('closing-reference inspection budget')]);
+      expect(results[0].steps).toEqual([expect.stringContaining('Existing body retained')]);
+      if (trigger === 'authorized-command') expect(results[0].errors[0].code).toBe('workflow.stale');
+      else expect(results[0]).toMatchObject({ success: false, executed: false });
+      expect(mockGetDiff).not.toHaveBeenCalled();
+      expect(mockAskAgent).not.toHaveBeenCalled();
+      expect(mockUpdateDescription).not.toHaveBeenCalled();
+    },
+  );
   it('keeps closing publication identical across two replacements', async () => {
     let body = 'Closes #42.';
     mockGetDetails.mockImplementation(async () => ({ identity: nativeIdentity, body, headBranch: nativeIdentity.headRef, baseBranch: 'develop' }));

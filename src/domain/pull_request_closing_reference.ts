@@ -75,16 +75,17 @@ export function shouldPreserveClosingReference(
     mode: PullRequestDescriptionMode,
     identity: PullRequestLinkIdentity,
     issueNumber: number | undefined,
-): boolean {
+): boolean | 'source-too-large' {
     if (typeof issueNumber !== 'number' || !Number.isSafeInteger(issueNumber) || issueNumber <= 0
         || issueNumber === identity.number || identity.repository !== identity.headRepository
         || !identity.headRef.includes('/')
         || !identity.headRef.slice(identity.headRef.lastIndexOf('/') + 1).startsWith(`${issueNumber}-`)) return false;
+    if (mode === 'disabled') return false;
+    if (body.length > MAX_CLOSING_REFERENCE_SOURCE) return 'source-too-large';
     const presence = referencePresence(body, identity.repository, issueNumber);
     switch (mode) {
         case 'replace': return presence.managed || presence.outside;
         case 'append':
         case 'preserve': return presence.managed && !presence.outside;
-        case 'disabled': return false;
     }
 }

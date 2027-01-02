@@ -244,7 +244,7 @@ export async function runIssueWorkflow(
     }
     : titleContext;
   results.push(...(await ports.workflowSteps.updateTitle.invoke(reconciledTitle)));
-  if (context.started && context.branchRequired && !sddWaiting && branchReady) {
+  if (context.started && context.branchRequired && !sddWaiting && !branchPreparationBlocked && branchReady) {
     results.push(...(await ports.workflowSteps.removeNotNeededBranches.invoke(ports.sharedContexts.steps.removeObsoleteBranches)));
     results.push(...(await ports.workflowSteps.deployAdded.invoke(ports.sharedContexts.steps.deployAdded)));
   } else {
@@ -270,7 +270,8 @@ export async function runIssueWorkflow(
     ports.actorAuthorizationPort
     && await ports.actorAuthorizationPort.isActorAllowedToUseMemberOnlyAutomation(context.actor),
   );
-  const recommendation = context.started && !sddWaiting && (!context.branchRequired || branchReady) && agentAllowed
+  const recommendation = context.started && !sddWaiting && !branchPreparationBlocked
+    && (!context.branchRequired || branchReady) && agentAllowed
     ? context.recommendation : undefined;
   if (recommendation) {
     const recommendationOutcome = recommendation === 'answer-help'
