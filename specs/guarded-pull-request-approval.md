@@ -1935,3 +1935,29 @@ it does not override the later observer-wakeup contract. The existing
 permission matrix and runtime guide already cover this behavior. Regenerate
 catalog evidence and validate specifications and documentation; no credential,
 workflow permission, branch rule or policy is changed by this correction.
+
+## 2027-01-02 amendment: draft-cycle rollout blocker and nonretryable reconciliation guidance (#1420, #1432, #1433)
+
+The tenth candidate Review identifies a same-head ready-to-draft-to-ready
+cycle that can leave an earlier passing required workflow Check available.
+This is the pending live control C87, alongside C86 for a same-head base
+retarget. [GitHub documents](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#supported-ruleset-workflow-events) that ruleset-required workflows ignore activity `types`
+filters and run only the supported default activities. Merely adding
+`converted_to_draft` or `ready_for_review` to the source YAML cannot
+invalidate the old result. Until a protected canary proves that both cycles
+remain blocked before a fresh supported attempt, guarded autoapproval MUST
+remain unqualified and broad guarded rollout MUST stay disabled. A narrowly
+scoped protected canary may install the rule only for controlled test targets.
+If either cycle is mergeable, a separate enforceable merge-time
+invalidation design is required. An instruction to synchronize or reopen is
+recovery guidance, not a branch protection guarantee. This release does not
+claim that the two pending canaries have passed.
+
+The same Review also found that the release SDD promised retry after a false
+merged-head proof while the durable reconciliation handler correctly records
+that proof failure as nonretryable. The release SDD and operator guide now
+separate retryable unavailable provider reads from nonretryable failed
+ancestry or merge-inclusion proofs. The specific discovered-sync diagnosis
+states that automatic resume is unavailable. The already executed regression
+for that case asserts the nonretryable state. No historical failed Review,
+publication receipt, approval threshold or branch rule is rewritten.

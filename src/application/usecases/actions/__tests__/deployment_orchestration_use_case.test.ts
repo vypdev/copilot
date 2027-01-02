@@ -1360,6 +1360,7 @@ describe("DeploymentOrchestrationUseCase", () => {
     expect((await value.useCase.invoke(input))[0].success).toBe(false);
     expect(input.currentConfiguration.deploymentOrchestration?.lastFailure?.message)
       .toContain("head is not contained in its recorded sync branch");
+    expect(input.currentConfiguration.deploymentOrchestration?.lastFailure?.retryable).toBe(false);
     expect(value.issues.closeIssue).not.toHaveBeenCalled();
   });
 

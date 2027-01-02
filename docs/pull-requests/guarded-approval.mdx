@@ -135,7 +135,7 @@ findings remain visible; this blocker does not mean Bugbot Review passed or
 that the bot approved the PR. A stale, dismissed or read-only review does not
 meet the human decision requirement.
 
-Retargeting a PR's base emits `edited`, which does not start a ruleset-required workflow. After a retarget, synchronize the branch or close and reopen the PR, then confirm a fresh gate on the new base before merging. The live same-head retarget and draft-to-ready canaries remain mandatory before enabling guarded rollout; the old gate must not authorize merge while either transition lacks a fresh supported attempt.
+Retargeting a PR's base emits `edited`, which does not start a ruleset-required workflow. After a retarget, synchronize the branch or close and reopen the PR, then confirm a fresh gate on the new base before merging. A ready-to-draft-to-ready cycle on an unchanged head can likewise retain an earlier passing check. [GitHub ignores `types` filters for ruleset-required workflows](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#supported-ruleset-workflow-events), so adding `converted_to_draft` or `ready_for_review` to the source file cannot enforce a fresh gate. The live same-head retarget and draft-cycle canaries remain mandatory before enabling guarded rollout; until they prove an enforceable merge block, guarded autoapproval is unqualified. If either cycle can merge with a stale gate, keep rollout blocked and design a merge-time invalidation rather than treating an operator instruction as protection.
 
 `Copilot / Review` remains an exact-head approval evidence check. GitHub can accept
 its `neutral` or `skipped` conclusion as a required status, which is why the

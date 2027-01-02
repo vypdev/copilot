@@ -712,8 +712,11 @@ the merge commit, and that the merge and published source reached the target.
 If Copilot first discovers an already merged sync PR before its number was
 recorded, it also proves that the named sync branch contains the reviewed head
 and records that head before applying the merged-PR proof. The branch may have
-advanced after merge; a missing or unreadable containment proof blocks
-completion and preserves the publication receipt.
+advanced after merge; a missing containment proof blocks nonretryably, while
+an unreadable provider result is retryable. Both preserve the publication
+receipt. A false immutable final-head ancestry or merge-inclusion proof is
+also nonretryable: inspect the PR and branch history with a maintainer instead
+of redispatching the same blocked operation as if the proof had passed.
 For an already merged **direct** reconciliation PR, Copilot likewise proves
 that the final reviewed head contains the stored release SHA and that the PR
 merge commit contains that head. This also applies if Copilot first discovers

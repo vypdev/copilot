@@ -2821,8 +2821,10 @@ merged descendant before the stronger final-head proof runs. An open moved-head
 PR remains blocked. A false or unavailable merged proof keeps the publication
 receipt and target pending; no cleanup or second publication occurs.
 
-The operator sees the existing specific merged-head recovery and can retry the
-same operation after inspecting the PR and provider access. This changes no
+The operator sees a specific merged-head diagnosis. An unavailable provider
+read is retryable after access recovers; a false immutable ancestry or
+merge-inclusion proof is nonretryable and requires maintainer inspection, not
+automatic resumption of the same blocked state. This changes no
 backmerge mode, branch protection, credential or publication effect. Two
 incremental tests cover a discovered merged direct descendant with complete
 proof and one missing stored-source ancestor; existing event, resume, sync
@@ -2855,7 +2857,9 @@ status remains a contract failure. No response body may enter public output.
 The incremental budget is six controls: discovered merged sync success,
 missing-head containment and unavailable branch read, plus HTTP 204 with
 stable ancestry, without ancestry and with ref drift. Retain the existing direct/sync event,
-resume, publication-once and provider-failure controls. Update the recovery
+resume, publication-once and provider-failure controls. Missing containment
+of a discovered merged sync head is nonretryable; a failed provider read is
+retryable. Neither authorizes cleanup or re-publication. Update the recovery
 guide and traceability ledger; require the full hook, SDD/docs validation,
 exact-head CI, Codecov and Bugbot Review before release. Earlier failed
 candidate Reviews remain negative evidence.

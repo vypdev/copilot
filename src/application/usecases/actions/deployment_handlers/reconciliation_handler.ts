@@ -407,7 +407,7 @@ export class ReconciliationHandler {
     }
     if (!contained) return { kind: "blocked", result: await this.runtime.block(
       context, operation, "reconciliation",
-      `Discovered merged sync PR #${pullRequest.number} head is not contained in its recorded sync branch. Verify the branch history before resuming.`, false,
+      `Discovered merged sync PR #${pullRequest.number} head is not contained in its recorded sync branch. Inspect its history; this unproven merge cannot resume automatically.`, false,
     ) };
     return { kind: "verified", syncSha: pullRequest.headSha };
   }
